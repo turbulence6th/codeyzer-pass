@@ -1,0 +1,48 @@
+---
+import type { ChromeContent, FaqContent } from '../content/types';
+import type { Locale } from '../lib/routes';
+import Breadcrumbs from './Breadcrumbs.astro';
+import FaqItems from './FaqItems.astro';
+import Rich from './Rich.astro';
+
+/**
+ * SSS sayfası (TANITIM_SITESI.md 12.10): bütün sorular, gruplu. Aynı soru ve cevaplar `FAQPage` yapılandırılmış
+ * verisiyle de yayımlanır (`layouts/Base.astro`, `lib/structuredData.ts`); metin tek yerde, ikisi ayrı düşemez.
+ */
+interface Props {
+  faq: FaqContent;
+  chrome: ChromeContent;
+  locale: Locale;
+}
+
+const { faq, chrome, locale } = Astro.props;
+---
+
+<main id="main" class="legal">
+  <div class="container legal-inner">
+    <Breadcrumbs chrome={chrome} locale={locale} page="faq" />
+    <h1>{faq.h1}</h1>
+    <p class="legal-intro">
+      <Rich text={faq.lead} />
+    </p>
+    <nav class="toc" aria-label={faq.h1}>
+      <ul>
+        {
+          faq.groups.map((group) => (
+            <li>
+              <a href={`#${group.id}`}>{group.title}</a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+    {
+      faq.groups.map((group) => (
+        <section class="prose-section faq-group" id={group.id} aria-labelledby={`${group.id}-title`}>
+          <h2 id={`${group.id}-title`}>{group.title}</h2>
+          <FaqItems items={group.items} name={`sss-${group.id}`} openFirst />
+        </section>
+      ))
+    }
+  </div>
+</main>

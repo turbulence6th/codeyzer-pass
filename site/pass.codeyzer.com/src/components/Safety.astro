@@ -1,0 +1,43 @@
+---
+import type { HomeContent } from '../content/types';
+import type { Locale } from '../lib/routes';
+import Icon from './Icon.astro';
+import MoreLink from './MoreLink.astro';
+
+/**
+ * Ana sayfa › Güvenli mi: kısa bant. Ayrıntısı (katmanlar, algoritmalar, kuantum tablosu, tehdit tablosu) güvenlik
+ * sayfasında; bağlanılan adresler gizlilik politikasında. Uygulamanın "hesap, analitik, reklam, sunucu yok" sözü
+ * buradadır (site-analytics.test.ts: sitenin ölçümü bu sözü değiştirmez).
+ */
+interface Props {
+  safety: HomeContent['safety'];
+  locale: Locale;
+}
+
+const { safety, locale } = Astro.props;
+---
+
+<section id="safety" class="section" aria-labelledby="safety-title">
+  <div class="container">
+    <div class="safety">
+      <div>
+        <h2 id="safety-title">{safety.title}</h2>
+        <p>{safety.body}</p>
+        <div class="safety-links">
+          <MoreLink link={{ page: 'security', text: safety.securityLink }} locale={locale} />
+          <MoreLink link={{ page: 'privacy', text: safety.privacyLink }} locale={locale} hash="connections" />
+        </div>
+      </div>
+      <ul class="safety-points">
+        {
+          safety.points.map((point) => (
+            <li>
+              <Icon name="onay" size={18} />
+              {point}
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </div>
+</section>

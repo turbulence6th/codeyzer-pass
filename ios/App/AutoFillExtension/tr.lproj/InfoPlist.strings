@@ -1,0 +1,3 @@
+/* Otomatik doldurma uzantısının izin açıklamaları, Türkçe (AGENTS.md 16). */
+"NSFaceIDUsageDescription" = "Parolayı doldurmak için kasanın kilidi Face ID ile açılır.";
+"NSLocalNetworkUsageDescription" = "Diğer cihazlarında kaydettiğin yeni parolaları aynı ağdan doğrudan almak için yerel ağ kullanılır.";

@@ -1,0 +1,3 @@
+/* Otomatik doldurma uzantısının izin açıklamaları, İngilizce (AGENTS.md 16). Türkçesi tr.lproj'da. */
+"NSFaceIDUsageDescription" = "Face ID unlocks your vault to fill the password.";
+"NSLocalNetworkUsageDescription" = "The local network is used to get the new passwords you saved on your other devices directly over the same network.";

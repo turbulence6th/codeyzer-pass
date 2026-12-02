@@ -1,0 +1,2417 @@
+import {
+  base64UrlToBytes,
+  bytesToBase64Url,
+  bytesToUtf8,
+  chooseDsaBackend,
+  chooseKemBackend,
+  deriveDsaSeed,
+  DeviceIdentity,
+  DsaBackend,
+  generateKemKeyPair,
+  HybridLogicalClock,
+  JoinerCode,
+  KemBackend,
+  LocalCipher,
+  LocalFingerprint,
+  MemoryRecordStore,
+  MemoryRegistryStore,
+  openBox,
+  PairingSession,
+  parseInvitation,
+  parseJoinerCode,
+  openBackup,
+  sealBackup,
+  calibrateBackupIterations,
+  storedKnowledge,
+  SyncEngine,
+  UserError,
+  parseOtpAuth,
+  totp,
+} from '../core';
+import type { BackupContents, DevicePublicInfo, ExportedDeviceIdentity, Knowledge, MigrationBatch, RecordPayload, RecordWrite, StoredBlob, StoredRecord, VaultRecord } from '../core';
+import type { AppPlatform } from '../services/appPlatform';
+import type { UpdateService } from '../services/update/UpdateService';
+import type { AutofillService } from '../services/autofill/AutofillService';
+import type { ExtensionLinkService } from '../services/extensionLink/ExtensionLinkService';
+import { SecretLostError, UNLOCK_READY } from '../services/secretStore/SecretStore';
+import type { UnlockMethod, UnlockReadiness } from '../services/secretStore/SecretStore';
+import { cloudIssueOf, DRIVE_CONNECT_FAILED } from '../services/cloudPost/CloudPostService';
+import type { CloudIssue, CloudKind } from '../services/cloudPost/CloudPostService';
+import { DriveCloudPostService } from '../services/cloudPost/DriveCloudPostService';
+import { AppSettings, DEFAULT_SETTINGS, normalizeSettings } from './settings';
+import { BACKUP_RULE_PARAMS, backupFileName, backupPasswordProblem, RestorePlan, restorePlan } from './backup';
+import { StorageRecordStore, StorageRegistryStore } from './storageStores';
+import { PeerSyncInfo, SyncCoordinator } from './SyncCoordinator';
+import { deriveNetworkSecrets, emptySecrets, NetworkSecrets, parseSecrets, serializeSecrets } from './networkSecrets';
+import { peerQuantum, selfQuantum } from './quantum';
+import type { QuantumStatus } from './quantum';
+import { InTransit, PostOffice } from './postOffice';
+import { onlyHere, PeerBehind, peerBehind } from './reach';
+import { joinShowingCode, joinVault } from './joinVault';
+import { siteOf, sortRecords } from './recordView';
+import { createRecordSummarizer, PASSWORD_FINGERPRINT, toRecordSummaries } from './recordSummary';
+import type { RecordInfo, RecordSummary } from './recordSummary';
+import { ICON_CACHE_VERSION, isIcon, SiteIconCache, SiteIconEntry, withoutLegacyFavicons } from './siteIcons';
+import { androidAppsOf, androidCertsOf, isAndroidPackageName, isPasskeyData, normalizeParolaPayload, PasskeyData, withAndroidApps, withAndroidCerts } from '../types/Parola';
+import type { ParolaData, ParolaMetadata } from '../types/Parola';
+import { passkeyCandidates, passkeyChanges, passkeyMove } from './passkeys';
+import { authenticatorAccounts, vaultOtpKeys } from './authenticatorImport';
+import type { AuthenticatorAccount } from './authenticatorImport';
+import {
+  parsePendingLogin,
+  parsePendingStore,
+  PENDING_LOGIN_CONTEXT,
+  PENDING_LOGINS,
+  pendingLoginCandidates,
+  pendingLoginChanges,
+  type PendingLoginAnswer,
+  type PendingLoginChange,
+  type PendingLoginEntry,
+  type PendingLoginQuestion,
+  SAVE_KEY,
+  saveKeyStore,
+} from './savedLogins';
+import { messageOf } from './errorMessages';
+import type { LanguageMode, MsgId } from '../i18n';
+import { setLanguage, t } from '../i18n/locale';
+
+export type VaultPlatform = Pick<
+  AppPlatform,
+  'namespace' | 'storage' | 'secrets' | 'clipboard' | 'device' | 'network' | 'cloudPost' | 'drive' | 'kem' | 'dsa' | 'screenCapture'
+> & {
+  /** Otomatik doldurma parolayı kaydetmeyi öneriyorsa (Android) servise bu cihazın açık anahtarı bırakılır. */
+  autofill?: Pick<AutofillService, 'saveLogins' | 'onLoginsPending'>;
+  /** Güncellemeleri kendiliğinden denetle ayarı ana sürece bildirilir (masaüstü; ayar cihaza özel, autoUpdateCheck). */
+  updates?: Pick<UpdateService, 'setAutoCheck'>;
+  /** Masaüstünün onayladığı tarayıcılar: bu cihazdaki kasa silinince unutulur (3.16). Yoksa platformda tarayıcı bağlantısı yok. */
+  extensionLink?: Pick<ExtensionLinkService, 'resetClients'>;
+};
+
+export type AppPhase = 'loading' | 'setup' | 'locked' | 'unlocked' | 'failed';
+
+export interface DeviceView {
+  info: DevicePublicInfo;
+  isSelf: boolean;
+  lastSyncAt?: number;
+  /** Bu cihaz (kayıt ekranındaki durum için: kendi değişikliği eşe mektubu olmasa da bu cihazda bekler). */
+  selfId: string;
+  /** Bu eşe ulaştığı bilinen en yeni HLC. */
+  through?: string;
+  /** Son eşitlemenin yolu. */
+  via?: PeerSyncInfo['via'];
+  /** Eşe evden uzakta hangi bulut kutusundan ulaşılır (iki Apple cihazı arasında iCloud, Drive'dan okuyana Drive). */
+  cloudRoute?: CloudKind;
+  /** Bulut yolu yoksa onu açacak ayar; değişiklikler o zamana kadar aynı ağda buluşmayı bekler. */
+  cloudFix?: CloudFix;
+  /** Bu eşe giden yolda duran kayıtlar (gelen kutusunda, bulut kutusunda ya da henüz bu cihazın giden kutusunda). */
+  waiting: InTransit;
+  /** Bu cihazdaki kayıtlardan eşe henüz ulaşmayanlar; ikisi de sıfırsa eş güncel (bu cihaz için hep sıfır). */
+  behind: PeerBehind;
+  /** Karşı cihazın saat farkı (ms, pozitif: karşı taraf ileride). */
+  clockOffsetMs?: number;
+  nearby: boolean;
+  syncing: boolean;
+  /**
+   * Bu cihazın listede yalnız bu cihaz üzerinden tanıdığı cihazlar: bu cihaz çıkarılınca da listede kalırlar (çıkarma
+   * geriye dönük değil). Çıkarırken gösterilir, seçilenler birlikte çıkarılır (inceleme bulgusu G3). Bu cihaz için boş.
+   */
+  dependents: string[];
+  /**
+   * Cihazı kasaya ekleyen cihaz (güncel adıyla; listeden çıkarıldıysa eklediği andaki adıyla) ve zamanı (inceleme bulgusu
+   * H1; DeviceRegistry.introducer). Kasayı kuran cihazda yok.
+   */
+  addedBy?: { deviceId: string; name: string };
+  addedAt?: number;
+  /**
+   * Bu cihazla kuantuma dayanıklı eşitleme (KARMA_MUHUR.md 3.14 › gösterge): eşte cihaz listesindeki duyurusundan, bu
+   * cihazda çalışma ortamından (quantum.ts). Hazır değilse Cihazlar ekranı ve Ayarlar sade bir not gösterir.
+   */
+  quantum: QuantumStatus;
+  /**
+   * Bu cihaz için sabitlenenden başka bir ML-DSA anahtarı bildirildi (KARMA_MUHUR.md 3.14 › çelişki; DeviceRegistry.keyConflicts):
+   * bildiren cihazların adları. Sabitleme değişmez; Cihazlar ekranı sade bir not gösterir. Saldırı yokken yok.
+   */
+  keyConflict?: { reportedBy: string[] };
+}
+
+/**
+ * Eşe bulut yolunu açacak ayar: iki Apple cihazı arasında bu cihazda iCloud ile eşitleme (icloud); değilse Google Drive,
+ * bu cihaz bağlıysa o cihazda (drive-there), değilse bu cihazda (drive-here; o cihazda da açık olmalı, bu cihaz bağlanmadan
+ * bilinemez).
+ */
+export type CloudFix = 'icloud' | 'drive-here' | 'drive-there';
+
+/** synced: bütün eşler güncel. partial: değişiklikler en az bir eşe ulaştı ama güncel olmayan eş var. */
+export type SyncKind = 'alone' | 'syncing' | 'pending' | 'synced' | 'partial';
+
+/** Panoya kopyalanan: kullanıcı adı, parola, doğrulama kodu ya da eşleşme kodu. */
+export type CopyKind = 'username' | 'password' | 'otp';
+
+/**
+ * Kaydın kullanıcının yaptığı değişikliği (saveRecord): data'da verilen alanlar değişir (undefined değer alanı siler),
+ * verilmeyenler kayıttaki gibi kalır (gizli ve bilinmeyen alanlar dahil); kayıt motorun sırasında tam içerikten yeniden
+ * kurulur. metadata verilirse kaydınkinin yerine geçer (gizli değildir, özette tam durur).
+ */
+export interface RecordEdit {
+  data?: Partial<ParolaData>;
+  metadata?: ParolaMetadata;
+}
+
+/** O anki doğrulama kodu (currentCode): anahtar arayüze gitmez. */
+export interface CurrentCode {
+  code: string;
+  expiresAt: number;
+  period: number;
+}
+
+export interface SyncView {
+  kind: SyncKind;
+  /** Bu cihazda yapılıp henüz sadece bu cihazda duran değişiklik sayısı (ne bir eşe ulaştı ne bir eşe ya da iCloud'a bırakıldı). */
+  pendingCount: number;
+  lastSync?: { deviceName: string; at: number };
+  /** Güncel olmayan eşlerin adları (partial). */
+  behind?: string[];
+}
+
+export type PairingView =
+  | { role: 'inviter'; stage: 'waiting'; qr: string; expiresAt: number }
+  | { role: 'inviter'; stage: 'confirm'; joiner: DevicePublicInfo; code: string }
+  /**
+   * Ters yön: yeni cihazın QR'ı okundu, onay yeni cihazda bekleniyor. Güvenlik kodu yeni cihaz bu cihazı bulup selam
+   * verince gelir (selamın sayısıyla; inceleme bulgusu H19): o zamana kadar yok.
+   */
+  | { role: 'inviter'; stage: 'scanned'; joiner: DevicePublicInfo; code?: string; expiresAt: number }
+  | { role: 'inviter'; stage: 'done'; joiner: DevicePublicInfo }
+  /** Ters yön: bu cihaz QR'ını gösteriyor, kasası açık cihazın okutması bekleniyor. */
+  | { role: 'joiner'; stage: 'showing'; qr: string; expiresAt: number }
+  /** Taahhütlü eşleşmede (3.14) kod QR sahibinin cevabıyla gelir: ararken yok. */
+  | { role: 'joiner'; stage: 'searching' | 'waiting'; inviter: DevicePublicInfo; code?: string }
+  /** Ters yön: kodu okutan cihaz bulundu, güvenlik kodu bu cihazda onaylanacak. */
+  | { role: 'joiner'; stage: 'confirm'; inviter: DevicePublicInfo; code: string }
+  | { role: 'joiner'; stage: 'done'; inviter: DevicePublicInfo }
+  | { role: 'inviter' | 'joiner'; stage: 'failed'; message: string };
+
+export interface AppState {
+  phase: AppPhase;
+  /** Bu cihazın açık bilgisi; kasa kilitliyken de bilinir. */
+  self?: DevicePublicInfo;
+  /** Kilit ekranında gösterilen kayıt sayısı (şifreli depodan, anahtarsız sayılır). */
+  recordCount: number;
+  unlockMethod: UnlockMethod;
+  /** Kilidi açacak doğrulama bu cihazda kurulu mu; değilse kasa kurulmaz ve kilitli kasa açılamaz (recheckUnlock). */
+  unlockReadiness: UnlockReadiness;
+  /**
+   * Bu cihazın anahtarları kayboldu: sistem silmiş (ör. kilit ekranı ya da PIN kaldırıldı) ya da anahtar deposunda yok.
+   * Kasa bu cihazda artık açılamaz; değer ne olduğudur (platformun iletisi). Kilit ekranı kasayı silmeyi önerir: silmek
+   * için kimlik sorulmaz (resetDevice), önce kasanın nerede durduğu ve kaybolacaklar gösterilir (lostVaultInfo). Kilit
+   * açılınca ya da kasa silinince kalkar.
+   */
+  keysLost?: string;
+  /**
+   * Kayıtların liste bilgisi (özet), başlığa göre sıralı: gizli alan yoktur (KASA_VE_ANAHTARLAR.md 3.6). Parola, kod
+   * anahtarı ve geçiş anahtarının özel anahtarı kullanılacakları an çözülür (revealRecord, copyField, currentCode).
+   */
+  records: RecordSummary[];
+  /** Site → simge (64 px PNG, data adresi); cihazın şifreli önbelleğinden, sadece kasa açıkken (siteIcons.ts). */
+  icons: Record<string, string>;
+  devices: DeviceView[];
+  sync: SyncView;
+  settings: AppSettings;
+  pairing?: PairingView;
+  networkSupported: boolean;
+  /** Bulut mektupları reddediyor (depolama dolu, hesap yok): Ayarlar › İzinler'de gösterilir. */
+  cloudIssues: Partial<Record<CloudKind, CloudIssue>>;
+  /** Google Drive ile eşitleme bu cihazda kurulabilir mi (Android, masaüstü). */
+  driveSupported: boolean;
+  /** Drive'a bağlanılan Google hesabı: bütün cihazlar aynı hesapla bağlanmalı. */
+  driveAccount?: string;
+  /** Başka bir cihaz bu cihazı kasadan çıkardı: yeni değişiklikler artık buraya gelmez. */
+  selfRemoved: boolean;
+  /**
+   * Kasa bu cihazdan siliniyor, önce diğer cihazlara bildiriliyor (resetDevice, kendini çıkarma; en çok LEAVE_WAIT_MS):
+   * arayüz bekleyişi metinle gösterir.
+   */
+  leaving: boolean;
+  /**
+   * Kasa bu cihazdan silindi ama ayrılış bazı cihazlara bırakılamadı (KASA_VE_ANAHTARLAR.md 3.16): kurulum ekranı onları
+   * adlarıyla söyler, kullanıcı bu cihazı orada elle çıkarır. Yalnız bellekte (cihazda kasadan hiçbir şey kalmaz);
+   * dismissLeftBehind kaldırır.
+   */
+  leftBehind?: LeftBehind;
+  /**
+   * Listeye giren ama bu cihazda henüz "Tamam" denmemiş cihazlar (inceleme bulgusu H1): ekleyen cihaz dahil her cihazda
+   * bildirilir, tanınmıyorsa çıkarılsın (acknowledgeNewDevices). Kimlikler, sıra devices'takiyle aynı.
+   */
+  newDevices: string[];
+  /**
+   * Otomatik doldurmada kaydedilip kasa açılınca yazılan parolalar (savedLogins.ts): yazılan ve kayıt sonradan değiştiği
+   * için yazılmayan kayıtlar, kimlikleriyle (arayüz adlarıyla bildirir; inceleme bulgusu H11). seq her uygulamada artar;
+   * arayüz değişince bir kez bildirir.
+   */
+  savedLogins?: SavedLoginsNotice;
+  /**
+   * Otomatik doldurmada kaydedilen, nereye yazılacağını kullanıcının seçeceği girişler (inceleme bulgusu H11): uygulama
+   * hiçbir kayda sorusuz bağlanmaz. Parola yoktur; giriş cevaba kadar kutuda mühürlü bekler (answerSavedLogin).
+   */
+  savedLoginQuestions: SavedLoginQuestion[];
+  /** Süren işlem sayısı; arayüz merkezi yükleme göstergesini buna bağlar. */
+  busy: number;
+  error?: string;
+}
+
+/**
+ * Kendini çıkarmanın ulaşamadığı cihazlar (AppState.leftBehind). Adlar silmeden önce listeden alınır, yalnız göstermek
+ * içindir (ad cihazın kendi beyanıdır, 3.17): hiçbir şey adla eşleştirilmez.
+ */
+export interface LeftBehind {
+  /** Silinen kasadaki bu cihazın adı: diğer cihazların listesinde böyle görünür. */
+  self: string;
+  /** Ayrılışı bırakılamayan cihazların adları, sıralı. */
+  devices: string[];
+  /** Bazı cihazlara bırakıldı: onlar eşitlenince diğerlerine de iletir. */
+  someReached: boolean;
+}
+
+/** Otomatik doldurmayla kasaya yazılan kayıtlar (savedLogins.ts › PendingLoginChange): yeni, parolası güncellenen, bağlanan. */
+export interface SavedLoginsNotice {
+  written: Array<Pick<PendingLoginChange, 'id' | 'change' | 'app'>>;
+  /** Kayıt sonradan değiştiği için yazılmayan girişlerin kayıtları. */
+  stale: string[];
+  seq: number;
+}
+
+/** Nereye yazılacağı sorulan bekleyen giriş (savedLogins.ts › PendingLoginQuestion): parolasız. */
+export type SavedLoginQuestion = PendingLoginQuestion;
+
+/** Eşleşmekte olan yeni cihaz: anahtarlar ve bellek içi kasa. */
+interface JoiningDevice {
+  keys: DeviceKeys;
+  identity: DeviceIdentity;
+  engine: SyncEngine;
+  records: MemoryRecordStore;
+  registryStore: MemoryRegistryStore;
+  cipher: LocalCipher;
+  /** Eşleşmeden önce üretilen ML-KEM anahtarı (ilk tur karma mühürle gelsin, 3.14): eşleşme bitince yazılır. */
+  kem?: StoredKem;
+}
+
+interface DeviceKeys {
+  v: 1;
+  identity: ExportedDeviceIdentity;
+  /** Yerel kasa anahtarı (AES-256, base64url). */
+  localKey: string;
+}
+
+interface DeviceProfile {
+  v: 1;
+  self: DevicePublicInfo;
+}
+
+/** Bu cihazın tanıdığı cihazların kimlikleri (KNOWN_DEVICES). */
+interface KnownDevices {
+  v: 1;
+  ids: string[];
+}
+
+/** ML-KEM anahtar çifti: tohum (64 bayt) ve açık anahtar (1184 bayt), base64url. */
+interface StoredKem {
+  v: 1;
+  seed: string;
+  publicKey: string;
+}
+
+interface Session {
+  identity: DeviceIdentity;
+  engine: SyncEngine<RecordPayload, RecordInfo>;
+  coordinator: SyncCoordinator;
+  /** Bu cihazın tanıdığı (bildirimi görülmüş) cihazlar; diskte KNOWN_DEVICES (inceleme bulgusu H1). */
+  known: Set<string>;
+  /** Cihaza özel şifreli veriler için (simge önbelleği). */
+  cipher: LocalCipher;
+  /** Arayüzün sıralı listesi (motorun özetlerinden); kayıtlar değişince yeniden kurulur (aynı liste aynı nesnedir). */
+  sorted?: RecordSummary[];
+}
+
+/** Simge önbelleğinin deposu (cihaza özel, eşitlenmez) ve şifrelemedeki adı. */
+const ICON_STORE = 'simgeler';
+/**
+ * Android'in otomatik doldurmasında uygulamalara bağlanan hesaplar (kayıt kimliği → paket adları; önceki sürümde tek paket
+ * adı): servis kasa anahtarıyla şifreli bekletir (android/…/autofill/AppLinks.kt), kilit açılınca kayda eklenir. Depo ve
+ * şifrelemedeki adı.
+ */
+const APP_LINKS = 'android-baglantilari';
+/**
+ * ML-KEM-768 anahtar çifti (karma mühür, AGENTS.md 3.14): kasa anahtarıyla şifreli, cihaza özel. Anahtar deposu
+ * (`anahtarlar`) bunun için yeniden yazılmaz: cihaz anahtarlarını taşıyan öğeye dokunmak gereksiz risk olurdu.
+ */
+const KEM_STORE = 'mlkem-anahtari';
+/**
+ * iPhone'un otomatik doldurma uzantısının oluşturduğu, henüz kayda yazılmamış geçiş anahtarları: kasa anahtarıyla şifreli
+ * (apple/Sources/CodeyzerKasa/Passkey.swift › PendingPasskeys). Uzantı kasaya yazmaz; uygulama kilit açılınca kayda yazar.
+ */
+const IOS_PASSKEYS = 'ios-gecis-anahtarlari';
+/**
+ * Android'in otomatik doldurmasında kullanıcının güvendiği ikinci kat tarayıcılar (inceleme bulgusu H22; yerel katman yazar
+ * ve okur: android/…/autofill/BrowserApprovals.kt). Bu cihazdaki kasa silinince onlar da silinir (kullanıcının kararı, 29
+ * Kasım 2026): cihaz başkasına verilirken yeni kasa önceki sahibinin güvenleriyle başlamasın.
+ */
+const BROWSER_APPROVALS = 'guvenilen-tarayicilar';
+
+/** Bekleyen bağlantılar: paket adı ya da imza özetleriyle { package, certs } (AppLinks.kt), tek ya da liste; geçersiz ad atılır. */
+function appLinksOf(value: unknown): Array<{ app: string; certs: string[] }> {
+  return [value].flat().flatMap((entry) => {
+    if (typeof entry === 'string') return isAndroidPackageName(entry) ? [{ app: entry, certs: [] }] : [];
+    if (typeof entry !== 'object' || entry === null) return [];
+    const { package: app, certs } = entry as { package?: unknown; certs?: unknown };
+    if (typeof app !== 'string' || !isAndroidPackageName(app)) return [];
+    return [{ app, certs: Array.isArray(certs) ? certs.filter((cert): cert is string => typeof cert === 'string') : [] }];
+  });
+}
+
+const IDLE_CHECK_MS = 15_000;
+/**
+ * Eşitleme bilgisi (son eşitleme, ulaşılan HLC, yol) bellekte güncellenir, depoya seyrek yazılır: ulaşılan HLC ya da yol
+ * değişince en sık dakikada bir, yalnız zamanı değişince (boşta yoklama) en sık on dakikada bir. Kilitlenince yazılır.
+ */
+const SYNC_INFO_MS = 60_000;
+const SYNC_INFO_IDLE_MS = 10 * 60_000;
+const PAIRING_DECISION_MS = 2 * 60_000;
+/**
+ * Dışarıdan gelen güncellemenin geri alınabildiği süre (inceleme bulguları H11, H16): Chrome eklentisinin "Güncelle"si,
+ * Android'de otomatik doldurmanın kaydetmesi. Kullanıcının kararı: eski parola kasada saklanmaz, yalnız bu süre bellekte.
+ */
+export const UNDO_WINDOW_MS = 5 * 60_000;
+const MAX_DEVICE_NAME = 40;
+/** Sistemin doğrulama penceresindeki sebep (Touch ID, Face ID, Android'in biyometri penceresi): o anki dilde verilir. */
+const UNLOCK_REASON: MsgId = 'Kasanı açmak için kimliğini doğrula';
+const BACKUP_REASON: MsgId = 'Şifreli yedek almak için kimliğini doğrula';
+const PAIRING_REASON: MsgId = 'Yeni cihaz eklemek için kimliğini doğrula';
+const RESET_REASON: MsgId = 'Bu cihazdaki kasayı silmek için kimliğini doğrula';
+/**
+ * Kasayı silen cihaz, silmeden önce diğer cihazlara kendini çıkaran işlemi bu süre içinde bırakmaya çalışır (3.16). Hepsine
+ * bırakılınca beklemeden silinir (aynı ağda ya da bulutta genelde bir iki saniye). Süre, yerel ağda cevap vermeyen eşin
+ * bağlantı zaman aşımını (masaüstünde 5 sn) ve ardından bulut kutusuna yüklemeyi (iCloud ya da Drive, birkaç saniye) içine
+ * alır; ekran açıkken bu arada aynı ağa gelen eşe de gider. Daha uzun bekleyiş, geri dönüşü olmayan bir işte kullanıcıyı
+ * tutar: ulaşılamayanlar sonra adlarıyla söylenir, ulaşılan eşler de onlara aktarır.
+ */
+const LEAVE_WAIT_MS = 15_000;
+/** Bu cihazın bulut kutusunun silinmesi (Drive'daki okur işareti dahil) en çok bu kadar beklenir; olmazsa kalır. */
+const LEAVE_CLEANUP_MS = 3_000;
+/** Anahtar deposunda bu cihazın anahtarları yok (iPhone'da cihaz parolası kaldırılınca öğe silinir). */
+const KEYS_MISSING: MsgId =
+  'Bu cihazın anahtarları bulunamadı: kasa bu cihazda artık açılamaz. Kasası açık başka bir cihazda bu cihazı listeden çıkar, sonra bu cihazı yeniden bağla ya da şifreli yedekten geri yükle.';
+/** Bu cihazın tanıdığı cihazlar (yeni cihaz bildirimi, inceleme bulgusu H1): { v: 1, ids }. */
+const KNOWN_DEVICES = 'bilinen-cihazlar';
+const STORAGE_NAMES = [
+  'cihaz',
+  KNOWN_DEVICES,
+  'kayitlar',
+  'cihaz-listesi',
+  'esitleme',
+  'giden',
+  'gelen',
+  ICON_STORE,
+  APP_LINKS,
+  KEM_STORE,
+  IOS_PASSKEYS,
+  BROWSER_APPROVALS,
+  PENDING_LOGINS,
+  SAVE_KEY,
+] as const;
+/** Ağ sırları: doğrulamasız okunan depoda (kasa kilitliyken eşitleme için). */
+const NETWORK_SECRETS = 'ag-sirlari';
+
+const INITIAL_STATE: AppState = {
+  phase: 'loading',
+  recordCount: 0,
+  unlockMethod: 'none',
+  unlockReadiness: UNLOCK_READY,
+  records: [],
+  icons: {},
+  devices: [],
+  newDevices: [],
+  savedLoginQuestions: [],
+  sync: { kind: 'alone', pendingCount: 0 },
+  settings: DEFAULT_SETTINGS,
+  networkSupported: false,
+  cloudIssues: {},
+  driveSupported: false,
+  selfRemoved: false,
+  leaving: false,
+  busy: 0,
+};
+
+/**
+ * Uygulamanın tek giriş noktası: kasa kurulumu, kilit, kayıtlar, cihazlar, eşleştirme ve eşitleme.
+ * Açık (deşifre edilmiş) veri sadece bellekte durur; kilitlenince bırakılır. Arayüz durumu subscribe/getState
+ * ile izler (useSyncExternalStore) ve sadece bu sınıfın metotlarını çağırır.
+ */
+export class VaultApp {
+  private state: AppState = INITIAL_STATE;
+  private readonly listeners = new Set<() => void>();
+  private readonly now: () => number;
+  private records: StorageRecordStore;
+  private registry: StorageRegistryStore;
+  private session?: Session;
+  /**
+   * Geri alınabilen güncellemeler (inceleme bulguları H11, H16): kaydın önceki hali şifreli (yerel anahtarla, depodaki
+   * gibi) ve yeni halin damgası, yalnız bellekte ve UNDO_WINDOW_MS boyunca; kilitte silinir. Kullanıcının kararı: eski
+   * parola kasada saklanmaz.
+   */
+  private readonly undoable = new Map<string, { before: StoredRecord; afterHlc: string; until: number }>();
+  /** Silinen kayıtların önceki hali, şifreli (silmeyi geri almak için: restoreRecord); kilitte silinir. */
+  private readonly deletedRecords = new Map<string, StoredRecord>();
+  /**
+   * Bekleyen girişlerin sorularına kullanıcının cevapları, kutudaki öğenin kimliğiyle (inceleme bulgusu H11): yalnız
+   * bellekte, kilitte silinir. Giriş kasaya yazılınca kutudan çıkar; uygulama arada kapanırsa kutuda kalır, yeniden sorulur.
+   */
+  private readonly loginAnswers = new Map<string, PendingLoginAnswer>();
+  /** "Şimdi değil" denen sorular: bu kilit açılışında yeniden sorulmaz; giriş kutuda bekler, sonraki açılışta sorulur. */
+  private readonly postponedLogins = new Set<string>();
+  /** Ağ: kasa kilitliyken de çalışır (mektup alışverişi), kasa açılınca oturuma bağlanır. */
+  private link?: SyncCoordinator;
+  private post: PostOffice;
+  private secretsQueue: Promise<void> = Promise.resolve();
+  /** Bekleyen geçiş anahtarları sırayla işlenir: kilit açılışı ve öne gelme aynı anahtarı iki kez kayda yazmasın. */
+  private passkeyQueue: Promise<void> = Promise.resolve();
+  private loginQueue: Promise<void> = Promise.resolve();
+  private stopEngineWatch?: () => void;
+  /** Eşlerle son eşitleme: ilk gerektiğinde depodan okunur (kasa kilitliyken de), seyrek yazılır. */
+  private syncMeta?: Record<string, PeerSyncInfo>;
+  private syncMetaDirty = false;
+  /** Yazılmamış bilgide yeni eş, ulaşılan HLC ya da yol değişikliği var: en geç SYNC_INFO_MS içinde yazılır. */
+  private syncMetaUrgent = false;
+  private syncMetaWrittenAt = -Infinity;
+  private syncMetaTimer?: ReturnType<typeof setTimeout>;
+  /** Arayüz yenilemeleri sırayla çalışır: geç başlayan erken bitip eski durumu yazmaz. */
+  private renderQueue: Promise<void> = Promise.resolve();
+  private renderRequested = false;
+  private lastActivity: number;
+  private idleTimer?: ReturnType<typeof setInterval>;
+  private clipboardTimer?: ReturnType<typeof setTimeout>;
+  /** Panoda silinmeyi bekleyen parola ya da kod (süre dolunca ya da kilitte silinir, sonra bırakılır). */
+  private copied?: string;
+  private pairingTimer?: ReturnType<typeof setTimeout>;
+  /** Davet girişimi: eşleştirme durunca artar; doğrulama bitince yalnız en son girişim daveti açar. */
+  private pairingAttempt = 0;
+  /** Süren kimlik doğrulaması: aynı anda gelen davet çağrıları tek pencereyi paylaşır. */
+  private pairingAuth?: Promise<void>;
+  private decision?: (accept: boolean) => void;
+  private joinAbort?: AbortController;
+  /** Kasa açıkken bellekte; kilitlenince bırakılır. */
+  private iconEntries: SiteIconCache = {};
+  /** Google Drive posta kutusu (isteğe bağlı; kullanıcı bağlanınca açılır). */
+  private readonly drive: DriveCloudPostService;
+  /** Eşitleme turunun aralığı; testler kısaltır (SyncCoordinatorOptions.tickMs). */
+  private readonly tickMs?: number;
+  /** Kendini çıkarmanın en uzun beklemesi (LEAVE_WAIT_MS); testler kısaltır. */
+  private readonly leaveWaitMs: number;
+  /** Yedeğin tur sayısı (testte sabit); verilmezse cihazda ölçülür (calibrateBackupIterations). */
+  private readonly backupIterations?: () => Promise<number>;
+  /**
+   * ML-KEM-768'i çalıştıran arka uç: WebCrypto, değilse platformunki (iPhone'da CryptoKit), hiçbiri yoksa yok (3.14).
+   * Her açılışta seçilir: motor desteği gelince kendiliğinden WebCrypto'ya geçilir. Testler desteklemeyen cihazı taklit eder.
+   */
+  private readonly kemBackend: () => Promise<KemBackend | undefined>;
+  /** ML-DSA-65'i çalıştıran arka uç (3.14): ML-KEM'inki gibi seçilir; yoksa cihaz klasik imzayla sürer. */
+  private readonly dsaBackend: () => Promise<DsaBackend | undefined>;
+
+  constructor(
+    private readonly platform: VaultPlatform,
+    options: {
+      now?: () => number;
+      mlKem?: boolean;
+      mlDsa?: boolean;
+      tickMs?: number;
+      webKem?: KemBackend;
+      webDsa?: DsaBackend;
+      backupIterations?: () => Promise<number>;
+      leaveWaitMs?: number;
+    } = {}
+  ) {
+    this.now = options.now ?? Date.now;
+    this.tickMs = options.tickMs;
+    this.leaveWaitMs = options.leaveWaitMs ?? LEAVE_WAIT_MS;
+    this.backupIterations = options.backupIterations;
+    const { mlKem, mlDsa } = options;
+    this.kemBackend = mlKem === false ? async () => undefined : () => chooseKemBackend(platform.kem, options.webKem);
+    this.dsaBackend = mlDsa === false ? async () => undefined : () => chooseDsaBackend(platform.dsa, options.webDsa);
+    this.lastActivity = this.now();
+    this.records = new StorageRecordStore(platform.storage, this.key('kayitlar'));
+    this.registry = new StorageRegistryStore(platform.storage, this.key('cihaz-listesi'));
+    this.post = new PostOffice(platform.storage, this.key('giden'), this.key('gelen'), this.now);
+    this.drive = new DriveCloudPostService(platform.drive);
+    // Servis bekleyen kayıt ekledi: kasa açıksa hemen yazılır, kilitliyse kilit açılınca
+    platform.autofill?.onLoginsPending?.(() => void this.applyPendingLogins());
+  }
+
+  readonly getState = (): AppState => this.state;
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  // --- Açılış, kurulum ve kilit ---
+
+  async start(): Promise<void> {
+    try {
+      // Dil önce: kilidin hazır olmama sebebini masaüstünün ana süreci bu dilde yazar (AGENTS.md 16.3)
+      const settings = normalizeSettings(await this.readJson<AppSettings>('ayarlar'));
+      // Ekran koruması (Android; inceleme bulgusu H21): uygulama korumalı açılır, ayar izin veriyorsa kasa kilitliyken de
+      // kalkar. Bildirilemezse korumalı kalır
+      if (this.platform.screenCapture.isSupported()) void this.platform.screenCapture.setAllowed(settings.allowScreenCapture).catch(() => undefined);
+      // Güncellemeyi kendiliğinden denetleme (masaüstü): ana süreç bu bildirilene kadar GitHub'a kendiliğinden bağlanmaz
+      this.applyUpdateCheck(settings.autoUpdateCheck);
+      await this.applyLanguage(settings.language);
+      const [profile, unlockMethod, unlockReadiness, driveAvailable] = await Promise.all([
+        this.readJson<DeviceProfile>('cihaz'),
+        this.platform.secrets.unlockMethod().catch((): UnlockMethod => 'none'),
+        this.readUnlockReadiness(),
+        // Drive'ın istediği sistem hizmeti yoksa ayar hiç görünmez (DriveTransport.isAvailable)
+        this.platform.drive.isSupported() ? this.platform.drive.isAvailable().catch(() => true) : Promise.resolve(false),
+      ]);
+      const base = {
+        settings,
+        unlockMethod,
+        unlockReadiness,
+        networkSupported: this.platform.network.isSupported(),
+        driveSupported: this.platform.network.isSupported() && driveAvailable,
+        error: undefined,
+      };
+      if (!profile) {
+        this.setState({ ...base, phase: 'setup' });
+        return;
+      }
+      this.setState({ ...base, phase: 'locked', self: profile.self, recordCount: await this.countRecords() });
+      await this.startLockedNetwork(profile.self.deviceId);
+      if (base.settings.driveSync) void this.refreshDriveAccount();
+    } catch (error) {
+      // Okunamayan depo kurulum ekranına düşürülmez: düşseydi yeni kasa eskisinin üstüne yazılırdı
+      this.setState({ phase: 'failed', error: messageOf(error, t('Bu cihazdaki kasa okunamadı.')) });
+    }
+  }
+
+  /**
+   * Ayarın dili: arayüz (`src/i18n/locale.ts`) ve platformun yerel parçaları (masaüstünde ana sürecin menüleri ve sistem
+   * pencereleri). Yerel parçaya bildirilemezse arayüz yine o dildedir.
+   */
+  private async applyLanguage(mode: LanguageMode): Promise<void> {
+    const locale = setLanguage(mode);
+    await this.platform.device.applyLocale(locale).catch(() => undefined);
+  }
+
+  /** Güncellemeyi kendiliğinden denetleme ayarı ana sürece; bildirilemezse kendiliğinden denetlenmez. */
+  private applyUpdateCheck(enabled: boolean): void {
+    void this.platform.updates?.setAutoCheck(enabled).catch(() => undefined);
+  }
+
+  defaultDeviceName(): Promise<string> {
+    return this.platform.device.defaultName();
+  }
+
+  /**
+   * Kilidi açacak doğrulamanın durumunu yeniden sorar: kurulum ve kilit ekranı açılınca, kullanıcı sistem ayarından
+   * dönünce. Değişmediyse durum yayınlanmaz.
+   */
+  async recheckUnlock(): Promise<UnlockReadiness> {
+    const unlockReadiness = await this.readUnlockReadiness();
+    if (JSON.stringify(unlockReadiness) !== JSON.stringify(this.state.unlockReadiness)) this.setState({ unlockReadiness });
+    return unlockReadiness;
+  }
+
+  /** Doğrulamanın kurulduğu sistem ayarı (UnlockReadiness.setupAction). */
+  openUnlockSetup(): Promise<void> {
+    return this.platform.secrets.openUnlockSetup();
+  }
+
+  private readUnlockReadiness(): Promise<UnlockReadiness> {
+    // Sorulamadıysa kurulum engellenmez: kilit açılırken platform sebebini söyler
+    return this.platform.secrets.unlockReadiness().catch(() => UNLOCK_READY);
+  }
+
+  /**
+   * Kasa kurulmadan ve bir kasaya katılmadan önce: doğrulama kurulu değilse durur, cihaza bir şey yazılmaz. Kurulsaydı
+   * ilk kilitten sonra açılamazdı (ana parola yok, sırlar doğrulamasız verilmez).
+   */
+  private async requireUnlockReady(): Promise<void> {
+    const readiness = await this.recheckUnlock();
+    // Hazır olmama sebebi platformun metnidir, o anki dilde (masaüstünde ana süreç çevirir)
+    if (!readiness.ready) throw readiness.message ? UserError.text(readiness.message) : new UserError('Bu cihazda kilidi açacak doğrulama kurulu değil.');
+  }
+
+  /** backup: bütün cihazlar kaybolduysa kasa şifreli yedekten kurulur (readBackup ile açılmış içerik). */
+  createVault(name: string, backup?: BackupContents): Promise<void> {
+    return this.track(async () => {
+      this.requirePhase('setup');
+      await this.requireUnlockReady();
+      const keys = await createKeys(cleanName(name), this.platform.device.platform());
+      await this.saveKeys(keys);
+      await this.openSession(keys);
+      if (backup) await this.writeBackup(backup);
+    });
+  }
+
+  /**
+   * Kullanıcıyı doğrular (biyometri / cihaz parolası) ve kasayı açar. Anahtarlar kaybolduysa (SecretLostError ya da
+   * depoda yok) bu durumda yazılır (keysLost): kilit ekranı ne olduğunu söyler ve kasayı silmeyi önerir.
+   */
+  unlock(): Promise<void> {
+    return this.track(async () => {
+      this.requirePhase('locked');
+      let raw: string | null;
+      try {
+        raw = await this.platform.secrets.load(this.key('anahtarlar'), t(UNLOCK_REASON));
+      } catch (error) {
+        // Platformun iletisi kataloğun anahtarıysa o anki dilde (masaüstünde ana süreç anahtarı gönderir); değilse olduğu gibi
+        if (error instanceof SecretLostError) this.setState({ keysLost: messageOf(error) });
+        throw error;
+      }
+      if (!raw) {
+        this.setState({ keysLost: t(KEYS_MISSING) });
+        throw new SecretLostError(KEYS_MISSING);
+      }
+      await this.openSession(parseKeys(raw));
+    });
+  }
+
+  lock(): void {
+    const session = this.session;
+    if (!session) return;
+    this.session = undefined;
+    // Panoda bekleyen parola ve kod kilitte silinir (inceleme bulgusu H6); kullanıcı arada başka bir şey kopyaladıysa kalır
+    this.clearClipboard();
+    this.stopEngineWatch?.();
+    this.stopEngineWatch = undefined;
+    session.sorted = undefined;
+    // Geri alınabilen güncellemelerin ve silinen kayıtların önceki halleri de (şifreli) bellekten çıkar
+    this.undoable.clear();
+    this.deletedRecords.clear();
+    // Bekleyen girişlerin cevapları da: girişler kutuda mühürlü kalır, sonraki açılışta yeniden sorulur
+    this.loginAnswers.clear();
+    this.postponedLogins.clear();
+    void this.flushSyncInfo();
+    clearInterval(this.idleTimer);
+    this.stopPairing();
+    void this.afterLock(session.coordinator);
+    this.iconEntries = {};
+    this.setState({
+      phase: 'locked',
+      records: [],
+      icons: {},
+      devices: [],
+      newDevices: [],
+      savedLoginQuestions: [],
+      pairing: undefined,
+      sync: { kind: 'alone', pendingCount: 0 },
+    });
+  }
+
+  /** Uygulama öne geldi: arka planda gelen mektuplar ve iCloud kutusu beklemeden işlenir. */
+  onForeground(): void {
+    this.checkIdle();
+    if (!this.session) return;
+    void this.link?.openInbox();
+    void this.link?.pumpCloud(true);
+    // Uygulama arka plandayken başka bir uygulamada oluşturulan geçiş anahtarı ya da kaydedilen parola
+    void this.applyPendingPasskeys();
+    void this.applyPendingLogins();
+  }
+
+  /** Kullanıcı etkinliği: otomatik kilit sayacını sıfırlar. */
+  touch(): void {
+    this.lastActivity = this.now();
+  }
+
+  /** Hareketsizlik süresi dolduysa kilitler (zamanlayıcıdan ve uygulama öne gelince çağrılır). */
+  checkIdle(): void {
+    const minutes = this.state.settings.autoLockMinutes;
+    // QR gösterilirken veya onay beklenirken kilitlenmez: kullanıcı ekrana bakıyor ama dokunmuyor
+    if (!this.session || minutes === 0 || this.state.pairing) return;
+    if (this.now() - this.lastActivity >= minutes * 60_000) {
+      this.lock();
+    }
+  }
+
+  /**
+   * Bu cihazdaki kasayı ve anahtarları siler. Diğer cihazlardaki kasaya dokunmaz. Geri dönüşü yoktur (kasa yalnız bu
+   * cihazdaysa bütün kayıtlar gider): kasa açıkken de kimlik yeniden doğrulanır (anahtar deposunun okunması sorar),
+   * reddedilirse bir şey gönderilmez, bir şey silinmez. Kasa başka cihazlardaysa önce kendini onların listesinden çıkarır
+   * (leave; KASA_VE_ANAHTARLAR.md 3.16): ulaşamadıkları silmeden sonra adlarıyla söylenir (leftBehind). Anahtarlar zaten
+   * yoksa ya da sistem onları silmişse (SecretLostError) sorulacak bir şey de yoktur: kasa bu cihazda zaten açılamaz
+   * (kilit ekranından çıkış yolu, keysLost); imzalayamaz, kendini çıkarmaz. Silmeden sonra cihazda kasadan hiçbir şey
+   * kalmaz (cihaz ayarları kalır): geç biten ağ işi de silinen depoları yeniden yazamaz.
+   */
+  resetDevice(): Promise<void> {
+    return this.track(async () => {
+      const keys = await this.platform.secrets.load(this.key('anahtarlar'), t(RESET_REASON)).catch((error: unknown) => {
+        if (!(error instanceof SecretLostError)) throw error;
+        return null;
+      });
+      const leftBehind = keys && this.session ? await this.leave(this.session) : undefined;
+      // Bekleyen eşitleme bilgisi yazılmasın: silinen depo yeniden oluşurdu
+      this.syncMetaDirty = false;
+      this.lock();
+      const link = this.link;
+      this.link = undefined;
+      // Sıradaki mektuplar mühürlenip kutuya girsin: silinen kutu sonradan yeniden yazılmasın
+      await link?.detach();
+      await link?.stop();
+      // Yolda kalan ağ işi (yavaş cevap veren eş) kutuları ve ağ sırlarını silindikten sonra yeniden yazmasın
+      await this.post.close();
+      await this.secretsQueue;
+      await this.platform.secrets.remove(this.key('anahtarlar'));
+      await this.platform.secrets.remove(this.key(NETWORK_SECRETS)).catch(() => undefined);
+      await Promise.all(STORAGE_NAMES.map((name) => this.platform.storage.removeItem(this.key(name))));
+      // Cihaz başkasına verilebilir: Google Drive izni geri alınır (Drive'ı kullanma ayarı da kapanır), onaylı tarayıcılar
+      // unutulur; yeni kasa önceki sahibinin hesabıyla ve tarayıcı güvenleriyle başlamaz (1 Aralık 2026'da Windows'ta ikisi
+      // de kalmıştı). Ağ yoksa ya da takılırsa silme beklemez; yerel belirteç ağdan önce silinir (masaüstü).
+      await this.updateSettings({ driveSync: false }).catch(() => undefined);
+      await Promise.race([
+        Promise.all([this.platform.drive.disconnect().catch(() => undefined), this.platform.extensionLink?.resetClients().catch(() => undefined)]),
+        new Promise((resolve) => setTimeout(resolve, LEAVE_CLEANUP_MS)),
+      ]);
+      this.records = new StorageRecordStore(this.platform.storage, this.key('kayitlar'));
+      this.registry = new StorageRegistryStore(this.platform.storage, this.key('cihaz-listesi'));
+      this.post = new PostOffice(this.platform.storage, this.key('giden'), this.key('gelen'), this.now);
+      clearTimeout(this.syncMetaTimer);
+      this.syncMetaTimer = undefined;
+      this.syncMeta = undefined;
+      this.syncMetaDirty = false;
+      this.syncMetaUrgent = false;
+      this.syncMetaWrittenAt = -Infinity;
+      this.setState({
+        phase: 'setup',
+        self: undefined,
+        recordCount: 0,
+        selfRemoved: false,
+        cloudIssues: {},
+        driveAccount: undefined,
+        keysLost: undefined,
+        leftBehind,
+      });
+    });
+  }
+
+  /** Kurulum ekranındaki "şu cihazlara bildirilemedi" notu kapatıldı. */
+  dismissLeftBehind(): void {
+    this.setState({ leftBehind: undefined });
+  }
+
+  /**
+   * Kendini çıkarma (KASA_VE_ANAHTARLAR.md 3.16): silmeden önce diğer cihazlara bu cihazı listeden çıkaran imzalı işlem
+   * gider (SyncEngine.sealLeave, SyncCoordinator.leave). Kasa önce ağdan bırakılır: ayrılış bu cihazda uygulanmaz, tur onu
+   * geri getirmesin. Ulaşılamayan cihazlar adlarıyla döner; adlar şimdi alınır (silince liste de gider), yalnız gösterilir.
+   * Listede başka cihaz yoksa ya da bu cihaz zaten çıkarılmışsa bir şey gönderilmez.
+   */
+  private async leave(session: Session): Promise<LeftBehind | undefined> {
+    const { engine, coordinator, identity } = session;
+    if (engine.registry.isSelfRemoved()) return undefined;
+    const peers = engine.registry.trustedPeers();
+    if (peers.length === 0) return undefined;
+    this.setState({ leaving: true });
+    let unreached: string[];
+    try {
+      const { op, letters } = await engine.sealLeave();
+      await coordinator.detach();
+      unreached = await coordinator.leave(letters, op.opId, this.leaveWaitMs);
+      // Bu cihazın bulut kutusu (Drive'daki okur işareti dahil) da silinir; olmazsa kalır, mektuplar zaten açılamaz
+      await Promise.race([coordinator.forget(identity.deviceId), new Promise((resolve) => setTimeout(resolve, LEAVE_CLEANUP_MS))]);
+    } catch {
+      unreached = peers.map((peer) => peer.deviceId);
+    } finally {
+      this.setState({ leaving: false });
+    }
+    if (unreached.length === 0) return undefined;
+    const missing = new Set(unreached);
+    return {
+      self: identity.publicInfo.name,
+      devices: peers
+        .filter((peer) => missing.has(peer.deviceId))
+        .map((peer) => peer.name)
+        .sort((a, b) => a.localeCompare(b, 'tr')),
+      someReached: missing.size < peers.length,
+    };
+  }
+
+  /**
+   * Anahtarları kaybolan kasa (keysLost), silmeden önce: kasanın durduğu diğer cihazlar (ağ sırlarındaki eşler) ve bu
+   * cihazın kendi değişikliklerinden henüz hiçbir yere gitmemiş olanlar. Anahtar gerekmez: kayıtların kimliği ve HLC'si,
+   * giden kutusu ve eşitleme bilgisi açıktır, ağ sırları doğrulamasız okunur. Kayıtlar bu cihazda zaten açılamaz; silmek
+   * yalnız giden kutusundaki, diğer cihazlara mühürlü mektupları götürür (kilitli ağ onları yine bırakabilir).
+   * Diğer cihazlar ancak ağ sırlarından bilinir: açılamıyorsa (masaüstünde kasa anahtarlarıyla aynı anahtarla şifreli:
+   * anahtar zinciri, DPAPI ya da anahtarlık sıfırlandı), yoksa ya da bozuksa devices yoktur (bilinmiyor; kasa kurulunca
+   * yazılırlar). O zaman mektuplar da gidemez: eşleri bulacak anahtarlar yok.
+   */
+  async lostVaultInfo(): Promise<{ devices?: string[]; unsent: number }> {
+    const selfId = this.state.self?.deviceId;
+    if (!selfId) return { unsent: 0 };
+    const raw = await this.platform.secrets.loadBackground(this.key(NETWORK_SECRETS)).catch(() => null);
+    const secrets = parseSecrets(raw, selfId);
+    if (!secrets) return { unsent: 0 };
+    const peers = secrets.peers.map((peer) => peer.info);
+    if (peers.length === 0) return { devices: [], unsent: 0 };
+    const [stored, transit, meta] = await Promise.all([this.records.getAll(), this.post.inTransit(), this.syncInfo()]);
+    const reaches = peers.map((info) => ({
+      info,
+      selfId,
+      through: meta[info.deviceId]?.through,
+      waiting: transit[info.deviceId] ?? { inbox: {}, cloud: {}, outbox: {} },
+    }));
+    return {
+      devices: peers.map((info) => info.name).sort((a, b) => a.localeCompare(b, 'tr')),
+      unsent: onlyHere(selfId, reaches, stored),
+    };
+  }
+
+  // --- Kayıtlar ---
+
+  /**
+   * Kaydın tam içeriği (ayrıntıda parolayı göstermek, düzenleme formu, eklentinin doldurması): yalnız o kayıt çözülür.
+   * Çağıran içeriği kısa süre tutar (form kapanınca bırakır); bellekte duran liste bilgisidir (state.records).
+   */
+  async revealRecord(id: string): Promise<RecordPayload> {
+    return this.readRecord(this.requireSession(), id);
+  }
+
+  /**
+   * Kayıtların tam içeriği, yalnız istenenler (Chrome eklentisinin kaydetme kararı: sitenin kayıtlarının parolası formdaki
+   * parolayla karşılaştırılır). Olmayan ya da okunamayan kayıt sonuçta yoktur.
+   */
+  async revealRecords(ids: readonly string[]): Promise<Map<string, RecordPayload>> {
+    const session = this.requireSession();
+    const result = new Map<string, RecordPayload>();
+    for (const id of new Set(ids)) {
+      const payload = await this.readRecord(session, id).catch(() => undefined);
+      if (payload) result.set(id, payload);
+    }
+    return result;
+  }
+
+  /**
+   * Kaydın alanını panoya kopyalar (copy): yalnız o kayıt çözülür, parola ve kod anahtarı arayüze gitmez. Doğrulama
+   * kodunda o anki kod kopyalanır.
+   */
+  async copyField(id: string, field: CopyKind): Promise<void> {
+    const { data } = await this.readRecord(this.requireSession(), id);
+    const text = field === 'otp' ? (await this.codeOf(data)).code : field === 'username' ? data.kullaniciAdi : data.parola;
+    if (!text) throw new UserError(field === 'password' ? 'Bu hesapta parola yok.' : 'Kayıt bulunamadı.');
+    await this.copy(text, field);
+  }
+
+  /** Kaydın o anki doğrulama kodu (Kodlar ekranı, ayrıntı, eklenti): anahtar VaultApp'ten çıkmaz. */
+  async currentCode(id: string): Promise<CurrentCode> {
+    return this.codeOf((await this.readRecord(this.requireSession(), id)).data);
+  }
+
+  /**
+   * Kaydı yazar: id yoksa yeni kayıt; varsa değişiklik (RecordEdit) kaydın tam içeriği üzerine motorun sırasında uygulanır,
+   * kayıt arada silindiyse yazılmaz (Kayıt bulunamadı). undoable: güncellemenin önceki hali birkaç dakika geri alınabilir
+   * (undoUpdate). Dışarıdan gelen güncellemeler içindir: Chrome eklentisinin "Güncelle"si, Android'de otomatik doldurmanın
+   * kaydetmesi (inceleme bulguları H11, H16). Yeni kayıtta geri alınacak bir şey yoktur.
+   */
+  saveRecord(edit: RecordEdit, id?: string, options: { undoable?: boolean } = {}): Promise<string> {
+    return this.track(async () => {
+      const session = this.requireSession();
+      const lastUpdated = new Date(this.now()).toISOString();
+      const { records, previous } = await this.rewrite(session, id === undefined ? [] : [id], (current) => {
+        const full = id === undefined ? undefined : current.get(id)?.payload;
+        if (id !== undefined && !full) throw new UserError('Kayıt bulunamadı.');
+        // v4 simgeyi kayıtta tutmaz (siteIcons.ts): v3'ün simge alanı kaydedilirken atılır
+        const { favicon: _legacy, ...metadata } = edit.metadata ?? full?.metadata ?? {};
+        const data = { ...(full?.data ?? { kullaniciAdi: '', parola: '' }), ...edit.data } as ParolaData;
+        return [{ ...(id !== undefined && { id }), payload: { data, metadata: { ...metadata, lastUpdated } } }];
+      });
+      await this.refresh();
+      const [record] = records;
+      const before = previous.get(record.id);
+      if (options.undoable && before) this.rememberUndo(record.id, before, record.hlc);
+      session.coordinator.changed();
+      return record.id;
+    });
+  }
+
+  /** Güncellemenin önceki hali (şifreli) ve yeni halin damgası, geri almak için (saveRecord › undoable). */
+  private rememberUndo(id: string, before: StoredRecord, afterHlc: string): void {
+    this.undoable.set(id, { before, afterHlc, until: this.now() + UNDO_WINDOW_MS });
+  }
+
+  /** Kaydın son güncellemesi hâlâ geri alınabilir mi: süre dolmadı ve kayıt o günden beri değişmedi. */
+  canUndoUpdate(id: string): boolean {
+    const entry = this.undoable.get(id);
+    return entry !== undefined && entry.until > this.now() && this.session?.engine.summaryOf(id)?.hlc === entry.afterHlc;
+  }
+
+  /**
+   * Son güncellemeyi geri alır: kaydın önceki hali yeni bir değişiklik olarak yazılır, bütün cihazlara eşitlenir. Süre
+   * dolduysa (expired) ya da kayıt o günden beri değiştiyse (changed; başka bir cihazdan da) bir şey yazılmaz: sonraki
+   * değişiklik ezilmez.
+   */
+  undoUpdate(id: string): Promise<'undone' | 'expired' | 'changed'> {
+    return this.track(async () => {
+      const session = this.requireSession();
+      const entry = this.undoable.get(id);
+      this.undoable.delete(id);
+      if (!entry || entry.until <= this.now()) return 'expired';
+      let outcome = 'undone' as 'undone' | 'changed';
+      await this.rewrite(session, [id], async (current) => {
+        if (current.get(id)?.hlc !== entry.afterHlc) {
+          outcome = 'changed';
+          return [];
+        }
+        const before = normalizeParolaPayload((await session.cipher.decryptRecord<RecordPayload>(entry.before)).payload as RecordPayload);
+        const { favicon: _legacy, ...metadata } = before.metadata;
+        return [{ id, payload: { data: before.data, metadata: { ...metadata, lastUpdated: new Date(this.now()).toISOString() } } }];
+      });
+      if (outcome === 'changed') return outcome;
+      await this.refresh();
+      session.coordinator.changed();
+      return outcome;
+    });
+  }
+
+  /**
+   * Dışarıdan gelen kayıtları (Google Authenticator aktarması, tanıtım sitesinin örnek kasası) kimlikleriyle tek
+   * seferde yazar; aynı kimlik varsa günceller. Gelen son değişiklik zamanı korunur: içe aktarmak parolayı değiştirmiş
+   * sayılmaz.
+   */
+  importRecords(entries: Array<{ id: string; data: Partial<ParolaData>; metadata?: ParolaMetadata }>): Promise<void> {
+    return this.track(async () => {
+      const session = this.requireSession();
+      const now = new Date(this.now()).toISOString();
+      // Gelen kayıtta olmayan alanlar (parola, doğrulama kodu, geçiş anahtarı, bilinmeyen gizli alanlar) kasadaki kayıtta kalır
+      await this.rewrite(
+        session,
+        entries.map((entry) => entry.id),
+        (current) =>
+          entries.map(({ id, data, metadata: given }) => {
+            const full = current.get(id)?.payload;
+            const { favicon: _legacy, ...metadata } = given ?? full?.metadata ?? {};
+            return {
+              id,
+              payload: {
+                data: { ...(full?.data ?? { kullaniciAdi: '', parola: '' }), ...data } as ParolaData,
+                metadata: { ...metadata, lastUpdated: metadata.lastUpdated ?? now },
+              },
+            };
+          })
+      );
+      await this.refresh();
+      session.coordinator.changed();
+    });
+  }
+
+  /**
+   * Google Authenticator'dan okunan hesaplar, kasaya göre işaretli (authenticatorImport.ts): aynı anahtar kasada varsa
+   * hangi kayıtta olduğu. Bunun için yalnız doğrulama kodu olan kayıtlar çözülür; anahtarlar buradan çıkmaz.
+   */
+  async authenticatorAccounts(batches: MigrationBatch[]): Promise<AuthenticatorAccount[]> {
+    const records = this.state.records;
+    const withCodes = await this.revealRecords(records.filter((record) => record.otp).map((record) => record.id));
+    const keys = vaultOtpKeys([...withCodes].map(([id, payload]) => ({ id, otp: payload.data.otp })));
+    return authenticatorAccounts(batches, records, keys);
+  }
+
+  /**
+   * Şifreli yedek (AGENTS.md 3.13): silinmemiş kayıtlar kullanıcının seçtiği parolayla şifreli tek dosyada. Bütün kasa
+   * birden dışarı çıktığı için kasa açıkken de kimlik yeniden doğrulanır (anahtar deposunun okunması sorar). Dosyayı
+   * arayüz kaydettirir; açık içerik bu fonksiyondan çıkmaz.
+   */
+  createBackup(password: string): Promise<{ fileName: string; text: string; count: number }> {
+    return this.track(async () => {
+      const problem = backupPasswordProblem(password);
+      if (problem) throw new UserError(problem, { params: BACKUP_RULE_PARAMS });
+      this.requireSession();
+      await this.confirmIdentity(BACKUP_REASON);
+      const { engine, identity } = this.requireSession();
+      const records = (await listRecords(engine)).flatMap(({ id, hlc, deleted, payload }) => (deleted || !payload ? [] : [{ id, hlc, payload }]));
+      const at = this.now();
+      const { name, platform } = identity.publicInfo;
+      // Tur sayısı bu cihazda ölçülür (inceleme bulgusu H9); testler sabit, kısa bir değer verir
+      const iterations = await (this.backupIterations?.() ?? calibrateBackupIterations());
+      const text = await sealBackup({ createdAt: at, device: { name, platform }, records }, password, { iterations });
+      return { fileName: backupFileName(at), text, count: records.length };
+    });
+  }
+
+  /** Yedek dosyasını açar (parolanın yavaş türetilmesi sürerken meşgul gösterilir); kasaya bir şey yazılmaz. */
+  readBackup(text: string, password: string): Promise<BackupContents> {
+    return this.track(() => openBackup(text, password));
+  }
+
+  /**
+   * Yedeğin bu kasaya ne yapacağı; geri yüklemeden önce gösterilir. Kasa henüz kurulmadıysa her kayıt eklenir. Aynı içerik
+   * tam içeriklerle karşılaştırılır: kasa bunun için çözülür (yedek de bütün kasayı açık taşır), sonuç parola taşımaz.
+   */
+  async restorePlan(contents: BackupContents): Promise<RestorePlan> {
+    return restorePlan(contents, this.session ? await listRecords(this.session.engine) : []);
+  }
+
+  /**
+   * Yedeği kasaya katar (restorePlan): kasada olmayan kayıtlar eklenir, kasadaki daha yeni değişiklik ezilmez. Yazılan
+   * kayıtlar yeni değişiklik olarak diğer cihazlara eşitlenir; son değişiklik zamanı yedekteki gibi kalır.
+   */
+  restoreBackup(contents: BackupContents): Promise<{ added: number; updated: number }> {
+    return this.track(() => this.writeBackup(contents));
+  }
+
+  /** Cihazın simge önbelleği (site → simge ve son kontrol); kasa kilitliyken boş. */
+  iconCache(): SiteIconCache {
+    return { ...this.iconEntries };
+  }
+
+  /**
+   * Simgeleri yazar (null: siteyi önbellekten siler); önbellek kasa anahtarıyla şifreli saklanır, eşitlenmez. Site
+   * simgeleri kapalıyken (settings.siteIcons, 3.11) hiçbir şey yazılmaz: Chrome eklentisinin gönderdiği simge de.
+   */
+  async saveIcons(updates: Record<string, SiteIconEntry | null>): Promise<void> {
+    const session = this.session;
+    if (!session || !this.state.settings.siteIcons) return;
+    const next = { ...this.iconEntries };
+    for (const [site, entry] of Object.entries(updates)) {
+      if (entry === null) delete next[site];
+      else next[site] = { checkedAt: entry.checkedAt, ...(isIcon(entry.icon) && { icon: entry.icon }) };
+    }
+    const blob = await session.cipher.encryptBlob(ICON_STORE, { v: ICON_CACHE_VERSION, sites: next });
+    if (this.session !== session || !this.state.settings.siteIcons) return;
+    this.iconEntries = next;
+    await this.writeJson(ICON_STORE, blob);
+    // Yazılırken simgeler kapatıldıysa (forgetIcons) bu yazma da geri alınır
+    if (!this.state.settings.siteIcons) {
+      await this.platform.storage.removeItem(this.key(ICON_STORE));
+      return;
+    }
+    this.setState({ icons: iconsOf(next) });
+  }
+
+  /**
+   * Site simgeleri kapatıldı (3.11): bu cihazın simge önbelleği bellekten ve depodan silinir, kayıtlarda baş harf görünür.
+   * Açılınca simgeler sitelerden yeniden alınır (siteIcons.ts › connectSiteIcons).
+   */
+  private async forgetIcons(): Promise<void> {
+    this.iconEntries = {};
+    this.setState({ icons: {} });
+    await this.platform.storage.removeItem(this.key(ICON_STORE));
+  }
+
+  /**
+   * Geçiş anahtarını başka kayda taşır (passkeyMove): hedef anahtarla, kaynak anahtarsız yazılır ya da (anahtardan başka
+   * şeyi yoksa) silinir; ikisi de yeni değişiklik olarak eşitlenir. Önce hedef yazılır: arada kalınırsa anahtar iki kayıtta
+   * olur, kaybolmaz.
+   */
+  movePasskey(fromId: string, toId: string): Promise<void> {
+    return this.track(async () => {
+      const session = this.requireSession();
+      if (fromId === toId) throw new UserError('Geçiş anahtarı aynı kayda taşınamaz.');
+      const lastUpdated = new Date(this.now()).toISOString();
+      const stamp = (payload: RecordPayload) => ({ data: payload.data, metadata: { ...payload.metadata, lastUpdated } });
+      await this.rewrite(session, [fromId, toId], (current) => {
+        const from = current.get(fromId)?.payload;
+        const to = current.get(toId)?.payload;
+        if (!from || !to) throw new UserError('Kayıt bulunamadı.');
+        const { target, source } = passkeyMove(from, to);
+        return [{ id: toId, payload: stamp(target) }, source ? { id: fromId, payload: stamp(source) } : { id: fromId, deleted: true as const }];
+      });
+      await this.refresh();
+      session.coordinator.changed();
+    });
+  }
+
+  /**
+   * Geçiş anahtarı taşınınca kaynak kayıt silinecek mi (anahtardan başka bir şeyi yok: passkeyMove): pencere önceden
+   * söyler. İki kaydın tam içeriği yalnız bunun için çözülür, arayüze yalnız sonuç gider.
+   */
+  async movePasskeyRemovesSource(fromId: string, toId: string): Promise<boolean> {
+    const session = this.requireSession();
+    const [from, to] = [await this.readRecord(session, fromId), await this.readRecord(session, toId)];
+    return passkeyMove(from, to).source === undefined;
+  }
+
+  /**
+   * Kaydı siler. Önceki hali şifreli olarak bellekte kalır (kilide kadar): silme geri alınabilir (restoreRecord). Okunamayan
+   * (bozulmuş) kayıt da silinir.
+   */
+  deleteRecord(id: string): Promise<void> {
+    return this.track(async () => {
+      const session = this.requireSession();
+      this.undoable.delete(id);
+      const { records, previous } = await this.rewrite(session, [id], (current) => (current.has(id) ? [{ id, deleted: true as const }] : []));
+      const before = previous.get(id);
+      if (before) this.deletedRecords.set(id, before);
+      if (records.length === 0) await session.engine.remove(id);
+      await this.refresh();
+      session.coordinator.changed();
+    });
+  }
+
+  /**
+   * Silmeyi geri alır (kayıt ayrıntısındaki "Geri al"): kayıt aynı kimlikle, silmeden yeni bir değişiklik olarak yazılır;
+   * silme başka cihazlara ulaştıysa onlarda da geri gelir ("son yazan kazanır"). İçerik silinmeden önceki halidir (bellekte
+   * şifreli duran), son değişiklik zamanı da: parola değişmedi. Kayıt arada başka yoldan geri geldiyse yazılmaz.
+   */
+  restoreRecord(id: string): Promise<void> {
+    return this.track(async () => {
+      const session = this.requireSession();
+      const before = this.deletedRecords.get(id);
+      if (!before) throw new UserError('Kayıt bulunamadı.');
+      const payload = normalizeParolaPayload((await session.cipher.decryptRecord<RecordPayload>(before)).payload as RecordPayload);
+      const { favicon: _legacy, ...metadata } = payload.metadata;
+      await this.rewrite(session, [id], (current) => (current.has(id) ? [] : [{ id, payload: { data: payload.data, metadata } }]));
+      this.deletedRecords.delete(id);
+      await this.refresh();
+      session.coordinator.changed();
+    });
+  }
+
+  /**
+   * Panoya kopyalar. Parola ve doğrulama kodu ayarlardaki süre dolunca panodan silinir; süre platforma da verilir: iPhone'da
+   * uygulama arka plandayken sayaç durur, pano süresi dolunca işletim sistemi siler. İkisi diğer cihazların panosuna geçmez.
+   */
+  async copy(text: string, kind: CopyKind): Promise<void> {
+    const seconds = this.state.settings.clipboardClearSeconds;
+    const clearAfterSeconds = kind !== 'username' && seconds > 0 ? seconds : undefined;
+    try {
+      await this.platform.clipboard.write(text, { localOnly: kind !== 'username', clearAfterSeconds });
+    } catch (cause) {
+      // Sebep (tarayıcının, yerel katmanın İngilizce iletisi) günlüğe gider (inceleme bulgusu A7)
+      throw new UserError('Panoya kopyalanamadı.', { cause });
+    }
+    clearTimeout(this.clipboardTimer);
+    this.copied = clearAfterSeconds ? text : undefined;
+    if (clearAfterSeconds) {
+      this.clipboardTimer = setTimeout(() => this.clearClipboard(), clearAfterSeconds * 1000);
+    }
+  }
+
+  /** Panoda bekleyen parola ya da kod hâlâ duruyorsa silinir; metin bellekten bırakılır. */
+  private clearClipboard(): void {
+    clearTimeout(this.clipboardTimer);
+    const text = this.copied;
+    this.copied = undefined;
+    if (text !== undefined) void this.platform.clipboard.clearIfUnchanged(text).catch(() => undefined);
+  }
+
+  // --- Cihazlar ve eşitleme ---
+
+  /**
+   * Cihazı listeden çıkarır. together: onunla birlikte çıkarılacaklar (çıkarma penceresinde seçilen, yalnız onun
+   * üzerinden gelen cihazlar: DeviceView.dependents); bu cihaz ve listede olmayan sayılmaz. Hepsi tek değişikliktir.
+   */
+  removeDevice(deviceId: string, together: readonly string[] = []): Promise<void> {
+    return this.track(async () => {
+      const { engine, coordinator } = this.requireSession();
+      if (deviceId === engine.deviceId) {
+        throw new UserError('Bu cihaz kendini listeden çıkaramaz.');
+      }
+      const others = together.filter((id) => id !== engine.deviceId && id !== deviceId && engine.registry.isTrusted(id));
+      const removed = [deviceId, ...new Set(others)];
+      await engine.removeDevices(removed);
+      // Çıkarılan cihazların bulut kutusu kalmasın (Drive'daki okur işareti dahil)
+      for (const id of removed) await coordinator.forget(id);
+      await this.refresh();
+      coordinator.changed();
+    });
+  }
+
+  /**
+   * Google Drive'a bağlanır (kullanıcı açınca; Google'ın hesap ve izin ekranı ancak o zaman çıkar). Bu cihaz Drive
+   * kutusundan okuduğunu duyurur: diğer cihazlar evden uzaktayken mektuplarını oraya da bırakır. Bütün cihazlar aynı
+   * Google hesabıyla bağlanmalı (kutu o hesabın Drive'ındaki gizli uygulama klasöründe).
+   */
+  connectDrive(): Promise<void> {
+    return this.track(async () => {
+      const selfId = this.requireSelfId();
+      await this.platform.drive.connect();
+      await this.drive.announce(selfId).catch((cause: unknown) => {
+        throw driveConnectError(cause);
+      });
+      this.setCloudIssue('drive', undefined);
+      await this.updateSettings({ driveSync: true });
+      await this.refreshDriveAccount();
+    });
+  }
+
+  /**
+   * Google Drive bağlantısını keser: bu cihazın işareti ve Drive kutusu silinir, izin Google'da geri alınır. Gönderenler
+   * mektuplarını giden kutularında tutar; aynı ağda buluşunca yine gelir.
+   */
+  disconnectDrive(): Promise<void> {
+    return this.track(async () => {
+      const selfId = this.requireSelfId();
+      // Önce ayar: eşitleme Drive'ı bırakır, kaybolan işareti yeniden koymaz (SyncCoordinator.cloudReaders)
+      await this.updateSettings({ driveSync: false });
+      // Bağlantı zaten kopmuşsa (izin Google hesabından kaldırıldı) kutu silinemez; izin yine geri alınır
+      await this.drive.clear(selfId).catch(() => undefined);
+      await this.platform.drive.disconnect();
+      this.setCloudIssue('drive', undefined);
+      this.setState({ driveAccount: undefined });
+    });
+  }
+
+  /** Bu cihazın adını değiştirir; yeni ad eşitlemeyle diğer cihazlara gider. Ad kimlik değildir. */
+  renameDevice(name: string): Promise<void> {
+    return this.track(async () => {
+      const session = this.requireSession();
+      const identity = session.identity.withName(cleanName(name));
+      if (identity.publicInfo.name === session.identity.publicInfo.name) return;
+      // Güncel ad cihaz profilindedir (anahtar deposundaki ad kurulumdaki addır)
+      await this.writeJson('cihaz', { v: 1, self: identity.publicInfo } satisfies DeviceProfile);
+      try {
+        await session.engine.announce(identity);
+      } catch (error) {
+        await this.writeJson('cihaz', { v: 1, self: session.identity.publicInfo } satisfies DeviceProfile).catch(() => undefined);
+        throw error;
+      }
+      this.session = { ...session, identity };
+      session.coordinator.attach({ identity, engine: session.engine });
+      await this.refresh({ self: identity.publicInfo });
+      session.coordinator.changed();
+    });
+  }
+
+  async syncNow(): Promise<void> {
+    await this.requireSession().coordinator.syncNearby(true);
+  }
+
+  async updateSettings(patch: Partial<AppSettings>): Promise<void> {
+    const settings = normalizeSettings({ ...this.state.settings, ...patch });
+    const capture = patch.allowScreenCapture !== undefined && this.platform.screenCapture.isSupported() ? settings.allowScreenCapture : undefined;
+    // Ekran koruması (H21): korunurken önce bayrak, izin verilirken önce ayar; yarıda kalan iş ekranı korumasız bırakmaz
+    if (capture === false) await this.platform.screenCapture.setAllowed(false);
+    await this.writeJson('ayarlar', settings);
+    if (capture === true) await this.platform.screenCapture.setAllowed(true);
+    if (patch.language !== undefined) {
+      await this.applyLanguage(settings.language);
+      // Kilidin hazır olmama sebebi yeni dilde
+      if (!this.state.unlockReadiness.ready) this.setState({ unlockReadiness: await this.readUnlockReadiness() });
+    }
+    this.setState({ settings });
+    // Site simgeleri kapatıldı: istekler durur (siteIcons.ts ayarı her istekten önce okur), önbellek silinir
+    if (patch.siteIcons === false) await this.forgetIcons();
+    if (patch.autoUpdateCheck !== undefined) this.applyUpdateCheck(settings.autoUpdateCheck);
+    if (patch.autoSync) {
+      void this.session?.coordinator.syncNearby();
+    }
+    if (patch.icloudSync) {
+      void this.link?.pumpCloud(true);
+    }
+    if (patch.driveSync !== undefined) {
+      this.link?.cloudsChanged();
+    }
+    // Kasa kilitliyken ağ sadece otomatik eşitleme açıksa çalışır
+    if (patch.autoSync !== undefined && !this.session && this.link) {
+      if (settings.autoSync && this.link.hasPeers) void this.link.start().catch(() => undefined);
+      else void this.link.stop();
+    }
+  }
+
+  // --- Eşleştirme: QR'ı gösteren cihaz ---
+
+  /**
+   * Yeni cihaz eklemek bütün kasayı o cihaza verir: kasa açıkken de kimlik yeniden doğrulanır (yedek almak gibi; inceleme
+   * bulgusu H1). Reddedilirse davet açılmaz. Bu ekranda okutulan ters yön kodu için yeniden sorulmaz (addDeviceFromCode).
+   */
+  async startInvite(): Promise<void> {
+    const { identity, coordinator } = this.requireSession();
+    if (!coordinator.supported) {
+      throw new UserError('Bu platformda cihaz eşleştirme henüz desteklenmiyor.');
+    }
+    this.stopPairing();
+    this.setState({ pairing: undefined });
+    if (!(await this.authorizePairing(identity))) return;
+    // QR anahtarların özetini taşır: yeni cihaz bu cihazın işlemlerini ML-DSA imzasıyla ister, duyurusu yerinde olsun (3.14)
+    await this.announceKeys();
+    const session = PairingSession.create(identity, { now: this.now });
+    await coordinator.openInvite(session, { decide: (joiner, code) => this.askDecision(joiner, code) });
+    this.setState({ pairing: { role: 'inviter', stage: 'waiting', qr: session.qrPayload, expiresAt: session.expiresAt } });
+    this.pairingTimer = setTimeout(() => {
+      const pairing = this.state.pairing;
+      if (pairing?.role === 'inviter' && pairing.stage === 'waiting') {
+        void coordinator.closeInvite();
+        this.setState({ pairing: { role: 'inviter', stage: 'failed', message: t('Kodun süresi doldu.') } });
+      }
+    }, Math.max(0, session.expiresAt - this.now()));
+  }
+
+  /**
+   * Ters yön: yeni cihazın gösterdiği QR okundu (kamerası olmayan bilgisayar). Yeni cihaza QR'dan güvenilir; güvenlik kodu
+   * önce yeni cihazda onaylanır, isteği gelince bu cihaz da adını ve kodu gösterip onay ister (inceleme bulgusu H1).
+   * Kod ancak yeni cihaz bu cihazı bulup selam verince gösterilir: selamın sayısı koda girer, QR'ı gören biri kodu
+   * önceden hesaplayıp tutturamaz (inceleme bulgusu H19). Yeni cihaz başka bir teklifi seçtiyse burada kod çıkmaz.
+   * Kimlik, kod cihaz ekleme ekranında (davet açıkken, startInvite doğruladı) okutulduysa yeniden sorulmaz; değilse sorulur.
+   */
+  async addDeviceFromCode(qr: string): Promise<void> {
+    const { identity, coordinator } = this.requireSession();
+    if (!coordinator.supported) {
+      throw new UserError('Bu platformda cihaz eşleştirme henüz desteklenmiyor.');
+    }
+    const joinerCode = await parseJoinerCode(qr.trim(), { now: this.now });
+    const pairing = this.state.pairing;
+    const authorized = pairing?.role === 'inviter' && pairing.stage === 'waiting';
+    this.stopPairing();
+    if (!authorized) {
+      this.setState({ pairing: undefined });
+      if (!(await this.authorizePairing(identity))) return;
+    }
+    await this.announceKeys();
+    const session = PairingSession.forJoiner(identity, joinerCode, { now: this.now });
+    const attempt = this.pairingAttempt;
+    // Selam davet açılır açılmaz gelebilir: kod, aşama gösterilmeden geldiyse aşamayla birlikte gösterilir
+    let code: string | undefined;
+    const greeted = (joiner: DevicePublicInfo, shown: string) => {
+      code = shown;
+      const current = this.state.pairing;
+      if (attempt === this.pairingAttempt && current?.role === 'inviter' && current.stage === 'scanned' && current.code !== code) {
+        this.setState({ pairing: { ...current, code } });
+      }
+    };
+    // Selam ve istek sadece okunan QR'ın sahibinden kabul edilir (PairingSession.forJoiner)
+    await coordinator.openInvite(session, {
+      decide: (joiner, shown) => this.askDecision(joiner, shown),
+      greeted,
+    });
+    // Davet açılırken ekrandan çıkıldı ya da yeni bir girişim başladı
+    if (attempt !== this.pairingAttempt) return;
+    this.setState({
+      pairing: { role: 'inviter', stage: 'scanned', joiner: joinerCode.device, expiresAt: joinerCode.expiresAt, ...(code && { code }) },
+    });
+    this.pairingTimer = setTimeout(() => {
+      if (this.state.pairing?.role === 'inviter' && this.state.pairing.stage === 'scanned') {
+        void coordinator.closeInvite();
+        this.setState({ pairing: { role: 'inviter', stage: 'failed', message: t('Kodun süresi doldu.') } });
+      }
+    }, Math.max(0, joinerCode.expiresAt - this.now()));
+  }
+
+  /**
+   * Yeni cihaz bildirimine "Tamam" (inceleme bulgusu H1): gösterilen cihazlar bu cihazda tanınmış sayılır, bildirim bir
+   * daha çıkmaz. Yalnız gösterilenler: bu arada gelen yeni bir cihaz bildirilmeye devam eder.
+   */
+  async acknowledgeNewDevices(deviceIds: readonly string[]): Promise<void> {
+    const session = this.requireSession();
+    const added = deviceIds.filter((deviceId) => !session.known.has(deviceId));
+    if (added.length === 0) return;
+    added.forEach((deviceId) => session.known.add(deviceId));
+    await this.writeJson(KNOWN_DEVICES, { v: 1, ids: [...session.known] } satisfies KnownDevices);
+    await this.render({});
+  }
+
+  /** Güvenlik kodları aynıysa true ile onaylanır. */
+  confirmPairing(accept: boolean): void {
+    this.decision?.(accept);
+  }
+
+  /** Eşleştirme ekranından çıkılınca: açık davet kapanır, bekleyen onay reddedilir. */
+  closePairing(): void {
+    this.stopPairing();
+    this.setState({ pairing: undefined });
+  }
+
+  // --- Eşleştirme: yeni cihaz ---
+
+  /** Yeni cihazı QR kodundaki kasaya katar. Başarısız olursa cihaza hiçbir şey yazılmamış olur. */
+  async joinWithCode(name: string, code: string): Promise<void> {
+    this.requirePhase('setup');
+    if (!this.platform.network.isSupported()) {
+      throw new UserError('Bu platformda cihaz bağlantısı henüz desteklenmiyor.');
+    }
+    await this.requireUnlockReady();
+    const invitation = await parseInvitation(code.trim(), { now: this.now });
+    const device = await this.newDevice(name);
+    // Kod klasik eşleşmede hemen, taahhütlü eşleşmede (QR anahtar özeti taşıyor, 3.14) QR sahibinin cevabıyla gelir
+    await this.join(device, (signal) =>
+      joinVault({
+        network: this.platform.network,
+        identity: device.identity,
+        engine: device.engine,
+        invitation,
+        signal,
+        onStage: (stage, code6) => this.setState({ pairing: { role: 'joiner', stage, inviter: invitation.device, ...(code6 && { code: code6 }) } }),
+      }).then(() => invitation.device)
+    );
+  }
+
+  /**
+   * Ters yön (kamerası olmayan yeni cihaz, bilgisayar): QR'ı bu cihaz gösterir, kasası açık cihaz okutur. Okutan cihaz
+   * bulunup selama cevap verince iki ekrandaki güvenlik kodu (selamın sayısıyla) burada onaylanır (confirmPairing).
+   * Başarısız olursa cihaza hiçbir şey yazılmaz.
+   */
+  async joinShowingCode(name: string): Promise<void> {
+    this.requirePhase('setup');
+    if (!this.platform.network.isSupported()) {
+      throw new UserError('Bu platformda cihaz bağlantısı henüz desteklenmiyor.');
+    }
+    await this.requireUnlockReady();
+    const device = await this.newDevice(name);
+    const code = JoinerCode.create(device.identity, { now: this.now });
+    let inviter: DevicePublicInfo | undefined;
+    let code6 = '';
+    await this.join(device, async (signal) => {
+      this.setState({ pairing: { role: 'joiner', stage: 'showing', qr: code.qrPayload, expiresAt: code.expiresAt } });
+      await joinShowingCode({
+        network: this.platform.network,
+        identity: device.identity,
+        engine: device.engine,
+        code,
+        signal,
+        searchTimeoutMs: Math.max(0, code.expiresAt - this.now()),
+        confirm: async (found, shown) => {
+          inviter = found;
+          code6 = shown;
+          return this.askJoinDecision(found, code6);
+        },
+        onStage: (stage) => inviter && this.setState({ pairing: { role: 'joiner', stage, inviter, code: code6 } }),
+      });
+      return inviter as DevicePublicInfo;
+    });
+  }
+
+  // --- İç işler ---
+
+  private async openSession(keys: DeviceKeys): Promise<void> {
+    const restored = await DeviceIdentity.restore(keys.identity);
+    // Ad sonradan değişebilir: güncel ad cihaz profilinde, anahtar deposundaki ad kurulumdaki addır
+    const profile = await this.readJson<DeviceProfile>('cihaz');
+    const named = profile?.self.deviceId === restored.deviceId ? restored.withName(profile.self.name) : restored;
+    const vaultKey = base64UrlToBytes(keys.localKey);
+    const cipher = await LocalCipher.fromRawKey(vaultKey);
+    // Parolanın yerel izi (tekrar eden parolalar): anahtarı kasa anahtarından türer, dışa aktarılamaz, kilitte bırakılır
+    const fingerprint = await LocalFingerprint.fromVaultKey(vaultKey, PASSWORD_FINGERPRINT);
+    vaultKey.fill(0);
+    // Mektupları açabilsin diye ML-KEM anahtarı motordan önce yüklenir (gelen kutusunda karma mühürlü mektup olabilir);
+    // ML-DSA anahtarı da (imzaları doğrulamak ve işlemleri imzalamak için)
+    const { identity: kemmed, settled } = await this.withKem(named, cipher);
+    const identity = await this.withDsa(kemmed, keys.localKey);
+    // Kasa açılınca yalnız kayıtların özetleri (liste bilgisi) çözülür; gizli alanlar kullanılacakları an
+    const engine = await SyncEngine.open<RecordPayload, RecordInfo>({
+      identity,
+      cipher,
+      records: this.records,
+      registryStore: this.registry,
+      now: this.now,
+      summarizer: createRecordSummarizer(fingerprint),
+    });
+    // Gelen kutusu açılmadan: kilitliyken gelen mektuptaki yeni cihaz da bildirilsin
+    const known = await this.loadKnownDevices(engine);
+    await this.syncInfo();
+    const coordinator = this.link ?? this.createLink(identity.deviceId, emptySecrets(identity.deviceId));
+    this.link = coordinator;
+    const session: Session = { identity, engine, coordinator, known, cipher };
+    this.session = session;
+    this.stopEngineWatch?.();
+    this.stopEngineWatch = engine.onChange((change) => {
+      // Motor özetleri kendisi tutar: liste bir sonraki yenilemede onlardan kurulur
+      if (change.records.length > 0) session.sorted = undefined;
+      // Ağ sırları kasa açıkken türetilir; cihaz listesi değişince yenilenir (geçersiz kalan işlem atılınca da)
+      if (change.ops.length > 0 || (change.removedOps?.length ?? 0) > 0) void this.refreshSecrets(identity, engine);
+    });
+    this.iconEntries = await this.loadIcons(cipher);
+    this.lastActivity = this.now();
+    clearInterval(this.idleTimer);
+    this.idleTimer = setInterval(() => this.checkIdle(), IDLE_CHECK_MS);
+
+    await this.refreshSecrets(identity, engine);
+    coordinator.attach({ identity, engine });
+    // Kasa kilitliyken gelen mektuplar şimdi açılır
+    await coordinator.openInbox();
+    await this.refresh({ phase: 'unlocked', self: identity.publicInfo, icons: iconsOf(this.iconEntries), keysLost: undefined });
+    if (settled) void this.announceKeys();
+    void this.cleanLegacyFavicons();
+    void this.applyAppLinks();
+    void this.applyPendingPasskeys();
+    void this.applyPendingLogins();
+    // Ağ başlatılamazsa kasa yine açılır; eşitleme yapılmaz
+    await coordinator.start().catch(() => undefined);
+    void coordinator.syncNearby();
+  }
+
+  private async writeBackup(contents: BackupContents): Promise<{ added: number; updated: number }> {
+    const { engine, coordinator } = this.requireSession();
+    const plan = restorePlan(contents, await listRecords(engine));
+    // v4 simgeyi kayıtta tutmaz (siteIcons.ts): eski kayıtların simge alanı yazılırken atılır
+    const entries = [...plan.add, ...plan.update].map(({ id, payload: { data, metadata: { favicon: _legacy, ...metadata } } }) => ({
+      id,
+      payload: { data, metadata },
+    }));
+    if (entries.length > 0) {
+      await engine.saveMany(entries);
+      await this.refresh();
+      coordinator.changed();
+    }
+    return { added: plan.add.length, updated: plan.update.length };
+  }
+
+  /** Kasa kilitli açılış: ağ sırları varsa ve otomatik eşitleme açıksa mektup alışverişi başlar. */
+  private async startLockedNetwork(selfId: string): Promise<void> {
+    const raw = await this.platform.secrets.loadBackground(this.key(NETWORK_SECRETS)).catch(() => null);
+    const link = this.createLink(selfId, parseSecrets(raw, selfId) ?? emptySecrets(selfId));
+    this.link = link;
+    if (this.state.settings.autoSync && link.hasPeers) {
+      await link.start().catch(() => undefined);
+    }
+  }
+
+  private createLink(selfId: string, secrets: NetworkSecrets): SyncCoordinator {
+    const link: SyncCoordinator = new SyncCoordinator(
+      {
+        network: this.platform.network,
+        clouds: [this.platform.cloudPost, this.drive],
+        cloudSync: (kind) => (kind === 'icloud' ? this.state.settings.icloudSync : this.state.settings.driveSync),
+        post: this.post,
+        selfId,
+        now: this.now,
+        tickMs: this.tickMs,
+        userActiveAt: () => this.lastActivity,
+        knowledge: () => this.knowledge(),
+        latestHlc: () => this.latestHlc(),
+        autoSync: () => this.state.settings.autoSync,
+        // Bırakılan ağın (kasa silindi) geç biten işi eşitleme bilgisini yeniden yazmasın
+        onSynced: (peerId, info) => (this.link === link ? this.recordSync(peerId, info) : Promise.resolve()),
+        onChange: () => this.requestRefresh(),
+        onCloudIssue: (kind, issue) => this.setCloudIssue(kind, issue),
+      },
+      secrets
+    );
+    return link;
+  }
+
+  /** Kilitlenince bekleyen mektuplar mühürlenir; ağ, eş varsa ve otomatik eşitleme açıksa kilitli kipte sürer. */
+  private async afterLock(coordinator: SyncCoordinator): Promise<void> {
+    await coordinator.detach();
+    if (!this.session && (!this.state.settings.autoSync || !coordinator.hasPeers)) {
+      await coordinator.stop();
+    }
+  }
+
+  private refreshSecrets(identity: DeviceIdentity, engine: SyncEngine): Promise<void> {
+    const run = this.secretsQueue.then(async () => {
+      const secrets = await deriveNetworkSecrets(identity, engine.registry.trustedPeers());
+      await this.platform.secrets.saveBackground(this.key(NETWORK_SECRETS), serializeSecrets(secrets)).catch(() => undefined);
+      await this.post.keepOnly(secrets.peers.map((peer) => peer.info.deviceId));
+      await this.link?.updateSecrets(secrets);
+    });
+    this.secretsQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  /**
+   * Kayıt deposundaki [kimlik, hlc] özeti ve işlem kimlikleri: ikisi de açıkta durur, kasa kilitliyken de okunur. Motorun
+   * kuralıyla (storedKnowledge): kilitli cihazın kısa özeti açık kasanınkiyle karşılaştırılabilir.
+   */
+  private async knowledge(): Promise<Knowledge> {
+    const [records, ops] = await Promise.all([this.records.getAll(), this.registry.getAll()]);
+    return storedKnowledge(records, ops);
+  }
+
+  /** Arayüz durumu kasadan yeniden kurulur. Yenilemeler sırayla çalışır; değişmeyen durum bildirilmez (yeniden çizilmez). */
+  private refresh(patch: Partial<AppState> = {}): Promise<void> {
+    const run = this.renderQueue.then(() => this.render(patch));
+    this.renderQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  /** Ağın bildirimleri (eşitleme başladı, bitti, mektup geldi): art arda gelenler tek yenilemede toplanır. */
+  private requestRefresh(): void {
+    if (this.renderRequested) return;
+    this.renderRequested = true;
+    this.renderQueue = this.renderQueue
+      .then(() => {
+        this.renderRequested = false;
+        return this.render({});
+      })
+      .catch(() => undefined);
+  }
+
+  private async render(patch: Partial<AppState>): Promise<void> {
+    const session = this.session;
+    if (!session) return;
+    const { engine, coordinator, identity } = session;
+    const [stored, transit] = await Promise.all([this.records.getAll(), this.post.inTransit()]);
+    if (this.session !== session) return;
+    // İz listeye çıkmaz: yalnız hangi kayıtların aynı parolayı paylaştığı (reusedWith)
+    session.sorted ??= sortRecords(toRecordSummaries(engine.summaries()));
+    const records = session.sorted;
+    const trusted = engine.registry.trustedDevices();
+    this.pruneSyncInfo((deviceId) => engine.registry.isRemoved(deviceId));
+    const meta = this.syncMeta ?? {};
+
+    const selfStatus = selfQuantum(
+      { kem: identity.kemPublicKey !== undefined, dsa: identity.dsaPublicKey !== undefined },
+      engine.registry.announcedSelf()
+    );
+    const conflicts = new Map(engine.registry.keyConflicts().map((conflict) => [conflict.deviceId, conflict.reportedBy]));
+    const devices: DeviceView[] = trusted.map((info) => {
+      const isSelf = info.deviceId === identity.deviceId;
+      const reach = {
+        info,
+        selfId: identity.deviceId,
+        through: meta[info.deviceId]?.through,
+        waiting: transit[info.deviceId] ?? { inbox: {}, cloud: {}, outbox: {} },
+      };
+      const cloudRoute = coordinator.cloudRoute(info.deviceId);
+      return {
+        ...reach,
+        isSelf,
+        lastSyncAt: meta[info.deviceId]?.at,
+        via: meta[info.deviceId]?.via,
+        cloudRoute,
+        cloudFix: isSelf || cloudRoute ? undefined : this.cloudFix(info),
+        // Silinen kayıtlar da sayılır: silme de eşe ulaşmalı
+        behind: isSelf ? { cloud: 0, missing: 0 } : peerBehind(reach, stored),
+        clockOffsetMs: engine.clockOffsetWith(info.deviceId),
+        nearby: coordinator.isNearby(info.deviceId),
+        syncing: coordinator.isSyncing(info.deviceId),
+        dependents: engine.registry.dependentsOf(info.deviceId),
+        ...introductionOf(engine, info.deviceId),
+        quantum: isSelf ? selfStatus : peerQuantum(info),
+        ...keyConflictOf(engine, conflicts.get(info.deviceId)),
+      };
+    });
+    const peers = devices.filter((device) => !device.isSelf);
+    // Bekleyen: sadece bu cihazda duran kendi değişiklikleri. Bir eşe ulaşan, kilitli eşin gelen kutusuna ya da bir bulut
+    // kutusuna bırakılan değişiklik bekleyen sayılmaz (bu cihaz kaybolsa da kaybolmaz).
+    const pendingCount = onlyHere(identity.deviceId, peers, stored);
+
+    const sortedDevices = devices.sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || a.info.name.localeCompare(b.info.name, 'tr'));
+    const next = {
+      records,
+      recordCount: records.length,
+      devices: sortedDevices,
+      newDevices: sortedDevices.filter((device) => !device.isSelf && !session.known.has(device.info.deviceId)).map((device) => device.info.deviceId),
+      selfRemoved: engine.registry.isSelfRemoved(),
+      sync: syncView(peers, pendingCount),
+    };
+    const { state } = this;
+    const unchanged =
+      Object.keys(patch).length === 0 &&
+      next.records === state.records &&
+      next.recordCount === state.recordCount &&
+      next.selfRemoved === state.selfRemoved &&
+      JSON.stringify(next.devices) === JSON.stringify(state.devices) &&
+      JSON.stringify(next.newDevices) === JSON.stringify(state.newDevices) &&
+      JSON.stringify(next.sync) === JSON.stringify(state.sync);
+    if (!unchanged) this.setState({ ...patch, ...next });
+  }
+
+  /** Bulut yolu olmayan eşe yolu açacak ayar (SyncCoordinator'ın rotasıyla: iki Apple cihazı arasında iCloud, değilse Drive). */
+  private cloudFix(peer: DevicePublicInfo): CloudFix | undefined {
+    const apple = (platform: DevicePublicInfo['platform']) => platform === 'ios' || platform === 'macos';
+    const { icloudSync, driveSync } = this.state.settings;
+    if (apple(this.platform.device.platform()) && apple(peer.platform) && this.platform.cloudPost.isSupported()) {
+      return icloudSync ? undefined : 'icloud';
+    }
+    if (!this.state.driveSupported) return undefined;
+    return driveSync ? 'drive-there' : 'drive-here';
+  }
+
+  /**
+   * Yeni cihaz için anahtarlar ve bellek içi kasa: eşleşme bitene kadar diske bir şey yazılmaz. ML-KEM anahtarı da şimdi
+   * üretilir: eşleşmede verilir, kasası açık cihaz ilk turu (kasanın tamamı) karma mühürle yazar (3.14).
+   */
+  private async newDevice(name: string): Promise<JoiningDevice> {
+    const keys = await createKeys(cleanName(name), this.platform.device.platform());
+    const restored = await DeviceIdentity.restore(keys.identity);
+    let withKem = restored;
+    let kem: StoredKem | undefined;
+    try {
+      const backend = await this.kemBackend();
+      if (backend) {
+        const pair = await generateKemKeyPair(backend);
+        withKem = await restored.withKem(pair, backend);
+        kem = { v: 1, seed: bytesToBase64Url(pair.seed), publicKey: bytesToBase64Url(pair.publicKey) };
+      }
+    } catch {
+      // Anahtarsız eşleşilir; kilit açılınca üretilip duyurulur
+    }
+    // Yeni cihaz eşleşmedeki işlemlerini de ML-DSA ile imzalar (anahtarı kasa anahtarından türer, 3.14)
+    const identity = await this.withDsa(withKem, keys.localKey);
+    const cipher = await LocalCipher.fromRawKey(base64UrlToBytes(keys.localKey));
+    const records = new MemoryRecordStore();
+    const registryStore = new MemoryRegistryStore();
+    const engine = await SyncEngine.open({ identity, cipher, records, registryStore, now: this.now });
+    return { keys, identity, engine, records, registryStore, cipher, ...(kem && { kem }) };
+  }
+
+  /** Eşleşmeyi yürütür; bitince bellekteki kasa diske yazılır ve açılır. Ekrandan çıkılırsa iptal edilir. */
+  private async join(device: JoiningDevice, run: (signal: AbortSignal) => Promise<DevicePublicInfo>): Promise<void> {
+    this.stopPairing();
+    const abort = new AbortController();
+    this.joinAbort = abort;
+    try {
+      const inviter = await run(abort.signal);
+      if (abort.signal.aborted) {
+        throw new UserError('Bağlantı iptal edildi.');
+      }
+      await this.records.putMany(await device.records.getAll());
+      await this.registry.putMany(await device.registryStore.getAll());
+      // Eşleşmede verilen ML-KEM anahtarı: yazılamazsa kilit açılışı yenisini üretip duyurur
+      if (device.kem) {
+        const kem = device.kem;
+        await this.writeJson(KEM_STORE, await device.cipher.encryptBlob(KEM_STORE, kem)).catch(() => undefined);
+      }
+      await this.saveKeys(device.keys);
+      await this.openSession(device.keys);
+      this.setState({ pairing: { role: 'joiner', stage: 'done', inviter } });
+    } catch (error) {
+      if (!abort.signal.aborted) {
+        this.setState({ pairing: { role: 'joiner', stage: 'failed', message: messageOf(error, t('Eşleşme tamamlanamadı.')) } });
+      }
+      throw error;
+    } finally {
+      if (this.joinAbort === abort) this.joinAbort = undefined;
+    }
+  }
+
+  /** Ters yön: kodu okutan cihaz ağdan öğrenildi, kullanıcı güvenlik kodunu bu cihazda onaylar. */
+  private askJoinDecision(inviter: DevicePublicInfo, code: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      const finish = (accept: boolean) => {
+        if (this.decision !== finish) return;
+        this.decision = undefined;
+        clearTimeout(timer);
+        resolve(accept);
+      };
+      const timer = setTimeout(() => finish(false), PAIRING_DECISION_MS);
+      this.decision = finish;
+      this.setState({ pairing: { role: 'joiner', stage: 'confirm', inviter, code } });
+    });
+  }
+
+  /** İstek geldi: oturumun hesapladığı güvenlik kodu ve yeni cihazın adı gösterilip onay istenir. */
+  private askDecision(joiner: DevicePublicInfo, code: string): Promise<boolean> {
+    clearTimeout(this.pairingTimer);
+    return new Promise((resolve) => {
+      const finish = (accept: boolean) => {
+        if (this.decision !== finish) return;
+        this.decision = undefined;
+        clearTimeout(timer);
+        resolve(accept);
+        this.setState({
+          pairing: accept
+            ? { role: 'inviter', stage: 'done', joiner }
+            : { role: 'inviter', stage: 'failed', message: t('Eşleşme reddedildi.') },
+        });
+      };
+      const timer = setTimeout(() => finish(false), PAIRING_DECISION_MS);
+      this.decision = finish;
+      this.setState({ pairing: { role: 'inviter', stage: 'confirm', joiner, code } });
+    });
+  }
+
+  /**
+   * Cihaz eklemeden önce kimlik (H1). Aynı anda gelen çağrılar tek doğrulama penceresini paylaşır (React'in geliştirme
+   * kipi efekti iki kez çalıştırır). Doğrulama sürerken eşleştirme durduysa (ekrandan çıkıldı, yeni girişim başladı, kasa
+   * kilitlendi) false: davet açılmaz. Reddedilirse platformun hatası yükselir.
+   */
+  private async authorizePairing(identity: DeviceIdentity): Promise<boolean> {
+    const attempt = this.pairingAttempt;
+    this.pairingAuth ??= this.confirmIdentity(PAIRING_REASON).finally(() => {
+      this.pairingAuth = undefined;
+    });
+    await this.pairingAuth;
+    return attempt === this.pairingAttempt && this.session?.identity === identity;
+  }
+
+  private stopPairing(): void {
+    this.pairingAttempt++;
+    clearTimeout(this.pairingTimer);
+    this.decision?.(false);
+    this.joinAbort?.abort();
+    void this.session?.coordinator.closeInvite();
+  }
+
+  /**
+   * Eşin eşitleme bilgisi güncellenir; verilmeyen alanlar (ör. ulaşılan HLC) korunur. Kasa kilitliyken de güncellenir.
+   * Bellekte hemen, depoda seyrek: boşta yoklama her seferinde diske yazmasın. Yeni eş, ulaşılan HLC ya da yol değişince
+   * en geç SYNC_INFO_MS içinde (göstergeler uygulama yeniden açılınca da doğru kalsın), yalnız son eşitleme zamanı
+   * değiştiyse SYNC_INFO_IDLE_MS'de bir yazılır.
+   */
+  private async recordSync(peerId: string, info: PeerSyncInfo): Promise<void> {
+    const meta = await this.syncInfo();
+    // Ulaşan kayıt geri alınamaz: eski bir özet (gecikmiş durum mektubu) ulaşılan HLC'yi geriye çekmez
+    const previous = meta[peerId];
+    const next: PeerSyncInfo = { ...previous, ...info, through: laterHlc(previous?.through, info.through) };
+    this.syncMeta = { ...meta, [peerId]: next };
+    this.syncMetaDirty = true;
+    if (!previous || next.through !== previous.through || next.via !== previous.via) this.syncMetaUrgent = true;
+    const wait = (this.syncMetaUrgent ? SYNC_INFO_MS : SYNC_INFO_IDLE_MS) - (this.now() - this.syncMetaWrittenAt);
+    if (wait <= 0) {
+      await this.flushSyncInfo();
+    } else if (this.syncMetaUrgent && !this.syncMetaTimer) {
+      this.syncMetaTimer = setTimeout(() => void this.flushSyncInfo(), wait);
+    }
+  }
+
+  /**
+   * Listeden çıkarılan cihazların eşitleme kayıtları silinir (KASA_VE_ANAHTARLAR.md 3.17): kayıt (cihaz kimliği, son
+   * eşitleme anı, ulaşılan HLC) yalnız listedeki cihazlar için okunur; çıkarılanınki görünmez ama diskte kalırdı (1 Aralık
+   * 2026'da Mac'te ve Windows'ta 9 Kasım'dan kalan bir kayıt bulundu). Önceki sürümün bıraktıkları da açılışta gider.
+   * Yalnız çıkarılmış cihazınki: listeye girişi henüz gelmemiş cihazın kaydı kalır (silinseydi ulaşılan HLC kaybolur,
+   * değişiklik ona yeniden aktarılırdı).
+   */
+  private pruneSyncInfo(removed: (deviceId: string) => boolean): void {
+    const meta = this.syncMeta;
+    if (!meta || !Object.keys(meta).some(removed)) return;
+    this.syncMeta = Object.fromEntries(Object.entries(meta).filter(([deviceId]) => !removed(deviceId)));
+    this.syncMetaDirty = true;
+    this.syncMetaUrgent = true;
+    void this.flushSyncInfo();
+  }
+
+  private async syncInfo(): Promise<Record<string, PeerSyncInfo>> {
+    if (!this.syncMeta) {
+      const stored = (await this.readJson<Record<string, PeerSyncInfo>>('esitleme').catch(() => undefined)) ?? {};
+      this.syncMeta ??= stored;
+    }
+    return this.syncMeta;
+  }
+
+  private async flushSyncInfo(): Promise<void> {
+    clearTimeout(this.syncMetaTimer);
+    this.syncMetaTimer = undefined;
+    if (!this.syncMetaDirty || !this.syncMeta) return;
+    const urgent = this.syncMetaUrgent;
+    this.syncMetaDirty = false;
+    this.syncMetaUrgent = false;
+    this.syncMetaWrittenAt = this.now();
+    await this.writeJson('esitleme', this.syncMeta).catch(() => {
+      this.syncMetaDirty = true;
+      this.syncMetaUrgent ||= urgent;
+    });
+  }
+
+  private async latestHlc(): Promise<string | undefined> {
+    return (await this.records.getAll()).map((record) => record.hlc).reduce<string | undefined>(laterHlc, undefined);
+  }
+
+  private async countRecords(): Promise<number> {
+    return (await this.records.getAll()).filter((record) => !record.deleted).length;
+  }
+
+  private async saveKeys(keys: DeviceKeys): Promise<void> {
+    const identity = await DeviceIdentity.restore(keys.identity);
+    await this.platform.secrets.save(this.key('anahtarlar'), JSON.stringify(keys));
+    await this.writeJson('cihaz', { v: 1, self: identity.publicInfo } satisfies DeviceProfile);
+  }
+
+  /**
+   * ML-KEM-768 anahtar çifti: çalışma ortamı destekliyorsa şifreli depodan okunur; yoksa ya da açılamıyorsa yenisi
+   * üretilip yazılır. settled: anahtarın durumu kesin (duyurulabilir). Depo okunamadıysa ya da yeni anahtar
+   * yazılamadıysa bu açılışta anahtarsız sürülür ve duyuru yapılmaz: yazılmamış anahtarı duyurmak, eşlerin bir sonraki
+   * açılışta açılamayacak mektuplar mühürlemesi olurdu.
+   */
+  private async withKem(identity: DeviceIdentity, cipher: LocalCipher): Promise<{ identity: DeviceIdentity; settled: boolean }> {
+    const backend = await this.kemBackend();
+    if (!backend) return { identity, settled: true };
+    let stored: StoredBlob | undefined;
+    try {
+      stored = await this.readJson<StoredBlob>(KEM_STORE);
+    } catch {
+      return { identity, settled: false };
+    }
+    if (stored) {
+      try {
+        const kem = await cipher.decryptBlob<StoredKem>(KEM_STORE, stored);
+        if (kem.v === 1) {
+          const pair = { seed: base64UrlToBytes(kem.seed), publicKey: base64UrlToBytes(kem.publicKey) };
+          return { identity: await identity.withKem(pair, backend), settled: true };
+        }
+      } catch {
+        // Açılamayan anahtar yenisiyle değişir; duyurulunca eşler yenisine mühürler
+      }
+    }
+    try {
+      const pair = await generateKemKeyPair(backend);
+      const next = await identity.withKem(pair, backend);
+      const kem: StoredKem = { v: 1, seed: bytesToBase64Url(pair.seed), publicKey: bytesToBase64Url(pair.publicKey) };
+      await this.writeJson(KEM_STORE, await cipher.encryptBlob(KEM_STORE, kem));
+      return { identity: next, settled: true };
+    } catch {
+      return { identity, settled: false };
+    }
+  }
+
+  /**
+   * ML-DSA-65 anahtarı (3.14): çalışma ortamı destekliyorsa kasa anahtarından türer (deriveDsaSeed; ayrı saklanmaz, hep
+   * aynı anahtar çıkar). Desteklemiyorsa ya da arka uç çalışmazsa cihaz klasik imzayla sürer.
+   */
+  private async withDsa(identity: DeviceIdentity, localKey: string): Promise<DeviceIdentity> {
+    try {
+      const backend = await this.dsaBackend();
+      if (!backend) return identity;
+      return await identity.withDsa(await deriveDsaSeed(base64UrlToBytes(localKey), identity.deviceId), backend);
+    } catch {
+      return identity;
+    }
+  }
+
+  /**
+   * ML-KEM ya da ML-DSA açık anahtarı cihaz listesinde duyurulandan farklıysa (ilk kez geldi, ML-KEM'inki yenilendi ya da
+   * çalışma ortamı ML-KEM'i artık desteklemiyor) ya da ML-DSA'sız imzalanıp hiçbir duyuruda listelenmemiş kendi işlemi
+   * varsa kendine imzalı ekleme işlemiyle duyurulur; eşler bundan sonra bu cihaza karma mühürle (ya da yine ECDH ile)
+   * mühürler, işlemlerini ve mektuplarını ML-DSA imzasıyla kabul eder. ML-DSA anahtarı geri çekilmez: anahtarını duyurmuş
+   * cihazın çalışma ortamı ML-DSA'yı artık çalıştıramıyorsa hiçbir şey duyurulmaz (eşler ML-DSA imzasız işlemi reddeder).
+   */
+  private async announceKeys(): Promise<void> {
+    const session = this.session;
+    if (!session) return;
+    const { identity, engine } = session;
+    const announced = engine.registry.announcedSelf();
+    if (announced?.dsaPublicKey !== undefined && identity.dsaPublicKey === undefined) return;
+    const differs = identity.kemPublicKey !== announced?.kemPublicKey || identity.dsaPublicKey !== announced?.dsaPublicKey;
+    try {
+      if (!differs && !(await engine.hasUnlistedPriorOps(identity))) return;
+      await engine.announce(identity);
+      if (this.session === session) session.coordinator.changed();
+    } catch {
+      // Bir sonraki kilit açılışında yeniden denenir
+    }
+  }
+
+  private async loadIcons(cipher: LocalCipher): Promise<SiteIconCache> {
+    // Site simgeleri kapalıyken önbellek yoktur; kalmış olan (yarıda kalan silme) de silinir
+    if (!this.state.settings.siteIcons) {
+      await this.platform.storage.removeItem(this.key(ICON_STORE)).catch(() => undefined);
+      return {};
+    }
+    try {
+      const blob = await this.readJson<StoredBlob>(ICON_STORE);
+      if (!blob) return {};
+      const data = await cipher.decryptBlob<{ v: number; sites: SiteIconCache }>(ICON_STORE, blob);
+      // Eski biçimdeki simgeler yeniden hazırlanır
+      return data.v === ICON_CACHE_VERSION && data.sites && typeof data.sites === 'object' ? data.sites : {};
+    } catch {
+      // Okunamayan önbellek yeniden doldurulur
+      return {};
+    }
+  }
+
+  /**
+   * Android'in otomatik doldurmasında hesap uygulamalara bağlandıysa paket adları kayda eklenir (kayıttakiler kalır: aynı
+   * hesap birden çok uygulamada, inceleme bulgusu O4), uygulamanın imza özetleri de (androidCerts, inceleme bulgusu O11);
+   * bekleyen bağlantılar silinir, kayıt eşitlemeyle diğer cihazlara gider. Bağlantı kayıt başına paket adı ya da imza
+   * özetleriyle { package, certs } listesidir (AppLinks.kt), önceki sürümün tek paket adı da okunur; geçersiz ad atılır,
+   * kayıtta zaten olan bağlantı kaydı yeniden yazdırmaz. Son değişiklik zamanı korunur: parola değişmedi. Açılamayan blok
+   * atılır.
+   */
+  private async applyAppLinks(): Promise<void> {
+    const session = this.session;
+    if (!session) return;
+    const stored = await this.readJson<StoredBlob>(APP_LINKS).catch(() => undefined);
+    if (!stored) return;
+    const links = await session.cipher.decryptBlob<Record<string, unknown>>(APP_LINKS, stored).catch(() => ({}) as Record<string, unknown>);
+    const build = (current: ReadonlyMap<string, VaultRecord>) => [...current.values()].flatMap((record): RecordWrite<RecordPayload>[] => {
+      const payload = record.payload;
+      const linked = appLinksOf(links[record.id]);
+      if (!payload || linked.length === 0) return [];
+      const current = androidAppsOf(payload.metadata);
+      const currentCerts = androidCertsOf(payload.metadata);
+      const certs: Record<string, string[]> = { ...currentCerts };
+      for (const link of linked) certs[link.app] = [...(certs[link.app] ?? []), ...link.certs];
+      const apps = [...current, ...linked.map((link) => link.app).filter((app) => !current.includes(app))];
+      const metadata = withAndroidCerts(withAndroidApps(payload.metadata, apps), certs);
+      if (apps.length === current.length && JSON.stringify(androidCertsOf(metadata)) === JSON.stringify(currentCerts)) return [];
+      return [{ id: record.id, payload: { data: payload.data, metadata } }];
+    });
+    try {
+      const ids = session.engine.summaries().flatMap(({ id }) => (appLinksOf(links[id]).length > 0 ? [id] : []));
+      const { records } = ids.length > 0 ? await this.rewrite(session, ids, build) : { records: [] };
+      if (records.length > 0) {
+        if (this.session !== session) return;
+        await this.refresh();
+        session.coordinator.changed();
+      }
+      await this.platform.storage.removeItem(this.key(APP_LINKS));
+    } catch {
+      // Bir sonraki kilit açılışında yeniden denenir
+    }
+  }
+
+  /** Kaydın tam içeriği, bugünkü biçimde; okunamazsa liste yenilenir (motor kaydı okunamaz saydı). */
+  private async readRecord(session: Session, id: string): Promise<RecordPayload> {
+    const record = await session.engine.get(id);
+    if (!record?.payload) {
+      session.sorted = undefined;
+      this.requestRefresh();
+      throw new UserError('Kayıt bulunamadı.');
+    }
+    return normalizeParolaPayload(record.payload);
+  }
+
+  /** O anki doğrulama kodu; okunamayan anahtar kullanıcıya söylenir. */
+  private async codeOf(data: ParolaData): Promise<CurrentCode> {
+    if (!data.otp) throw new UserError('Bu hesapta doğrulama kodu yok.');
+    let params;
+    try {
+      params = parseOtpAuth(data.otp);
+    } catch (cause) {
+      throw new UserError('Doğrulama kodunun anahtarı okunamadı.', { cause });
+    }
+    const { code, expiresAt } = await totp(params, this.now());
+    return { code, expiresAt, period: params.period };
+  }
+
+  /**
+   * Kayıtları motorun sırasında tam içeriklerinden yeniden kurar (SyncEngine.update): build kayıtların bugünkü halini, eski
+   * biçimi çevrilmiş olarak alır. Var olan kaydı yazan her yol buradan geçer: özetten kurulan kayıt gizli alanlarını
+   * kaybederdi.
+   */
+  private rewrite(
+    session: Session,
+    ids: readonly string[],
+    build: (current: ReadonlyMap<string, VaultRecord>) => RecordWrite<RecordPayload>[] | Promise<RecordWrite<RecordPayload>[]>
+  ): Promise<{ records: VaultRecord[]; previous: Map<string, StoredRecord> }> {
+    return session.engine.update(ids, (current) =>
+      build(new Map([...current].map(([id, record]) => [id, { ...record, payload: normalizeParolaPayload(record.payload) }])))
+    );
+  }
+
+  private applyPendingLogins(): Promise<void> {
+    this.loginQueue = this.loginQueue.then(() => this.writePendingLogins()).catch(() => undefined);
+    return this.loginQueue;
+  }
+
+  /**
+   * Android'de otomatik doldurmada "Kaydet" denen parolalar (savedLogins.ts): servis bu cihazın açık anahtarına mühürleyip
+   * bekletir (PendingLogins.kt), burada açılır ve Chrome eklentisinin kararıyla kayda yazılır. Servise anahtar burada
+   * bırakılır (kurulunca, kilit açılınca). Açılan ya da açılamayan öğe (başka anahtara mühürlü: kasa bu cihazda yeniden
+   * kuruldu) kutudan çıkar; servis bu arada yenisini eklediyse o kalır (karşılaştırarak yazma).
+   * Uygulama hiçbir kayda sorusuz bağlanmaz (inceleme bulgusu H11): nereye yazılacağı sorulan giriş (ve aynı hesabın
+   * ondan sonra gelenleri) kutuda mühürlü kalır, soru arayüzde sorulur (savedLoginQuestions, answerSavedLogin). Cevap
+   * yalnız bellekte durur; uygulama cevapsız kapanırsa giriş sonraki açılışta yeniden sorulur. Güncellenen ve bağlanan
+   * kayıtların önceki hali birkaç dakika geri alınabilir (rememberUndo): eski parola kasada saklanmaz.
+   */
+  private async writePendingLogins(): Promise<void> {
+    const session = this.session;
+    if (!session) return;
+    if (this.platform.autofill?.saveLogins) {
+      const store = saveKeyStore(session.identity.publicInfo.ecdhPublicKey);
+      if ((await this.platform.storage.getItem(this.key(SAVE_KEY))) !== store) await this.platform.storage.setItem(this.key(SAVE_KEY), store);
+    }
+    const key = this.key(PENDING_LOGINS);
+    const raw = await this.platform.storage.getItem(key);
+    if (raw === null) {
+      if (this.state.savedLoginQuestions.length > 0) this.setState({ savedLoginQuestions: [] });
+      return;
+    }
+    const items = parsePendingStore(raw);
+    const entries: PendingLoginEntry[] = [];
+    for (const item of items) {
+      try {
+        const login = parsePendingLogin(JSON.parse(bytesToUtf8(await openBox(session.identity, item, PENDING_LOGIN_CONTEXT))));
+        if (login) entries.push({ id: item.epk, login, at: item.at });
+      } catch {
+        // Açılamayan ya da biçimi tutmayan öğe hiçbir zaman açılmaz: kutudan çıkar
+      }
+    }
+    if (this.session !== session) return;
+    // Bu turda okunan cevaplar: tur sürerken gelen yeni cevap sonraki turda uygulanır
+    const answers = new Map(this.loginAnswers);
+    // Yalnız kararı etkileyebilecek kayıtlar çözülür (sitenin ya da uygulamanın, aynı kullanıcı adlı, cevapta seçilen)
+    const candidates = entries.length === 0 ? [] : pendingLoginCandidates(this.state.records, entries, answers);
+    let decided: ReturnType<typeof pendingLoginChanges> = { changes: [], outcomes: [], stale: [], questions: [] };
+    const { records: rewritten, previous } = await this.rewrite(session, candidates, (current) => {
+      decided = pendingLoginChanges([...current.values()], entries, answers);
+      return decided.changes.map(({ id, payload }) => ({ id, payload }));
+    });
+    const { changes, outcomes, stale, questions } = decided;
+    if (changes.length > 0) {
+      if (this.session !== session) return;
+      await this.refresh();
+      for (const record of rewritten) {
+        const before = previous.get(record.id);
+        if (before && changes.some((change) => change.id === record.id && change.change !== 'yeni')) this.rememberUndo(record.id, before, record.hlc);
+      }
+      session.coordinator.changed();
+    }
+    // Sorulan ve beklemeye alınan girişler kutuda kalır; gerisi çıkar
+    const kept = new Set(entries.filter((_, index) => outcomes[index] === 'soru' || outcomes[index] === 'bekliyor').map((entry) => entry.id));
+    const done = new Set(items.map((item) => item.epk).filter((epk) => !kept.has(epk)));
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const latest = attempt === 0 ? raw : await this.platform.storage.getItem(key);
+      const remaining = parsePendingStore(latest).filter((item) => !done.has(item.epk));
+      const next = remaining.length > 0 ? JSON.stringify({ v: 1, items: remaining }) : null;
+      if (await this.replaceStored(key, next, latest)) break;
+    }
+    for (const [id, answer] of answers) if (this.loginAnswers.get(id) === answer) this.loginAnswers.delete(id);
+    if (this.session !== session) return;
+    const asked = questions.filter((question) => !this.postponedLogins.has(question.id));
+    const written = changes.map(({ id, change, app }) => ({ id, change, ...(app ? { app } : {}) }));
+    const newQuestions = JSON.stringify(asked) !== JSON.stringify(this.state.savedLoginQuestions);
+    if (!newQuestions && written.length + stale.length === 0) return;
+    this.setState({
+      ...(newQuestions && { savedLoginQuestions: asked }),
+      ...(written.length + stale.length > 0 && { savedLogins: { written, stale, seq: (this.state.savedLogins?.seq ?? 0) + 1 } }),
+    });
+  }
+
+  /**
+   * Otomatik doldurmada kaydedilen girişin sorusuna cevap (inceleme bulgusu H11): seçilen kayda bağla, yeni kayıt olarak
+   * kaydet ya da şimdi değil (giriş kutuda mühürlü kalır, kasa bir sonraki açılışta yeniden sorulur). Cevap yalnız
+   * bellekte durur; karar o anki kasaya göre yeniden verilir (seçilen kayıt silindiyse yeniden sorulur).
+   */
+  answerSavedLogin(id: string, answer: PendingLoginAnswer | 'sonra'): Promise<void> {
+    return this.track(async () => {
+      this.requireSession();
+      this.setState({ savedLoginQuestions: this.state.savedLoginQuestions.filter((question) => question.id !== id) });
+      if (answer === 'sonra') {
+        this.postponedLogins.add(id);
+        return;
+      }
+      this.loginAnswers.set(id, answer);
+      await this.applyPendingLogins();
+    });
+  }
+
+  /** Karşılaştırarak yazma (Android'de KeyFiles.replace); depoda yoksa (masaüstü, web) dosyayı yalnız uygulama yazar. */
+  private async replaceStored(key: string, next: string | null, expected: string | null): Promise<boolean> {
+    if (this.platform.storage.replaceItem) return this.platform.storage.replaceItem(key, next, expected);
+    if (next === null) await this.platform.storage.removeItem(key);
+    else await this.platform.storage.setItem(key, next);
+    return true;
+  }
+
+  private applyPendingPasskeys(): Promise<void> {
+    this.passkeyQueue = this.passkeyQueue.then(() => this.writePendingPasskeys()).catch(() => undefined);
+    return this.passkeyQueue;
+  }
+
+  /**
+   * iPhone'da başka bir uygulamada ya da Safari'de oluşturulan geçiş anahtarları kayda yazılır ve eşitlenir: aynı sitenin
+   * aynı kullanıcısının anahtarı yenisiyle değişir, aynı site ve kullanıcı adlı anahtarsız kayda eklenir, yoksa yeni kayıt
+   * olur. Kasaya giren anahtar bekleme deposundan çıkar; uzantı bu arada yenisini eklediyse o kalır. Açılamayan depoya
+   * dokunulmaz.
+   */
+  private async writePendingPasskeys(): Promise<void> {
+    const session = this.session;
+    if (!session) return;
+    const key = this.key(IOS_PASSKEYS);
+    // { v: 1, passkeys, targets? }: targets uzantıda kullanıcının seçtiği kayıt (anahtar kimliği → kayıt kimliği ya da "yeni")
+    type Pending = { passkeys: PasskeyData[]; targets: Record<string, string> };
+    const read = async (raw: string | null): Promise<Pending | undefined> => {
+      if (!raw) return { passkeys: [], targets: {} };
+      try {
+        const store = await session.cipher.decryptBlob<{ v?: unknown; passkeys?: unknown; targets?: unknown }>(IOS_PASSKEYS, JSON.parse(raw) as StoredBlob);
+        if (store.v !== 1 || !Array.isArray(store.passkeys)) return undefined;
+        const targets =
+          typeof store.targets === 'object' && store.targets !== null
+            ? Object.fromEntries(Object.entries(store.targets).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+            : {};
+        return { passkeys: store.passkeys.filter(isPasskeyData), targets };
+      } catch {
+        return undefined;
+      }
+    };
+    const raw = await this.platform.storage.getItem(key);
+    const pending = await read(raw);
+    if (!raw || !pending) return;
+
+    const candidates = pending.passkeys.length === 0 ? [] : passkeyCandidates(this.state.records, pending.passkeys, pending.targets);
+    const { records: changes } = await this.rewrite(session, candidates, (current) =>
+      passkeyChanges(
+        [...current.values()].flatMap((record) => (record.payload ? [[record.id, record.payload] as const] : [])),
+        pending.passkeys,
+        pending.targets
+      )
+    );
+    if (changes.length > 0) {
+      if (this.session !== session) return;
+      await this.refresh();
+      session.coordinator.changed();
+    }
+    const done = new Set(pending.passkeys.map((passkey) => passkey.credentialId));
+    const latest = await this.platform.storage.getItem(key);
+    const later = latest === raw ? { passkeys: [], targets: {} } : await read(latest);
+    if (!later) return;
+    const remaining = later.passkeys.filter((passkey) => !done.has(passkey.credentialId));
+    if (remaining.length === 0) {
+      await this.platform.storage.removeItem(key);
+      return;
+    }
+    const targets = Object.fromEntries(Object.entries(later.targets).filter(([id]) => remaining.some((passkey) => passkey.credentialId === id)));
+    const store = Object.keys(targets).length > 0 ? { v: 1, passkeys: remaining, targets } : { v: 1, passkeys: remaining };
+    await this.writeJson(IOS_PASSKEYS, await session.cipher.encryptBlob(IOS_PASSKEYS, store));
+  }
+
+  /** v3'ten içe aktarılan kayıtlardaki simge alanı (Google'ın simge servisine adres): bir kez temizlenir. */
+  private async cleanLegacyFavicons(): Promise<void> {
+    const session = this.session;
+    if (!session) return;
+    const ids = this.state.records.filter((record) => record.metadata.favicon !== undefined).map((record) => record.id);
+    if (ids.length === 0) return;
+    try {
+      const { records } = await this.rewrite(session, ids, (current) => withoutLegacyFavicons([...current.values()], this.now()));
+      if (records.length === 0 || this.session !== session) return;
+      await this.refresh();
+      session.coordinator.changed();
+    } catch {
+      // Bir sonraki kilit açılışında yeniden denenir
+    }
+  }
+
+  /** Bağlı Google hesabı (Ayarlar'da gösterilir); öğrenilemezse sorun Ayarlar › İzinler'de görünür. */
+  private async refreshDriveAccount(): Promise<void> {
+    try {
+      this.setState({ driveAccount: await this.drive.account() });
+    } catch (error) {
+      const issue = cloudIssueOf(error);
+      if (issue) this.setCloudIssue('drive', issue);
+    }
+  }
+
+  private setCloudIssue(kind: CloudKind, issue: CloudIssue | undefined): void {
+    const { [kind]: _previous, ...rest } = this.state.cloudIssues;
+    this.setState({ cloudIssues: issue ? { ...rest, [kind]: issue } : rest });
+  }
+
+  private requireSelfId(): string {
+    const selfId = this.state.self?.deviceId;
+    if (!selfId) throw new UserError('Önce kasayı kur ya da bir cihaza bağlan.');
+    return selfId;
+  }
+
+  private requireSession(): Session {
+    if (!this.session) {
+      throw new UserError('Kasa kilitli.');
+    }
+    return this.session;
+  }
+
+  private requirePhase(phase: AppPhase): void {
+    if (this.state.phase !== phase) {
+      throw new UserError('Bu işlem şu an yapılamaz.');
+    }
+  }
+
+  private async track<T>(work: () => Promise<T>): Promise<T> {
+    this.setState({ busy: this.state.busy + 1 });
+    try {
+      return await work();
+    } finally {
+      this.setState({ busy: this.state.busy - 1 });
+    }
+  }
+
+  private key(name: string): string {
+    return `${this.platform.namespace}.${name}`;
+  }
+
+  /**
+   * Bütün kasayı dışarı çıkaran iş için kimlik kasa açıkken de yeniden doğrulanır (anahtar deposunun okunması sorar;
+   * AGENTS.md, Kasayı kaybettiren yol açılmaz). Reddedilirse platformun hatası yükselir, iş yapılmaz.
+   */
+  private async confirmIdentity(reason: MsgId): Promise<void> {
+    if (!(await this.platform.secrets.load(this.key('anahtarlar'), t(reason)))) {
+      throw new UserError('Bu cihazın anahtarları bulunamadı.');
+    }
+  }
+
+  /**
+   * Bu cihazın tanıdığı cihazlar (inceleme bulgusu H1). Dosya yoksa (kasa yeni kuruldu, bu cihaz yeni katıldı ya da bu
+   * sürümden önceki kurulum) bugünkü liste tanınmış sayılır: bildirim yalnız bundan sonra giren cihaz için çıkar.
+   */
+  private async loadKnownDevices(engine: SyncEngine): Promise<Set<string>> {
+    const stored = await this.readJson<KnownDevices>(KNOWN_DEVICES).catch(() => undefined);
+    if (stored?.v === 1 && Array.isArray(stored.ids)) return new Set(stored.ids.filter((id) => typeof id === 'string'));
+    const known = new Set(engine.registry.trustedDevices().map((device) => device.deviceId));
+    await this.writeJson(KNOWN_DEVICES, { v: 1, ids: [...known] } satisfies KnownDevices).catch(() => undefined);
+    return known;
+  }
+
+  private async readJson<T>(name: string): Promise<T | undefined> {
+    const raw = await this.platform.storage.getItem(this.key(name));
+    return raw === null ? undefined : (JSON.parse(raw) as T);
+  }
+
+  private writeJson(name: string, value: unknown): Promise<void> {
+    return this.platform.storage.setItem(this.key(name), JSON.stringify(value));
+  }
+
+  private setState(patch: Partial<AppState>): void {
+    this.state = { ...this.state, ...patch };
+    this.listeners.forEach((listener) => listener());
+  }
+}
+
+/** Cihazı kasaya ekleyen ve zamanı (DeviceView.addedBy, addedAt): ekleyenin adı güncel listeden, yoksa işlemdeki addan. */
+function introductionOf(engine: SyncEngine, deviceId: string): Pick<DeviceView, 'addedBy' | 'addedAt'> {
+  const introduction = engine.registry.introducer(deviceId);
+  if (!introduction) return {};
+  const { deviceId: by, name } = introduction.by;
+  return { addedBy: { deviceId: by, name: engine.registry.getDevice(by)?.name ?? name }, addedAt: HybridLogicalClock.parse(introduction.hlc).wallMs };
+}
+
+/** Anahtar çelişkisi (DeviceView.keyConflict): bildirenlerin güncel adları; listede olmayan bildiren adsız geçer. */
+function keyConflictOf(engine: SyncEngine, reportedBy: string[] | undefined): Pick<DeviceView, 'keyConflict'> {
+  if (!reportedBy) return {};
+  const names = reportedBy.map((deviceId) => engine.registry.getDevice(deviceId)?.name).filter((name): name is string => name !== undefined);
+  return { keyConflict: { reportedBy: names } };
+}
+
+/** Motordaki kayıtlar bugünkü biçimde: eski kayıtlarda parola `sifre` alanındadır (normalizeParolaPayload). */
+async function listRecords(engine: SyncEngine): Promise<VaultRecord[]> {
+  return (await engine.list()).map((record) => ({ ...record, payload: normalizeParolaPayload(record.payload) }));
+}
+
+async function createKeys(name: string, platform: DevicePublicInfo['platform']): Promise<DeviceKeys> {
+  const { exported } = await DeviceIdentity.create(name, platform);
+  const { rawKey } = await LocalCipher.create();
+  return { v: 1, identity: exported, localKey: bytesToBase64Url(rawKey) };
+}
+
+function parseKeys(raw: string): DeviceKeys {
+  const keys = JSON.parse(raw) as DeviceKeys;
+  if (keys?.v !== 1 || !keys.identity || typeof keys.localKey !== 'string') {
+    throw new UserError('Cihaz anahtarları okunamadı.');
+  }
+  return keys;
+}
+
+/**
+ * Drive'a bağlanıldı ama kutuya yazılamadı (okur işareti): Google'ın iletisi (İngilizce) günlüğe gider, kullanıcıya sebep
+ * (inceleme bulgusu A7). Depolama dolu ve hesap sorunu ayrıdır; ağ ve diğer hatalarda genel ileti.
+ */
+function driveConnectError(cause: unknown): UserError {
+  const issue = cloudIssueOf(cause);
+  const message: MsgId =
+    issue === 'full'
+      ? "Google depolama alanın dolu: Drive'a yazılamadı. Yeri genelde Gmail ya da Google Fotoğraflar doldurur; one.google.com/storage'dan bakıp sil."
+      : issue === 'account'
+        ? 'Google Drive izni alınamadı. Yeniden bağlan.'
+        : DRIVE_CONNECT_FAILED;
+  return new UserError(message, { cause });
+}
+
+function cleanName(name: string): string {
+  const trimmed = name.trim().replace(/\s+/g, ' ');
+  if (!trimmed) {
+    throw new UserError('Cihaza bir ad ver.');
+  }
+  return Array.from(trimmed).slice(0, MAX_DEVICE_NAME).join('');
+}
+
+function syncView(peers: DeviceView[], pendingCount: number): SyncView {
+  if (peers.length === 0) return { kind: 'alone', pendingCount };
+  const latest = peers
+    .filter((peer) => peer.lastSyncAt !== undefined)
+    .sort((a, b) => (b.lastSyncAt ?? 0) - (a.lastSyncAt ?? 0))[0];
+  const lastSync = latest ? { deviceName: latest.info.name, at: latest.lastSyncAt as number } : undefined;
+  if (peers.some((peer) => peer.syncing)) return { kind: 'syncing', pendingCount, lastSync };
+  if (pendingCount > 0) return { kind: 'pending', pendingCount, lastSync };
+  // Değişiklikler en az bir eşe ulaştı; "Eşitlendi" ancak bütün eşler güncelse
+  const behind = peers.filter((peer) => peer.behind.cloud + peer.behind.missing > 0).map((peer) => peer.info.name);
+  return behind.length === 0 ? { kind: 'synced', pendingCount, lastSync } : { kind: 'partial', pendingCount, lastSync, behind };
+}
+
+function laterHlc(current: string | undefined, candidate: string | undefined): string | undefined {
+  if (!candidate) return current;
+  if (!current) return candidate;
+  return HybridLogicalClock.compare(candidate, current) > 0 ? candidate : current;
+}
+
+
+function iconsOf(entries: SiteIconCache): Record<string, string> {
+  return Object.fromEntries(Object.entries(entries).flatMap(([site, entry]) => (entry.icon ? [[site, entry.icon]] : [])));
+}

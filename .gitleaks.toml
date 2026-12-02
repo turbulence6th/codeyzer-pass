@@ -1,0 +1,15 @@
+# gitleaks yapılandırması (dokumanlar/LISANS_VE_GUVEN.md 7: açık depoya dışa aktarmadan önce ve sonra taranır).
+# Varsayılan kurallar geçerli. Testlerdeki ve test-verileri/'ndeki anahtarlar yalnız o testler için üretilmiş örneklerdir
+# (sabit yerel anahtarlar, mühürlü örnek kayıtlar, geçiş anahtarı örnekleri, ML-KEM test vektörleri): gerçek bir hesaba ya
+# da cihaza ait değildir. Kodda ve yapılandırmada bulunan bir sır yine yakalanır.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Testlerin örnek anahtarları"
+paths = [
+  '''(^|/)src/__tests__/''',
+  '''(^|/)apple/Tests/''',
+  '''(^|/)android/app/src/test/''',
+  '''(^|/)test-verileri/''',
+]

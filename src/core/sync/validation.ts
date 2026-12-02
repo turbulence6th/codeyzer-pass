@@ -1,0 +1,36 @@
+import { HybridLogicalClock } from '../hlc';
+import type { SealedEnvelope } from '../types';
+
+/** Kayıt kimliği sınırı; daha uzun kimlikler kaydedilmez ve mesajlarda atlanır. */
+export const MAX_RECORD_ID_LENGTH = 200;
+
+export const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+export const isString = (value: unknown): value is string => typeof value === 'string';
+
+export const isRecordId = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= MAX_RECORD_ID_LENGTH;
+
+/** Özet girdisi: [kayıt kimliği, hlc]. */
+export const isSummaryEntry = (value: unknown): value is [string, string] =>
+  Array.isArray(value) && value.length === 2 && isRecordId(value[0]) && HybridLogicalClock.isValid(value[1]);
+
+export function isVaultRecord(value: unknown): boolean {
+  if (!isObject(value) || !isRecordId(value.id) || !HybridLogicalClock.isValid(value.hlc)) return false;
+  if (typeof value.deleted !== 'boolean') return false;
+  return value.deleted ? value.payload === undefined : isObject(value.payload);
+}
+
+/**
+ * Zarf biçiminde mi (içeriği açılırken doğrulanır); karma mühürde ML-KEM şifreli metni, ML-DSA anahtarı olan gönderenin
+ * zarfında imzası da vardır.
+ */
+export const isSealedEnvelope = (value: unknown): value is SealedEnvelope =>
+  isObject(value) &&
+  value.v === 1 &&
+  isString(value.epk) &&
+  (value.kct === undefined || isString(value.kct)) &&
+  isString(value.sid) &&
+  isString(value.ct) &&
+  (value.sg === undefined || isString(value.sg));

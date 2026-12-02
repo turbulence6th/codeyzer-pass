@@ -1,0 +1,35 @@
+---
+import type { FaqItem } from '../content/types';
+import Icon from './Icon.astro';
+import Rich from './Rich.astro';
+
+/**
+ * Açılır soru listesi (`<details>`; betiksiz, "sayfada ara" tarayıcıdan). Ana sayfanın kısa SSS'si ve SSS sayfası
+ * aynı soruları bununla çizer; metin tek yerde (`faq.groups`). `name` aynı listede tek sorunun açık kalmasını sağlar.
+ * SSS sayfasında her grubun ilk sorusu açık gelir (Screen'deki gibi: kalıbın açıldığı görünür). `data-faq` derleme
+ * denetimi içindir: SSS sayfasının `FAQPage` verisindeki soru sayısı sayfadakine eşit olmalı.
+ */
+interface Props {
+  items: FaqItem[];
+  name: string;
+  openFirst?: boolean;
+}
+
+const { items, name, openFirst = false } = Astro.props;
+---
+
+<div class="faq-list">
+  {
+    items.map((item, index) => (
+      <details class="faq-item" name={name} id={`q-${item.id}`} data-faq open={openFirst && index === 0}>
+        <summary>
+          <span>{item.q}</span>
+          <Icon name="arti" size={20} class="faq-toggle" />
+        </summary>
+        <p>
+          <Rich text={item.a} />
+        </p>
+      </details>
+    ))
+  }
+</div>

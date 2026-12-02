@@ -1,0 +1,3 @@
+/* Mac uygulamasının izin pencerelerinin metinleri, Türkçe (AGENTS.md 16). Anahtarlar package.json › build.mac.extendInfo
+   ile aynı. Denetim: src/__tests__/i18n/yerel.test.ts */
+"NSLocalNetworkUsageDescription" = "Aynı ağdaki cihazlarınla kasanı sunucu olmadan doğrudan eşitlemek için yerel ağ kullanılır.";

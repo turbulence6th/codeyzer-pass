@@ -1,0 +1,35 @@
+---
+import type { HomeContent } from '../content/types';
+import type { Locale } from '../lib/routes';
+import Icon from './Icon.astro';
+import MoreLink from './MoreLink.astro';
+import SectionHead from './SectionHead.astro';
+
+/** Ana sayfa › Neden var: üç fark (sunucu yok, ana parola yok, uçtan uca şifreli), ayrıntısı rehber sayfalarında. */
+interface Props {
+  why: HomeContent['why'];
+  locale: Locale;
+}
+
+const { why, locale } = Astro.props;
+---
+
+<section id="why" class="section section-why" aria-labelledby="why-title">
+  <div class="container">
+    <SectionHead id="why-title" title={why.title} lead={why.lead} />
+    <ul class="pillars">
+      {
+        why.items.map((item) => (
+          <li class="card pillar">
+            <span class="icon-tile">
+              <Icon name={item.icon} />
+            </span>
+            <h3 class="card-title">{item.title}</h3>
+            <p>{item.body}</p>
+            {item.link && <MoreLink link={item.link} locale={locale} />}
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</section>

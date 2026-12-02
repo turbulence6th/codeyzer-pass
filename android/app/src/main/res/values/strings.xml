@@ -1,0 +1,63 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Codeyzer Pass</string>
+    <string name="title_activity_main">Codeyzer Pass</string>
+    <string name="package_name">com.codeyzer.pass</string>
+    <string name="custom_url_scheme">com.codeyzer.pass</string>
+
+    <!-- WebView dışındaki ekranların metinleri, İngilizce (taban; AGENTS.md 16). Türkçesi values-tr'de. Ekran bunları
+         uygulamanın dilinde alır (dil.AppTexts: kullanıcının seçtiği dil, yoksa sistemin). Uygulamanın kataloğunda
+         (src/i18n/en.ts) da bulunan metin aynı çevrilir; denetim src/__tests__/i18n/yerel.test.ts. -->
+    <!-- Otomatik doldurma: öneriler -->
+    <string name="autofill_search">Search the vault</string>
+    <string name="autofill_fill_with">Fill with Codeyzer Pass</string>
+    <string name="autofill_save_description">It’s added to your vault the next time you open Codeyzer Pass.</string>
+    <string name="autofill_save_failed">Couldn’t keep the password to save.</string>
+    <!-- Sistemin kaydetme penceresinde: site ya da uygulama; kullanıcı adı varsa onunla yer değiştirir ("github.com · deniz") -->
+    <string name="autofill_save_no_username">%1$s · no username</string>
+    <string name="autofill_unsecured_connection">Unencrypted connection</string>
+    <!-- Otomatik doldurma: hesap listesi -->
+    <string name="autofill_for">For %1$s</string>
+    <string name="autofill_for_unsecured">For %1$s · unencrypted connection</string>
+    <string name="autofill_for_page">Page reported by the app: %1$s (not verified)</string>
+    <string name="autofill_vault_accounts">Accounts in the vault</string>
+    <string name="autofill_other_accounts">Other accounts</string>
+    <string name="autofill_no_accounts">No accounts in the vault.</string>
+    <string name="autofill_no_results">No results.</string>
+    <string name="autofill_no_username">No username</string>
+    <string name="autofill_untitled">Untitled item</string>
+    <string name="autofill_unlock_reason">To fill the password</string>
+    <string name="autofill_open_failed">Couldn\'t unlock the vault.</string>
+    <string name="autofill_keys_invalidated">This device\'s keys can\'t be used because its screen lock changed. Remove the device from the vault and pair it again.</string>
+    <string name="autofill_no_vault">There\'s no vault on this device: set up Codeyzer Pass first.</string>
+    <string name="autofill_read_failed">The vault couldn\'t be read.</string>
+    <string name="autofill_account_unreadable">This account couldn\'t be read.</string>
+    <!-- Otomatik doldurma: şifrelenmemiş sayfa -->
+    <string name="autofill_unsecured_title">This page uses an unencrypted connection</string>
+    <string name="autofill_unsecured_message">Someone on the network could read the password entered on this page. Try opening the site with https://.</string>
+    <string name="autofill_cancel">Cancel</string>
+    <string name="autofill_fill_anyway">Fill anyway</string>
+    <!-- Otomatik doldurma: hesabı uygulamaya bağlamak -->
+    <string name="autofill_link_signature_warning">Caution: this app\'s signature differs from the app with the same name that the account is linked to; it may be another app installed under the same name.</string>
+    <string name="autofill_link_message">From now on, “%1$s” will be suggested directly in %2$s. The link reaches your other devices when you unlock the vault.</string>
+    <string name="autofill_link_message_also">From now on, “%1$s” will also be suggested directly in %2$s. The link reaches your other devices when you unlock the vault.</string>
+    <string name="autofill_other_site_title">This account isn\'t saved for %1$s</string>
+    <string name="autofill_other_site_message">%1$s is an account for another site. This page could be imitating that site: only enter the password on a page whose address you trust.</string>
+    <string name="autofill_other_site_unsecured">The page also uses an unencrypted connection: someone on the network could read what you enter.</string>
+    <string name="autofill_unverified_page_title">Not a verified browser</string>
+    <string name="autofill_unverified_page_message">%1$s reports the address of the page it shows (%2$s) itself and can read the password that\'s filled in. Only fill in an app you trust.</string>
+    <string name="autofill_unverified_app_title">Fill in this app?</string>
+    <string name="autofill_unverified_app_message">“%1$s” isn\'t linked to %2$s. The app can read the password that\'s filled in: only fill in an app you trust.</string>
+    <string name="autofill_app_source">App: %1$s · %2$s</string>
+    <string name="autofill_installed_from">installed from %1$s</string>
+    <string name="autofill_installed_outside_store">installed outside an app store</string>
+    <string name="autofill_fill_once">Fill this time</string>
+    <string name="autofill_link_and_fill">Link and fill</string>
+    <!-- Otomatik doldurma: ikinci kat tarayıcı (kararlı olmayan ya da az bilinen; TrustedBrowsers, inceleme bulgusu H22) -->
+    <string name="autofill_browser_trust_title">Trust this browser?</string>
+    <string name="autofill_browser_trust_about">%1$s is a pre-release (beta, development) or less-known browser. Until you trust it, it counts as an unverified app: the site\'s accounts aren\'t suggested, and you\'re asked before anything is filled.</string>
+    <string name="autofill_browser_trust_risk">If you trust it, the site address it shows is trusted. A malicious or faulty browser could ask for another site\'s password: only trust a browser you know.</string>
+    <string name="autofill_browser_trust_revoke">You can take the permission back in Codeyzer Pass under Settings › Permissions.</string>
+    <string name="autofill_not_now">Not now</string>
+    <string name="autofill_trust_browser">Trust this browser</string>
+</resources>

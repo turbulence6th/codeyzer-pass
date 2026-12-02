@@ -1,0 +1,50 @@
+---
+import type { HomeContent } from '../content/types';
+import type { Locale } from '../lib/routes';
+import Icon from './Icon.astro';
+import MoreLink from './MoreLink.astro';
+import SectionHead from './SectionHead.astro';
+
+/**
+ * Ana sayfa › Hangi cihazlarda: platformlar, en düşük sürümler (README'deki tablo; iOS 17, Android 8, macOS 13 ve Apple
+ * çipi, Windows x64, Linux x64) ve indirildiği yer (mağaza ya da GitHub'daki sürüm sayfası; adresler
+ * `lib/downloadLinks.json`, TANITIM_SITESI.md 12.2). Başlıktaki ve girişteki "İndir" buraya gelir. Hangi platformda ne
+ * olduğu özellikler sayfasında.
+ */
+interface Props {
+  platforms: HomeContent['platforms'];
+  locale: Locale;
+}
+
+const { platforms, locale } = Astro.props;
+---
+
+<section id="platforms" class="section" aria-labelledby="platforms-title">
+  <div class="container">
+    <SectionHead id="platforms-title" title={platforms.title} lead={platforms.lead} />
+    <ul class="availability-grid">
+      {
+        platforms.items.map((item) => (
+          <li class="availability">
+            <span class="icon-tile">
+              <Icon name={item.icon} />
+            </span>
+            <h3>{item.name}</h3>
+            <p>{item.detail}</p>
+            <p class="store-links">
+              {item.links.map((link) => (
+                <a class="store-link" href={link.href} rel="noreferrer">
+                  {link.label}
+                  <Icon name="ok" size={16} />
+                </a>
+              ))}
+            </p>
+          </li>
+        ))
+      }
+    </ul>
+    <p class="section-more">
+      <MoreLink link={platforms.link} locale={locale} />
+    </p>
+  </div>
+</section>

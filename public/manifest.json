@@ -1,0 +1,57 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_appName__",
+  "version": "4.0.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAun2kXg9k3YoCVcsCIVSXPRQpUSxwXDAAInY8vPwyIlyHgjlIWTYY5VXJlvM/ygYdq/ZV3U5tHELiPZbgfzZfJATb+Flf/0uAc3lwQIHLGOgv9P0wpwdqujYCTpJJHYe6AT3bJ6Czt4C+mtJIWjKPBEdCU962CrW7HRbqSUqjGdoTFwUOE8D63OKcvurT12WPn3q0h+wwyVtsGc3ClXGC8qpQuKFXpgCj0VM3UuoldxIqiOUm3JbjTyi+akicsSolVJiUpvThh0Nau7r+cwqLW29PWeEwgfyvPnfXcs4cV6PSE5EPSBR2XilKnzPbcMUDSeXld7VqHSUsixMAYYYMgQIDAQAB",
+  "description": "__MSG_appDescription__",
+  "default_locale": "en",
+  "icons": {
+    "16": "logo16.png",
+    "32": "logo32.png",
+    "48": "logo48.png",
+    "128": "logo128.png"
+  },
+  "action": {
+    "default_popup": "index.html",
+    "default_icon": {
+      "16": "logo16.png",
+      "32": "logo32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "activeTab",
+    "alarms",
+    "nativeMessaging",
+    "storage",
+    "favicon",
+    "webNavigation"
+  ],
+  "optional_permissions": [
+    "privacy"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "contentScript.js"
+      ],
+      "all_frames": true
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "inline.html",
+        "kaydet.html"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ]
+}

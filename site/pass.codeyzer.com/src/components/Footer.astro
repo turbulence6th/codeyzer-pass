@@ -1,0 +1,70 @@
+---
+import type { ChromeContent } from '../content/types';
+import { EXPLAINER_PAGES, pathFor, type Locale, type PageId } from '../lib/routes';
+import { SITE } from '../lib/site';
+import Logo from './Logo.astro';
+
+/**
+ * Alt bilgi: marka ve site haritası (Screen'deki düzen, TANITIM_SITESI.md 12.10). Dar ekranda başlıktaki gezinme
+ * gizlendiği için sitenin bütün sayfalarına giden tek yüzey burası. Gizlilik politikası her sayfadan bağlanır
+ * (Google'ın izin ekranı ana sayfanın gizlilik politikasına bağlanmasını ister), güvenlik sayfası da (AGENTS.md 15.3).
+ * Dil seçimi yalnız başlıktaki menüde.
+ */
+interface Props {
+  chrome: ChromeContent;
+  locale: Locale;
+  page: PageId;
+  /**
+   * Çerez onayı penceresini yeniden açan düğmenin metni ("Çerez tercihleri"); ziyaret ölçümü yokken (ölçüm kimliği boş)
+   * verilmez. Düğme statik HTML'de gizlidir, onay betiği gösterir: betik yoksa değiştirilecek bir seçim de yoktur.
+   */
+  consentLabel?: string | undefined;
+}
+
+const { chrome, locale, page, consentLabel } = Astro.props;
+const { footer, pages } = chrome;
+const columns: Array<{ title: string; pages: readonly PageId[] }> = [
+  { title: footer.product, pages: ['home', 'features', 'faq'] },
+  { title: footer.guides, pages: EXPLAINER_PAGES },
+  { title: footer.trust, pages: ['security', 'privacy', 'support'] },
+];
+---
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <div class="footer-brand">
+      <Logo size={24} />
+      <p class="footer-tagline">{footer.tagline}</p>
+    </div>
+    <nav class="footer-map" aria-label={footer.label}>
+      {
+        columns.map((column) => (
+          <div class="footer-col">
+            <h2 class="footer-col-title">{column.title}</h2>
+            <ul>
+              {column.pages.map((target) => (
+                <li>
+                  <a href={pathFor(target, locale)} aria-current={target === page ? 'page' : undefined}>
+                    {pages[target]}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      }
+    </nav>
+  </div>
+  <div class="container">
+    <div class="footer-bottom">
+      <span>© {SITE.copyrightYear} Codeyzer</span>
+      {
+        consentLabel && (
+          <button type="button" class="footer-consent" data-consent-open hidden>
+            {consentLabel}
+          </button>
+        )
+      }
+    </div>
+  </div>
+</footer>

@@ -1,0 +1,23 @@
+---
+import type { ChromeContent } from '../content/types';
+import { pathFor, type Locale, type PageId } from '../lib/routes';
+
+/**
+ * Alt sayfaların başındaki sayfa yolu: Ana sayfa › Sayfa. Yapılandırılmış verideki `BreadcrumbList` bunun aynısıdır
+ * (`lib/structuredData.ts`): arama motorları görünmeyen yapılandırılmış veriyi istemez.
+ */
+interface Props {
+  chrome: ChromeContent;
+  locale: Locale;
+  page: PageId;
+}
+
+const { chrome, locale, page } = Astro.props;
+---
+
+<nav class="breadcrumbs" aria-label={chrome.breadcrumb}>
+  <ol>
+    <li><a href={pathFor('home', locale)}>{chrome.pages.home}</a></li>
+    <li><span aria-current="page">{chrome.pages[page]}</span></li>
+  </ol>
+</nav>

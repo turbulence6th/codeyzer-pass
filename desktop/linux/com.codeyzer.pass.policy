@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  Codeyzer Pass: Linux'ta kasanın kilidini açarken kullanıcı doğrulaması (desktop/src/linux/polkit.ts). Paket bunu
+  /usr/share/polkit-1/actions/ altına kurar.
+
+  auth_self: yönetici değil, oturumdaki kullanıcının kendisi doğrulanır (hesabın parolası; PAM'de parmak izi kuruluysa
+  o da). auth_self_keep değil: doğrulama hatırlanmaz, her kilit açışta sorulur. Uzak oturumda (allow_any) da aynı kural:
+  polkit aracısı olmayan oturumda soru sorulamaz, kilit açılmaz.
+
+  Metinler sistemin dilindedir: pencereyi masaüstünün polkit aracısı açar ve oturumun diline göre xml:lang'lı metni seçer
+  (taban İngilizce; AGENTS.md 16).
+
+  Kasanın anahtarı bu bilgisayara bağlıdır (MASAUSTU_LINUX.md 7.10, inceleme bulgusu G2): yardımcı
+  (/usr/libexec/codeyzer-pass/kasa-anahtari) pkexec ile root olarak çalışır, eylemi ilk argümanı seçer (exec.argv1).
+  "ac" mühürlü anahtarı açar: her seferinde kullanıcının kendi doğrulaması. "olustur" sormaz: gizli bir şey açmaz, yeni
+  rastgele bir anahtar üretip mühürler (kasa kurulurken ve önceki sürümün kasası taşınırken ikinci bir soru çıkmasın).
+  Eylem kurulu değilken pkexec yöneticinin parolasını isteyen genel eyleme düşerdi: uygulama önce kurulu mu diye bakar.
+  kilit-ac (pkcheck) önceki sürümün kasası içindir: ilk açılışta o sorar, kasa sonra bağlı anahtara taşınır.
+-->
+<policyconfig>
+  <vendor>Codeyzer Pass</vendor>
+  <action id="com.codeyzer.pass.kilit-ac">
+    <description>Unlock the Codeyzer Pass vault</description>
+    <description xml:lang="tr">Codeyzer Pass kasasının kilidini aç</description>
+    <message>Authenticate to unlock the Codeyzer Pass vault.</message>
+    <message xml:lang="tr">Codeyzer Pass kasasının kilidini açmak için kimliğini doğrula.</message>
+    <defaults>
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
+  <action id="com.codeyzer.pass.anahtar-ac">
+    <description>Unlock the Codeyzer Pass vault</description>
+    <description xml:lang="tr">Codeyzer Pass kasasının kilidini aç</description>
+    <message>Authenticate to unlock the Codeyzer Pass vault.</message>
+    <message xml:lang="tr">Codeyzer Pass kasasının kilidini açmak için kimliğini doğrula.</message>
+    <defaults>
+      <allow_any>auth_self</allow_any>
+      <allow_inactive>auth_self</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/codeyzer-pass/kasa-anahtari</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">ac</annotate>
+  </action>
+  <action id="com.codeyzer.pass.anahtar-olustur">
+    <description>Bind a new Codeyzer Pass vault key to this computer</description>
+    <description xml:lang="tr">Codeyzer Pass kasasının yeni anahtarını bu bilgisayara bağla</description>
+    <message>Authenticate to protect the Codeyzer Pass vault key.</message>
+    <message xml:lang="tr">Codeyzer Pass kasasının anahtarını korumak için kimliğini doğrula.</message>
+    <defaults>
+      <allow_any>yes</allow_any>
+      <allow_inactive>yes</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/codeyzer-pass/kasa-anahtari</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">olustur</annotate>
+  </action>
+</policyconfig>

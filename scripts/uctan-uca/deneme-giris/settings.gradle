@@ -1,0 +1,7 @@
+// Uçtan uca Android testinin yerel giriş uygulaması (TEST_STRATEJISI.md 9.6): otomatik doldurmada kaydetme ve doldurma
+// gerçek bir uygulamanın giriş ekranında denenir. Ana projenin Gradle sarmalayıcısıyla derlenir:
+//   android/gradlew -p scripts/uctan-uca/deneme-giris assembleDebug
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+rootProject.name = 'deneme-giris'
+include ':app'

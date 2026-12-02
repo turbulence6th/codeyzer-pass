@@ -1,0 +1,58 @@
+---
+import type { IconName } from '../content/types';
+
+interface Props {
+  name: IconName;
+  size?: number;
+  class?: string;
+}
+
+const { name, size = 22, class: className } = Astro.props;
+
+// Çizimler uygulamanın simgeleriyle aynı (src/ui/components/Icon.tsx); sitede gereken birkaçı aynı stille eklendi.
+const PATHS: Record<IconName, string> = {
+  // "Sunucu yok": üstü çizili bulut
+  sunucu: 'M7 19h10a3.8 3.8 0 0 0 .6-7.55A5.6 5.6 0 0 0 6.7 10.7 4.2 4.2 0 0 0 7 19zM3.5 3.5l17 17',
+  anahtar: 'M8 15a4 4 0 1 1 0-8a4 4 0 0 1 0 8zM11.5 11H21M17 11v3M20 11v2',
+  kilit: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h-3zM20 17v3h-3',
+  wifi: 'M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5v.01',
+  dizustu: 'M5 5h14v10H5zM2.5 19h19',
+  telefon: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2',
+  tarayici: 'M3 5h18v14H3zM3 9h18M6.5 7h.01M9.5 7h.01',
+  kalkan: 'M12 3l8 3v6c0 4.6-3.4 8.2-8 9c-4.6-.8-8-4.4-8-9V6z',
+  goz: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9a3 3 0 1 1 0 6a3 3 0 0 1 0-6z',
+  uret: 'M12 3l1.8 4.6L18.5 9l-4.7 1.6L12 15l-1.8-4.4L5.5 9l4.7-1.4zM18 15l.8 2 2 .8-2 .7L18 21l-.8-2.5-2-.7 2-.8z',
+  pano: 'M9 4h6v3H9zM7.5 5.5H5V21h14V5.5h-2.5',
+  cihazlar: 'M3 5h12v9H3zM1.5 17h15M17 8h5v12h-5z',
+  saat: 'M12 3a9 9 0 1 1 0 18a9 9 0 0 1 0-18zM12 7v5l3 2',
+  parmakIzi:
+    'M12 11v3.5c0 2-.5 3.8-1.5 5.4M8.6 10.6a3.5 3.5 0 0 1 6.9.9v1.8c0 2.4-.4 4.6-1.2 6.6M5.6 8.6A7 7 0 0 1 19 11.5v1.2c0 1.9-.2 3.7-.7 5.4M5 12.5v.9c0 1.6-.3 3.1-.9 4.4M8.5 14.6c0 1.9-.4 3.6-1.3 5.1',
+  yuz: 'M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9.5v1M15 9.5v1M12 9.5v3.5h-1M9.5 15.5a4 4 0 0 0 5 0',
+  muhur: 'M3 6h18v12H3zM3 7l9 6 9-6',
+  birlestir: 'M6 3v12M6 15a3 3 0 1 0 0 6a3 3 0 0 0 0-6zM18 9a3 3 0 1 0 0-6a3 3 0 0 0 0 6zM18 9c0 5-6 4-11.2 7',
+  kayip: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM10 9.5l4 4M14 9.5l-4 4',
+  onay: 'M5 12.5l4.5 4.5L19 7.5',
+  arti: 'M12 5v14M5 12h14',
+  ag: 'M12 3a9 9 0 1 1 0 18a9 9 0 0 1 0-18zM3 12h18M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9c-2.4-2.5-3.6-5.5-3.6-9S9.6 5.5 12 3z',
+  // Yedek: kapaklı arşiv kutusu
+  yedek: 'M3.5 4.5h17v4h-17zM5 8.5V19.5h14V8.5M10 12.5h4',
+  // Bağlantı oku
+  ok: 'M5 12h14M13 6l6 6-6 6',
+};
+---
+
+<svg
+  class={className}
+  width={size}
+  height={size}
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.8"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden="true"
+>
+  <path d={PATHS[name]}></path>
+</svg>

@@ -1,0 +1,114 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+// Mağaza imzası (Play'in yükleme anahtarı; AppGallery'nin APK'sı da bununla imzalanır): yalnız `-PczMagaza` ile
+// (Codeyzer Screen'deki düzen, bölüm 14). Bilgiler depoya girmeyen local.properties'ten ya da ortamdan okunur:
+// RELEASE_STORE_FILE, RELEASE_KEY_ALIAS ve RELEASE_STORE_PASSWORD ya da parolanın dosyası RELEASE_STORE_PASSWORD_FILE
+// (PKCS12: anahtarın parolası deponunkiyle aynı). Bayraksız yayın derlemesi hata ayıklama anahtarıyla imzalanır:
+// tablete `adb install -r` ile kasa silinmeden kurulur (imzası değişen uygulama ancak kaldırılarak kurulur, kaldırmak
+// kasayı siler). Play hata ayıklama imzalı paketi reddettiği için paket (bundle) yalnız bayrakla derlenir.
+def localProps = new Properties()
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.exists()) localPropsFile.withInputStream { localProps.load(it) }
+def releaseProp = { String key -> localProps.getProperty(key) ?: System.getenv(key) }
+def czMagaza = project.hasProperty('czMagaza')
+def wantsBundle = gradle.startParameter.taskNames.any { it.toLowerCase().contains('bundle') && it.toLowerCase().contains('release') }
+if (wantsBundle && !czMagaza) {
+    throw new GradleException("Play paketi mağaza anahtarıyla imzalanır: bundleRelease'i -PczMagaza ile çalıştır")
+}
+def magazaStorePassword = {
+    def passwordFile = releaseProp('RELEASE_STORE_PASSWORD_FILE')
+    releaseProp('RELEASE_STORE_PASSWORD') ?: (passwordFile ? new File(passwordFile).text.trim() : null)
+}
+if (czMagaza && !(releaseProp('RELEASE_STORE_FILE') && releaseProp('RELEASE_KEY_ALIAS') && magazaStorePassword())) {
+    throw new GradleException("-PczMagaza: local.properties'te RELEASE_STORE_FILE, RELEASE_KEY_ALIAS ve parola (RELEASE_STORE_PASSWORD ya da RELEASE_STORE_PASSWORD_FILE) yok")
+}
+
+android {
+    namespace = "com.codeyzer.pass"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        // v3 (com.codeyzer.pass.android) aynı telefonda yan yana durabilir; v4 onun kimliğine dokunmaz
+        applicationId = "com.codeyzer.pass"
+        minSdk = rootProject.ext.minSdkVersion
+        targetSdk = rootProject.ext.targetSdkVersion
+        versionCode = 1
+        // iPhone'la aynı sürüm (Xcode'daki MARKETING_VERSION)
+        versionName = "4.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    sourceSets {
+        // Diller arası ortak test verisi (TEST_STRATEJISI.md 9.5): TypeScript ve Swift testleri de aynı dosyaları okur
+        test.resources.srcDirs += rootProject.file('../test-verileri')
+    }
+    androidResources {
+        // Pakete girmeyen dosyalar (Capacitor'ın şablonundaki desen: web derlemesinin '.' ile başlayan dosyaları dahil)
+        ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+    }
+    signingConfigs {
+        magaza {
+            if (czMagaza) {
+                storeFile = file(releaseProp('RELEASE_STORE_FILE'))
+                storePassword = magazaStorePassword()
+                keyAlias = releaseProp('RELEASE_KEY_ALIAS')
+                keyPassword = magazaStorePassword()
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled = false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            signingConfig = czMagaza ? signingConfigs.magaza : signingConfigs.debug
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+
+    // Unit Testing
+    testImplementation "junit:junit:$junitVersion"
+    // Birim testlerinde Android'in org.json taslağı yerine gerçeği (posta çerçevesi testleri)
+    testImplementation "org.json:json:20260814"
+
+    // Instrumented Testing
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+
+    implementation project(':capacitor-cordova-android-plugins')
+
+    // Kilit açma: BiometricPrompt (biyometri ya da cihaz kilidi)
+    implementation "androidx.biometric:biometric:1.1.0"
+    // QR: CameraX ve zxing-cpp (açık kaynak, Apache-2.0; ağ kodu yok, kullanım ölçümü göndermez, Google Play hizmetleri
+    // gerekmez). ML Kit 2 Aralık 2026'da çıktı: ölçümünü Google'a gönderiyordu, kapatılamıyordu (DUYURU_BILDIRIMLERI.md 17.9)
+    implementation "androidx.camera:camera-camera2:1.7.0"
+    implementation "androidx.camera:camera-lifecycle:1.7.0"
+    implementation "androidx.camera:camera-view:1.7.0"
+    // 3.2.0 compileSdk 37 istiyor (Android Gradle eklentisi 8.13 en çok 36); SDK 37'ye geçince yükseltilir
+    implementation "io.github.zxing-cpp:android:3.1.1"
+    // Google Drive posta kutusu (isteğe bağlı): izin Google Play hizmetlerinden, sadece drive.appdata
+    implementation "com.google.android.gms:play-services-auth:22.0.0"
+    // Uygulama kapalıyken aynı ağdan ve Drive kutusundan mektup almak (PostaWorker)
+    implementation "androidx.work:work-runtime-ktx:2.12.0"
+    // Otomatik doldurma önerileri klavyenin öneri şeridinde (Android 11+): InlineSuggestionUi
+    implementation "androidx.autofill:autofill:1.3.0"
+}
+
+apply from: 'capacitor.build.gradle'

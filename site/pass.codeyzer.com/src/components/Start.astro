@@ -1,0 +1,61 @@
+---
+import type { HomeContent } from '../content/types';
+import { imageFor } from '../lib/images';
+import type { Locale } from '../lib/routes';
+import Icon from './Icon.astro';
+import MacWindow from './MacWindow.astro';
+import Phone from './Phone.astro';
+import Rich from './Rich.astro';
+import SectionHead from './SectionHead.astro';
+
+/** Ana sayfa › Nasıl başlanır: hesapsız üç adım ve iki ekranda aynı güvenlik kodu (gerçek eşleşmenin görüntüleri). */
+interface Props {
+  start: HomeContent['start'];
+  locale: Locale;
+}
+
+const { start, locale } = Astro.props;
+---
+
+<section id="start" class="section" aria-labelledby="start-title">
+  <div class="container">
+    <SectionHead id="start-title" title={start.title} lead={start.lead} />
+    <div class="how-grid">
+      <ol class="steps">
+        {
+          start.steps.map((step, index) => (
+            <li class="step">
+              <span class="step-number" aria-hidden="true">
+                {index + 1}
+              </span>
+              <div>
+                <h3>{step.title}</h3>
+                <p>
+                  <Rich text={step.body} />
+                </p>
+              </div>
+            </li>
+          ))
+        }
+      </ol>
+      <figure class="pairing">
+        <div class="pairing-visual">
+          <MacWindow
+            src={imageFor('mac-onay-eslesme', locale)}
+            alt={start.pairingMacAlt}
+            sizes="(min-width: 1200px) 430px, (min-width: 961px) 37vw, 60vw"
+          />
+          <Phone
+            src={imageFor('iphone-guvenlik-kodu', locale)}
+            alt={start.pairingIphoneAlt}
+            sizes="(min-width: 1200px) 220px, (min-width: 961px) 19vw, 31vw"
+          />
+        </div>
+        <figcaption class="caption">
+          <Icon name="qr" size={18} />
+          <span>{start.pairingCaption}</span>
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+</section>

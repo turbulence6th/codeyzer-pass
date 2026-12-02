@@ -1,0 +1,33 @@
+---
+import type { Figure } from '../content/types';
+import { imageFor } from '../lib/images';
+import type { Locale } from '../lib/routes';
+import Phone from './Phone.astro';
+import UiCrop from './UiCrop.astro';
+
+/** İçerikteki görsel: Mac ekranından kesit ya da yan yana iPhone ekranları, altında açıklama. */
+interface Props {
+  figure: Figure;
+  locale: Locale;
+}
+
+const { figure, locale } = Astro.props;
+---
+
+{
+  figure.kind === 'crop' ? (
+    <figure class="figure-block figure-crop">
+      <UiCrop src={imageFor(figure.image, locale)} alt={figure.alt} sizes="(min-width: 960px) 800px, 92vw" />
+      <figcaption>{figure.caption}</figcaption>
+    </figure>
+  ) : (
+    <figure class="figure-block figure-phones">
+      <div class="phones">
+        {figure.images.map((item) => (
+          <Phone src={imageFor(item.image, locale)} alt={item.alt} sizes="(min-width: 960px) 240px, 28vw" />
+        ))}
+      </div>
+      <figcaption>{figure.caption}</figcaption>
+    </figure>
+  )
+}

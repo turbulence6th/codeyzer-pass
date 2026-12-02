@@ -1,0 +1,36 @@
+---
+import type { TwoColumnTable } from '../content/types';
+import Rich from './Rich.astro';
+
+/** İki sütunlu tablo (platform ya da cihaz çifti ve durumu); dar ekranda satırlar alt alta (`.prose-table`). */
+interface Props {
+  table: TwoColumnTable;
+}
+
+const { table } = Astro.props;
+---
+
+<div class="prose-table">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">{table.head[0]}</th>
+        <th scope="col">{table.head[1]}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {
+        table.rows.map(([name, detail]) => (
+          <tr>
+            <th scope="row">
+              <Rich text={name} />
+            </th>
+            <td>
+              <Rich text={detail} />
+            </td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+</div>

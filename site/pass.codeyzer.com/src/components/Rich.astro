@@ -1,0 +1,30 @@
+---
+import { parseRich } from '../lib/richText';
+
+/**
+ * Metindeki satır içi biçimi çizer (`lib/richText.ts`): **kalın**, `kod`, [etiket](adres). Jetonlar `getContent`'te
+ * dolmuştur. Başka siteye giden bağlantı yönlendiren adresi göndermez (`noreferrer`).
+ */
+interface Props {
+  text: string;
+}
+
+const nodes = parseRich(Astro.props.text);
+const isExternal = (href: string) => /^https?:\/\//.test(href);
+---
+
+{
+  nodes.map((node) =>
+    node.kind === 'bold' ? (
+      <strong>{node.text}</strong>
+    ) : node.kind === 'code' ? (
+      <code>{node.text}</code>
+    ) : node.kind === 'link' ? (
+      <a href={node.href} rel={isExternal(node.href) ? 'noreferrer' : undefined}>
+        {node.text}
+      </a>
+    ) : (
+      node.text
+    ),
+  )
+}

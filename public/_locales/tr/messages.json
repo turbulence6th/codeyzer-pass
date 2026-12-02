@@ -1,0 +1,18 @@
+{
+  "appName": {
+    "message": "Codeyzer Pass",
+    "description": "Eklentinin adı (Chrome ve Web Store): uygulamanın adı, arama eki yok; Web Store'un ayrı başlık alanı yok, ad buradan gelir (magaza/chrome-web-store.md)"
+  },
+  "appDescription": {
+    "message": "Sunucusuz parola yöneticisi: bilgisayarındaki Codeyzer Pass kasasından doldurur, yeni parolaları kaydeder.",
+    "description": "Web Store'daki kısa açıklama, en çok 132 karakter"
+  },
+  "inlineIcon": {
+    "message": "Codeyzer Pass hesapları",
+    "description": "Giriş alanındaki simgenin erişilebilirlik adı (içerik betiği)"
+  },
+  "saveFrame": {
+    "message": "Codeyzer Pass: parolayı kaydet",
+    "description": "Kaydetme önerisi çerçevesinin başlığı (içerik betiği)"
+  }
+}

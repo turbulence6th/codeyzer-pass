@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uyarlanabilir simge: koyu karo rengi, ön katmanda işaret ve temalı simgenin (Android 13+) tek renkli katmanı
+     (scripts/uygulama-simgeleri.mjs üretir; ANDROID_UYGULAMASI.md 14.3) -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+    <monochrome android:drawable="@mipmap/ic_launcher_monochrome" />
+</adaptive-icon>

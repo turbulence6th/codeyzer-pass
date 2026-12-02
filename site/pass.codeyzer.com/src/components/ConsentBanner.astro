@@ -1,0 +1,45 @@
+---
+import type { ChromeContent } from '../content/types';
+import { consentScript } from '../lib/consentScript';
+import { pathFor, type Locale } from '../lib/routes';
+
+/**
+ * Sitenin ziyaret ölçümü için çerez onayı şeridi ve onun betiği (TANITIM_SITESI.md 12.7). Google Analytics yalnız
+ * "Kabul et"ten sonra yüklenir; sayfa bunu yalnız `SITE.gaMeasurementId` doluyken basar.
+ *
+ * Statik HTML'de gizli (`hidden`): kayıtlı seçim yoksa betik açar. Şerit sayfanın altındadır ve siteyi kilitlemez:
+ * seçim yapmadan da site kullanılır, kabul edilmedikçe ölçüm yoktur. Gövdenin son öğesi olmalı (alt bilgiden sonra):
+ * yapışkan konumu sayfanın sonunda alt bilgiyi örtmemesine dayanır, derleme denetimi sırayı sınar. Betik çalışmazsa
+ * şerit de ölçüm de yoktur. "Reddet" ile "Kabul et" aynı görünümdedir. Bağlantı gizlilik politikasının "Web sitesi"
+ * bölümüne gider; dışarıya bağlantı yoktur. Davranışın ayrıntısı ve gerekçeleri `lib/consentScript.ts`'te.
+ */
+interface Props {
+  consent: ChromeContent['consent'];
+  locale: Locale;
+  gaId: string;
+}
+
+const { consent, locale, gaId } = Astro.props;
+const script = consentScript(gaId);
+---
+
+<div
+  class="consent"
+  data-consent
+  hidden
+  role="region"
+  aria-labelledby="consent-title"
+  aria-describedby="consent-text"
+>
+  <div class="consent-body">
+    <h2 class="consent-title" id="consent-title">{consent.title}</h2>
+    <p class="consent-text" id="consent-text">
+      {consent.text} <a href={`${pathFor('privacy', locale)}#website`}>{consent.privacyLink}</a>
+    </p>
+  </div>
+  <div class="consent-actions">
+    <button type="button" class="consent-btn" data-consent-choice="denied">{consent.decline}</button>
+    <button type="button" class="consent-btn" data-consent-choice="granted">{consent.accept}</button>
+  </div>
+</div>
+<script is:inline set:html={script} />

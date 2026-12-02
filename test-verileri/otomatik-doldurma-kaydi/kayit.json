@@ -1,0 +1,241 @@
+{
+  "description": "Otomatik doldurmada kaydedilen parolanın biçimi (ANDROID_UYGULAMASI.md 14.2). valid: Android servisinin mühürlemeden önce yazdığı JSON (Kotlin: CapturedLogin.toJson; alan yoksa yazılmaz, user hep vardır, boş olabilir) ve çekirdeğin kabul ettiği biçim (src/app/savedLogins.ts › parsePendingLogin). invalid: çekirdeğin reddetmesi gerekenler. Tür (kind) eklentinin yakalamasındaki gibidir: giris, kayit (üyelik), degistir (mevcut parola current, yenisi password). Site yalnız imzası doğrulanan tarayıcıdan gelir (url: şema ve alan adı, yol yok); uygulamada app (paket adı), appCerts (imza sertifikası SHA-256 özetleri, iki nokta üst üsteyle ayrılmış büyük harfli onaltılık) ve title (uygulamanın adı). store: bekleyen kayıtların dosyası (depo anahtarı codeyzer.kaydedilecek): servis ekler (epk aynıysa eklemez), çekirdek açtıklarını siler; at eklendiği an (ms). saveKey: servisin mühürlediği açık anahtarın dosyası (depo anahtarı codeyzer.kaydetme-anahtari): çekirdek kasa açılınca yazar (savedLogins.ts › saveKeyStore), servis okur (PendingLogins.saveKey); geçersizse servis kaydetmeyi önermez.",
+  "valid": [
+    {
+      "name": "giriş, doğrulanmış tarayıcıda",
+      "json": {
+        "kind": "giris",
+        "url": "https://giris.ornek.com.tr",
+        "user": "deniz@ornek.com.tr",
+        "password": "Kırmızı-Kalem 42!"
+      }
+    },
+    {
+      "name": "üyelik, uygulamada (imza özetleri ve uygulamanın adıyla)",
+      "json": {
+        "kind": "kayit",
+        "app": "com.ornek.uygulama",
+        "appCerts": [
+          "2F:50:26:17:E3:7C:BE:80:41:DD:59:54:03:87:B2:E0:BE:E0:0F:0D:23:1F:2A:F9:09:91:5A:9B:1B:CC:05:6F",
+          "20:60:07:94:F6:CB:26:D1:AC:B5:5C:3F:87:B2:35:B2:4C:D1:C8:00:88:87:12:9C:41:9C:9E:49:A8:E5:8C:4F"
+        ],
+        "title": "Örnek Uygulama",
+        "user": "deniz",
+        "password": "çiçek-ŞEKER-7"
+      }
+    },
+    {
+      "name": "parola değiştirme, mevcut parolayla",
+      "json": {
+        "kind": "degistir",
+        "url": "https://hesap.ornek.com",
+        "user": "deniz",
+        "current": "eski-Parola1",
+        "password": "yeni-Parola2"
+      }
+    },
+    {
+      "name": "kullanıcı adı kutusu olmayan giriş",
+      "json": {
+        "kind": "giris",
+        "url": "https://ornek.com",
+        "user": "",
+        "password": "yalnizParola"
+      }
+    },
+    {
+      "name": "şifrelenmemiş sayfa ve kapı numarası",
+      "json": {
+        "kind": "giris",
+        "url": "http://intranet.ornek.com:8080",
+        "user": "deniz",
+        "password": "p"
+      }
+    },
+    {
+      "name": "imzası okunamayan uygulama, adsız",
+      "json": {
+        "kind": "giris",
+        "app": "com.ornek.eski",
+        "user": "deniz",
+        "password": "p"
+      }
+    },
+    {
+      "name": "mevcut parolası bilinmeyen değiştirme",
+      "json": {
+        "kind": "degistir",
+        "app": "com.ornek.uygulama",
+        "appCerts": [
+          "2F:50:26:17:E3:7C:BE:80:41:DD:59:54:03:87:B2:E0:BE:E0:0F:0D:23:1F:2A:F9:09:91:5A:9B:1B:CC:05:6F"
+        ],
+        "user": "deniz",
+        "password": "yeni"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "parola yok",
+      "json": {
+        "kind": "giris",
+        "url": "https://ornek.com",
+        "user": "deniz"
+      }
+    },
+    {
+      "name": "parola boş",
+      "json": {
+        "kind": "giris",
+        "url": "https://ornek.com",
+        "user": "deniz",
+        "password": ""
+      }
+    },
+    {
+      "name": "bilinmeyen tür",
+      "json": {
+        "kind": "kullanici-adi",
+        "url": "https://ornek.com",
+        "user": "deniz",
+        "password": "p"
+      }
+    },
+    {
+      "name": "hem site hem uygulama",
+      "json": {
+        "kind": "giris",
+        "url": "https://ornek.com",
+        "app": "com.ornek.uygulama",
+        "user": "deniz",
+        "password": "p"
+      }
+    },
+    {
+      "name": "ne site ne uygulama",
+      "json": {
+        "kind": "giris",
+        "user": "deniz",
+        "password": "p"
+      }
+    },
+    {
+      "name": "adreste yol var",
+      "json": {
+        "kind": "giris",
+        "url": "https://ornek.com/giris",
+        "user": "deniz",
+        "password": "p"
+      }
+    },
+    {
+      "name": "adres http(s) değil",
+      "json": {
+        "kind": "giris",
+        "url": "javascript:alert(1)",
+        "user": "deniz",
+        "password": "p"
+      }
+    },
+    {
+      "name": "geçersiz paket adı",
+      "json": {
+        "kind": "giris",
+        "app": "ornek",
+        "user": "deniz",
+        "password": "p"
+      }
+    },
+    {
+      "name": "geçersiz imza özeti",
+      "json": {
+        "kind": "giris",
+        "app": "com.ornek.uygulama",
+        "appCerts": [
+          "abc"
+        ],
+        "user": "deniz",
+        "password": "p"
+      }
+    },
+    {
+      "name": "mevcut parola yalnız değiştirmede",
+      "json": {
+        "kind": "giris",
+        "url": "https://ornek.com",
+        "user": "deniz",
+        "current": "eski",
+        "password": "p"
+      }
+    },
+    {
+      "name": "kullanıcı adı yazı değil",
+      "json": {
+        "kind": "giris",
+        "url": "https://ornek.com",
+        "user": 42,
+        "password": "p"
+      }
+    },
+    {
+      "name": "kullanıcı adı alanı yok",
+      "json": {
+        "kind": "giris",
+        "url": "https://ornek.com",
+        "password": "p"
+      }
+    },
+    {
+      "name": "nesne değil",
+      "json": [
+        "giris",
+        "https://ornek.com",
+        "deniz",
+        "p"
+      ]
+    }
+  ],
+  "store": {
+    "name": "iki bekleyen kayıt, eklenme sırasıyla",
+    "json": {
+      "v": 1,
+      "items": [
+        {
+          "epk": "BOrnekGeciciAnahtar1",
+          "ct": "OrnekSifreliMetin1",
+          "at": 1764240000000
+        },
+        {
+          "epk": "BOrnekGeciciAnahtar2",
+          "ct": "OrnekSifreliMetin2",
+          "at": 1764240060000
+        }
+      ]
+    }
+  },
+  "saveKey": {
+    "name": "bu cihazın ECDH açık anahtarı",
+    "json": {
+      "v": 1,
+      "ecdhPublicKey": "BBc3jFEQVyKnLEgWgYyr7x7Sl5_uFlwcvprV9saBxPYmIB2ZZ4s4c3flHv9o7j9xPlGXaNosKRS-xKYdzHaALLA"
+    },
+    "invalid": [
+      {
+        "name": "dosya JSON değil",
+        "raw": "{bozuk"
+      },
+      {
+        "name": "bilinmeyen sürüm",
+        "raw": "{\"v\": 2, \"ecdhPublicKey\": \"BBc3jFEQVyKnLEgWgYyr7x7Sl5_uFlwcvprV9saBxPYmIB2ZZ4s4c3flHv9o7j9xPlGXaNosKRS-xKYdzHaALLA\"}"
+      },
+      {
+        "name": "anahtar yok",
+        "raw": "{\"v\": 1}"
+      },
+      {
+        "name": "anahtar nokta değil",
+        "raw": "{\"v\": 1, \"ecdhPublicKey\": \"AAAA\"}"
+      }
+    ]
+  }
+}

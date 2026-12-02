@@ -1,0 +1,5 @@
+buildscript {
+    repositories { google(); mavenCentral() }
+    // Ana projeyle aynı Android Gradle eklentisi (android/build.gradle)
+    dependencies { classpath 'com.android.tools.build:gradle:8.13.2' }
+}

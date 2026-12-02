@@ -1,0 +1,95 @@
+---
+import type { ChromeContent, ExplainerContent, SiteContent } from '../content/types';
+import type { ExplainerPageId, Locale } from '../lib/routes';
+import { pathFor } from '../lib/routes';
+import Breadcrumbs from './Breadcrumbs.astro';
+import FigureBlock from './FigureBlock.astro';
+import Icon from './Icon.astro';
+import Rich from './Rich.astro';
+import Table2 from './Table2.astro';
+
+/**
+ * Açıklayıcı (rehber) sayfa gövdesi, rehberlerin ortak bileşeni (Screen'deki `Explainer`): her biri tek bir aramayı
+ * karşılar ve o soruyu baştan sona cevaplar. Başlık, h1 ve açıklama aranan ifadeyle başlar (TANITIM_SITESI.md 12.10).
+ * Bölüm: paragraflar, madde ya da sıralı adım listesi, iki sütunlu tablo, kutulu not ve görsel; sonda ilgili sayfalar.
+ * Gezinmede yoktur: alt bilgideki site haritasından, ana sayfadan, özelliklerden, SSS'den ve birbirinden bağlanır.
+ */
+interface Props {
+  page: ExplainerPageId;
+  explainer: ExplainerContent;
+  content: SiteContent;
+  chrome: ChromeContent;
+  locale: Locale;
+}
+
+const { page, explainer, content, chrome, locale } = Astro.props;
+---
+
+<main id="main" class="legal explainer">
+  <div class="container legal-inner">
+    <Breadcrumbs chrome={chrome} locale={locale} page={page} />
+    <p class="page-tag">{explainer.tag}</p>
+    <h1>{explainer.h1}</h1>
+    <p class="legal-lead">
+      <Rich text={explainer.lead} />
+    </p>
+    {
+      explainer.sections.map((section) => (
+        <section class="prose-section" id={section.id} aria-labelledby={`${section.id}-title`}>
+          <h2 id={`${section.id}-title`}>{section.title}</h2>
+          {section.body?.map((paragraph) => (
+            <p>
+              <Rich text={paragraph} />
+            </p>
+          ))}
+          {section.items &&
+            (section.ordered ? (
+              <ol class="explainer-steps">
+                {section.items.map((item, index) => (
+                  <li>
+                    <span class="step-number" aria-hidden="true">
+                      {index + 1}
+                    </span>
+                    <span>
+                      <Rich text={item} />
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <ul>
+                {section.items.map((item) => (
+                  <li>
+                    <Rich text={item} />
+                  </li>
+                ))}
+              </ul>
+            ))}
+          {section.table && <Table2 table={section.table} />}
+          {section.note && (
+            <p class="explainer-note">
+              <Rich text={section.note} />
+            </p>
+          )}
+          {section.figure && <FigureBlock figure={section.figure} locale={locale} />}
+        </section>
+      ))
+    }
+    <section class="prose-section related" aria-labelledby="related-title">
+      <h2 id="related-title">{explainer.related.title}</h2>
+      <ul class="related-list">
+        {
+          explainer.related.pages.map((target) => (
+            <li>
+              <a href={pathFor(target, locale)}>
+                <span class="related-name">{chrome.pages[target]}</span>
+                <span class="related-desc">{content[target].meta.description}</span>
+                <Icon name="ok" size={18} class="related-arrow" />
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </section>
+  </div>
+</main>

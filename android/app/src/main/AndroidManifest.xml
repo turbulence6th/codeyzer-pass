@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application
+        android:name=".CodeyzerApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/AppTheme"
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:requestLegacyExternalStorage="false"
+        android:hasFragileUserData="true">
+
+        <activity
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
+            android:name=".MainActivity"
+            android:label="@string/title_activity_main"
+            android:theme="@style/AppTheme.NoActionBarLaunch"
+            android:launchMode="singleTask"
+            android:exported="true">
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+        </activity>
+
+        <!-- QR tarayıcı (QrScannerPlugin açar) -->
+        <activity
+            android:name=".qr.QrScannerActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme.NoActionBar" />
+
+        <!-- Sistemin otomatik doldurma hizmeti: kasayı doğrulamayla açıp uyan hesabı doldurur (autofill/) -->
+        <service
+            android:name=".autofill.CodeyzerAutofillService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.autofill"
+                android:resource="@xml/autofill_service" />
+        </service>
+
+        <!-- Otomatik doldurmanın kilit ve seçim ekranı (servisin öneriye dokununca açtığı): saydam, alttan açılan panel -->
+        <activity
+            android:name=".autofill.AutofillActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/AutofillTheme"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
+        <!-- Capacitor şablonundaki FileProvider kaldırıldı (inceleme bulgusu G10): bütün harici depoyu ve önbelleği
+             kapsıyordu, kullanılmıyordu. Capacitor'ın web görünümü onu yalnız kameradan çekimde (capture'lı dosya girdisi)
+             kullanır; uygulamanın dosya girdisi capture taşımaz. Gerekirse yalnız o klasörle daraltılmış olarak eklenir. -->
+
+        <!-- WorkManager her süreç açılışında değil, ilk kullanımda başlar (CodeyzerApplication): otomatik doldurma için açılan
+             süreçte gerekmiyor, öneriyi geciktiriyordu -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+        <!-- Panonun silme alarmı (pano/SecureClipboard; inceleme bulgusu H6): yalnız uygulamanın kendisi tetikler -->
+        <receiver android:name=".pano.ClipboardClearReceiver" android:exported="false" />
+
+    </application>
+
+    <!-- Permissions -->
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Kilit açma: BiometricPrompt (biyometri ya da cihaz kilidi) -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Eşleştirme QR'ı ve doğrulama kodu QR'ları; kamerasız cihaz da kurabilir (kod yapıştırılır) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!-- Chrome'un otomatik doldurma ayarını okumak (AutofillThirdPartyModeContentProvider bunu ister; sıradan izin,
+         kullanıcıya sorulmaz; kullanıcı sözlüğüne Android 6'dan beri zaten sadece klavyeler ulaşır) -->
+    <uses-permission android:name="android.permission.READ_USER_DICTIONARY" />
+
+    <!-- Android 11+ paket görünürlüğü -->
+    <queries>
+        <!-- Otomatik doldurmada hesabı bağlamak için uygulamanın adı: başlatıcıdaki uygulamalar -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <!-- Tarayıcılar: imzası doğrulanan tarayıcının bildirdiği siteye güvenilir, her web adresini açan uygulamaya hesap bağlanmaz -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <!-- Kendi otomatik doldurma ayarı olan tarayıcılar (Chrome: "Başka bir hizmet kullanarak otomatik doldur") -->
+        <intent>
+            <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
+            <category android:name="android.intent.category.APP_BROWSER" />
+        </intent>
+    </queries>
+</manifest>

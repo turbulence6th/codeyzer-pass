@@ -1,0 +1,366 @@
+{
+  "description": "Mac'in ağ ve iCloud yardımcısının (Codeyzer Pass Sync, desktop/mac/ag/main.swift) kabul ettiği adlar (inceleme bulgusu H20): çekirdek üretir, yardımcı başka biçimi reddeder. Base64url dolgusuz ve standart yazılışlıdır (son karakterin kullanılmayan bitleri sıfır; src/core/encoding.ts › base64UrlToBytes). pattern alanları aynı kuralın düzenli ifadesidir: TypeScript testi çekirdeğin ürettiği adları onunla dener, Swift testi denetimleri örneklerle.",
+  "generator": "test-verileri/adlar/uret.mjs (node:crypto; çekirdeğin ve Swift kodunun dışında)",
+  "deviceId": {
+    "description": "Cihaz kimliği: cihazın iki açık anahtarının (ECDH ve ECDSA P-256, sıkıştırılmamış nokta, 65 bayt) art arda SHA-256 özetinin ilk 16 baytı, base64url, 22 karakter (DeviceIdentity.computeDeviceId). iCloud kutusu posta-<cihaz kimliği>.",
+    "pattern": "^[A-Za-z0-9_-]{21}[AQgw]$",
+    "valid": [
+      {
+        "ecdhPublicKey": "BOH_oexZ_vVlSLiVgI5uC5tY_ANDxdbpiRnb_nuV6dPzIssA7pWrFPdelE1k5vwvyiWeJUlPblhXWbb96fhInVg",
+        "signingPublicKey": "BHqbA4LOSUM6LS7vOqZSwVeKHgkg99uw9Y2uCAxeY8gFqVdecvbdV9G6jHXP3NEXd1ZpSX3LR9a_mS7JtJI16SE",
+        "deviceId": "cZ7f_r_7xV062YMoF2NBlQ"
+      },
+      {
+        "ecdhPublicKey": "BEsy-M0NENX57ft3-Ea1SHLSyJ7KDe9jHo7VFTCp4Jkk57nK0BT1Jq9UI9tUoWd3Dszv-3hs4nq2qnknctK8fPU",
+        "signingPublicKey": "BOEnMMYGtN8Y7ru85nhPakrDRjr-uy0Q1ENP_NppFh96Zz004kDKM_AOTjK5B_n4LcflofhFpTlJu5os93ir0ak",
+        "deviceId": "xdOWOy1C3W9786I0j73RYw"
+      },
+      {
+        "ecdhPublicKey": "BBNNCNTe1Zkjj5E7unGHvtdTUCjzDGluP1BlZx5i-gIsa1ZQRw8a_bRWRU9X_U0x7vZ2UJ0SsAzVwyEMucrbbuc",
+        "signingPublicKey": "BNnWFyShUnhjvDtz8qAfh8ZkYc5A8dwgUMIOOj5CPXYvHyugiKRwiP7mebwfWJ5mt7VDZojbDW6uLYrn3X_foyw",
+        "deviceId": "kEN90BewrE8cdbraa82gaA"
+      },
+      {
+        "ecdhPublicKey": "BHVIVkM9TJodmxfhLXgFSqMnfmD3dAlA5UuWwmW7WbI_qcHphdmiuD5EQv-DWAJeZfrX4rBPsmOjwL8FSywffAE",
+        "signingPublicKey": "BC2eyKG5bjiz0Y5ZhytZ8N0qWVP4MUboPw3cLhePqRvGp5VTyeWifq_WsZ8p7GqB0ff3-KwfiIkyAmbRoA0Ye60",
+        "deviceId": "vZSNbir-pF-FquI4d-7i4g"
+      }
+    ],
+    "invalid": [
+      {
+        "name": "boş",
+        "value": ""
+      },
+      {
+        "name": "21 karakter",
+        "value": "cZ7f_r_7xV062YMoF2NBl"
+      },
+      {
+        "name": "23 karakter",
+        "value": "cZ7f_r_7xV062YMoF2NBlQA"
+      },
+      {
+        "name": "dolgulu",
+        "value": "cZ7f_r_7xV062YMoF2NBlQ=="
+      },
+      {
+        "name": "standart base64 (+)",
+        "value": "cZ7+_r_7xV062YMoF2NBlQ"
+      },
+      {
+        "name": "standart base64 (/)",
+        "value": "cZ7/_r_7xV062YMoF2NBlQ"
+      },
+      {
+        "name": "son karakterin kullanılmayan bitleri dolu",
+        "value": "cZ7f_r_7xV062YMoF2NBlR"
+      },
+      {
+        "name": "boşluklu",
+        "value": "cZ7f_r_7xV062YMoF2NBl "
+      },
+      {
+        "name": "satır sonlu",
+        "value": "cZ7f_r_7xV062YMoF2NBlQ\n"
+      },
+      {
+        "name": "Türkçe harfli",
+        "value": "ıZ7f_r_7xV062YMoF2NBlQ"
+      },
+      {
+        "name": "bölgenin adı (posta- önekli)",
+        "value": "posta-cZ7f_r_7xV062YMoF2NBlQ"
+      },
+      {
+        "name": "SHA-256 özetinin tamamı (32 bayt)",
+        "value": "YkSf48GaJH4MiFJhVcehgPUZkPFW9TxcJ2JmP0DavyE"
+      },
+      {
+        "name": "mektup kimliği",
+        "value": "BGBSj-88SJmLlN8mzJprkeMlbfQ_sQnn4qf6KbuJg3vue7xbJqAMxOu5ore9fKRkIraSpL6bUmxe5s_PpOdlGXU"
+      }
+    ]
+  },
+  "letterId": {
+    "description": "Mektup kimliği (iCloud'da kaydın adı): zarfın geçici ECDH açık anahtarı (epk), P-256'nın sıkıştırılmamış noktası (65 bayt, ilk bayt 0x04), base64url, 87 karakter (sealEnvelope).",
+    "pattern": "^B[A-P][A-Za-z0-9_-]{84}[AEIMQUYcgkosw048]$",
+    "valid": [
+      "BKRsLWS7Bv1QeNjhDFw6cdUkcrbJtAY96cyhHs8NEyj7e5jc_xHeX8keUcIfa6ZlwzE8VBj-vGlVimoZmDaZVPw",
+      "BNiEZhcZgOt0gUMLR3u_eFLwfXvR4_wl0z8Dd2x27IhyCFAn5cmPdDMUlMx7chMA3BQ3IxI_LHk6-bvpjd4zd6s",
+      "BB0VjeTT_SM4Y14qYOTP6ilieN-c8eyzYdak1I8ftRlIHd89ZxTgkuTChUKSrDVAhK0G72Vbb1HUui8zcmNRV5k",
+      "BLtUXcOoHq1e9AZS31L3-b5hlLovHuDAijORBXwJmuXS8zwcd2wqAO4gw9aj-OBGjh8HqWELzXWvQ5UyT5GaDNw"
+    ],
+    "invalid": [
+      {
+        "name": "boş",
+        "value": ""
+      },
+      {
+        "name": "sıkıştırılmış nokta (33 bayt)",
+        "value": "AqRsLWS7Bv1QeNjhDFw6cdUkcrbJtAY96cyhHs8NEyj7"
+      },
+      {
+        "name": "öneksiz nokta (64 bayt)",
+        "value": "pGwtZLsG_VB42OEMXDpx1SRytsm0Bj3pzKEezw0TKPt7mNz_Ed5fyR5Rwh9rpmXDMTxUGP68aVWKahmYNplU_A"
+      },
+      {
+        "name": "ilk bayt 0x04 değil",
+        "value": "BaRsLWS7Bv1QeNjhDFw6cdUkcrbJtAY96cyhHs8NEyj7e5jc_xHeX8keUcIfa6ZlwzE8VBj-vGlVimoZmDaZVPw"
+      },
+      {
+        "name": "66 bayt",
+        "value": "BKRsLWS7Bv1QeNjhDFw6cdUkcrbJtAY96cyhHs8NEyj7e5jc_xHeX8keUcIfa6ZlwzE8VBj-vGlVimoZmDaZVPwA"
+      },
+      {
+        "name": "dolgulu",
+        "value": "BKRsLWS7Bv1QeNjhDFw6cdUkcrbJtAY96cyhHs8NEyj7e5jc_xHeX8keUcIfa6ZlwzE8VBj-vGlVimoZmDaZVPw="
+      },
+      {
+        "name": "standart base64 (+)",
+        "value": "BKRsLWS7Bv+QeNjhDFw6cdUkcrbJtAY96cyhHs8NEyj7e5jc_xHeX8keUcIfa6ZlwzE8VBj-vGlVimoZmDaZVPw"
+      },
+      {
+        "name": "son karakterin kullanılmayan bitleri dolu",
+        "value": "BKRsLWS7Bv1QeNjhDFw6cdUkcrbJtAY96cyhHs8NEyj7e5jc_xHeX8keUcIfa6ZlwzE8VBj-vGlVimoZmDaZVPx"
+      },
+      {
+        "name": "cihaz kimliği",
+        "value": "cZ7f_r_7xV062YMoF2NBlQ"
+      },
+      {
+        "name": "satır sonlu",
+        "value": "BKRsLWS7Bv1QeNjhDFw6cdUkcrbJtAY96cyhHs8NEyj7e5jc_xHeX8keUcIfa6ZlwzE8VBj-vGlVimoZmDaZVPw\n"
+      }
+    ]
+  },
+  "advertisement": {
+    "description": "Bu cihazın keşif ilanı: örnek adı 9 baytın base64url'i (12 karakter, her keşif döneminde yeni; PeerDiscovery). TXT: v=1 (zorunlu); etiket grupları t0, t1, ... (bir grupta 11 karakterlik 1–20 etiket); eşleştirme etiketi p (11 karakter; PairingSession); ters yönde şifreli açık bilgi o0–o3 (1–200 karakter). Değerler base64url, başka alan yok.",
+    "instanceName": "^[A-Za-z0-9_-]{12}$",
+    "txt": [
+      {
+        "key": "^v$",
+        "value": "^1$"
+      },
+      {
+        "key": "^t[0-9]{1,2}$",
+        "value": "^(?:[A-Za-z0-9_-]{11}){1,20}$"
+      },
+      {
+        "key": "^p$",
+        "value": "^[A-Za-z0-9_-]{11}$"
+      },
+      {
+        "key": "^o[0-3]$",
+        "value": "^[A-Za-z0-9_-]{1,200}$"
+      }
+    ],
+    "required": [
+      "v"
+    ],
+    "valid": [
+      {
+        "name": "eşleşmiş cihazlar, dört etiket",
+        "instanceName": "qIGzqXTLVXjr",
+        "txt": {
+          "v": "1",
+          "t0": "Azw9vOnCHfUHgGp-i6tX_ENRjyvxda3W8ZY50mq1p-iw"
+        }
+      },
+      {
+        "name": "çok eş, iki etiket grubu (20 ve 4)",
+        "instanceName": "omjBVg8wqBjX",
+        "txt": {
+          "v": "1",
+          "t0": "0-9xyzjdVqw3KB5iPmMkbU8s7deDu_nrk9Z9nSNHXOVUBSDFVvppFWMCw5T-b8mSj4DuaHVZyiti4J3W2E98wJScQIcUlxtJ_ucUGbmov-hHFoWd7rYow9t3YX2B9dtc81bMgkvT-_HYkUcpImMGTzvsMkvM6UBqvhEngviUk8Dn2w_cw2j86xOaciMwJLc4lI7QTwyW9yrH4hyPsynHW7Qefriw",
+          "t1": "6WT1LQVNkDIew-UO1RG0FgfImlNy50q-4qMMJiKrx3mM"
+        }
+      },
+      {
+        "name": "eşleştirme daveti",
+        "instanceName": "Fqwf_yeEcqgp",
+        "txt": {
+          "v": "1",
+          "t0": "7IoeeV1ENeMERIRGPdOvvsQu09FKMMz6gblGD2kZCvEscEBOlSqChx8h9zG347XBOQprsyEtp15qYuEO83BPLQpE",
+          "p": "_gHmgkeF3Ew"
+        }
+      },
+      {
+        "name": "ters yönde davet, şifreli açık bilgi iki parça",
+        "instanceName": "0LT_S-Jqnx-f",
+        "txt": {
+          "v": "1",
+          "t0": "cjaBJRpFlsUgQEwQF9q874leEbtZXrOhslrTM-lQEcKI",
+          "p": "TGtLcIwxXdc",
+          "o0": "VmshPzWLlZ8yVY4QxkHE1kcMRivmC0Z_DVXNqqQFWzT4F5r3YIhufUqN-4K114QPJlcMydN6Y1xdq918RzjHY4PrGP-yCLxz9H45nH9duc6UQLjoi_z5kItftvpdmKJi83rfPsS8NNIiYEmyzWL73biFONZyzzKiUmmGq9ReRtlRz6xi7F68BQA4yyyOA-VpmuVw5206",
+          "o1": "5aOXRTDjLrFt6v8rOoZWA0iUkDmnT7tytRs0uWRw"
+        }
+      }
+    ],
+    "invalid": [
+      {
+        "name": "örnek adı 11 karakter",
+        "instanceName": "qIGzqXTLVXj",
+        "txt": {
+          "v": "1",
+          "t0": "Azw9vOnCHfUHgGp-i6tX_ENRjyvxda3W8ZY50mq1p-iw"
+        }
+      },
+      {
+        "name": "örnek adı 13 karakter",
+        "instanceName": "qIGzqXTLVXjrA",
+        "txt": {
+          "v": "1",
+          "t0": "Azw9vOnCHfUHgGp-i6tX_ENRjyvxda3W8ZY50mq1p-iw"
+        }
+      },
+      {
+        "name": "örnek adında boşluk",
+        "instanceName": "qIGzq TLVXjr",
+        "txt": {
+          "v": "1",
+          "t0": "Azw9vOnCHfUHgGp-i6tX_ENRjyvxda3W8ZY50mq1p-iw"
+        }
+      },
+      {
+        "name": "örnek adında standart base64 (+)",
+        "instanceName": "qIGzq+TLVXjr",
+        "txt": {
+          "v": "1",
+          "t0": "Azw9vOnCHfUHgGp-i6tX_ENRjyvxda3W8ZY50mq1p-iw"
+        }
+      },
+      {
+        "name": "örnek adı Bonjour çakışma ekli",
+        "instanceName": "qIGzqXTLVXjr (2)",
+        "txt": {
+          "v": "1",
+          "t0": "Azw9vOnCHfUHgGp-i6tX_ENRjyvxda3W8ZY50mq1p-iw"
+        }
+      },
+      {
+        "name": "örnek adı boş",
+        "instanceName": "",
+        "txt": {
+          "v": "1",
+          "t0": "Azw9vOnCHfUHgGp-i6tX_ENRjyvxda3W8ZY50mq1p-iw"
+        }
+      },
+      {
+        "name": "v yok",
+        "instanceName": "qIGzqXTLVXjr",
+        "txt": {
+          "t0": "Azw9vOnCHfUHgGp-i6tX_ENRjyvxda3W8ZY50mq1p-iw"
+        }
+      },
+      {
+        "name": "v 2",
+        "instanceName": "qIGzqXTLVXjr",
+        "txt": {
+          "v": "2",
+          "t0": "Azw9vOnCHfUHgGp-i6tX_ENRjyvxda3W8ZY50mq1p-iw"
+        }
+      },
+      {
+        "name": "bilinmeyen alan",
+        "instanceName": "qIGzqXTLVXjr",
+        "txt": {
+          "v": "1",
+          "t0": "Azw9vOnCHfUHgGp-i6tX_ENRjyvxda3W8ZY50mq1p-iw",
+          "x": "abc"
+        }
+      },
+      {
+        "name": "büyük harfli alan adı",
+        "instanceName": "qIGzqXTLVXjr",
+        "txt": {
+          "V": "1",
+          "t0": "Azw9vOnCHfUHgGp-i6tX_ENRjyvxda3W8ZY50mq1p-iw"
+        }
+      },
+      {
+        "name": "üç haneli etiket grubu",
+        "instanceName": "qIGzqXTLVXjr",
+        "txt": {
+          "v": "1",
+          "t0": "Azw9vOnCHfUHgGp-i6tX_ENRjyvxda3W8ZY50mq1p-iw",
+          "t100": "r6hZBOm_QG4"
+        }
+      },
+      {
+        "name": "etiket grubu boş",
+        "instanceName": "qIGzqXTLVXjr",
+        "txt": {
+          "v": "1",
+          "t0": ""
+        }
+      },
+      {
+        "name": "etiket grubu 11 karakterin katı değil",
+        "instanceName": "qIGzqXTLVXjr",
+        "txt": {
+          "v": "1",
+          "t0": "Azw9vOnCHfUHgGp-i6tX_ENRjyvxda3W8ZY50mq1p-iwA"
+        }
+      },
+      {
+        "name": "bir grupta 21 etiket",
+        "instanceName": "qIGzqXTLVXjr",
+        "txt": {
+          "v": "1",
+          "t0": "0rpj8B9M9NM2UPWpHDL2tc344zOdpYdHE4OL9XJ0cC_46XRyFUIBT6AD-C98HmcgMcEHQuftAs9ewImVFBWHoCqMTKaFJrDhgy4XQTwJp4jbIIY4CugM8Md2Ma-Dt1lQjrHob7ri4XqHiqYc7GfFyNRd5Mio50lWPxdF4kmxAauwW5rUlszmsfr9ym8owfs3Nyy5IQt2DgpXmp8lstbzQG6wB8T8xmjG1Hj2huY"
+        }
+      },
+      {
+        "name": "etikette base64url dışı karakter",
+        "instanceName": "qIGzqXTLVXjr",
+        "txt": {
+          "v": "1",
+          "t0": "Az/9vOnCHfUHgGp-i6tX_ENRjyvxda3W8ZY50mq1p-iw"
+        }
+      },
+      {
+        "name": "eşleştirme etiketi 10 karakter",
+        "instanceName": "qIGzqXTLVXjr",
+        "txt": {
+          "v": "1",
+          "t0": "7IoeeV1ENeMERIRGPdOvvsQu09FKMMz6gblGD2kZCvEscEBOlSqChx8h9zG347XBOQprsyEtp15qYuEO83BPLQpE",
+          "p": "_gHmgkeF3E"
+        }
+      },
+      {
+        "name": "şifreli açık bilgi beşinci parça",
+        "instanceName": "qIGzqXTLVXjr",
+        "txt": {
+          "v": "1",
+          "t0": "cjaBJRpFlsUgQEwQF9q874leEbtZXrOhslrTM-lQEcKI",
+          "p": "TGtLcIwxXdc",
+          "o0": "VmshPzWLlZ8yVY4QxkHE1kcMRivmC0Z_DVXNqqQFWzT4F5r3YIhufUqN-4K114QPJlcMydN6Y1xdq918RzjHY4PrGP-yCLxz9H45nH9duc6UQLjoi_z5kItftvpdmKJi83rfPsS8NNIiYEmyzWL73biFONZyzzKiUmmGq9ReRtlRz6xi7F68BQA4yyyOA-VpmuVw5206",
+          "o1": "5aOXRTDjLrFt6v8rOoZWA0iUkDmnT7tytRs0uWRw",
+          "o4": "abc"
+        }
+      },
+      {
+        "name": "şifreli açık bilgi parçası 201 karakter",
+        "instanceName": "qIGzqXTLVXjr",
+        "txt": {
+          "v": "1",
+          "t0": "cjaBJRpFlsUgQEwQF9q874leEbtZXrOhslrTM-lQEcKI",
+          "p": "TGtLcIwxXdc",
+          "o0": "VmshPzWLlZ8yVY4QxkHE1kcMRivmC0Z_DVXNqqQFWzT4F5r3YIhufUqN-4K114QPJlcMydN6Y1xdq918RzjHY4PrGP-yCLxz9H45nH9duc6UQLjoi_z5kItftvpdmKJi83rfPsS8NNIiYEmyzWL73biFONZyzzKiUmmGq9ReRtlRz6xi7F68BQA4yyyOA-VpmuVw5206A",
+          "o1": "5aOXRTDjLrFt6v8rOoZWA0iUkDmnT7tytRs0uWRw"
+        }
+      },
+      {
+        "name": "şifreli açık bilgi parçası boş",
+        "instanceName": "qIGzqXTLVXjr",
+        "txt": {
+          "v": "1",
+          "t0": "cjaBJRpFlsUgQEwQF9q874leEbtZXrOhslrTM-lQEcKI",
+          "p": "TGtLcIwxXdc",
+          "o0": "VmshPzWLlZ8yVY4QxkHE1kcMRivmC0Z_DVXNqqQFWzT4F5r3YIhufUqN-4K114QPJlcMydN6Y1xdq918RzjHY4PrGP-yCLxz9H45nH9duc6UQLjoi_z5kItftvpdmKJi83rfPsS8NNIiYEmyzWL73biFONZyzzKiUmmGq9ReRtlRz6xi7F68BQA4yyyOA-VpmuVw5206",
+          "o1": ""
+        }
+      }
+    ]
+  }
+}

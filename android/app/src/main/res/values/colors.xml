@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Marka (src/ui/theme/tokens.ts): petrol ve uygulamanın koyu zemini -->
+    <color name="colorPrimary">#0B7A75</color>
+    <color name="colorPrimaryDark">#0E1013</color>
+    <color name="colorAccent">#3DB7A8</color>
+    <color name="splash_background">#0E1013</color>
+    <!-- Otomatik doldurma ekranı: uygulamanın koyu teması (tokens.ts) -->
+    <color name="autofill_ground">#0E1013</color>
+    <color name="autofill_surface">#16191E</color>
+    <color name="autofill_elevated">#1D2127</color>
+    <color name="autofill_border">#2A2F37</color>
+    <color name="autofill_text">#ECEEF2</color>
+    <color name="autofill_muted">#A2A9B4</color>
+    <color name="autofill_primary_text">#5EEAD4</color>
+    <color name="autofill_primary_tint">#0F3330</color>
+</resources>

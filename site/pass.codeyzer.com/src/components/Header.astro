@@ -1,0 +1,48 @@
+---
+import type { ChromeContent } from '../content/types';
+import { NAV_PAGES, pathFor, sectionHref, type Locale, type PageId } from '../lib/routes';
+import LangSwitcher from './LangSwitcher.astro';
+import Logo from './Logo.astro';
+
+/**
+ * Yapışkan başlık (Screen'deki düzen, TANITIM_SITESI.md 12.10): logo, sayfa gezinmesi (Özellikler · Güvenlik · SSS),
+ * dil menüsü ve tek eylem: ana sayfadaki platform listesine (indirme bağlantıları) giden "İndir"; gizlilik ve destek
+ * sayfasında yoktur (bağlantılar tekrar etmez, Screen'deki kural). Site ilk kez lansmanla açılır (TANITIM_SITESI.md 12.2).
+ *
+ * Dar ekranda (≤880 px) gezinme gizlenir, alt bilgideki site haritası devralır: başlıkta logo, dil ve eylem 360 px'e
+ * ancak sığıyor. Açılır bir menü yerine görülebilen alt bilgi seçildi (Screen'deki gerekçe).
+ */
+interface Props {
+  chrome: ChromeContent;
+  locale: Locale;
+  page: PageId;
+}
+
+const { chrome, locale, page } = Astro.props;
+const showDownload = page !== 'privacy' && page !== 'support';
+---
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href={page === 'home' ? '#top' : pathFor('home', locale)} aria-label="Codeyzer Pass"><Logo size={28} /></a>
+    <nav class="site-nav" aria-label={chrome.nav.label}>
+      {
+        NAV_PAGES.map((target) => (
+          <a href={pathFor(target, locale)} aria-current={target === page ? 'page' : undefined}>
+            {chrome.pages[target]}
+          </a>
+        ))
+      }
+    </nav>
+    <div class="header-actions">
+      <LangSwitcher locale={locale} page={page} label={chrome.nav.language} />
+      {
+        showDownload && (
+          <a class="pill pill-accent header-download" href={sectionHref('platforms', locale, page)}>
+            {chrome.nav.download}
+          </a>
+        )
+      }
+    </div>
+  </div>
+</header>

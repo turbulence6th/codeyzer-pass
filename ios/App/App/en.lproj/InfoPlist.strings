@@ -1,0 +1,4 @@
+/* İzin pencerelerinin açıklamaları, İngilizce (AGENTS.md 16). Türkçesi tr.lproj'da; Info.plist'teki taban metin İngilizcedir. */
+"NSCameraUsageDescription" = "The camera is used to scan the pairing QR code on your other device.";
+"NSFaceIDUsageDescription" = "Used to unlock your vault with Face ID.";
+"NSLocalNetworkUsageDescription" = "The local network is used to sync your vault directly with your devices on the same network, without a server.";

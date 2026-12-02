@@ -1,0 +1,20 @@
+---
+import type { PageLink } from '../content/types';
+import { pathFor, type Locale } from '../lib/routes';
+import Icon from './Icon.astro';
+
+/** Başka bir sayfaya "devamı" bağlantısı: metin ve ok. Adres sayfanın o dildeki yolu (`lib/routes.ts`). */
+interface Props {
+  link: PageLink;
+  locale: Locale;
+  /** Sayfanın içinde bir bölüm (`#quantum`). */
+  hash?: string;
+}
+
+const { link, locale, hash } = Astro.props;
+---
+
+<a class="more-link" href={`${pathFor(link.page, locale)}${hash ? `#${hash}` : ''}`}>
+  <span>{link.text}</span>
+  <Icon name="ok" size={18} />
+</a>

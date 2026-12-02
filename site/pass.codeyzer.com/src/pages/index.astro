@@ -1,0 +1,51 @@
+---
+import Logo from '../components/Logo.astro';
+import { getContent } from '../content';
+import Base from '../layouts/Base.astro';
+import { entryScript } from '../lib/entryScript';
+import { DEFAULT_LOCALE, LOCALES, LOCALE_META, ROOT_PATH, pathFor, type Locale } from '../lib/routes';
+import { plainText } from '../lib/richText';
+import { SITE } from '../lib/site';
+import { websiteJsonLd } from '../lib/structuredData';
+
+// Kök içerik taşımaz: önce dil menüsünde kaydedilen tercihe, yoksa tarayıcının diline bakıp /tr/ ya da /en/'e
+// yönlendirir (desteklenmeyen dil → İngilizce; `lib/entryScript.ts`). Betik çalışmazsa iki dilin bağlantısı görünür;
+// arama motorları için bu sayfa ana sayfanın x-default'udur. Başlığı ve h1'i varsayılan dilin (İngilizce) ana sayfasının
+// aranan ifadesidir: yalnız "Codeyzer Pass" demek aranan şeyi söylemiyordu (Screen'de kök için aynı karar, Kasım 2026).
+const t = getContent(DEFAULT_LOCALE);
+const targets = Object.fromEntries(LOCALES.map((locale) => [locale, pathFor('home', locale)])) as Record<Locale, string>;
+---
+
+<Base
+  lang={LOCALE_META[DEFAULT_LOCALE].htmlLang}
+  title={t.home.meta.title}
+  description={t.home.meta.description}
+  path={ROOT_PATH}
+  page="home"
+  ogLocale={LOCALE_META[DEFAULT_LOCALE].ogLocale}
+  ogImage={`/og/${DEFAULT_LOCALE}.png`}
+  ogImageAlt={t.home.meta.ogImageAlt}
+  jsonLd={[websiteJsonLd({ url: new URL(ROOT_PATH, SITE.origin).href, inLanguage: LOCALE_META[DEFAULT_LOCALE].hreflang })]}
+>
+  <script is:inline slot="head" set:html={entryScript(targets)} />
+  <main class="language-gate">
+    <Logo size={40} />
+    <h1 class="language-gate-title">{plainText(t.home.hero.title)}</h1>
+    <ul>
+      {
+        LOCALES.map((locale) => (
+          <li>
+            <a
+              href={pathFor('home', locale)}
+              hreflang={LOCALE_META[locale].hreflang}
+              lang={LOCALE_META[locale].htmlLang}
+              data-lang={locale}
+            >
+              {LOCALE_META[locale].label}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </main>
+</Base>

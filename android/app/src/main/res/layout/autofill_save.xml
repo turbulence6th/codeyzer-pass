@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sistemin kaydetme penceresindeki açıklama (RemoteViews, SaveInfo.setCustomDescription; Android 8.1 ve sonrası; inceleme
+     bulgusu H11): site ya da uygulama ve kullanıcı adı, altında kasaya ne zaman yazılacağı. Zemin ve renkler pencerenin
+     temasından (açık ya da koyu): sistem pencereyi kendi temasıyla çizer -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/save_account"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="?android:attr/textColorPrimary"
+        android:textSize="16sp" />
+
+    <TextView
+        android:id="@+id/save_note"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textColor="?android:attr/textColorSecondary"
+        android:textSize="14sp" />
+</LinearLayout>

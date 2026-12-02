@@ -1,0 +1,4 @@
+/* İzin pencerelerinin açıklamaları, Türkçe (AGENTS.md 16). Bu klasör uygulamaya Türkçe yerelleştirmeyi de tanıtır: iOS web görünümünün dilini (navigator.language) paketin dillerinden seçer. */
+"NSCameraUsageDescription" = "Diğer cihazındaki eşleştirme QR kodunu okumak için kamera kullanılır.";
+"NSFaceIDUsageDescription" = "Kasanın kilidini Face ID ile açmak için kullanılır.";
+"NSLocalNetworkUsageDescription" = "Aynı ağdaki cihazlarınla kasanı sunucu olmadan doğrudan eşitlemek için yerel ağ kullanılır.";

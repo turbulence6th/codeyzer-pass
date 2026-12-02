@@ -1,0 +1,4 @@
+/* Mac uygulamasının izin pencerelerinin metinleri, İngilizce (AGENTS.md 16). Anahtarlar package.json › build.mac.extendInfo
+   ile aynı (taban İngilizce). Paketleme: build.mac.extraResources → Contents/Resources/<dil>.lproj/InfoPlist.strings.
+   Denetim: src/__tests__/i18n/yerel.test.ts */
+"NSLocalNetworkUsageDescription" = "The local network is used to sync your vault directly with your devices on the same network, without a server.";

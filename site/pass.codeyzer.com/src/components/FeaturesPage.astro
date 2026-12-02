@@ -1,0 +1,78 @@
+---
+import type { ChromeContent, FeaturesContent } from '../content/types';
+import type { Locale } from '../lib/routes';
+import Breadcrumbs from './Breadcrumbs.astro';
+import FigureBlock from './FigureBlock.astro';
+import Icon from './Icon.astro';
+import MoreLink from './MoreLink.astro';
+import Rich from './Rich.astro';
+import Table2 from './Table2.astro';
+
+/**
+ * Özellikler sayfası (TANITIM_SITESI.md 12.10): ana sayfa "neden" der, burası "tam olarak ne, hangi cihazda" der
+ * (Screen'deki `/features/`). Konulara bölünmüş; platforma göre değişen her şey tabloyla, olmayan "henüz yok" diye.
+ * Her konu, onu baştan sona anlatan rehber sayfasına bağlanır.
+ */
+interface Props {
+  features: FeaturesContent;
+  chrome: ChromeContent;
+  locale: Locale;
+}
+
+const { features, chrome, locale } = Astro.props;
+---
+
+<main id="main" class="legal page-wide">
+  <div class="container legal-inner">
+    <Breadcrumbs chrome={chrome} locale={locale} page="features" />
+    <h1>{features.h1}</h1>
+    <p class="legal-intro">{features.lead}</p>
+    <nav class="toc" aria-label={features.h1}>
+      <ul>
+        {
+          features.groups.map((group) => (
+            <li>
+              <a href={`#${group.id}`}>{group.title}</a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+    {
+      features.groups.map((group) => (
+        <section class="prose-section feature-group" id={group.id} aria-labelledby={`${group.id}-title`}>
+          <div class="feature-group-head">
+            <span class="icon-tile">
+              <Icon name={group.icon} />
+            </span>
+            <div>
+              <h2 id={`${group.id}-title`}>{group.title}</h2>
+              <p>{group.lead}</p>
+            </div>
+          </div>
+          {/* Hangi cihazda ne olduğu önce (sayfanın sorusu "cihaz cihaz"), ayrıntılar kartlarda */}
+          {group.table && <Table2 table={group.table} />}
+          <ul class="feature-cards">
+            {group.items.map((item) => (
+              <li class="feature-card">
+                <Icon name={item.icon} size={20} />
+                <div>
+                  <h3>{item.title}</h3>
+                  <p>
+                    <Rich text={item.body} />
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {group.figure && <FigureBlock figure={group.figure} locale={locale} />}
+          {group.link && (
+            <p class="section-more-left">
+              <MoreLink link={group.link} locale={locale} />
+            </p>
+          )}
+        </section>
+      ))
+    }
+  </div>
+</main>

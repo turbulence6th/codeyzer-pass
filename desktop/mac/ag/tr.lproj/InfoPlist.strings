@@ -1,0 +1,2 @@
+/* Ağ yardımcısının yerel ağ izni metni, Türkçe (AGENTS.md 16). */
+"NSLocalNetworkUsageDescription" = "Aynı ağdaki cihazlarınla kasanı sunucu olmadan doğrudan eşitlemek için yerel ağ kullanılır.";

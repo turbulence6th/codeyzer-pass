@@ -1,0 +1,24 @@
+---
+import Logo from '../components/Logo.astro';
+import Base from '../layouts/Base.astro';
+import { LOCALES, LOCALE_META, pathFor } from '../lib/routes';
+
+// Cloudflare Pages bulunamayan her adreste 404.html'i verir; hangi dilde gelindiği bilinmez, iki dil birlikte.
+const texts = {
+  tr: { message: 'Bu sayfa yok.', back: 'Ana sayfaya dön' },
+  en: { message: 'This page doesn’t exist.', back: 'Back to the home page' },
+} as const;
+---
+
+<Base lang="en" title="404 · Codeyzer Pass" description="Codeyzer Pass" noindex>
+  <main class="language-gate">
+    <Logo size={40} />
+    {
+      LOCALES.map((locale) => (
+        <p lang={LOCALE_META[locale].htmlLang}>
+          {texts[locale].message} <a href={pathFor('home', locale)}>{texts[locale].back}</a>
+        </p>
+      ))
+    }
+  </main>
+</Base>

@@ -1,0 +1,154 @@
+---
+import Breadcrumbs from '../components/Breadcrumbs.astro';
+import ConsentBanner from '../components/ConsentBanner.astro';
+import Explainer from '../components/Explainer.astro';
+import FaqPage from '../components/FaqPage.astro';
+import FeaturesPage from '../components/FeaturesPage.astro';
+import Footer from '../components/Footer.astro';
+import Header from '../components/Header.astro';
+import Hero from '../components/Hero.astro';
+import HomeFaq from '../components/HomeFaq.astro';
+import Icon from '../components/Icon.astro';
+import Platforms from '../components/Platforms.astro';
+import Prose from '../components/Prose.astro';
+import Rich from '../components/Rich.astro';
+import Safety from '../components/Safety.astro';
+import SecurityPage from '../components/SecurityPage.astro';
+import Start from '../components/Start.astro';
+import Why from '../components/Why.astro';
+import { getContent } from '../content';
+import Base from '../layouts/Base.astro';
+import { LOCALE_META, ROOT_PATH, ROUTES, astroParam, isExplainer, pathFor, type RouteEntry } from '../lib/routes';
+import { SITE, supportMailto } from '../lib/site';
+import { breadcrumbJsonLd, faqJsonLd, productJsonLd, websiteJsonLd } from '../lib/structuredData';
+
+// Bütün sayfalar adres tablosundan (`lib/routes.ts`) üretilir: her sayfa her dilde.
+export function getStaticPaths() {
+  return ROUTES.map((route) => ({ params: { path: astroParam(route.path) }, props: { route } }));
+}
+
+const { route } = Astro.props as { route: RouteEntry };
+const { locale, page, path } = route;
+const t = getContent(locale);
+const meta = t[page].meta;
+const ogImageAlt = t.home.meta.ogImageAlt;
+const lm = LOCALE_META[locale];
+const absolute = (value: string) => new URL(value, SITE.origin).href;
+/** ISO tarihin sayfanın dilindeki yazılışı ("23 Kasım 2026", "November 23, 2026"). */
+const longDate = (iso: string) =>
+  new Intl.DateTimeFormat(lm.htmlLang, { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
+const updated = longDate(SITE.privacyUpdated);
+// Ziyaret ölçümü (TANITIM_SITESI.md 12.7): ölçüm kimliği boşken onay şeridi ve "Çerez tercihleri" basılmaz, Google
+// Analytics hiç yüklenmez. Şerit gövdenin son öğesidir (alt bilgiden sonra): yapışkan konumu buna dayanır.
+const measured = SITE.gaMeasurementId !== '';
+
+// Yapılandırılmış veri (lib/structuredData.ts): ana sayfada site ve ürün, SSS'de soru ve cevaplar, alt sayfalarda
+// görünen sayfa yolunun aynısı.
+const breadcrumb = breadcrumbJsonLd([
+  { name: t.chrome.pages.home, url: absolute(pathFor('home', locale)) },
+  { name: t.chrome.pages[page], url: absolute(path) },
+]);
+const jsonLd =
+  page === 'home'
+    ? [
+        // Sitenin adı sitenin kendisine ait: adresi dil önekli ana sayfa değil kök (kök de aynı veriyi taşır)
+        websiteJsonLd({ url: absolute(ROOT_PATH), inLanguage: lm.hreflang }),
+        productJsonLd({
+          description: meta.description,
+          url: absolute(path),
+          image: absolute(`/og/${locale}.png`),
+          inLanguage: lm.hreflang,
+        }),
+      ]
+    : page === 'faq'
+      ? [faqJsonLd(t.faq, lm.hreflang), breadcrumb]
+      : [breadcrumb];
+---
+
+<Base
+  lang={lm.htmlLang}
+  title={meta.title}
+  description={meta.description}
+  path={path}
+  page={page}
+  ogLocale={lm.ogLocale}
+  ogImage={`/og/${locale}.png`}
+  ogImageAlt={ogImageAlt}
+  jsonLd={jsonLd}
+>
+  <a class="skip-link" href="#main">{t.chrome.nav.skip}</a>
+  <Header chrome={t.chrome} locale={locale} page={page} />
+  {
+    page === 'home' && (
+      <main id="main">
+        <Hero hero={t.home.hero} locale={locale} />
+        <Why why={t.home.why} locale={locale} />
+        <Safety safety={t.home.safety} locale={locale} />
+        <Start start={t.home.start} locale={locale} />
+        <Platforms platforms={t.home.platforms} locale={locale} />
+        <HomeFaq home={t.home.faq} faq={t.faq} locale={locale} />
+      </main>
+    )
+  }
+  {page === 'features' && <FeaturesPage features={t.features} chrome={t.chrome} locale={locale} />}
+  {page === 'faq' && <FaqPage faq={t.faq} chrome={t.chrome} locale={locale} />}
+  {isExplainer(page) && <Explainer page={page} explainer={t[page]} content={t} chrome={t.chrome} locale={locale} />}
+  {
+    page === 'privacy' && (
+      <main id="main" class="legal">
+        <div class="container legal-inner">
+          <Breadcrumbs chrome={t.chrome} locale={locale} page={page} />
+          <h1>{t.privacy.h1}</h1>
+          <p class="legal-updated">
+            {t.privacy.updatedLabel}: <time datetime={SITE.privacyUpdated}>{updated}</time>
+          </p>
+          <p class="legal-lead">
+            <Rich text={t.privacy.lead} />
+          </p>
+          <Prose sections={t.privacy.sections} />
+        </div>
+      </main>
+    )
+  }
+  {
+    page === 'support' && (
+      <main id="main" class="legal">
+        <div class="container legal-inner">
+          <Breadcrumbs chrome={t.chrome} locale={locale} page={page} />
+          <h1>{t.support.h1}</h1>
+          <p class="legal-intro">{t.support.lead}</p>
+          <div class="contact-card">
+            <span class="icon-tile">
+              <Icon name="muhur" />
+            </span>
+            <div>
+              <h2>{t.support.contact.title}</h2>
+              <a class="contact-email" href={supportMailto()}>
+                {SITE.supportEmail}
+              </a>
+              <p>{t.support.contact.note}</p>
+            </div>
+          </div>
+          <Prose sections={t.support.sections} />
+        </div>
+      </main>
+    )
+  }
+  {
+    page === 'security' && (
+      <main id="main" class="legal security-page">
+        <div class="container legal-inner">
+          <Breadcrumbs chrome={t.chrome} locale={locale} page={page} />
+          <SecurityPage security={t.security} updated={longDate(SITE.securityUpdated)} />
+        </div>
+      </main>
+    )
+  }
+  <Footer
+    chrome={t.chrome}
+    locale={locale}
+    page={page}
+    consentLabel={measured ? t.chrome.consent.footerLink : undefined}
+  />
+  {measured && <ConsentBanner consent={t.chrome.consent} locale={locale} gaId={SITE.gaMeasurementId} />}
+</Base>

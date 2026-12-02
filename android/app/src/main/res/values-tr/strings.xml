@@ -1,0 +1,56 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <!-- WebView dışındaki ekranların metinleri, Türkçe (AGENTS.md 16). Anahtarlar values/strings.xml'deki İngilizcelerle aynı. -->
+    <!-- Otomatik doldurma: öneriler -->
+    <string name="autofill_search">Kasada ara</string>
+    <string name="autofill_fill_with">Codeyzer Pass ile doldur</string>
+    <string name="autofill_unsecured_connection">Şifrelenmemiş bağlantı</string>
+    <!-- Otomatik doldurma: parolayı kaydetme (sistemin "Kaydet" önerisi) -->
+    <string name="autofill_save_description">Codeyzer Pass’i bir sonraki açışında kasana yazılır.</string>
+    <string name="autofill_save_failed">Kaydedilecek parola saklanamadı.</string>
+    <string name="autofill_save_no_username">%1$s · kullanıcı adı yok</string>
+    <!-- Otomatik doldurma: hesap listesi -->
+    <string name="autofill_for">%1$s için</string>
+    <string name="autofill_for_unsecured">%1$s için · şifrelenmemiş bağlantı</string>
+    <string name="autofill_for_page">Uygulamanın bildirdiği sayfa: %1$s (doğrulanmadı)</string>
+    <string name="autofill_vault_accounts">Kasadaki hesaplar</string>
+    <string name="autofill_other_accounts">Diğer hesaplar</string>
+    <string name="autofill_no_accounts">Kasada hesap yok.</string>
+    <string name="autofill_no_results">Sonuç yok.</string>
+    <string name="autofill_no_username">Kullanıcı adı yok</string>
+    <string name="autofill_untitled">Adsız kayıt</string>
+    <string name="autofill_unlock_reason">Parolayı doldurmak için</string>
+    <string name="autofill_open_failed">Kasa açılamadı.</string>
+    <string name="autofill_keys_invalidated">Bu cihazın kilit ekranı değiştiği için anahtarları kullanılamıyor. Cihazı kasadan çıkarıp yeniden eşleştir.</string>
+    <string name="autofill_no_vault">Bu cihazda kasa yok: önce Codeyzer Pass\'i kur.</string>
+    <string name="autofill_read_failed">Kasa okunamadı.</string>
+    <string name="autofill_account_unreadable">Bu hesap okunamadı.</string>
+    <!-- Otomatik doldurma: şifrelenmemiş sayfa -->
+    <string name="autofill_unsecured_title">Bu sayfa şifrelenmemiş bağlantı kullanıyor</string>
+    <string name="autofill_unsecured_message">Ağdaki biri bu sayfaya yazılan parolayı okuyabilir. Siteyi https:// ile açmayı dene.</string>
+    <string name="autofill_cancel">Vazgeç</string>
+    <string name="autofill_fill_anyway">Yine de doldur</string>
+    <!-- Otomatik doldurma: hesabı uygulamaya bağlamak -->
+    <string name="autofill_link_signature_warning">Dikkat: bu uygulamanın imzası, hesabın bağlı olduğu aynı adlı uygulamanınkinden farklı; aynı adla yüklenmiş başka bir uygulama olabilir.</string>
+    <string name="autofill_link_message">“%1$s” hesabı %2$s uygulamasında bundan sonra doğrudan önerilir. Bağlantı, kasanın kilidini açınca diğer cihazlarına da gider.</string>
+    <string name="autofill_link_message_also">“%1$s” hesabı %2$s uygulamasında da bundan sonra doğrudan önerilir. Bağlantı, kasanın kilidini açınca diğer cihazlarına da gider.</string>
+    <string name="autofill_other_site_title">Bu hesap %1$s için kayıtlı değil</string>
+    <string name="autofill_other_site_message">%1$s başka bir sitenin hesabı. Bu sayfa o sitenin taklidi olabilir: parolayı yalnız adresinden emin olduğun sayfaya yaz.</string>
+    <string name="autofill_other_site_unsecured">Sayfa şifrelenmemiş bağlantı da kullanıyor: ağdaki biri yazılanı okuyabilir.</string>
+    <string name="autofill_unverified_page_title">Doğrulanmış bir tarayıcı değil</string>
+    <string name="autofill_unverified_page_message">%1$s gösterdiği sayfanın adresini (%2$s) kendisi bildiriyor ve doldurulan parolayı okuyabilir. Yalnız güvendiğin uygulamada doldur.</string>
+    <string name="autofill_unverified_app_title">Bu uygulamada doldurulsun mu?</string>
+    <string name="autofill_unverified_app_message">“%1$s” hesabı %2$s uygulamasına bağlı değil. Doldurulan parolayı uygulama okuyabilir: yalnız güvendiğin uygulamada doldur.</string>
+    <string name="autofill_app_source">Uygulama: %1$s · %2$s</string>
+    <string name="autofill_installed_from">%1$s üzerinden yüklendi</string>
+    <string name="autofill_installed_outside_store">mağaza dışından yüklendi</string>
+    <string name="autofill_fill_once">Bu sefer doldur</string>
+    <string name="autofill_link_and_fill">Bağla ve doldur</string>
+    <!-- Otomatik doldurma: ikinci kat tarayıcı (kararlı olmayan ya da az bilinen; TrustedBrowsers, inceleme bulgusu H22) -->
+    <string name="autofill_browser_trust_title">Bu tarayıcıya güvenilsin mi?</string>
+    <string name="autofill_browser_trust_about">%1$s kararlı olmayan (beta, geliştirme sürümü) ya da az bilinen bir tarayıcı. Ona güvenmedikçe doğrulanmamış bir uygulama sayılır: sitenin hesapları önerilmez, doldurmadan önce sorulur.</string>
+    <string name="autofill_browser_trust_risk">Güvenirsen gösterdiği site adresine güvenilir. Kötü niyetli ya da hatalı bir tarayıcı başka bir sitenin parolasını isteyebilir: yalnız tanıdığın bir tarayıcıya güven.</string>
+    <string name="autofill_browser_trust_revoke">İzni Codeyzer Pass\'te Ayarlar › İzinler\'den geri alabilirsin.</string>
+    <string name="autofill_not_now">Şimdi değil</string>
+    <string name="autofill_trust_browser">Bu tarayıcıya güven</string>
+</resources>

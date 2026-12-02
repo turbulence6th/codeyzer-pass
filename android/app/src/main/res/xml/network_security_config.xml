@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Yalnız HTTPS, sistemin sertifikaları (AGENTS.md 10.5). Uygulamanın sunucusu yok: eşitleme yerel soketlerden (bu ayar
+     onları kapsamaz), Google Drive ve site simgeleri HTTPS. v3'ün dev kopyası (yerel sunucuya şifrelenmemiş bağlantı) ve
+     pass.codeyzer.com bölümü Kasım 2026'da kaldırıldı. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

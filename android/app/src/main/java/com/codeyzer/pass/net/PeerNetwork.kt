@@ -1,0 +1,369 @@
+package com.codeyzer.pass.net
+
+import android.content.Context
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
+import android.os.Build
+import java.io.BufferedOutputStream
+import java.io.DataOutputStream
+import java.io.IOException
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Cihazlar arası ağ (Android): iOS ve Mac'in Swift çekirdeğiyle (apple/Sources/CodeyzerAg/PeerNetwork.swift) ve masaüstünün
+ * Node sürümüyle (desktop/src/network.ts) aynı protokol:
+ * - "_codeyzer._tcp" ilanı ve taraması NSD ile (Android'in mDNS'i); örnek adı her keşif döneminde değişir, TXT kaydı
+ *   etiketleri taşır. Adres uygulama katmanı için opaktır ("nsd:<örnek adı>"), bağlanırken çözülen adres kullanılır.
+ * - TCP'de bağlantı başına tek istek–tek cevap; mesaj 4 bayt (büyük endian) uzunluk + UTF-8 JSON.
+ * - İstek mühürlü zarftır, cevap {"envelope": …, "failed": …} nesnesidir. Bu katman JSON'u yorumlamaz, sadece taşır.
+ * Durum tek iş parçacığında değişir; bağlantılar ayrı iş parçacıklarında.
+ */
+class PeerNetwork(context: Context) {
+    data class Advertisement(val instanceName: String, val txt: Map<String, String>)
+
+    companion object {
+        const val SERVICE_TYPE = "_codeyzer._tcp"
+        /** Çekirdeğin zarf sınırı (16 MB karakter) ve JSON payı. */
+        const val MAX_FRAME_BYTES = 17 * 1024 * 1024
+        /** Eşleştirmede QR sahibi kullanıcının onayını bekler (en çok 2 dk); bağlantı o kadar açık kalır. */
+        const val EXCHANGE_TIMEOUT_MS = 180_000
+        /** Aynı ağdaki cihaza bağlantı bir saniyeden kısa sürer; ilanını geri çekmiş cihaza deneme bu sürede düşer. */
+        const val CONNECT_TIMEOUT_MS = 5_000
+        private const val MAX_CONNECTIONS = 16
+        /** Tek bir adres bütün yuvaları tutamaz: aynı ağdaki biri gelen eşitlemeyi tıkayamasın (inceleme bulgusu G8). */
+        private const val MAX_PER_ADDRESS = 4
+        /**
+         * Bağlanan isteğini bu sürede göndermeli: boşta ya da damla damla bayt göndererek tutulan bağlantı yuvayı en çok bu
+         * kadar tutar (G8). İstek geldikten sonra cevap EXCHANGE_TIMEOUT_MS boyunca beklenebilir.
+         */
+        const val FIRST_FRAME_MS = 15_000L
+        /** Kendi ilanlarımız taramada da görünür; son dönemlerin adları hatırlanıp süzülür. */
+        private const val OWN_NAME_MEMORY = 8
+        private const val ADDRESS_PREFIX = "nsd:"
+    }
+
+    /** Gelen istek: cevap reply(id, body) ile verilir. */
+    var onRequest: ((id: String, envelope: String) -> Unit)? = null
+    var onFound: ((browseId: String, address: String, txt: Map<String, String>) -> Unit)? = null
+    /** İlan geri çekildi (ör. uygulama arka plana geçti): o adres artık yakında sayılmaz. */
+    var onLost: ((browseId: String, address: String) -> Unit)? = null
+    /** Tarama başladı: Android'de uygulamaya ayrı yerel ağ izni sorulmaz. */
+    var onAccess: ((state: String) -> Unit)? = null
+
+    private val nsd = context.getSystemService(NsdManager::class.java)
+    private val state = Executors.newSingleThreadScheduledExecutor()
+    private val io = Executors.newCachedThreadPool()
+
+    private var advertisement: Advertisement? = null
+    private var server: ServerSocket? = null
+    private var registration: NsdManager.RegistrationListener? = null
+    private val ownNames = ArrayDeque<String>()
+    private val browseIds = LinkedHashSet<String>()
+    private val discoveries = HashMap<String, NsdManager.DiscoveryListener>()
+    private val endpoints = ConcurrentHashMap<String, InetSocketAddress>()
+    private val incoming = ConcurrentHashMap<String, Incoming>()
+    private val slots = IncomingSlots(MAX_CONNECTIONS, MAX_PER_ADDRESS)
+    private val resolves = ArrayDeque<Pair<NsdServiceInfo, (NsdServiceInfo?) -> Unit>>()
+    private var resolving: Any? = null
+    private var suspended = false
+    @Volatile var access = "unknown"
+        private set
+
+    // --- İlan ve dinleme ---
+
+    fun serve(advertisement: Advertisement, completion: (Throwable?) -> Unit) = state.execute {
+        this.advertisement = advertisement
+        completion(if (suspended) null else runCatching { publish(advertisement) }.exceptionOrNull())
+    }
+
+    fun updateAdvertisement(advertisement: Advertisement) = state.execute {
+        if (this.advertisement == null || this.advertisement == advertisement) return@execute
+        this.advertisement = advertisement
+        if (!suspended) runCatching { publish(advertisement) }
+    }
+
+    fun stop(completion: () -> Unit) = state.execute {
+        advertisement = null
+        withdraw()
+        browseIds.clear()
+        stopDiscoveries()
+        incoming.keys.toList().forEach(::close)
+        endpoints.clear()
+        completion()
+    }
+
+    /** Uygulama arka plana geçince ilan geri çekilir: askıdaki uygulama cevap veremez, eşler boşuna beklemesin. */
+    fun suspend() = state.execute {
+        suspended = true
+        withdraw()
+        stopDiscoveries()
+    }
+
+    fun resume() = state.execute {
+        if (!suspended) return@execute
+        suspended = false
+        advertisement?.let { runCatching { publish(it) } }
+        browseIds.forEach(::startDiscovery)
+    }
+
+    /** Ad değişmese de yeniden kaydedilir: TXT kaydını güncellemenin taşınabilir yolu budur. */
+    private fun publish(advertisement: Advertisement) {
+        val port = server?.localPort ?: startServer()
+        registration?.let { runCatching { nsd.unregisterService(it) } }
+        remember(advertisement.instanceName)
+        val info = NsdServiceInfo().apply {
+            serviceName = advertisement.instanceName
+            serviceType = SERVICE_TYPE
+            setPort(port)
+            advertisement.txt.forEach { (key, value) -> setAttribute(key, value) }
+        }
+        val listener = object : NsdManager.RegistrationListener {
+            // Ad çakışırsa NSD yeniden adlandırır ("ad (2)"): kendi ilanı taramada süzülsün diye hatırlanır
+            override fun onServiceRegistered(registered: NsdServiceInfo) = state.execute { remember(registered.serviceName) }
+            override fun onRegistrationFailed(failed: NsdServiceInfo, errorCode: Int) {}
+            override fun onServiceUnregistered(info: NsdServiceInfo) {}
+            override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) {}
+        }
+        registration = listener
+        nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+    }
+
+    private fun withdraw() {
+        registration?.let { runCatching { nsd.unregisterService(it) } }
+        registration = null
+        runCatching { server?.close() }
+        server = null
+    }
+
+    private fun remember(name: String) {
+        ownNames.remove(name)
+        ownNames.addLast(name)
+        while (ownNames.size > OWN_NAME_MEMORY) ownNames.removeFirst()
+    }
+
+    private fun startServer(): Int {
+        val socket = ServerSocket(0)
+        server = socket
+        io.execute {
+            while (!socket.isClosed) {
+                val client = try {
+                    socket.accept()
+                } catch (error: IOException) {
+                    break
+                }
+                accept(client)
+            }
+        }
+        return socket.localPort
+    }
+
+    /** Gelen bağlantı ve yuvasını aldığı adres (kapanınca yuva geri verilir). */
+    private class Incoming(val socket: Socket, val address: String)
+
+    private fun accept(client: Socket) {
+        val address = client.inetAddress?.hostAddress ?: ""
+        if (!slots.take(address)) {
+            runCatching { client.close() }
+            return
+        }
+        val id = UUID.randomUUID().toString()
+        incoming[id] = Incoming(client, address)
+        val received = AtomicBoolean(false)
+        state.schedule(Runnable { if (!received.get()) close(id) }, FIRST_FRAME_MS, TimeUnit.MILLISECONDS)
+        state.schedule(Runnable { close(id) }, EXCHANGE_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        io.execute {
+            try {
+                client.soTimeout = EXCHANGE_TIMEOUT_MS
+                val body = readFrame(client)
+                received.set(true)
+                onRequest?.invoke(id, body)
+            } catch (error: Throwable) {
+                // Bellek yetmezliği de (OutOfMemoryError): tek bir bağlantı uygulamayı düşürmesin
+                close(id)
+            }
+        }
+    }
+
+    /** İsteğin cevabını gönderip bağlantıyı kapatır. */
+    fun reply(id: String, body: String) {
+        val client = incoming[id]?.socket ?: return
+        io.execute {
+            runCatching {
+                writeFrame(client, body.toByteArray(Charsets.UTF_8))
+                client.shutdownOutput()
+            }
+            close(id)
+        }
+    }
+
+    private fun close(id: String) {
+        incoming.remove(id)?.let {
+            runCatching { it.socket.close() }
+            slots.release(it.address)
+        }
+    }
+
+    // --- Tarama ---
+
+    fun browse(id: String) = state.execute {
+        if (!browseIds.add(id) || suspended) return@execute
+        startDiscovery(id)
+    }
+
+    fun stopBrowse(id: String) = state.execute {
+        browseIds.remove(id)
+        discoveries.remove(id)?.let { runCatching { nsd.stopServiceDiscovery(it) } }
+    }
+
+    private fun stopDiscoveries() {
+        discoveries.values.forEach { runCatching { nsd.stopServiceDiscovery(it) } }
+        discoveries.clear()
+    }
+
+    private fun startDiscovery(id: String) {
+        val listener = object : NsdManager.DiscoveryListener {
+            override fun onDiscoveryStarted(serviceType: String) {
+                if (access != "granted") {
+                    access = "granted"
+                    onAccess?.invoke(access)
+                }
+            }
+
+            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) = state.execute {
+                if (discoveries[id] === this) discoveries.remove(id)
+            }
+
+            override fun onDiscoveryStopped(serviceType: String) {}
+            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
+
+            override fun onServiceFound(info: NsdServiceInfo) = state.execute {
+                if (discoveries[id] !== this || info.serviceName in ownNames) return@execute
+                resolve(info) { resolved -> state.execute { if (resolved != null && discoveries[id] === this) report(id, resolved) } }
+            }
+
+            override fun onServiceLost(info: NsdServiceInfo) = state.execute {
+                if (discoveries[id] === this && info.serviceName !in ownNames) onLost?.invoke(id, ADDRESS_PREFIX + info.serviceName)
+            }
+        }
+        discoveries[id] = listener
+        nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+    }
+
+    private fun report(browseId: String, info: NsdServiceInfo) {
+        if (info.serviceName in ownNames) return
+        val host = hostOf(info) ?: return
+        endpoints[info.serviceName] = InetSocketAddress(host, info.port)
+        val txt = info.attributes.mapValues { (_, value) -> value?.toString(Charsets.UTF_8).orEmpty() }
+        onFound?.invoke(browseId, ADDRESS_PREFIX + info.serviceName, txt)
+    }
+
+    private fun hostOf(info: NsdServiceInfo): InetAddress? =
+        if (Build.VERSION.SDK_INT >= 34) {
+            info.hostAddresses.firstOrNull { it is Inet4Address } ?: info.hostAddresses.firstOrNull()
+        } else {
+            @Suppress("DEPRECATION")
+            info.host
+        }
+
+    /** NSD aynı anda tek çözümleme yapar (API 34 öncesi): sırayla, takılana süre sınırı. */
+    private fun resolve(info: NsdServiceInfo, done: (NsdServiceInfo?) -> Unit) {
+        resolves.addLast(info to done)
+        if (resolving == null) nextResolve()
+    }
+
+    private fun nextResolve() {
+        val (info, done) = resolves.removeFirstOrNull() ?: run {
+            resolving = null
+            return
+        }
+        val token = Any()
+        resolving = token
+        val finish = { resolved: NsdServiceInfo? ->
+            state.execute {
+                if (resolving !== token) return@execute
+                done(resolved)
+                nextResolve()
+            }
+        }
+        state.schedule(Runnable { finish(null) }, CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        @Suppress("DEPRECATION")
+        nsd.resolveService(info, object : NsdManager.ResolveListener {
+            override fun onServiceResolved(resolved: NsdServiceInfo) = finish(resolved)
+            override fun onResolveFailed(failed: NsdServiceInfo, errorCode: Int) = finish(null)
+        })
+    }
+
+    // --- Zarf alışverişi ---
+
+    /** timeoutMs: cevabın beklendiği süre (eşleştirmede kullanıcının onayı beklenir; `getir` hemen cevaplanır). */
+    fun exchange(address: String, body: String, timeoutMs: Int = EXCHANGE_TIMEOUT_MS, completion: (Result<String>) -> Unit) {
+        val bytes = body.toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_FRAME_BYTES) return completion(Result.failure(IOException("Mesaj çok büyük.")))
+        io.execute {
+            completion(runCatching {
+                val target = endpoint(address) ?: throw IOException("Geçersiz cihaz adresi.")
+                Socket().use { socket ->
+                    socket.connect(target, CONNECT_TIMEOUT_MS)
+                    socket.soTimeout = timeoutMs
+                    writeFrame(socket, bytes)
+                    readFrame(socket)
+                }
+            })
+        }
+    }
+
+    /** "nsd:<ad>" (bilinen ya da yeniden çözülen), "host:port" ya da "[ipv6]:port". */
+    private fun endpoint(address: String): InetSocketAddress? {
+        if (address.startsWith(ADDRESS_PREFIX)) {
+            val name = address.removePrefix(ADDRESS_PREFIX)
+            return endpoints[name] ?: resolveNow(name)
+        }
+        val colon = address.lastIndexOf(':')
+        if (colon <= 0) return null
+        val port = address.substring(colon + 1).toIntOrNull() ?: return null
+        val host = address.substring(0, colon).trim('[', ']')
+        return if (host.isEmpty()) null else InetSocketAddress(host, port)
+    }
+
+    private fun resolveNow(name: String): InetSocketAddress? {
+        val latch = CountDownLatch(1)
+        var result: InetSocketAddress? = null
+        val info = NsdServiceInfo().apply {
+            serviceName = name
+            serviceType = SERVICE_TYPE
+        }
+        state.execute {
+            resolve(info) { resolved ->
+                val host = resolved?.let(::hostOf)
+                if (resolved != null && host != null) {
+                    result = InetSocketAddress(host, resolved.port).also { endpoints[name] = it }
+                }
+                latch.countDown()
+            }
+        }
+        latch.await(CONNECT_TIMEOUT_MS.toLong() * 2, TimeUnit.MILLISECONDS)
+        return result
+    }
+
+    // --- Çerçeve ---
+
+    private fun writeFrame(socket: Socket, body: ByteArray) {
+        val output = DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
+        output.writeInt(body.size)
+        output.write(body)
+        output.flush()
+    }
+
+    /** Gövde parça parça okunur (FrameReader): bellek, karşı tarafın gerçekten gönderdiği kadar büyür. */
+    private fun readFrame(socket: Socket): String = String(FrameReader.read(socket.getInputStream(), MAX_FRAME_BYTES), Charsets.UTF_8)
+}

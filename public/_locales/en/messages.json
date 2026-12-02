@@ -1,0 +1,18 @@
+{
+  "appName": {
+    "message": "Codeyzer Pass",
+    "description": "Extension name (Chrome and the Web Store): the app's name, without a search suffix; the Web Store has no separate title field, the name comes from here (magaza/chrome-web-store.md)"
+  },
+  "appDescription": {
+    "message": "Serverless password manager: fills from the Codeyzer Pass vault on your computer and saves new passwords.",
+    "description": "Short description on the Web Store, at most 132 characters"
+  },
+  "inlineIcon": {
+    "message": "Codeyzer Pass accounts",
+    "description": "Accessible name of the icon in the sign-in field (content script)"
+  },
+  "saveFrame": {
+    "message": "Codeyzer Pass: save password",
+    "description": "Title of the save prompt frame (content script)"
+  }
+}

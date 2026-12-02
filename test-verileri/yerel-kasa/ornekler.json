@@ -1,0 +1,365 @@
+{
+  "description": "Yerel kasa deposu (codeyzer.kayitlar; KASA_VE_ANAHTARLAR.md 3.6, mimari 4.2): kayıtların JSON dizisi. Kayıt { v: 1, id, hlc, deleted, iv, ciphertext, summaryIv?, summary? }. ciphertext tam içerik: AES-256-GCM(kasa anahtarı, iv, JSON(payload) ya da silmede \"null\", aad = UTF-8 JSON [\"codeyzer-local-v1\", id, hlc, deleted]); şifreli metin ve etiket (16) birlikte, base64url. summary liste bilgisi (özet): AES-256-GCM(aynı anahtar, summaryIv, JSON(özet), aad = UTF-8 JSON [\"codeyzer-local-summary-v1\", id, hlc, deleted, iv]); başka kayda, başka damgaya ve başka şifreli içeriğe taşınamaz. Özet { v, metadata, kullaniciAdi, parola (var mı), guc? (parolanın güç düzeyi, uygulamanın kuralıyla), iz? (parolanın yerel izi: aynı parolalı kayıtlar için aynı; HMAC-SHA256(HKDF-SHA256(kasa anahtarı, tuz boş, UTF-8 JSON [\"codeyzer-local-fingerprint-v1\", \"parola\"], 32), UTF-8 parola)'nın ilk 16 baytı, base64url), otp (var mı), passkey? (geçiş anahtarının özel anahtarsız alanları) }: gizli alan taşımaz. v uygulamanın özet kuralının sürümüdür (güç kuralı ya da alanlar değişince artar); alanlar yalnız genişler, okuyan bilmediği v'yi ve alanı da okur. Uygulama eski v'yi tam içerikten yeniden kurar (rebuilt), iPhone ve Android sürüme bakmaz. Özet yoksa ya da açılmıyorsa okuyan tam içerikten çıkarır (summaryUsed false). Silme işaretinin özeti yoktur. Bozuk tam içerik listede özetle görünür, açılınca okunamaz (payload null).",
+  "generator": "test-verileri/yerel-kasa/uret.mjs (node:crypto; uygulamanın, Swift ve Kotlin kodunun dışında)",
+  "contexts": {
+    "record": "codeyzer-local-v1",
+    "summary": "codeyzer-local-summary-v1",
+    "fingerprint": "codeyzer-local-fingerprint-v1"
+  },
+  "fingerprintPurpose": "parola",
+  "summaryVersion": 2,
+  "localKey": "toBH4VVjd1V4L27A8T_8s4IeuHRmk1TkonalESOgkq8",
+  "cases": [
+    {
+      "name": "özetli kayıt",
+      "stored": {
+        "v": 1,
+        "id": "kayit-ozetli",
+        "hlc": "001764460800001:000000:cihazA",
+        "deleted": false,
+        "iv": "F0rhJz6zNescHrno",
+        "ciphertext": "BY_fdgI-gzq4L94LppuDo3OLYpaD2HZgx105FRCGimk-qhT4iLhxd-nGK0LBZLnAo9Pq5S0QAe8LWOWQBIRuT-2spS4FS6rgAwDgY3r7ZHtNFpJzSWatssAb41mjYqDeCEHkD9bpjq8JThC7PGN_xoX9ifH6xN0bxfmM4b7H9ebno6Aq-oDDizuVuXN0ibj0BA93TkiYm5t_g_b4i-ZKusRqv0nlSyJgbpszwI8QEyT_NvVEC0nVUGgervDiTHotYCjV44_b_a_CmtDcbU0upgqwfP-mSb-ENxVCKCCKANgQ-B76OSsMXsDNS-CzPef_WMWblbjlYYRhhMdmE09OfNX4e1OsWd6B6xpOSCxn_vvXcGAxuh5s_xleWk8JMILCDElOGv9NNEcJSn3H9Gfhxpn5f643o8snMzg9QsQla3tIx24Jk65P3ZyyGliYOrULtc2KKpNcEhcHG7gL7iYUyJTCBmxplNco59BiT3C8_HyMS0kiYBCfkIyFWJfB3VR6xZM9CzKNyY5cIa8jaiH3pQT5BvEZbYZRudG80jgdQITOYRvTb_FkYEgN1az5wMQWLkhBqa8MiV-V8_xVRLvm38b3tLdl3fVNvt0Iv6i6pm060UyCizPwgUOjAeXhHe_UHRINtYpPJYCPkuX32bAhk3UyfamoNylbr8RoCYISV4g169XD4nVtw9GqEg46UjEqCF4KrOzhEG681yGuqLI8zUkBmC_Ry9FVpN97dr94vbRC9egrsF4dJOp5K_3MlU-MmFr_w0dWsbcqpV3wZeBXrXL9-vju3MW0OJNTLhgMnv9xXkAqufU",
+        "summaryIv": "oCcbpn4YFq1yr0P2",
+        "summary": "upI9I6e_K4k-SGz9Aa-JExD9ZMykkSgn-lHBNcF8192X9Ke3ZVFgm1uXoLQdO3hGI4hwiLtL10Y0AQ06fhZctr07B5PCNq6yOgKlL5ljWCU1ZqFdKpt_S8ykCR-oI2-KxlWv1UXf0daEpO-4JOOLuizDrOZcE9j5omQ3DNc6RZ-SJnWPIRQzaBZeiKGRKYg8eGkVOof-a3PPuipDlwz68Xn11N5mbLGE9YTEkXB-E4Xcp6P76Fi2wLNbDcJr-nCqADX916s6bTMpBflQKXCrS7CbvjIX-PnmGJeIggNZEixsycGKFuMjuOT6KF8zzpF99v0xWfq7q6lztS0GZlrFilFxPAubMGzJCYWpuXSMWBiQR88QqAcXGUm18k6Zvog712iwXAWKIiK82_RJkk2xiT1ql0-rOgHiK3lBCpASvipjU9js5RlkAktBXGiNCQZ716OzSXAzlif4cqopilHzfd8Dq2b2BW21xZJsHZuEX32Gvu6MhcdLhnmk0PDUV3D4Gxy4LcQ_cG15ssh9bKetFFWgduYLKVn3iUSEArKiZFt6-zMnaDp0HRkfv5aZSRaBaRlX58Y"
+      },
+      "summaryUsed": true,
+      "summary": {
+        "v": 2,
+        "metadata": {
+          "serviceName": "GitHub",
+          "url": "https://github.com/login",
+          "android": "com.github.android",
+          "androidApps": [
+            "com.github.android.beta"
+          ],
+          "lastUpdated": "2026-11-30T00:00:00.000Z"
+        },
+        "kullaniciAdi": "deniz@ornek.com",
+        "parola": true,
+        "guc": "orta",
+        "iz": "dU9V1WkFsfzwKSamgHQDHw",
+        "otp": true,
+        "passkey": {
+          "credentialId": "q83vEjRWeJA",
+          "rpId": "github.com",
+          "userHandle": "dXNlci0x",
+          "userName": "deniz",
+          "createdAt": 1764460800000
+        }
+      },
+      "payload": {
+        "data": {
+          "kullaniciAdi": "deniz@ornek.com",
+          "parola": "Kedi-Balik-42!",
+          "otp": "otpauth://totp/GitHub:deniz?secret=JBSWY3DPEHPK3PXP&issuer=GitHub",
+          "passkey": {
+            "credentialId": "q83vEjRWeJA",
+            "rpId": "github.com",
+            "userHandle": "dXNlci0x",
+            "userName": "deniz",
+            "privateKey": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg-ornek-ozel-anahtar",
+            "createdAt": 1764460800000
+          },
+          "yeniGizliAlan": "önceki sürümün bilmediği gizli alan"
+        },
+        "metadata": {
+          "serviceName": "GitHub",
+          "url": "https://github.com/login",
+          "android": "com.github.android",
+          "androidApps": [
+            "com.github.android.beta"
+          ],
+          "lastUpdated": "2026-11-30T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "özeti olmayan eski kayıt (parola sifre alanında)",
+      "stored": {
+        "v": 1,
+        "id": "kayit-eski",
+        "hlc": "001764460800002:000000:cihazA",
+        "deleted": false,
+        "iv": "4FRXjILshtU-Xe-V",
+        "ciphertext": "7OqAXibiyvHm9oV_njyZLdbx9PeSvHmzo5cyqJ--4DqzPIowuljzX5NjYaB6cOEWCjHfXxVosp_356k_gq23MyY79K82GL00Ybza5MfqgTdhw_OZdEs3AXE3u3BKCzO2B2qNoA4iLbQ5oq5rIRNN-uzUMwLYEQFjFL07gxJd"
+      },
+      "summaryUsed": false,
+      "summary": {
+        "v": 2,
+        "metadata": {
+          "serviceName": "Eski Site",
+          "url": "eski.ornek.com"
+        },
+        "kullaniciAdi": "ali",
+        "parola": true,
+        "guc": "zayif",
+        "iz": "acv_vfsgSz1QXU3L5UcneA",
+        "otp": false
+      },
+      "payload": {
+        "data": {
+          "kullaniciAdi": "ali",
+          "sifre": "123456"
+        },
+        "metadata": {
+          "serviceName": "Eski Site",
+          "url": "eski.ornek.com"
+        }
+      }
+    },
+    {
+      "name": "silme işareti",
+      "stored": {
+        "v": 1,
+        "id": "kayit-silinmis",
+        "hlc": "001764460800003:000000:cihazA",
+        "deleted": true,
+        "iv": "glOMShc26DvWtQm2",
+        "ciphertext": "isOrjtlnsYhRf7Abt_Cfg3dl8oI"
+      },
+      "summaryUsed": false,
+      "summary": null,
+      "payload": null
+    },
+    {
+      "name": "başka kaydın özeti taşınmış",
+      "stored": {
+        "v": 1,
+        "id": "kayit-tasinmis-ozet",
+        "hlc": "001764460800004:000000:cihazA",
+        "deleted": false,
+        "iv": "2EvryPJY4OOMyT-D",
+        "ciphertext": "kW9SC1YugujN9qI4gKb9Mw7N1LlUQ0lZi8tH9-U_yeoW8h49wAW8uhBtkOvfkxE8u5c0CBCZcWxlr7GUs224XwnRwHZ_WJvZtznd2SsMjSZo2ulT1_SUS34hm-SsaRSivPPqhonXbFIkbaRZ-Qeea_3UsXuPsSfC1GJs682Vg6Mwfp0w72asSFHlzvG9c1Q-v9DLyt3sXdcNHsCCJEgrzgayY-jbsw",
+        "summaryIv": "oCcbpn4YFq1yr0P2",
+        "summary": "upI9I6e_K4k-SGz9Aa-JExD9ZMykkSgn-lHBNcF8192X9Ke3ZVFgm1uXoLQdO3hGI4hwiLtL10Y0AQ06fhZctr07B5PCNq6yOgKlL5ljWCU1ZqFdKpt_S8ykCR-oI2-KxlWv1UXf0daEpO-4JOOLuizDrOZcE9j5omQ3DNc6RZ-SJnWPIRQzaBZeiKGRKYg8eGkVOof-a3PPuipDlwz68Xn11N5mbLGE9YTEkXB-E4Xcp6P76Fi2wLNbDcJr-nCqADX916s6bTMpBflQKXCrS7CbvjIX-PnmGJeIggNZEixsycGKFuMjuOT6KF8zzpF99v0xWfq7q6lztS0GZlrFilFxPAubMGzJCYWpuXSMWBiQR88QqAcXGUm18k6Zvog712iwXAWKIiK82_RJkk2xiT1ql0-rOgHiK3lBCpASvipjU9js5RlkAktBXGiNCQZ716OzSXAzlif4cqopilHzfd8Dq2b2BW21xZJsHZuEX32Gvu6MhcdLhnmk0PDUV3D4Gxy4LcQ_cG15ssh9bKetFFWgduYLKVn3iUSEArKiZFt6-zMnaDp0HRkfv5aZSRaBaRlX58Y"
+      },
+      "summaryUsed": false,
+      "summary": {
+        "v": 2,
+        "metadata": {
+          "serviceName": "Banka"
+        },
+        "kullaniciAdi": "veli",
+        "parola": false,
+        "otp": true
+      },
+      "payload": {
+        "data": {
+          "kullaniciAdi": "veli",
+          "parola": "",
+          "otp": "otpauth://totp/Banka:veli?secret=GEZDGNBVGY3TQOJQ&issuer=Banka"
+        },
+        "metadata": {
+          "serviceName": "Banka"
+        }
+      }
+    },
+    {
+      "name": "önceki damganın özeti",
+      "stored": {
+        "v": 1,
+        "id": "kayit-eski-damga",
+        "hlc": "001764460800006:000000:cihazA",
+        "deleted": false,
+        "iv": "AZR1mz3-Q7T7cfRg",
+        "ciphertext": "l6KxV51n8-0vS4PUti7x5QhhXHARCVCC5TIQ-jFK7RJXvRRoqHLKQl_rdhrq5YFnLteFH9Ha1gCnFUK60Of7qKTTDnC9QPwsWpnUWr1Wv2zoQL_5viSqo5BjlMVJ_lFZzxV6USszugK_zHno4Ue2RmkXWw",
+        "summaryIv": "k1b1g4avWkBlIiON",
+        "summary": "S7pF68m1pcWkV95DvWDRGDpFbBjBkJpg8Mj-B3jAKHxyqY-720tOplvBGIlq_9x1DT65gQTAvfPbHVFn-wztvFuQPZSOSSWXxpYx_Hho0nk4rky-4y15mIYBv-9ZwFfPE-JUOve8JbzTDT1ldRGlvqbq-w1y7mMAG-8EXZMpDa5-"
+      },
+      "summaryUsed": false,
+      "summary": {
+        "v": 2,
+        "metadata": {
+          "url": "https://ornek.org"
+        },
+        "kullaniciAdi": "ayse",
+        "parola": true,
+        "guc": "guclu",
+        "iz": "eGoC2KM_Edn7O97ERAT1Nw",
+        "otp": false
+      },
+      "payload": {
+        "data": {
+          "kullaniciAdi": "ayse",
+          "parola": "Yeni-Parola-2026"
+        },
+        "metadata": {
+          "url": "https://ornek.org"
+        }
+      }
+    },
+    {
+      "name": "sonraki sürümün özeti",
+      "stored": {
+        "v": 1,
+        "id": "kayit-gelecek-surum",
+        "hlc": "001764460800007:000000:cihazA",
+        "deleted": false,
+        "iv": "PhFLtU-cWmnufupE",
+        "ciphertext": "Ib1IKYkIEituvX-FFJeYEqrj0o0peRIWBwg_u_xWSJjSLKM6O7kB-jLCOHW8bIPdtCGvbOLXZm4KPQ6R5kWMuC3eGqP5OQnhL1SSYQXWeFcGgZ33WjfkIE_bepGEwL4sN4w0kQ",
+        "summaryIv": "5zxsFrg-PnFjNxbF",
+        "summary": "TDaHOJ8BQCP0UYzAO-aT8ZLKAaMv6fRTk92G7-nUVXLkTDLH6FmFMJNU9R6VzMZELiCgeQbxAL5nv-mNU0tLmWSeAwBCywkVCWcOeyzuCoNZh2-B35oMVVqxTgJt-bsIN677Ikj8B0ch_Ew8d3NR4NHld3tYsArdf-n3kPooI2qTuqbXlu_jk9OBVmG_XsWQho5pAjx_lIsG4omW3pD-irun-NJi_1Uh77ANUSbEJF5DK1du"
+      },
+      "summaryUsed": true,
+      "summary": {
+        "v": 3,
+        "metadata": {
+          "serviceName": "Gelecek"
+        },
+        "kullaniciAdi": "can",
+        "parola": true,
+        "guc": "zayif",
+        "iz": "IguLILgrGs8oWd0FPXF3cw",
+        "otp": false,
+        "yeniAlan": "sonraki sürüm"
+      },
+      "payload": {
+        "data": {
+          "kullaniciAdi": "can",
+          "parola": "kisa"
+        },
+        "metadata": {
+          "serviceName": "Gelecek"
+        }
+      }
+    },
+    {
+      "name": "özetin şifreli metni bozuk",
+      "stored": {
+        "v": 1,
+        "id": "kayit-bozuk-ozet",
+        "hlc": "001764460800008:000000:cihazA",
+        "deleted": false,
+        "iv": "pt_5RfHLquJRG0X7",
+        "ciphertext": "arxNPVoUYLA6Q1YT3ZDdGcD-didDRcf6Ozopj5MjAi0XloXm8ePRhrVRvRLHzt6lVpr6bxwWawUiOua7LoJiaX0JThRrPye6fc7ohnVcfcZGNbTbQydbSKzdOzZ6gRW-o2jjuZ5rbJVUfXVZiJBvbdGWzg",
+        "summaryIv": "YyV4ze5TWwtB5YvZ",
+        "summary": "ctN9XDPdzExfI-69Spk1ClfQYLlJDxx2MdpKebfC1ExM1CeDvKGQHda2i0mpFcEuphQXywsmkxfAokMv3mNhipg0ZuHzciP3RedcOZIE7rOmZNjgb1-tTklSNy94h6fAb38Ae7ddj8WOdFu-7-h3Eds3OamUsJZfjcpwfxWZPdsebyNUFYQLpu6p15O-dJQ-qfR-kocQg7enkA"
+      },
+      "summaryUsed": false,
+      "summary": {
+        "v": 2,
+        "metadata": {
+          "url": "https://ornek.org"
+        },
+        "kullaniciAdi": "ayse",
+        "parola": true,
+        "guc": "guclu",
+        "iz": "eGoC2KM_Edn7O97ERAT1Nw",
+        "otp": false
+      },
+      "payload": {
+        "data": {
+          "kullaniciAdi": "ayse",
+          "parola": "Yeni-Parola-2026"
+        },
+        "metadata": {
+          "url": "https://ornek.org"
+        }
+      }
+    },
+    {
+      "name": "tam içerik bozuk, özet sağlam",
+      "stored": {
+        "v": 1,
+        "id": "kayit-bozuk-icerik",
+        "hlc": "001764460800009:000000:cihazA",
+        "deleted": false,
+        "iv": "frS_8U_xRpO6MjLt",
+        "ciphertext": "PvyBoMvHy_Ji7JXowUrxo0lFuK6IAgwh8X2VTPvILQhSjoPzKRvjqJG6CIkTpfqRuihQ_V4UhVn2-v7Tqio1xIZs6AGgNApfucRic0JVTjUsEOyVvjOB7GOa3XBlZjAVDv8pJfKqAHSHwLg-8CsZ46F-XQ",
+        "summaryIv": "zf1B3ij8hfmwDy7r",
+        "summary": "-DY6iOO_kdYYtA5TxMZU7pvMy-bDFVOrXWNNTdFfuo0OdYnfjcwBQ7qz2zApBJWzyVo9Es7OKDt_m8mIdKU8QWiab9WBYGArN7OIU5KhvGYncAzlszN5bbz3hifZjrwc8AhYDF3zaq06cJ2ids8BTLhD_gkW1G-N6dUVITh_EHOYzQyVG9GSktLaZ8GCPIwNxKGvhvltyT_5AWOir9MsfA"
+      },
+      "summaryUsed": true,
+      "summary": {
+        "v": 2,
+        "metadata": {
+          "serviceName": "Bozuk Kayıt"
+        },
+        "kullaniciAdi": "ece",
+        "parola": true,
+        "guc": "cok-guclu",
+        "iz": "JkCmb17co4guqZvaTA_bfw",
+        "otp": false
+      },
+      "payload": null
+    },
+    {
+      "name": "başka kayıtla aynı parola (iz aynı)",
+      "stored": {
+        "v": 1,
+        "id": "kayit-ayni-parola",
+        "hlc": "001764460800010:000000:cihazA",
+        "deleted": false,
+        "iv": "BKvcLCChdEcO-Kon",
+        "ciphertext": "HKL-qbASkHBE7e6T6rYBaKGfdFqKsr07HHkH8ETS0QtMg0fo-PNFjJJiHgsJj3UIfunq8UnB2nDSaZYiw4UavJKT1WB_RmsTuqXlQ8UBISnVWvz1qSO1lu8Crrw6er4mhlSCbOBPwgXueABF5z_VSgI",
+        "summaryIv": "-kiPA6-kENowAfFT",
+        "summary": "0xl4lq-ooFe0FWj-HD0N9GvelxlXJQ1bfzVK2wSxKcsAi5xaddoMU69xyGaI-_e-niBByjx_w78Zm_fyS-oaUtZiR2yIbXZWDR9HiywDdFxwc537mIpEZ-7lthzBRs3yF3trooplrfnPQkHzlmz94JEzH-fFhZKCw2sENxlYlssmKrGIhggO0GTU6_wvlLfw1w8xFwvCBok"
+      },
+      "summaryUsed": true,
+      "summary": {
+        "v": 2,
+        "metadata": {
+          "serviceName": "İş"
+        },
+        "kullaniciAdi": "ayse.is",
+        "parola": true,
+        "guc": "guclu",
+        "iz": "eGoC2KM_Edn7O97ERAT1Nw",
+        "otp": false
+      },
+      "payload": {
+        "data": {
+          "kullaniciAdi": "ayse.is",
+          "parola": "Yeni-Parola-2026"
+        },
+        "metadata": {
+          "serviceName": "İş"
+        }
+      }
+    },
+    {
+      "name": "önceki kuralın özeti (v 1, izsiz): uygulama yeniden kurar, iPhone ve Android özetten okur",
+      "stored": {
+        "v": 1,
+        "id": "kayit-eski-kural",
+        "hlc": "001764460800011:000000:cihazA",
+        "deleted": false,
+        "iv": "qYSvg4Abb-kL2xiV",
+        "ciphertext": "bBI4xCeLPF6pze9gqKzhouQxIxXni-5PasQOqJHd-t20JCnCkIasi4QdpGEJ0flYpsAAgLo9h6MGGroUZsyENRHkw48QedtzU8sgN-M17jiaQkxp1Yqg026JYqd44lKHNh_CTVoOcFn-yoA",
+        "summaryIv": "W1obxeGGZJO93HGN",
+        "summary": "qOd2qm1lgVS3bmeuGKd2HA_cggUDbMgmsR0lAxtO09zX63365PxGywDaV59jrbfS4yGHqyKN4SE-Pk6j5obXGHkVMYUidUits_oXSNuLx2bbjuSvQZrQULl-2skhC7N5xSl3Wd5_A6abG8xv4ncDHEhqBfHQanVgaHr2Cw"
+      },
+      "summaryUsed": true,
+      "summary": {
+        "v": 1,
+        "metadata": {
+          "serviceName": "Eski Kural"
+        },
+        "kullaniciAdi": "oya",
+        "parola": true,
+        "guc": "guclu",
+        "otp": false
+      },
+      "rebuilt": {
+        "v": 2,
+        "metadata": {
+          "serviceName": "Eski Kural"
+        },
+        "kullaniciAdi": "oya",
+        "parola": true,
+        "guc": "zayif",
+        "iz": "qvxH_0esrdvfWBVCFkhwKQ",
+        "otp": false
+      },
+      "payload": {
+        "data": {
+          "kullaniciAdi": "oya",
+          "parola": "Parola1!"
+        },
+        "metadata": {
+          "serviceName": "Eski Kural"
+        }
+      }
+    }
+  ]
+}

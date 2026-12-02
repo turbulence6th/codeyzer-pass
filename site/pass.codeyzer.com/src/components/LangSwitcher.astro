@@ -1,0 +1,61 @@
+---
+import { LANG_MENU_ATTR } from '../lib/langMenuScript';
+import { LOCALES, LOCALE_META, pathFor, type Locale, type PageId } from '../lib/routes';
+import Icon from './Icon.astro';
+
+/**
+ * Dil seçici: açılır menü (`<details>`), Codeyzer Screen'in sitesindeki gibi. Betiksiz çalışır: özet açar ve kapar,
+ * seçenekler aynı sayfanın öbür dildeki adresine giden düz bağlantılardır (`lib/routes.ts`). Dışarı tıklama ve Esc
+ * `lib/langMenuScript.ts`'te. `data-lang` seçilince tercihi kaydeder (`lib/entryScript.ts`); şu anki dil bağlantı
+ * değildir, tercih yazmaz. `data-lang-opt` derleme denetimi içindir (her dil bir kez, tek "şu anki dil").
+ */
+interface Props {
+  locale: Locale;
+  page: PageId;
+  /** Menünün erişilebilirlik adı ("Dil"). */
+  label: string;
+}
+
+const { locale, page, label } = Astro.props;
+/** Düğmede kısa kod (başlıkta yer kaplamasın); listede dilin kendi adı. */
+const SHORT: Record<Locale, string> = { tr: 'TR', en: 'EN' };
+const menuAttr = { [LANG_MENU_ATTR]: '' };
+---
+
+<nav class="lang-nav" aria-label={label}>
+  <details class="lang-menu" {...menuAttr}>
+    <summary class="lang-trigger">
+      <Icon name="ag" size={16} class="lang-globe" />
+      <span class="sr-only">{label}: </span>
+      <span lang={LOCALE_META[locale].htmlLang}>{SHORT[locale]}</span>
+      <span class="lang-chev" aria-hidden="true"></span>
+    </summary>
+    <ul class="lang-list">
+      {
+        LOCALES.map((option) =>
+          option === locale ? (
+            <li>
+              <span class="lang-opt" aria-current="true" lang={LOCALE_META[option].htmlLang} data-lang-opt={option}>
+                {LOCALE_META[option].label}
+                <Icon name="onay" size={16} class="lang-check" />
+              </span>
+            </li>
+          ) : (
+            <li>
+              <a
+                class="lang-opt"
+                href={pathFor(page, option)}
+                hreflang={LOCALE_META[option].hreflang}
+                lang={LOCALE_META[option].htmlLang}
+                data-lang={option}
+                data-lang-opt={option}
+              >
+                {LOCALE_META[option].label}
+              </a>
+            </li>
+          ),
+        )
+      }
+    </ul>
+  </details>
+</nav>

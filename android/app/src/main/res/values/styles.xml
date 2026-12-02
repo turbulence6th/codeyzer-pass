@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Arayüz koyu temaya sabittir: sistem pencereleri ve çubuklar da koyu -->
+    <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
+        <!-- Customize your theme here. -->
+        <item name="colorPrimary">@color/colorPrimary</item>
+        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
+        <item name="colorAccent">@color/colorAccent</item>
+    </style>
+
+    <!-- Android 15 ve sonrasında pencere kenardan kenaradır: çubukların arkası pencerenin zeminidir. Eski web görünümünde
+         (Chromium 140 öncesi) Capacitor 8 web görünümünü çubukların içine alır, arkada bu renk görünür (yoksa gri kalıyordu) -->
+    <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.NoActionBar">
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:background">@null</item>
+        <item name="android:windowBackground">@color/colorPrimaryDark</item>
+        <item name="android:statusBarColor">@color/colorPrimaryDark</item>
+        <item name="android:navigationBarColor">@color/colorPrimaryDark</item>
+    </style>
+
+
+    <!-- Açılış: Android 12 ve sonrasında sistemin açılış ekranı simgeyi pencerenin rengi üstünde gösterir (yoksa gri) -->
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:background">@drawable/splash_bg</item>
+        <item name="android:windowBackground">@color/splash_background</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/splash_background</item>
+        <!-- Açılış ekranının simgesi açıkça verilir (drawable/splash_icon: karolu işaret, vektör): tanımsızken HarmonyOS 4
+             (Android 12) simgeyi kendi çizdiği görselden alıp köşeli beyaz bir karonun üstünde gösteriyordu; yalnız simge
+             arka planı rengini vermek yetmedi. Uyarlanabilir simge verilince beyazlık kalktı ama PNG ön katmanı büyük ekranda
+             büyütülüp pikselleniyordu (Huawei PCE-W29, 2 Aralık 2026). Stok Android'de de aynı küçük, keskin karo görünür -->
+        <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@drawable/splash_icon</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/splash_background</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+    </style>
+
+    <!-- Otomatik doldurmanın kilit ve seçim ekranı (AutofillActivity): saydam, doldurulan uygulama arkada görünür kalır;
+         kapanırken panel aşağı kayar (Animation.Translucent) -->
+    <style name="AutofillTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Translucent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast" tools:targetApi="29">false</item>
+        <item name="colorAccent">@color/autofill_primary_text</item>
+        <item name="android:textColorPrimary">@color/autofill_text</item>
+    </style>
+
+    <style name="AutofillDialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:background">@color/autofill_elevated</item>
+        <item name="android:textColorPrimary">@color/autofill_text</item>
+        <item name="android:textColor">@color/autofill_text</item>
+        <item name="colorAccent">@color/autofill_primary_text</item>
+    </style>
+</resources>

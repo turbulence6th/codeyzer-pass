@@ -1,0 +1,57 @@
+---
+import type { ProseSection } from '../content/types';
+import Rich from './Rich.astro';
+
+/** Gizlilik ve destek sayfalarının bölümleri: başlık, paragraf, liste ve iki sütunlu tablo. */
+interface Props {
+  sections: ProseSection[];
+}
+
+const { sections } = Astro.props;
+---
+
+{
+  sections.map((section) => (
+    <section class="prose-section" id={section.id} aria-labelledby={`${section.id}-title`}>
+      <h2 id={`${section.id}-title`}>{section.heading}</h2>
+      {section.blocks.map((block) =>
+        block.kind === 'p' ? (
+          <p>
+            <Rich text={block.text} />
+          </p>
+        ) : block.kind === 'ul' ? (
+          <ul>
+            {block.items.map((item) => (
+              <li>
+                <Rich text={item} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div class="prose-table">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{block.head[0]}</th>
+                  <th scope="col">{block.head[1]}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {block.rows.map(([name, detail]) => (
+                  <tr>
+                    <th scope="row">
+                      <Rich text={name} />
+                    </th>
+                    <td>
+                      <Rich text={detail} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ),
+      )}
+    </section>
+  ))
+}

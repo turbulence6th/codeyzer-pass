@@ -1,0 +1,93 @@
+{
+  "description": "Otomatik doldurmada kaydedilen parolanın mührü (ANDROID_UYGULAMASI.md 14.2): Android servisi kasa kilitliyken kaydı bu cihazın ECDH P-256 açık anahtarına mühürler, çekirdek kasa açılınca açar. Gönderen doğrulaması yoktur: kutuyu yalnız bu cihazın servisi yazar, aynı dosyaya yazabilen zaten cihazdadır. es = ECDH(geçici, alıcı) (32 bayt, x koordinatı); anahtar = HKDF-SHA256(es, tuz boş, bağlam = UTF-8 JSON [\"codeyzer-autofill-save\", epk, alıcı], 32 bayt); ct = base64url(iv(12) || AES-256-GCM(anahtar, iv, düz metin, aad = UTF-8 JSON [\"codeyzer-autofill-save\", epk]) || etiket(16)). Açık anahtarlar sıkıştırılmamış nokta (65 bayt), base64url; özel anahtarlar JWK ve gizli sayı (d, 32 bayt, base64url).",
+  "generator": "test-verileri/otomatik-doldurma-kaydi/uret.mjs (node:crypto; çekirdeğin ve Kotlin kodunun dışında)",
+  "context": "codeyzer-autofill-save",
+  "recipient": {
+    "publicKey": "BBc3jFEQVyKnLEgWgYyr7x7Sl5_uFlwcvprV9saBxPYmIB2ZZ4s4c3flHv9o7j9xPlGXaNosKRS-xKYdzHaALLA",
+    "privateKeyJwk": {
+      "kty": "EC",
+      "x": "FzeMURBXIqcsSBaBjKvvHtKXn-4WXBy-mtX2xoHE9iY",
+      "y": "IB2ZZ4s4c3flHv9o7j9xPlGXaNosKRS-xKYdzHaALLA",
+      "crv": "P-256",
+      "d": "xG0SxkCfent8BEonuv-NI7oQUUreLbOFd0eTy8xLpPg"
+    }
+  },
+  "cases": [
+    {
+      "name": "giriş, doğrulanmış tarayıcıda",
+      "plaintext": "{\"kind\":\"giris\",\"url\":\"https://giris.ornek.com.tr\",\"user\":\"deniz@ornek.com.tr\",\"password\":\"Kırmızı-Kalem 42!\"}",
+      "ephemeral": {
+        "privateKey": "iUij4vS13mvlBfgxadoPqZTXyhtm5-oHw6LuepwFmbQ",
+        "publicKey": "BLyAxXnaoOCB1oZKGKv8Q4tNJAdTZ2bzvhS5udx_UpXjZ8IJGrAb6ASq9c95twqOrPZr1usVXSoe40FsiBmORXw"
+      },
+      "iv": "tyWB-BGDJF9dPVUO",
+      "sealed": {
+        "epk": "BLyAxXnaoOCB1oZKGKv8Q4tNJAdTZ2bzvhS5udx_UpXjZ8IJGrAb6ASq9c95twqOrPZr1usVXSoe40FsiBmORXw",
+        "ct": "tyWB-BGDJF9dPVUOuZL8g2E84_FSmKBjbPf_U15RJEPZTUZOm5XoKiDxyZmPeX3i8N_Rxidk2AZgzBoNCcN3Wsh7eNmtnCfqa5LGegHAn8bKc5JSinVt87V8_XzOSmEg-BU4X87SvxvGWKan8MnhljP_VlMMpGP8MEGLiVHcQeaJEoR4Pb2mMS2AyOa2"
+      }
+    },
+    {
+      "name": "üyelik, uygulamada (imza özetleri ve uygulamanın adıyla)",
+      "plaintext": "{\"kind\":\"kayit\",\"app\":\"com.ornek.uygulama\",\"appCerts\":[\"2F:50:26:17:E3:7C:BE:80:41:DD:59:54:03:87:B2:E0:BE:E0:0F:0D:23:1F:2A:F9:09:91:5A:9B:1B:CC:05:6F\",\"20:60:07:94:F6:CB:26:D1:AC:B5:5C:3F:87:B2:35:B2:4C:D1:C8:00:88:87:12:9C:41:9C:9E:49:A8:E5:8C:4F\"],\"title\":\"Örnek Uygulama\",\"user\":\"deniz\",\"password\":\"çiçek-ŞEKER-7\"}",
+      "ephemeral": {
+        "privateKey": "HN0hOLYgPnR11NqAK61zjRKPHqaSbERpnYRFnlG8TRQ",
+        "publicKey": "BLEM9rNw-EtmztKGoLuDDXKezEWt2XoDno5aMFwhH4U1Op5NZorqzUOq6G09VGVhnyJxoNvWoDd7zHTIBPh4i4Y"
+      },
+      "iv": "sv_RZBgnLOmrQQPC",
+      "sealed": {
+        "epk": "BLEM9rNw-EtmztKGoLuDDXKezEWt2XoDno5aMFwhH4U1Op5NZorqzUOq6G09VGVhnyJxoNvWoDd7zHTIBPh4i4Y",
+        "ct": "sv_RZBgnLOmrQQPCUZFHYeBosS7dtwh0B8GBac86epWw-r4huFk1ZTnoAvALAu6a9-TVc-cS9xeYNfg8Hcj9HH4NXIt0DfimAiVpPa915LCJfrCxbBlRdouiDJJVAVLgJW5GK0yLvV0QpUX3zxPAY9a02ZVkMgX6mvj1RjRxkAH5KpieGplShYKvI-V3ub4T8YrVURrAvCFC9Uf0bE3zhcZVL9QumyuBt2Df1oS__AQ55CvFkvEeubyHjCQk5JXHV-X1iXs11JS_qQgh7lPU0Z9wTj0NrbE3eTubTp9-Rkp-YvOUZKTWDZI8ugw0UgGPtR3VphjHVgc8mBxbC2x9hqpToe_SdTKaynlE6_m9wxYbgeWLBathhAanp9awdGt6g41t4aslBw3TcAz7CXb40syavp26te2cW1y2dr8-x12I_4mn2Gzq561MbVpTiNsEsMPl8-twjZy6SpOGOpVq"
+      }
+    },
+    {
+      "name": "parola değiştirme, mevcut parolayla",
+      "plaintext": "{\"kind\":\"degistir\",\"url\":\"https://hesap.ornek.com\",\"user\":\"deniz\",\"current\":\"eski-Parola1\",\"password\":\"yeni-Parola2\"}",
+      "ephemeral": {
+        "privateKey": "UiqAPsOZlwyiEZjRDyFvSfKw6gco3eqamUgHQ1AZl80",
+        "publicKey": "BDAs47Ze_RS-iHrfqeT7wr9dClKgRMvLMXDyu7aH67CY0IYeU47ly95ydOKVKl9K3IhTn4CLTU_KUJo1Q2NEevY"
+      },
+      "iv": "ovPu6LTQBqdfJfDe",
+      "sealed": {
+        "epk": "BDAs47Ze_RS-iHrfqeT7wr9dClKgRMvLMXDyu7aH67CY0IYeU47ly95ydOKVKl9K3IhTn4CLTU_KUJo1Q2NEevY",
+        "ct": "ovPu6LTQBqdfJfDefnWkGtpN6zEl06503m2dBKbvq7sFnAbOb6-59Ubnn_AYc9kYquENOoGFKDm1hn7uc-suRoS0vQ5ekJI3-yWHEmjeDsgZynkgF8jsxt6s6LVXnDwkW9msRumBHfHNMgzTfQnVzTuez1ArKa-FnJXWk3gHd7KzQMDf7q2F1v2jRmNhRaWICA"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "şifreli metnin son baytı değişmiş",
+      "sealed": {
+        "epk": "BLyAxXnaoOCB1oZKGKv8Q4tNJAdTZ2bzvhS5udx_UpXjZ8IJGrAb6ASq9c95twqOrPZr1usVXSoe40FsiBmORXw",
+        "ct": "tyWB-BGDJF9dPVUOuZL8g2E84_FSmKBjbPf_U15RJEPZTUZOm5XoKiDxyZmPeX3i8N_Rxidk2AZgzBoNCcN3Wsh7eNmtnCfqa5LGegHAn8bKc5JSinVt87V8_XzOSmEg-BU4X87SvxvGWKan8MnhljP_VlMMpGP8MEGLiVHcQeaJEoR4Pb2mMS2AyOa3"
+      }
+    },
+    {
+      "name": "geçici anahtar başka bir geçerli nokta",
+      "sealed": {
+        "epk": "BOt4kfAsTrWJTV3ZsNaRpb49GzIBsA8QxIYiA2rS2JwJ2x3v9Vlw2UlZfrtMGt3HdKVg89IUmNtigwzdkrDQhQI",
+        "ct": "tyWB-BGDJF9dPVUOuZL8g2E84_FSmKBjbPf_U15RJEPZTUZOm5XoKiDxyZmPeX3i8N_Rxidk2AZgzBoNCcN3Wsh7eNmtnCfqa5LGegHAn8bKc5JSinVt87V8_XzOSmEg-BU4X87SvxvGWKan8MnhljP_VlMMpGP8MEGLiVHcQeaJEoR4Pb2mMS2AyOa2"
+      }
+    },
+    {
+      "name": "başka bir cihaza mühürlü",
+      "sealed": {
+        "epk": "BDXTbJ28daHNbH-TQBLJPpZApZ-m-e_4xR7VNquRVAFnO234rGR0hjJCXTJPCfchPZoSpHJx53pWDHxK6doFE7Y",
+        "ct": "MTdvVQHvpp6cUWULa090_xZhm0EZ1gWSFdjWkNeK5bnkLcV8HCt_lGHQOxC3BhB5EFWBAcOFqsQD0s5dCi9NuXD331Z9UFDtlbMul7MnOcSbnWw4KkvEPWv3DwKQ8L2vmBAOEFyylNKubT06owbO4Rm0t8ROwcaVG_fQxUXP6WJ6sOAoZVX-4_vF8kLB"
+      }
+    },
+    {
+      "name": "geçici anahtar eğrinin üstünde değil",
+      "sealed": {
+        "epk": "BAEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+        "ct": "tyWB-BGDJF9dPVUOuZL8g2E84_FSmKBjbPf_U15RJEPZTUZOm5XoKiDxyZmPeX3i8N_Rxidk2AZgzBoNCcN3Wsh7eNmtnCfqa5LGegHAn8bKc5JSinVt87V8_XzOSmEg-BU4X87SvxvGWKan8MnhljP_VlMMpGP8MEGLiVHcQeaJEoR4Pb2mMS2AyOa2"
+      }
+    },
+    {
+      "name": "şifreli metin etiketten kısa",
+      "sealed": {
+        "epk": "BLyAxXnaoOCB1oZKGKv8Q4tNJAdTZ2bzvhS5udx_UpXjZ8IJGrAb6ASq9c95twqOrPZr1usVXSoe40FsiBmORXw",
+        "ct": "Y8aPkGVMWTAT7uzaTBFxDhoBRT4"
+      }
+    }
+  ]
+}

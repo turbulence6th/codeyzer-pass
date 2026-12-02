@@ -1,0 +1,8 @@
+# Codeyzer Pass: security vulnerability reporting (RFC 9116)
+# Please report privately; do not open a public issue. Turkish or English.
+Contact: mailto:support@codeyzer.com
+Expires: 2027-11-29T21:00:00.000Z
+Preferred-Languages: tr, en
+Canonical: https://pass.codeyzer.com/.well-known/security.txt
+Policy: https://pass.codeyzer.com/en/security/
+Policy: https://pass.codeyzer.com/tr/guvenlik/

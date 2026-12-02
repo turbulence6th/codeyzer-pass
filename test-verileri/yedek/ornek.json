@@ -1,0 +1,179 @@
+{
+  "description": "Örnek şifreli yedek (ornek-yedek.json; YEDEK_VE_KURTARMA.md 3.13): uret.mjs'in node:crypto ile, uygulamanın ve yedek açıcının kodundan bağımsız ürettiği dosya; ikisi de açabilmeli ve içeriği buradaki gibi okumalı. Tur sayısı 600 000: tur yedeği alan cihazda ölçülmeden önceki (Kasım 2026'ya kadarki) yedekler hep bununla alınırdı, onlar da açılmalı. Parola Türkçe harflidir: NFC'ye getirildiği için başka bir klavyede NFD baytlarıyla yazılmış hali de açar. records yedeğin kayıtlarıdır (yedeğe yalnız silinmemişler girer; sıra bilerek karışık): önceki sürümün parolası (sifre) ve v3'ün simge alanı, yalnız geçiş anahtarlı kayıt (özel anahtarı gösterilmez), yalnız Android uygulamalı ve yalnız adresli kayıt (başlık uygulamadan ve alan adından), yalnız doğrulama kodlu kayıt (SHA256, 8 hane, 60 sn), bilinmeyen gizli alan, tırnak, virgül ve satır sonu içeren değerler, aynı başlıklı iki kayıt (girdideki sırada kalır) ve Türkçe sıralamayı sınayan başlıklar (c < ç, ı < i, o < ö, s < ş, Kargo 26 < Kargo 104).",
+  "password": "kırmızı kalem, yeşil ağaç: 2026",
+  "iterations": 600000,
+  "createdAt": 1793492340000,
+  "device": { "name": "Deniz'in MacBook'u", "platform": "macos" },
+  "records": [
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000001",
+      "hlc": "001793491200000:000000:deniz-mac",
+      "payload": {
+        "data": {
+          "kullaniciAdi": "deniz@ornek.com",
+          "parola": "Tz9#vQ2!\"pL,4",
+          "otp": "otpauth://totp/GitHub:deniz%40ornek.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub"
+        },
+        "metadata": { "serviceName": "GitHub", "url": "https://github.com/login", "lastUpdated": "2026-11-01T09:00:00.000Z" }
+      }
+    },
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000002",
+      "hlc": "001793491260000:000000:deniz-mac",
+      "payload": {
+        "data": { "kullaniciAdi": "12345678901", "parola": "Şeker-Bank 2026" },
+        "metadata": { "serviceName": "Şekerbank", "url": "sube.sekerbank.com.tr", "lastUpdated": "2026-11-01T09:01:00.000Z" }
+      }
+    },
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000004",
+      "hlc": "001793491380000:000000:deniz-tablet",
+      "payload": {
+        "data": { "kullaniciAdi": "deniz", "parola": "banka-1234" },
+        "metadata": {
+          "android": "com.ornek.banka",
+          "androidApps": ["com.ornek.banka.kurumsal"],
+          "androidCerts": {
+            "com.ornek.banka": ["AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99"]
+          },
+          "lastUpdated": "2026-11-01T09:03:00.000Z"
+        }
+      }
+    },
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000005",
+      "hlc": "001793491440000:000000:deniz-mac",
+      "payload": {
+        "data": { "kullaniciAdi": "+905551112233", "parola": "=1+2" },
+        "metadata": { "serviceName": "Kargo 104", "url": "kargo.ornek.com.tr/104" }
+      }
+    },
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000006",
+      "hlc": "001793491500000:000000:deniz-mac",
+      "payload": {
+        "data": { "kullaniciAdi": "deniz", "parola": "@kargo26" },
+        "metadata": { "serviceName": "Kargo 26", "url": "kargo.ornek.com.tr/26" }
+      }
+    },
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000007",
+      "hlc": "001761900000000:000000:v3-aktarma",
+      "payload": {
+        "data": { "kullaniciAdi": "deniz@eski.ornek.com", "sifre": "v3-parolasi" },
+        "metadata": { "serviceName": "Eski Posta", "url": "posta.eski.ornek.com", "favicon": "https://posta.eski.ornek.com/favicon.ico" }
+      }
+    },
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000008",
+      "hlc": "001793491560000:000000:deniz-iphone",
+      "payload": {
+        "data": {
+          "kullaniciAdi": "+90 555 111 22 33",
+          "parola": "",
+          "passkey": {
+            "credentialId": "b3JuZWstZ2VjaXMtYW5haHRhcmk",
+            "rpId": "whatsapp.com",
+            "userHandle": "b3JuZWsta3VsbGFuaWNp",
+            "userName": "+90 555 111 22 33",
+            "privateKey": "T1JORUstT1pFTC1BTkFIVEFSLUdPU1RFUklMTUVa",
+            "createdAt": 1793491560000
+          }
+        },
+        "metadata": { "serviceName": "WhatsApp", "url": "https://web.whatsapp.com" }
+      }
+    },
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000009",
+      "hlc": "001793491620000:000000:deniz-mac",
+      "payload": {
+        "data": { "kullaniciAdi": "12345678", "parola": "İş-Bankası!9" },
+        "metadata": { "serviceName": "İş Bankası", "url": "internetsubesi.ornek.com.tr" }
+      }
+    },
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000010",
+      "hlc": "001793491680000:000000:deniz-mac",
+      "payload": {
+        "data": { "kullaniciAdi": "deniz.yilmaz", "parola": "ılık-Su 3" },
+        "metadata": { "serviceName": "Işık Üniversitesi", "url": "obs.isik.ornek.edu.tr" }
+      }
+    },
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000011",
+      "hlc": "001793491740000:000000:deniz-mac",
+      "payload": {
+        "data": { "kullaniciAdi": "deniz@ornek.com", "parola": "Gül, Lale; Papatya" },
+        "metadata": { "serviceName": "Çiçek Sepeti", "url": "ciceksepeti.ornek.com" }
+      }
+    },
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000012",
+      "hlc": "001793491800000:000000:deniz-mac",
+      "payload": {
+        "data": { "kullaniciAdi": "deniz@icloud.example", "parola": "Elma\\Ters/Bölü", "gelecekAlan": "bilinmeyen gizli alan" },
+        "metadata": { "serviceName": "Apple", "url": "https://appleid.apple.com", "ios": "com.apple.store.Jolly" }
+      }
+    },
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000013",
+      "hlc": "001793491860000:000000:deniz-mac",
+      "payload": {
+        "data": { "kullaniciAdi": "deniz@ornek.com", "parola": "a m a z o n" },
+        "metadata": { "serviceName": "amazon", "url": "amazon.com.tr" }
+      }
+    },
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000014",
+      "hlc": "001793491920000:000000:deniz-mac",
+      "payload": {
+        "data": { "kullaniciAdi": "ali", "parola": "Çift\"\"Tırnak" },
+        "metadata": { "serviceName": "Ali'nin \"eski\" e-postası", "url": "mail.ornek.com" }
+      }
+    },
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000015",
+      "hlc": "001793491980000:000000:deniz-mac",
+      "payload": {
+        "data": { "kullaniciAdi": "12345678901", "parola": "Ay-Yıldız 1923" },
+        "metadata": { "serviceName": "e-Devlet", "url": "https://giris.turkiye.gov.tr" }
+      }
+    },
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000016",
+      "hlc": "001793492040000:000000:deniz-mac",
+      "payload": {
+        "data": { "kullaniciAdi": "deniz", "parola": "p@rola" },
+        "metadata": { "url": "www.ornek.com.tr/giris" }
+      }
+    },
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000017",
+      "hlc": "001793492100000:000000:deniz-mac",
+      "payload": {
+        "data": {
+          "kullaniciAdi": "deniz",
+          "parola": "",
+          "otp": "otpauth://totp/%C3%96rnek:deniz?secret=KRSXG5CTMVRXEZLUKN2XAZLSNBQXE2LMNFZWK3TU&issuer=%C3%96rnek&algorithm=SHA256&digits=8&period=60"
+        },
+        "metadata": { "serviceName": "Örnek" }
+      }
+    },
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000018",
+      "hlc": "001793492160000:000000:deniz-mac",
+      "payload": {
+        "data": { "kullaniciAdi": "deniz_oyun", "parola": "iki\nsatır" },
+        "metadata": { "serviceName": "Steam", "url": "store.steampowered.com" }
+      }
+    },
+    {
+      "id": "0c4b1f2e-6a1d-4e7b-9c3a-000000000019",
+      "hlc": "001793492220000:000000:deniz-mac",
+      "payload": {
+        "data": { "kullaniciAdi": "deniz@is.ornek.com", "parola": "İş-GitHub-2026" },
+        "metadata": { "serviceName": "GitHub", "url": "github.com" }
+      }
+    }
+  ]
+}

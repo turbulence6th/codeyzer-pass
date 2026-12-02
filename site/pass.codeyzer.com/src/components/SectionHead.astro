@@ -1,0 +1,15 @@
+---
+interface Props {
+  /** Başlığın kimliği; bölüm `aria-labelledby` ile buna bağlanır. */
+  id: string;
+  title: string;
+  lead?: string;
+}
+
+const { id, title, lead } = Astro.props;
+---
+
+<div class="section-head">
+  <h2 id={id}>{title}</h2>
+  {lead && <p>{lead}</p>}
+</div>

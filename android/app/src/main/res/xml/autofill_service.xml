@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Sistemin otomatik doldurma hizmeti (CodeyzerAutofillService); ayarlarda "Codeyzer Pass" olarak seçilir. Klavye
+  destekliyorsa (Gboard gibi) öneriler klavyenin öneri şeridinde gösterilir, sistemin açılır listesi açılmaz.
+-->
+<autofill-service xmlns:android="http://schemas.android.com/apk/res/android" android:supportsInlineSuggestions="true" />

@@ -1,0 +1,166 @@
+---
+import type { Protection, SecurityContent } from '../content/types';
+import { SITE } from '../lib/site';
+import Icon from './Icon.astro';
+import Prose from './Prose.astro';
+import Rich from './Rich.astro';
+
+/**
+ * Güvenlik sayfası (TANITIM_SITESI.md 12.8): giriş, içindekiler ve yedi bölüm. Düz bölümler (nasıl çalışır, kim neyi
+ * görebilir, nasıl doğrulanır) gizlilik ve destek sayfalarının bileşeniyle (`Prose`) çizilir; katmanlar, teknik
+ * ayrıntılar (algoritmalar ve kuantum tablosu, Kasım 2026'ya kadar ana sayfadaydı), tehdit tablosu ve senaryolar burada.
+ */
+interface Props {
+  security: SecurityContent;
+  /** Güncelleme tarihinin sayfanın dilindeki yazılışı. */
+  updated: string;
+}
+
+const { security, updated } = Astro.props;
+const { layers, tech, threats, scenarios } = security;
+const { quantum } = tech;
+const sections = [security.how, layers, tech, security.visibility, threats, scenarios, security.verify];
+const pill: Record<Protection, string> = { yes: 'pill-yes', partial: 'pill-partial', no: 'pill-no' };
+---
+
+<h1>{security.h1}</h1>
+<p class="legal-updated">
+  {security.updatedLabel}: <time datetime={SITE.securityUpdated}>{updated}</time>
+</p>
+<p class="legal-lead">
+  <Rich text={security.lead} />
+</p>
+
+<nav class="toc" aria-labelledby="toc-title">
+  <p id="toc-title" class="toc-title">{security.toc}</p>
+  <ul>
+    {
+      sections.map((section) => (
+        <li>
+          <a href={`#${section.id}`}>{section.heading}</a>
+        </li>
+      ))
+    }
+  </ul>
+</nav>
+
+<Prose sections={[security.how]} />
+
+<section class="prose-section" id={layers.id} aria-labelledby={`${layers.id}-title`}>
+  <h2 id={`${layers.id}-title`}>{layers.heading}</h2>
+  <p>{layers.lead}</p>
+  <ul class="layer-grid">
+    {
+      layers.items.map((item) => (
+        <li class="layer">
+          <span class="icon-tile">
+            <Icon name={item.icon} />
+          </span>
+          <h3>{item.title}</h3>
+          <p class="layer-against">{item.against}</p>
+          <p>{item.body}</p>
+        </li>
+      ))
+    }
+  </ul>
+  <p>
+    <Rich text={layers.more} />
+  </p>
+</section>
+
+<section class="prose-section" id={tech.id} aria-labelledby={`${tech.id}-title`}>
+  <h2 id={`${tech.id}-title`}>{tech.heading}</h2>
+  <p>{tech.lead}</p>
+  <ul class="layer-grid">
+    {
+      tech.items.map((item) => (
+        <li class="layer">
+          <span class="icon-tile">
+            <Icon name={item.icon} />
+          </span>
+          <h3>{item.title}</h3>
+          <p>{item.body}</p>
+        </li>
+      ))
+    }
+  </ul>
+  {/* SSS ve "Kuantum bilgisayarlar gelirse?" cevabı bu tabloya bağlanır (lib/tokens.ts › quantumPath). */}
+  <div class="quantum" id={quantum.id} aria-labelledby="quantum-title">
+    <div class="quantum-head">
+      <span class="icon-tile">
+        <Icon name="kalkan" />
+      </span>
+      <h3 id="quantum-title" class="quantum-title">{quantum.title}</h3>
+    </div>
+    <p class="quantum-body"><Rich text={quantum.body} /></p>
+    <ul class="quantum-grid">
+      {
+        quantum.platforms.map((platform) => (
+          <li class:list={['quantum-platform', `quantum-${platform.status}`]}>
+            <span class="quantum-name">
+              <Icon name={platform.icon} />
+              {platform.name}
+            </span>
+            <span class:list={['pill', platform.status === 'yes' ? 'pill-yes' : 'pill-planned']}>{platform.statusLabel}</span>
+            <span class="quantum-detail">{platform.detail}</span>
+          </li>
+        ))
+      }
+    </ul>
+    <p class="quantum-note">{quantum.note}</p>
+  </div>
+</section>
+
+<Prose sections={[security.visibility]} />
+
+<section class="prose-section" id={threats.id} aria-labelledby={`${threats.id}-title`}>
+  <h2 id={`${threats.id}-title`}>{threats.heading}</h2>
+  <p>{threats.lead}</p>
+  <div class="prose-table threat-table">
+    <table>
+      <thead>
+        <tr>
+          {threats.head.map((label) => <th scope="col">{label}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {
+          threats.rows.map((row) => (
+            <tr>
+              <th scope="row">{row.threat}</th>
+              <td class="threat-status">
+                <span class:list={['pill', pill[row.status]]}>{threats.labels[row.status]}</span>
+              </td>
+              <td>
+                <Rich text={row.detail} />
+              </td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="prose-section" id={scenarios.id} aria-labelledby={`${scenarios.id}-title`}>
+  <h2 id={`${scenarios.id}-title`}>{scenarios.heading}</h2>
+  <ul class="scenario-list">
+    {
+      scenarios.items.map((item) => (
+        <li class="scenario">
+          <span class="icon-tile">
+            <Icon name={item.icon} />
+          </span>
+          <div>
+            <h3>{item.question}</h3>
+            <p>
+              <Rich text={item.answer} />
+            </p>
+          </div>
+        </li>
+      ))
+    }
+  </ul>
+</section>
+
+<Prose sections={[security.verify]} />

@@ -1,0 +1,32 @@
+---
+import type { FaqContent, HomeContent } from '../content/types';
+import type { Locale } from '../lib/routes';
+import FaqItems from './FaqItems.astro';
+import MoreLink from './MoreLink.astro';
+import SectionHead from './SectionHead.astro';
+
+/** Ana sayfa › Kısa SSS: SSS sayfasındaki soruların bir kısmı (kimlikle seçilir, metin tek yerde) ve tamamına bağlantı. */
+interface Props {
+  home: HomeContent['faq'];
+  faq: FaqContent;
+  locale: Locale;
+}
+
+const { home, faq, locale } = Astro.props;
+const all = faq.groups.flatMap((group) => group.items);
+const items = home.ids.map((id) => {
+  const item = all.find((candidate) => candidate.id === id);
+  if (!item) throw new Error(`Ana sayfanın SSS'sinde bilinmeyen soru: ${id}`);
+  return item;
+});
+---
+
+<section id="faq" class="section" aria-labelledby="faq-title">
+  <div class="container">
+    <SectionHead id="faq-title" title={home.title} />
+    <FaqItems items={items} name="sss" />
+    <p class="section-more">
+      <MoreLink link={home.link} locale={locale} />
+    </p>
+  </div>
+</section>

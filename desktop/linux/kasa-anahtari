@@ -1,0 +1,165 @@
+#!/bin/sh
+# Codeyzer Pass: Linux'ta kasanın anahtarını bu bilgisayara ve kullanıcının doğrulamasına bağlayan yardımcı
+# (MASAUSTU_LINUX.md 7.10, inceleme bulgusu G2). Uygulama bunu pkexec ile çalıştırır (desktop/src/linux/keyBinding.ts),
+# root olarak çalışır. polkit kuralı (com.codeyzer.pass.policy) "ac" için her seferinde kullanıcının kendi doğrulamasını
+# ister; "olustur" sormaz: gizli bir şey açmaz, yeni rastgele bir anahtar üretip mühürler.
+#
+#   olustur                       → olusturuldu:<ad>:<anahtar>:<sarili>
+#   ac <ad>   (girdi: <sarili>)   → acildi:<anahtar> | kayip:<sebep> | hata:<sebep>
+#
+# <ad> 32 onaltılık karakter; <anahtar> 32 bayt, <sarili> zarf, ikisi de base64. Anahtar systemd-creds ile mühürlenir:
+# sistemin anahtarına (/var/lib/systemd/credential.secret, yalnız root okur) ve bilgisayarda TPM varsa TPM'e. PCR'a
+# bağlanmaz: aygıt yazılımı ya da çekirdek güncellenince anahtar kaybolmasın. Mühürlü anahtar kullanıcının dosyasında
+# durur; onu açmak root ister, root olarak açmak da bu yardımcı ve polkit'in sorusu demektir. Kullanıcının programı
+# dosyayı okusa da anahtarı sorusuz açamaz, dosyanın kopyası başka bir bilgisayarda açılmaz.
+#
+# Zarf: 1:<sistemin anahtarının izi>:<TPM>:<systemd-creds çıktısı>. TPM "-" (TPM yoktu), "tpm" (vardı, SRK okunamadı) ya
+# da SRK'nin izi. İzler anahtarın kaybolduğunu kesin söylemek içindir (kilit ekranının kartı, 3.2): sistemin anahtarı
+# değiştiyse (işletim sistemi yeniden kuruldu, dosyalar başka bilgisayardan geldi) ya da TPM sıfırlandıysa mühür bir daha
+# açılmaz. İz tutmazsa çözmeye çalışılmaz. Kesin olmayan hata kayıp sayılmaz (kasayı silmeye götürmesin): "hata".
+#
+# Kabuk değişkenleri ve borular dışında hiçbir yere anahtar yazılmaz; anahtar hiçbir programın argümanı olmaz (printf
+# kabuğun kendi komutudur), argümanları her kullanıcı görebilirdi.
+
+set -euf
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+LC_ALL=C
+export LC_ALL
+umask 077
+
+CREDS=/usr/bin/systemd-creds
+ANALYZE=/usr/bin/systemd-analyze
+SISTEM_ANAHTARI=/var/lib/systemd/credential.secret
+
+if [ "$(id -u)" != 0 ]; then
+	# Root değilken yalnız testlerde çalışır (src/__tests__/desktop/kasaAnahtari.test.ts): systemd-creds'in ve sistemin
+	# anahtarının sahtesiyle. pkexec ortamı temizler, root'ken bu değişkene bakılmaz; root olmayan kullanıcı sahteyle
+	# kendi ürettiğinden başka bir şey açamaz.
+	deneme=${CZ_ANAHTAR_DENEME:-}
+	if [ -z "$deneme" ]; then
+		echo 'hata:root-degil'
+		exit 2
+	fi
+	CREDS=$deneme/systemd-creds
+	ANALYZE=$deneme/systemd-analyze
+	SISTEM_ANAHTARI=$deneme/credential.secret
+fi
+
+hatali() {
+	echo 'hata:girdi'
+	exit 2
+}
+
+kayip() {
+	printf 'kayip:%s\n' "$1"
+	exit 1
+}
+
+# $1 küçük harf onaltılık ve $2 karakter mi
+onaltilik() {
+	case $1 in '' | *[!0-9a-f]*) return 1 ;; esac
+	[ "${#1}" -eq "$2" ]
+}
+
+base64_mu() {
+	case $1 in '' | *[!A-Za-z0-9+/=]*) return 1 ;; esac
+}
+
+# Tek satır base64 (GNU base64 76 karakterde satır böler)
+b64() {
+	base64 | tr -d '\n'
+}
+
+sistemin_izi() {
+	sha256sum "$SISTEM_ANAHTARI" | cut -c1-64
+}
+
+# SRK'nin açık anahtarının izi (systemd 255 ve sonrası; TPM sıfırlanınca değişir). Okunamazsa boş.
+srk_izi() {
+	srk=$("$ANALYZE" srk 2>/dev/null | od -An -tx1 | tr -d ' \n') || srk=
+	if [ -n "$srk" ]; then printf '%s' "$srk" | sha256sum | cut -c1-64; fi
+}
+
+# systemd 259'da `systemd-creds has-tpm2` eskidi, `systemd-analyze has-tpm2`'ye yönlendiriyor; 252–256'da yalnız eskisi var
+tpm_var() {
+	"$ANALYZE" has-tpm2 >/dev/null 2>&1 || "$CREDS" has-tpm2 >/dev/null 2>&1
+}
+
+olustur() {
+	[ $# -eq 0 ] || hatali
+	ad=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
+	anahtar=$(head -c 32 /dev/urandom | b64)
+	onaltilik "$ad" 32 || { echo 'hata:rastgele'; exit 1; }
+	if tpm_var; then
+		tpm=$(srk_izi)
+		[ -n "$tpm" ] || tpm=tpm
+		# Varsayılanlar sürüme göre değişti (PCR 7, imzalı PCR 11 ilkesi): ikisi de açıkça kapalı
+		set -- --with-key=host+tpm2 --tpm2-pcrs= --tpm2-public-key-pcrs=
+	else
+		tpm=-
+		set -- --with-key=host
+	fi
+	# Mühürlenen metin kullanıcıyı ve adı da taşır: açarken denetlenir, başka bir kimlik bilgisi açılıp verilmez
+	muhurlu=$(printf 'codeyzer-pass:1:%s:%s:%s' "$kullanici" "$ad" "$anahtar" |
+		"$CREDS" encrypt --name="codeyzer-pass-$kullanici-$ad" "$@" - -) || { echo 'hata:muhurlenemedi'; exit 1; }
+	muhurlu=$(printf '%s' "$muhurlu" | tr -d '\n')
+	base64_mu "$muhurlu" || { echo 'hata:muhurlenemedi'; exit 1; }
+	# Sistemin anahtarını systemd-creds ilk kullanımda oluşturur
+	[ -f "$SISTEM_ANAHTARI" ] || { echo 'hata:sistemin-anahtari-yok'; exit 1; }
+	sarili=$(printf '1:%s:%s:%s' "$(sistemin_izi)" "$tpm" "$muhurlu" | b64)
+	printf 'olusturuldu:%s:%s:%s\n' "$ad" "$anahtar" "$sarili"
+}
+
+ac() {
+	[ $# -eq 1 ] || hatali
+	ad=$1
+	onaltilik "$ad" 32 || hatali
+	girdi=$(head -c 16384)
+	base64_mu "$girdi" || hatali
+	zarf=$(printf '%s' "$girdi" | base64 -d 2>/dev/null) || hatali
+	case $zarf in 1:*) ;; *) hatali ;; esac
+	kalan=${zarf#1:}
+	sistem=${kalan%%:*}
+	kalan=${kalan#*:}
+	tpm=${kalan%%:*}
+	muhurlu=${kalan#*:}
+	onaltilik "$sistem" 64 || hatali
+	case $tpm in - | tpm) ;; *) onaltilik "$tpm" 64 || hatali ;; esac
+	base64_mu "$muhurlu" || hatali
+
+	# Kayıp yalnız kesin işaretle: sistemin anahtarı yok ya da başka; TPM yok ya da sıfırlanmış
+	[ -f "$SISTEM_ANAHTARI" ] || kayip sistem-anahtari
+	[ "$(sistemin_izi)" = "$sistem" ] || kayip sistem-anahtari
+	if [ "$tpm" != - ]; then
+		tpm_var || kayip tpm-yok
+		if [ "$tpm" != tpm ]; then
+			simdi=$(srk_izi)
+			[ -z "$simdi" ] || [ "$simdi" = "$tpm" ] || kayip tpm
+		fi
+	fi
+
+	duz=$(printf '%s' "$muhurlu" | "$CREDS" decrypt --name="codeyzer-pass-$kullanici-$ad" - -) || {
+		echo 'hata:cozulemedi'
+		exit 1
+	}
+	bas="codeyzer-pass:1:$kullanici:$ad:"
+	case $duz in "$bas"*) ;; *) echo 'hata:baska-anahtar'; exit 1 ;; esac
+	anahtar=${duz#"$bas"}
+	case $anahtar in *[!A-Za-z0-9+/=]*) echo 'hata:baska-anahtar'; exit 1 ;; esac
+	[ "${#anahtar}" -eq 44 ] || { echo 'hata:baska-anahtar'; exit 1; }
+	printf 'acildi:%s\n' "$anahtar"
+}
+
+# pkexec çağıranın kullanıcısını verir: anahtar o kullanıcıya bağlanır
+kullanici=${PKEXEC_UID:-}
+case $kullanici in '' | *[!0-9]*) echo 'hata:kullanici'; exit 2 ;; esac
+[ -x "$CREDS" ] || { echo 'hata:systemd-creds-yok'; exit 1; }
+
+islem=${1:-}
+[ $# -eq 0 ] || shift
+case $islem in
+	olustur) olustur "$@" ;;
+	ac) ac "$@" ;;
+	*) hatali ;;
+esac

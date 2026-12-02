@@ -1,0 +1,2 @@
+/* Ağ yardımcısının yerel ağ izni metni, İngilizce (AGENTS.md 16); Info.plist'teki taban metinle aynı. */
+"NSLocalNetworkUsageDescription" = "The local network is used to sync your vault directly with your devices on the same network, without a server.";

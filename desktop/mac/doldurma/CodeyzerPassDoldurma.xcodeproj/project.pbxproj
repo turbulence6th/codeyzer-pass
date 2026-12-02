@@ -1,0 +1,510 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		055368E983BEAF9B76E5F675 /* CodeyzerKopru in Frameworks */ = {isa = PBXBuildFile; productRef = 68DD2539C099B1400F98FA8E /* CodeyzerKopru */; };
+		1016593641AE146702D694E5 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 10C1C185A4B598769915E090 /* Cocoa.framework */; };
+		184F60C34E4610ACC9342246 /* Codeyzer Pass AutoFill.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 6210DDB595F3F55FDD64076E /* Codeyzer Pass AutoFill.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy, ); }; };
+		5049949A5C7CB75F73EDA9A7 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 10C1C185A4B598769915E090 /* Cocoa.framework */; };
+		5455FF4E75FD4BA270BFDE6E /* CredentialProviderViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5000FEC0CD6F818A89CF62D7 /* CredentialProviderViewController.swift */; };
+		B049AA697D6F6EB9EA5F6421 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B0C61C1C6D99083E30B89E0 /* main.swift */; };
+		E8572A565AED5D99C8F5D2B4 /* Desktop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91AD9D27FD5414119919B13C /* Desktop.swift */; };
+		F1962503AE96A63B8672B2A3 /* AutofillView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEF703BB47B6779986513AFC /* AutofillView.swift */; };
+		F3F7AF2FE46A4DA168203D39 /* AutofillModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBEBE8581985CBF6FEC158ED /* AutofillModel.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		2913D584C17723393BE0FA5A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 16C4894CE67A339D7EEC1E34 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2411EC680FB0B094DFC2CCD8;
+			remoteInfo = CodeyzerPassDoldurma;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		8480BFCC18704082482DAD3C /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				184F60C34E4610ACC9342246 /* Codeyzer Pass AutoFill.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		10C1C185A4B598769915E090 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.0.sdk/System/Library/Frameworks/Cocoa.framework; sourceTree = DEVELOPER_DIR; };
+		11D469A4532D9FC8B337B5A1 /* Codeyzer Pass Shell.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Codeyzer Pass Shell.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		49FC8E0EFA08B2C4003EA88E /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5000FEC0CD6F818A89CF62D7 /* CredentialProviderViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CredentialProviderViewController.swift; sourceTree = "<group>"; };
+		568E5736E2B0931DF0779845 /* Uzanti.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Uzanti.entitlements; sourceTree = "<group>"; };
+		6210DDB595F3F55FDD64076E /* Codeyzer Pass AutoFill.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "Codeyzer Pass AutoFill.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		6ACDB803F645931AADA55AAF /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		7B0C61C1C6D99083E30B89E0 /* main.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		91AD9D27FD5414119919B13C /* Desktop.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Desktop.swift; sourceTree = "<group>"; };
+		B979EAC72FD142E7F06B2C13 /* Kabuk.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Kabuk.entitlements; sourceTree = "<group>"; };
+		BEF703BB47B6779986513AFC /* AutofillView.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AutofillView.swift; sourceTree = "<group>"; };
+		FBEBE8581985CBF6FEC158ED /* AutofillModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AutofillModel.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		91F09028D2ABFD2F8FB0F18F /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5049949A5C7CB75F73EDA9A7 /* Cocoa.framework in Frameworks */,
+				055368E983BEAF9B76E5F675 /* CodeyzerKopru in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B1F4DB4B59E43E84C6BC6DF1 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1016593641AE146702D694E5 /* Cocoa.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		18CCDF5637A0F4AD3630B5B1 /* OS X */ = {
+			isa = PBXGroup;
+			children = (
+				10C1C185A4B598769915E090 /* Cocoa.framework */,
+			);
+			name = "OS X";
+			sourceTree = "<group>";
+		};
+		41EDF60C0A63BCEAF812A53E /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				11D469A4532D9FC8B337B5A1 /* Codeyzer Pass Shell.app */,
+				6210DDB595F3F55FDD64076E /* Codeyzer Pass AutoFill.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		56C964C25313445194A9E81C /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				18CCDF5637A0F4AD3630B5B1 /* OS X */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		8E8D64FB403E293464A2C6C2 /* Uzanti */ = {
+			isa = PBXGroup;
+			children = (
+				FBEBE8581985CBF6FEC158ED /* AutofillModel.swift */,
+				BEF703BB47B6779986513AFC /* AutofillView.swift */,
+				5000FEC0CD6F818A89CF62D7 /* CredentialProviderViewController.swift */,
+				91AD9D27FD5414119919B13C /* Desktop.swift */,
+				49FC8E0EFA08B2C4003EA88E /* Info.plist */,
+				568E5736E2B0931DF0779845 /* Uzanti.entitlements */,
+			);
+			name = Uzanti;
+			path = Uzanti;
+			sourceTree = "<group>";
+		};
+		BC01EE0089FB0C3D375A4DC0 /* Kabuk */ = {
+			isa = PBXGroup;
+			children = (
+				7B0C61C1C6D99083E30B89E0 /* main.swift */,
+				6ACDB803F645931AADA55AAF /* Info.plist */,
+				B979EAC72FD142E7F06B2C13 /* Kabuk.entitlements */,
+			);
+			name = Kabuk;
+			path = Kabuk;
+			sourceTree = "<group>";
+		};
+		C5B1BD7B3DD9DD49A0AEBF33 = {
+			isa = PBXGroup;
+			children = (
+				41EDF60C0A63BCEAF812A53E /* Products */,
+				56C964C25313445194A9E81C /* Frameworks */,
+				BC01EE0089FB0C3D375A4DC0 /* Kabuk */,
+				8E8D64FB403E293464A2C6C2 /* Uzanti */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		2411EC680FB0B094DFC2CCD8 /* CodeyzerPassDoldurma */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 316A619A06CF4195E5501E02 /* Build configuration list for PBXNativeTarget "CodeyzerPassDoldurma" */;
+			buildPhases = (
+				6A82C54C4D4CE3BFC2DDF9EB /* Sources */,
+				91F09028D2ABFD2F8FB0F18F /* Frameworks */,
+				BC3D6B54E49ED38B205ECE23 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CodeyzerPassDoldurma;
+			packageProductDependencies = (
+				68DD2539C099B1400F98FA8E /* CodeyzerKopru */,
+			);
+			productName = CodeyzerPassDoldurma;
+			productReference = 6210DDB595F3F55FDD64076E /* Codeyzer Pass AutoFill.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		AF85F7A9D8EE082BC92CA9A3 /* CodeyzerPassKabuk */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 178564CAE6670D7C7B6988F6 /* Build configuration list for PBXNativeTarget "CodeyzerPassKabuk" */;
+			buildPhases = (
+				065B38F8617A17DD459898B6 /* Sources */,
+				B1F4DB4B59E43E84C6BC6DF1 /* Frameworks */,
+				7EC5F61A6CB4A5C2A0A5E696 /* Resources */,
+				8480BFCC18704082482DAD3C /* Embed App Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D99C53F37DAFA73740D1A250 /* PBXTargetDependency */,
+			);
+			name = CodeyzerPassKabuk;
+			productName = CodeyzerPassKabuk;
+			productReference = 11D469A4532D9FC8B337B5A1 /* Codeyzer Pass Shell.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		16C4894CE67A339D7EEC1E34 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 8E6B69F989B806F4BDEED773 /* Build configuration list for PBXProject "CodeyzerPassDoldurma" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = C5B1BD7B3DD9DD49A0AEBF33;
+			minimizedProjectReferenceProxies = 0;
+			packageReferences = (
+				1C23BEAF1EBC9F2A54730069 /* XCLocalSwiftPackageReference "apple" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 41EDF60C0A63BCEAF812A53E /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				AF85F7A9D8EE082BC92CA9A3 /* CodeyzerPassKabuk */,
+				2411EC680FB0B094DFC2CCD8 /* CodeyzerPassDoldurma */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		7EC5F61A6CB4A5C2A0A5E696 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BC3D6B54E49ED38B205ECE23 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		065B38F8617A17DD459898B6 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B049AA697D6F6EB9EA5F6421 /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6A82C54C4D4CE3BFC2DDF9EB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F3F7AF2FE46A4DA168203D39 /* AutofillModel.swift in Sources */,
+				F1962503AE96A63B8672B2A3 /* AutofillView.swift in Sources */,
+				5455FF4E75FD4BA270BFDE6E /* CredentialProviderViewController.swift in Sources */,
+				E8572A565AED5D99C8F5D2B4 /* Desktop.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		D99C53F37DAFA73740D1A250 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = CodeyzerPassDoldurma;
+			target = 2411EC680FB0B094DFC2CCD8 /* CodeyzerPassDoldurma */;
+			targetProxy = 2913D584C17723393BE0FA5A /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		43C7A1C471EFFFC3EAAEE7AA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		7D443D5846E6D79F7B31C4AF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		93D03FA6A210053AEDF93DE0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Kabuk/Kabuk.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = 4JNG5348BY;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Kabuk/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.codeyzer.pass;
+				PRODUCT_MODULE_NAME = CodeyzerPassKabuk;
+				PRODUCT_NAME = "Codeyzer Pass Shell";
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		BD97727A2ADCF484AFB4AD95 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Uzanti/Uzanti.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4JNG5348BY;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Uzanti/Info.plist;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.codeyzer.pass.autofill;
+				PRODUCT_MODULE_NAME = CodeyzerPassDoldurma;
+				PRODUCT_NAME = "Codeyzer Pass AutoFill";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		E5FC5F61593F1EE39BCA2D6F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Kabuk/Kabuk.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				DEVELOPMENT_TEAM = 4JNG5348BY;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Kabuk/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.codeyzer.pass;
+				PRODUCT_MODULE_NAME = CodeyzerPassKabuk;
+				PRODUCT_NAME = "Codeyzer Pass Shell";
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		F3602C87F6DB33EC90403DFF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Uzanti/Uzanti.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 4JNG5348BY;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Uzanti/Info.plist;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.codeyzer.pass.autofill;
+				PRODUCT_MODULE_NAME = CodeyzerPassDoldurma;
+				PRODUCT_NAME = "Codeyzer Pass AutoFill";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		178564CAE6670D7C7B6988F6 /* Build configuration list for PBXNativeTarget "CodeyzerPassKabuk" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E5FC5F61593F1EE39BCA2D6F /* Release */,
+				93D03FA6A210053AEDF93DE0 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		316A619A06CF4195E5501E02 /* Build configuration list for PBXNativeTarget "CodeyzerPassDoldurma" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F3602C87F6DB33EC90403DFF /* Release */,
+				BD97727A2ADCF484AFB4AD95 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		8E6B69F989B806F4BDEED773 /* Build configuration list for PBXProject "CodeyzerPassDoldurma" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7D443D5846E6D79F7B31C4AF /* Debug */,
+				43C7A1C471EFFFC3EAAEE7AA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		1C23BEAF1EBC9F2A54730069 /* XCLocalSwiftPackageReference "apple" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../../../apple;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		68DD2539C099B1400F98FA8E /* CodeyzerKopru */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1C23BEAF1EBC9F2A54730069 /* XCLocalSwiftPackageReference "apple" */;
+			productName = CodeyzerKopru;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 16C4894CE67A339D7EEC1E34 /* Project object */;
+}

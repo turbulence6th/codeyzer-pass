@@ -1,0 +1,86 @@
+{
+  "name": "codeyzer-pass",
+  "version": "4.0.0",
+  "private": true,
+  "type": "module",
+  "license": "FSL-1.1-ALv2",
+  "engines": {
+    "node": ">=24.7"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/cli": "^8.6.2",
+    "@capacitor/clipboard": "^8.0.1",
+    "@capacitor/core": "^8.6.2",
+    "@capacitor/ios": "^8.6.2",
+    "@capacitor/splash-screen": "^8.0.2",
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@fontsource-variable/manrope": "5.3.0",
+    "@mui/material": "^9.5.0",
+    "@types/node": "^24.19.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "notistack": "^3.0.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-infinite-scroll-component": "^7.2.1",
+    "react-router-dom": "^7.18.6",
+    "tldts": "^7.5.5",
+    "typescript": "^7.0.2",
+    "uqr": "0.1.3"
+  },
+  "scripts": {
+    "start": "vite",
+    "prebuild": "npm run build:eklenti && npm run build:lisanslar",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "build:eklenti": "node scripts/eklenti-build.mjs",
+    "build:lisanslar": "node scripts/lisanslar/uret.mjs",
+    "build:chrome": "npm run build",
+    "desktop": "npm run build && npm --prefix desktop start",
+    "desktop:dev": "npm --prefix desktop run dev",
+    "desktop:paket": "npm run build && npm --prefix desktop run paket",
+    "desktop:paket:win": "npm run build && npm --prefix desktop run paket:win",
+    "desktop:paket:linux": "npm run build && npm --prefix desktop run paket:linux",
+    "site": "npm --prefix site/pass.codeyzer.com run dev",
+    "site:build": "npm --prefix site/pass.codeyzer.com run build",
+    "build:android": "npm run build && npx cap sync android",
+    "build:ios": "npm run build && npx cap sync ios",
+    "open:android": "npx cap open android",
+    "open:ios": "npx cap open ios",
+    "test": "vitest",
+    "test:ui": "vitest --ui",
+    "test:run": "vitest run",
+    "test:tarayici": "vitest run --config vitest.tarayici.config.mts",
+    "test:uctan-uca": "vitest run --config vitest.uctan-uca.config.mts",
+    "deneme": "node deneme-sitesi/sunucu.mjs",
+    "magaza": "node scripts/magaza/magaza.mjs",
+    "test:coverage": "vitest run --coverage"
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.7",
+    "@typescript/typescript6": "^6.0.2",
+    "@vitejs/plugin-react": "^6.3.0",
+    "@vitest/coverage-v8": "^5.1.1",
+    "@vitest/ui": "^5.1.1",
+    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  }
+}

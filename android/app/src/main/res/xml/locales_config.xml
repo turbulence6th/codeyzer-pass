@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Uygulamanın dilleri (AGENTS.md 16): Android 13 ve sonrası Ayarlar › Uygulamalar › Codeyzer Pass › Dil'de bunları sunar.
+     Uygulama içindeki dil ayarı ("Sistem dili") bu seçimi sistemin dili sayar. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="tr" />
+</locale-config>

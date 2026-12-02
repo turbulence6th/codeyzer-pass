@@ -1,0 +1,86 @@
+// İngilizce katalog (AGENTS.md 16): Türkçe metin → İngilizcesi. Anahtar, çağrı yerindeki Türkçe metnin birebir aynısıdır;
+// `{ad}` jetonları iki tarafta aynı kalır. Uygulamanın kataloğunda (src/i18n/en.ts) da bulunan metin aynı çevrilir.
+// Denetim: src/__tests__/i18n/yerel.test.ts (her Loc.t anahtarı burada, jetonlar aynı, uygulamanınkiyle tutarlı).
+let enCatalog: [String: String] = [
+    // Ortak: liste, kilit, boş kasa
+    "Adsız kayıt": "Untitled item",
+    "Bu site için": "For this site",
+    "{site} için": "For {site}",
+    "Diğer hesaplar": "Other accounts",
+    "Sonuçlar": "Results",
+    "Tüm hesaplar": "All accounts",
+    "Sonuç yok.": "No results.",
+    "Tüm kasada ara": "Search the whole vault",
+    "Kullanıcı adı yok": "No username",
+    "Vazgeç": "Cancel",
+    // Sayfanın sitesine uymayan hesap (inceleme bulgusu H5; uygulamanın kataloğundaki çeviriyle aynı)
+    "Bu hesap {site} için kayıtlı değil": "This account isn't saved for {site}",
+    "{name} başka bir sitenin hesabı. Bu sayfa o sitenin taklidi olabilir: parolayı yalnız adresinden emin olduğun sayfaya yaz.":
+        "{name} is an account for another site. This page could be imitating that site: only enter the password on a page whose address you trust.",
+    "{name} başka bir sitenin hesabı. Bu sayfa o sitenin taklidi olabilir: doğrulama kodunu yalnız adresinden emin olduğun sayfaya yaz.":
+        "{name} is an account for another site. This page could be imitating that site: only enter the verification code on a page whose address you trust.",
+    "Yine de doldur": "Fill anyway",
+    "Tekrar dene": "Try again",
+    "Yeni kayıt": "New item",
+    "Kasa kilitli": "Vault locked",
+    "Kasa kilitli.": "The vault is locked.",
+    "Kilidi aç": "Unlock",
+    "{method} ile aç": "Unlock with {method}",
+    "Kilit açılamadı.": "Couldn't unlock.",
+    "Kasa açılıyor…": "Unlocking the vault…",
+    "Kasa okunamadı": "Couldn't read the vault",
+    "Kasa okunamadı.": "The vault couldn't be read.",
+    "Kasan boş": "Your vault is empty",
+    "Hesaplarını görmek için kilidi aç.": "Unlock to see your accounts.",
+    "Doğrulama kodu olan hesap yok": "No accounts with a verification code",
+    "Codeyzer Pass'te kaydı düzenleyip İki adımlı doğrulama bölümünden kod ekle.":
+        "In Codeyzer Pass, edit the item and add a code in the Two-step verification section.",
+    "Codeyzer Pass'te kayıt ekle ya da diğer cihazınla eşitle.": "Add an item in Codeyzer Pass or sync with your other device.",
+
+    // iPhone otomatik doldurma uzantısı
+    "Bu iPhone'da kasa yok": "There's no vault on this iPhone",
+    "Codeyzer Pass'i aç; yeni kasa oluştur ya da diğer cihazına bağlan.":
+        "Open Codeyzer Pass; create a new vault or connect to your other device.",
+    "Bu cihazda henüz kasa yok.": "There's no vault on this device yet.",
+    "Parolası olan hesap yok": "No accounts with a password",
+    "Codeyzer Pass'te kayda parola ekle ya da diğer cihazınla eşitle.": "Add a password to an item in Codeyzer Pass or sync with your other device.",
+    "Hangi hesaba eklensin?": "Which account should it be added to?",
+    "Geçiş anahtarları": "Passkeys",
+    "Geçiş anahtarı · {user}": "Passkey · {user}",
+    "Ayrı kayıt · {user}": "Separate item · {user}",
+    "Önerilen · {user}": "Suggested · {user}",
+    "Geçiş anahtarını kaydetmek için kasanın kilidini aç": "Unlock your vault to save the passkey",
+    "Geçiş anahtarıyla giriş için kasanın kilidini aç": "Unlock your vault to sign in with a passkey",
+    "Parolayı doldurmak için kasanın kilidini aç": "Unlock your vault to fill the password",
+    "Geçiş anahtarını kaydetmek için kilidi aç.": "Unlock to save the passkey.",
+    "Bu anahtar türü desteklenmiyor": "This key type isn't supported",
+    "Site, Codeyzer Pass'in oluşturmadığı bir geçiş anahtarı türü istiyor.": "The site asks for a type of passkey that Codeyzer Pass doesn't create.",
+    "Geçiş anahtarı kaydedilemedi: {detail}": "The passkey couldn't be saved: {detail}",
+    "Bu geçiş anahtarı okunamadı.": "This passkey couldn't be read.",
+    "Bu hesabın doğrulama kodu okunamadı.": "This account's verification code couldn't be read.",
+    "Bu hesap okunamadı.": "This account couldn't be read.",
+    "Kullanıcı adını yaz": "Enter username",
+    "Parolayı yaz": "Enter password",
+    "Doğrulama kodunu yaz": "Enter verification code",
+    "Geçiş anahtarını bu kayda ekler": "Adds the passkey to this item",
+    "Kullanıcı adını, parolayı ya da doğrulama kodunu yazar": "Enters the username, password or verification code",
+    "Bu hesabın doğrulama kodunu yazar": "Enters this account's verification code",
+    "Bu hesapla doldurur": "Fills with this account",
+    "Diğer cihazlardan yeni parolalar alınıyor": "Getting new passwords from your other devices",
+
+    // Mac otomatik doldurma uzantısı
+    "Codeyzer Pass açık": "Codeyzer Pass is open",
+    "Codeyzer Pass açık değil": "Codeyzer Pass isn't open",
+    "Codeyzer Pass açık değil.": "Codeyzer Pass isn't open.",
+    "Codeyzer Pass'i aç": "Open Codeyzer Pass",
+    "Codeyzer Pass cevap vermedi.": "Codeyzer Pass didn't respond.",
+    "Parolalar Mac'teki Codeyzer Pass uygulamasından gelir.": "Passwords come from the Codeyzer Pass app on your Mac.",
+    "Parolalar ve öneriler Mac'teki Codeyzer Pass uygulamasından gelir.": "Passwords and suggestions come from the Codeyzer Pass app on your Mac.",
+    "Kasaya bağlanılıyor…": "Connecting to the vault…",
+    "{device} üzerindeki kasanın kilidini aç.": "Unlock the vault on {device}.",
+    "Parola alınamadı.": "Couldn't get the password.",
+    "Doğrulama kodu alınamadı.": "Couldn't get the verification code.",
+    // Kasa kilitliyken gelen mektuplar (CodeyzerKasa › Posta)
+    "Mektup okunamadı.": "The message couldn't be read.",
+    "Mektubun göndereni güvenilir bir cihaz değil.": "The message's sender isn't a trusted device.",
+]

@@ -1,0 +1,36 @@
+---
+import type { HomeContent } from '../content/types';
+import { imageFor } from '../lib/images';
+import type { Locale } from '../lib/routes';
+import Icon from './Icon.astro';
+import MacWindow from './MacWindow.astro';
+import Phone from './Phone.astro';
+import Rich from './Rich.astro';
+
+interface Props {
+  hero: HomeContent['hero'];
+  locale: Locale;
+}
+
+const { hero, locale } = Astro.props;
+---
+
+<section class="hero" aria-labelledby="hero-title">
+  <div class="container">
+    <p class="pill pill-accent hero-eyebrow">{hero.eyebrow}</p>
+    <h1 id="hero-title"><Rich text={hero.title} /></h1>
+    <p class="hero-lead"><Rich text={hero.lead} /></p>
+    <p class="hero-cta">
+      <a class="button-primary" href="#platforms">{hero.cta}<Icon name="ok" size={18} /></a>
+    </p>
+    <div class="hero-visual">
+      <MacWindow src={imageFor('mac-kasa', locale)} alt={hero.macAlt} sizes="(min-width: 1200px) 964px, 90vw" eager />
+      <Phone
+        src={imageFor('iphone-kasa', locale)}
+        alt={hero.iphoneAlt}
+        sizes="(min-width: 1200px) 258px, (min-width: 641px) 23vw, 33vw"
+        eager
+      />
+    </div>
+  </div>
+</section>

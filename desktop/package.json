@@ -1,0 +1,280 @@
+{
+  "name": "codeyzer-pass-desktop",
+  "productName": "Codeyzer Pass",
+  "version": "4.0.0",
+  "private": true,
+  "description": "Codeyzer Pass masaüstü uygulaması (Electron). Arayüz olarak kök projenin dist/ derlemesini yükler.",
+  "author": "Codeyzer",
+  "license": "FSL-1.1-ALv2",
+  "homepage": "https://pass.codeyzer.com/",
+  "desktopName": "codeyzer-pass.desktop",
+  "main": "out/main.js",
+  "scripts": {
+    "build": "node derleme/ana-surec.mjs && node derleme/build.mjs",
+    "typecheck": "tsc -p .",
+    "start": "npm run build -- --gelistirme && electron .",
+    "dev": "npm run build -- --gelistirme && electron . --gelistirme",
+    "paket": "npm run build && node node_modules/electron/install.js && node derleme/mac-paket.mjs && node derleme/paket-sonrasi.mjs",
+    "paket:win": "npm run build && node node_modules/electron/install.js && electron-builder --win --x64 --publish never",
+    "paket:linux": "umask 022 && npm run build && node node_modules/electron/install.js && electron-builder --linux --x64 --publish never -c.productName=codeyzer-pass"
+  },
+  "devDependencies": {
+    "dns-packet": "5.6.1",
+    "electron": "45.4.1",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "node-api-headers": "^1.9.0",
+    "typescript": "7.0.2"
+  },
+  "build": {
+    "appId": "com.codeyzer.pass",
+    "productName": "Codeyzer Pass",
+    "copyright": "© Codeyzer",
+    "directories": {
+      "output": "paket"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "turbulence6th",
+      "repo": "codeyzer-pass",
+      "releaseType": "draft"
+    },
+    "electronDist": "node_modules/electron/dist",
+    "npmRebuild": false,
+    "files": [
+      "out/main.js",
+      "out/preload.js",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../dist",
+        "to": "dist"
+      }
+    ],
+    "protocols": [
+      {
+        "name": "Codeyzer Pass",
+        "schemes": [
+          "codeyzer-pass"
+        ]
+      },
+      {
+        "name": "Doğrulama kodu",
+        "schemes": [
+          "otpauth",
+          "otpauth-migration"
+        ]
+      }
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "artifactName": "Codeyzer-Pass-${version}-${arch}.${ext}",
+      "category": "public.app-category.productivity",
+      "icon": "mac/icon.icon",
+      "extraResources": [
+        {
+          "from": "out/codeyzer-oneriler.node",
+          "to": "codeyzer-oneriler.node"
+        },
+        {
+          "from": "mac/infoplist",
+          "to": ".",
+          "filter": [
+            "*.lproj/InfoPlist.strings"
+          ]
+        }
+      ],
+      "extraFiles": [
+        {
+          "from": "out/Codeyzer Pass Bridge",
+          "to": "MacOS/Codeyzer Pass Bridge"
+        },
+        {
+          "from": "out/Codeyzer Pass Sync.app",
+          "to": "Helpers/Codeyzer Pass Sync.app"
+        },
+        {
+          "from": "out/Codeyzer Pass AutoFill.appex",
+          "to": "PlugIns/Codeyzer Pass AutoFill.appex"
+        }
+      ],
+      "identity": "ABDULLAH OGUZ TANRIKULU (4JNG5348BY)",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "mac/entitlements.mac.plist",
+      "entitlementsInherit": "mac/entitlements.mac.inherit.plist",
+      "notarize": false,
+      "minimumSystemVersion": "13.0",
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "The local network is used to sync your vault directly with your devices on the same network, without a server.",
+        "NSBonjourServices": [
+          "_codeyzer._tcp"
+        ]
+      },
+      "signIgnore": [
+        "Codeyzer Pass Bridge$",
+        "Codeyzer Pass Sync\\.app",
+        "Codeyzer Pass AutoFill\\.appex"
+      ],
+      "provisioningProfile": "out/CodeyzerPass.provisionprofile"
+    },
+    "dmg": {
+      "title": "Codeyzer Pass ${version}",
+      "icon": "mac/icon.icns",
+      "writeUpdateInfo": false
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "windows/icon.ico",
+      "extraResources": [
+        {
+          "from": "out/yardimci/Codeyzer Pass Helper.exe",
+          "to": "Codeyzer Pass Helper.exe"
+        },
+        {
+          "from": "windows/icon.ico",
+          "to": "icon.ico"
+        }
+      ],
+      "signtoolOptions": {
+        "sign": "./derleme/windows-imza.cjs",
+        "signingHashAlgorithms": [
+          "sha256"
+        ],
+        "publisherName": [
+          "CN=Abdullah Oğuz Tanrıkulu, O=Abdullah Oğuz Tanrıkulu, L=Ankara, C=TR"
+        ]
+      }
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Codeyzer Pass",
+      "artifactName": "Codeyzer-Pass-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": false,
+      "include": "windows/kurulum.nsh"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "rpm",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "executableName": "codeyzer-pass",
+      "icon": "mac/icon.icns",
+      "syncDesktopName": true,
+      "category": "Utility;Security",
+      "maintainer": "Codeyzer <support@codeyzer.com>",
+      "vendor": "Codeyzer",
+      "synopsis": "Sunucusuz parola yöneticisi",
+      "description": "Parolalar, doğrulama kodları ve geçiş anahtarları için kasa. Kasa sadece senin cihazlarında durur: sunucu ve ana parola yok, cihazlar aynı ağda doğrudan ya da kendi bulutunun gizli kutusu üzerinden eşitlenir. Kilit sistemin kendi doğrulamasıyla (polkit) açılır.",
+      "desktop": {
+        "entry": {
+          "Name": "Codeyzer Pass",
+          "Keywords": "parola;şifre;password;doğrulama kodu;2fa;otp;authenticator;kasa;"
+        }
+      }
+    },
+    "deb": {
+      "packageName": "codeyzer-pass",
+      "packageCategory": "utils",
+      "artifactName": "codeyzer-pass_${version}_${arch}.${ext}",
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0",
+        "polkitd | policykit-1",
+        "pkexec | policykit-1",
+        "systemd (>= 252)"
+      ],
+      "afterInstall": "linux/after-install.tpl",
+      "afterRemove": "linux/after-remove.tpl",
+      "fpm": [
+        "out/linux/com.codeyzer.pass.policy=/usr/share/polkit-1/actions/com.codeyzer.pass.policy",
+        "out/linux/kasa-anahtari=/usr/libexec/codeyzer-pass/kasa-anahtari"
+      ]
+    },
+    "rpm": {
+      "packageName": "codeyzer-pass",
+      "artifactName": "codeyzer-pass-${version}.${arch}.${ext}",
+      "depends": [
+        "gtk3",
+        "libnotify",
+        "nss",
+        "libXScrnSaver",
+        "(libXtst or libXtst6)",
+        "xdg-utils",
+        "at-spi2-core",
+        "(libuuid or libuuid1)",
+        "libsecret",
+        "polkit",
+        "systemd >= 252"
+      ],
+      "afterInstall": "linux/after-install.tpl",
+      "afterRemove": "linux/after-remove.tpl",
+      "fpm": [
+        "--directories",
+        "/opt/codeyzer-pass",
+        "--directories",
+        "/usr/libexec/codeyzer-pass",
+        "out/linux/com.codeyzer.pass.policy=/usr/share/polkit-1/actions/com.codeyzer.pass.policy",
+        "out/linux/kasa-anahtari=/usr/libexec/codeyzer-pass/kasa-anahtari"
+      ]
+    },
+    "afterPack": "./derleme/paket-kancasi.mjs",
+    "afterSign": "./derleme/windows-imza.cjs",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "loadBrowserProcessSpecificV8Snapshot": false,
+      "grantFileProtocolExtraPrivileges": false
+    }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.12"
+  }
+}

@@ -1,0 +1,476 @@
+import React, { useEffect, useState } from 'react';
+import { Box, Button, ButtonBase, Dialog } from '@mui/material';
+import { Link as RouterLink } from 'react-router-dom';
+import type { DeviceView } from '../../app/VaultApp';
+import { useAppState, useRun, useVault } from '../AppContext';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { Field, GhostIconButton, Notice } from '../components/Controls';
+import { Icon } from '../components/Icon';
+import { NewDevicesNotice } from '../components/NewDevicesNotice';
+import { Pill } from '../components/Pill';
+import { PeerStatusIcon, peerStatus } from '../components/PeerStatus';
+import { Screen } from '../components/Screen';
+import { clockOffsetAmount, clockOffsetLabel, dateTimeLabel, isDesktopPlatform, momentLabel, platformLabel, timeAgo } from '../format';
+import { keyConflictNotice, quantumNotice } from '../quantumNotice';
+import { removeDeviceNotice } from '../removeDeviceNotice';
+import { text } from '../theme/styles';
+import { colors } from '../theme/tokens';
+import { formatLocale, t, tCount } from '../../i18n/locale';
+import { useT } from '../i18n';
+
+export function DevicesScreen() {
+  const t = useT();
+  const state = useAppState();
+  const [selected, setSelected] = useState<string>();
+  const peer = state.devices.find((device) => device.info.deviceId === selected && !device.isSelf);
+  const self = state.devices.find((device) => device.info.deviceId === selected && device.isSelf);
+
+  return (
+    <Screen gap={2.25}>
+      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <Box component="h1" sx={text.title1}>
+          {t('Cihazlar')}
+        </Box>
+        <Box component="p" sx={{ m: 0, fontSize: 14, lineHeight: '20px', color: colors.muted }}>
+          {t('Bu kasayı açabilen cihazlar. Yeni parolalar sadece bu listedeki cihazlara gider.')}
+        </Box>
+      </Box>
+
+      <NewDevicesNotice devicesLink={false} />
+
+      <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+        {state.devices.map((device) => (
+          <Box component="li" key={device.info.deviceId}>
+            {device.isSelf ? (
+              <DeviceCard
+                device={device}
+                detail={`${platformLabel(device.info.platform)} · ${tCount(state.recordCount, '{count} kayıt·tekil', '{count} kayıt')}`}
+                onOpen={() => setSelected(device.info.deviceId)}
+              />
+            ) : (
+              <DeviceCard device={device} onOpen={() => setSelected(device.info.deviceId)} />
+            )}
+          </Box>
+        ))}
+      </Box>
+
+      {state.networkSupported ? (
+        <Button component={RouterLink} to="/cihazlar/ekle" variant="outlined" size="large">
+          <Icon name="qr" />
+          {t('Yeni cihaz ekle')}
+        </Button>
+      ) : (
+        <Notice tone="neutral" icon="bilgi">
+          {t('Bu platformda cihazlar arası bağlantı henüz hazır değil; kasa şimdilik sadece bu cihazda.')}
+        </Notice>
+      )}
+
+      <Notice tone="neutral" icon="uyari">
+        {t('Kaybolan bir cihazı listeden çıkardığında ona artık yeni parola gitmez. O cihazın gördüğü parolaları sitelerde değiştirmeni öneririz.')}
+      </Notice>
+
+      <DeviceDialog device={peer} onClose={() => setSelected(undefined)} />
+      <SelfDialog device={self} onClose={() => setSelected(undefined)} />
+    </Screen>
+  );
+}
+
+function DeviceIcon({ device }: { device: DeviceView }) {
+  return (
+    <Box
+      component="span"
+      sx={{
+        width: 46,
+        height: 46,
+        flex: 'none',
+        borderRadius: '12px',
+        bgcolor: device.isSelf ? colors.primaryTint : colors.elevated,
+        color: device.isSelf ? colors.primaryLight : colors.text,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Icon name={isDesktopPlatform(device.info.platform) ? 'dizustu' : 'telefon'} size={22} />
+    </Box>
+  );
+}
+
+function kindLabel(device: DeviceView): string {
+  return isDesktopPlatform(device.info.platform)
+    ? t('{platform} · masaüstü ve Chrome eklentisi', { platform: platformLabel(device.info.platform) })
+    : platformLabel(device.info.platform);
+}
+
+/** Bulutların adı (marka, çevrilmez). */
+const ROUTE_LABELS = { icloud: 'iCloud', drive: 'Google Drive' } as const;
+
+/** Yakındaysa "Aynı ağda"; değilse son eşitlemenin yolu (iCloud, Google Drive). */
+function syncLabel(device: DeviceView): string {
+  if (device.syncing) return t('Eşitleniyor…');
+  const route = device.nearby ? t('Aynı ağda') : device.via && device.via !== 'lan' ? ROUTE_LABELS[device.via] : undefined;
+  const time = device.lastSyncAt ? timeAgo(device.lastSyncAt) : undefined;
+  if (route) return time ? t('{route} · {time} eşitlendi', { route, time }) : t('{route} · henüz eşitlenmedi', { route });
+  // Cümle başı: "az önce eşitlendi" → "Az önce eşitlendi"
+  const last = time ? t('{time} eşitlendi', { time }) : t('Henüz eşitlenmedi');
+  return last.charAt(0).toLocaleUpperCase(formatLocale()) + last.slice(1);
+}
+
+/** Şu an hangi yoldan ulaşılır: aynı ağ ya da bulut kutusu (iki Apple cihazı arasında iCloud, Drive'dan okuyana Drive). */
+function connectionLabel(device: DeviceView): string {
+  if (device.nearby) return t('Aynı ağda');
+  if (device.cloudRoute) return t('{route} üzerinden', { route: ROUTE_LABELS[device.cloudRoute] });
+  return t('Şu an ulaşılamıyor');
+}
+
+function DeviceCard({ device, detail, onOpen }: { device: DeviceView; detail?: string; onOpen?(): void }) {
+  const t = useT();
+  const { cloudIssues } = useAppState();
+  const offset = clockOffsetLabel(device.clockOffsetMs);
+  const status = device.isSelf ? undefined : peerStatus(device, cloudIssues);
+  // Kuantuma dayanıklı eşitlemeyi desteklemeyen eş (3.14): sakin bir not ve ne yapılacağı; bu cihazınki Ayarlar'da. Anahtar
+  // çelişkisi varsa önce o
+  const quantum = device.isSelf ? undefined : (keyConflictNotice(device.keyConflict) ?? quantumNotice(device.quantum, device.info.platform));
+  const content = (
+    <>
+      <DeviceIcon device={device} />
+      <Box component="span" sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+        <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <Box component="span" sx={{ fontSize: 16, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {device.info.name}
+          </Box>
+          {device.isSelf && (
+            // Uzun adda ad kısalır, etiket kısalmaz
+            <Box component="span" sx={{ flex: 'none', display: 'inline-flex' }}>
+              <Pill tone="accent" size="sm">
+                {t('Bu cihaz')}
+              </Pill>
+            </Box>
+          )}
+        </Box>
+        <Box component="span" sx={{ fontSize: 13, color: colors.muted }}>
+          {detail ?? kindLabel(device)}
+        </Box>
+        {status && (
+          <Box
+            component="span"
+            sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontSize: 13, fontWeight: 600, color: status.icon !== 'onay' ? status.color : device.nearby ? colors.successText : colors.muted }}
+          >
+            <PeerStatusIcon status={status} size={15} />
+            {status.icon === 'onay' ? syncLabel(device) : status.text}
+          </Box>
+        )}
+        {status?.hint && (
+          // Bekleyen değişiklik ne olunca gider; bulut yolu yoksa onu açacak ayar
+          <Box component="span" sx={{ fontSize: 12, lineHeight: '17px', color: colors.muted }}>
+            {status.hint}
+          </Box>
+        )}
+        {offset && (
+          <Pill tone="warning" icon="uyari" size="sm">
+            {offset}
+          </Pill>
+        )}
+        {quantum && (
+          <Box component="span" sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75, fontSize: 12, lineHeight: '17px', color: colors.muted }}>
+            <Icon name="kalkan" size={14} style={{ marginTop: 1.5 }} />
+            <Box component="span" sx={{ display: 'flex', flexDirection: 'column' }}>
+              <span>{quantum.title}</span>
+              <span>{quantum.fix}</span>
+            </Box>
+          </Box>
+        )}
+      </Box>
+      {onOpen && <Icon name="ileri" color={colors.muted} />}
+    </>
+  );
+  const cardSx = {
+    width: '100%',
+    display: 'flex',
+    alignItems: 'center',
+    gap: 1.75,
+    p: '14px',
+    borderRadius: '18px',
+    bgcolor: colors.surface,
+    border: `1px solid ${colors.border}`,
+    boxSizing: 'border-box',
+    color: colors.text,
+    textAlign: 'left',
+  } as const;
+  return onOpen ? (
+    <ButtonBase onClick={onOpen} sx={{ ...cardSx, justifyContent: 'flex-start', '&:hover': { bgcolor: colors.elevated } }}>
+      {content}
+    </ButtonBase>
+  ) : (
+    <Box sx={cardSx}>{content}</Box>
+  );
+}
+
+const dialogPaper = { m: 2, p: 3, borderRadius: '20px', bgcolor: colors.surface, border: `1px solid ${colors.border}` };
+
+/** Bu cihaz: adı değiştirilebilir (ad kimlik değildir); yeni ad eşitlemeyle diğer cihazlara gider. */
+function SelfDialog({ device, onClose }: { device?: DeviceView; onClose(): void }) {
+  const t = useT();
+  const app = useVault();
+  const run = useRun();
+  const [name, setName] = useState('');
+  useEffect(() => {
+    if (device) setName(device.info.name);
+  }, [device]);
+  const trimmed = name.trim().replace(/\s+/g, ' ');
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const saved = await run(async () => {
+      await app.renameDevice(trimmed);
+      return true;
+    });
+    if (saved) onClose();
+  };
+
+  return (
+    <Dialog open={Boolean(device)} onClose={onClose} fullWidth maxWidth="xs" aria-labelledby="bu-cihaz-basligi" slotProps={{ paper: { sx: dialogPaper } }}>
+      {device && (
+        <Box component="form" onSubmit={save} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.75 }}>
+            <DeviceIcon device={device} />
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Box component="h2" id="bu-cihaz-basligi" sx={text.title2}>
+                {t('Bu cihaz')}
+              </Box>
+              <Box component="span" sx={{ fontSize: 13, color: colors.muted }}>
+                {kindLabel(device)}
+              </Box>
+            </Box>
+            <GhostIconButton icon="kapat" label={t('Kapat')} onClick={onClose} />
+          </Box>
+          <Field
+            label={t('Cihaz adı')}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            inputProps={{ maxLength: 40, autoComplete: 'off', spellCheck: false }}
+          />
+          <Box component="p" sx={{ m: 0, fontSize: 13, lineHeight: '18px', color: colors.muted }}>
+            {t('Diğer cihazların bu cihazı bu adla görür; yeni ad eşitlemeyle onlara da gider.')}
+          </Box>
+          <Button type="submit" variant="contained" disabled={!trimmed || trimmed === device.info.name}>
+            {t('Kaydet')}
+          </Button>
+        </Box>
+      )}
+    </Dialog>
+  );
+}
+
+/** Eş cihazın ayrıntısı: eşitleme bilgisi, elle eşitleme, listeden çıkarma. */
+function DeviceDialog({ device, onClose }: { device?: DeviceView; onClose(): void }) {
+  const t = useT();
+  const app = useVault();
+  const run = useRun();
+  const { devices, cloudIssues } = useAppState();
+  const [confirm, setConfirm] = useState(false);
+  // Onunla birlikte çıkarılacaklar: yalnız onun üzerinden tanınan cihazlardan seçilenler (inceleme bulgusu G3)
+  const [together, setTogether] = useState<ReadonlySet<string>>(new Set());
+  const notice = device ? removeDeviceNotice(device, devices) : undefined;
+  const quantum = device ? (keyConflictNotice(device.keyConflict) ?? quantumNotice(device.quantum, device.info.platform)) : undefined;
+  const chosen = notice?.dependents.filter((dependent) => together.has(dependent.deviceId)).map((dependent) => dependent.deviceId) ?? [];
+
+  const toggle = (deviceId: string) =>
+    setTogether((current) => {
+      const next = new Set(current);
+      if (!next.delete(deviceId)) next.add(deviceId);
+      return next;
+    });
+
+  const remove = async () => {
+    if (!device) return;
+    setConfirm(false);
+    const removed = await run(async () => {
+      await app.removeDevice(device.info.deviceId, chosen);
+      return true;
+    });
+    if (removed) onClose();
+  };
+
+  return (
+    <Dialog
+      open={Boolean(device)}
+      onClose={onClose}
+      fullWidth
+      maxWidth="xs"
+      aria-labelledby="cihaz-basligi"
+      slotProps={{ paper: { sx: dialogPaper } }}
+    >
+      {device && (
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.75 }}>
+            <DeviceIcon device={device} />
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Box component="h2" id="cihaz-basligi" sx={{ ...text.title2, overflowWrap: 'anywhere' }}>
+                {device.info.name}
+              </Box>
+              <Box component="span" sx={{ fontSize: 13, color: colors.muted }}>
+                {kindLabel(device)}
+              </Box>
+            </Box>
+            <GhostIconButton icon="kapat" label={t('Kapat')} onClick={onClose} />
+          </Box>
+          <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '8px 16px', fontSize: 14 }}>
+            {/* Kartta görünen bekleyen değişiklik penceride de (incelemenin önerisi): kaç değişiklik, ne olunca gider */}
+            {(() => {
+              const status = peerStatus(device, cloudIssues);
+              return (
+                <>
+                  <Box component="dt" sx={{ color: colors.muted }}>
+                    {t('Durum')}
+                  </Box>
+                  <Box component="dd" sx={{ m: 0, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
+                    <Box component="span" sx={{ color: status.icon === 'onay' ? colors.text : status.color, fontWeight: status.icon === 'onay' ? 400 : 600 }}>
+                      {status.icon === 'onay' ? t('Güncel') : status.text}
+                    </Box>
+                    {status.hint && (
+                      <Box component="span" sx={{ fontSize: 13, lineHeight: '18px', color: colors.muted }}>
+                        {status.hint}
+                      </Box>
+                    )}
+                  </Box>
+                </>
+              );
+            })()}
+            <Box component="dt" sx={{ color: colors.muted }}>
+              {t('Son eşitleme')}
+            </Box>
+            <Box component="dd" sx={{ m: 0 }}>
+              {device.lastSyncAt ? `${momentLabel(device.lastSyncAt)}${device.via && device.via !== 'lan' ? ` · ${ROUTE_LABELS[device.via]}` : ''}` : t('Henüz yok')}
+            </Box>
+            <Box component="dt" sx={{ color: colors.muted }}>
+              {t('Bağlantı')}
+            </Box>
+            <Box component="dd" sx={{ m: 0 }}>
+              {connectionLabel(device)}
+            </Box>
+            {/* Kasaya kimin, ne zaman eklediği (inceleme bulgusu H1); kasayı kuran cihazda yok */}
+            {device.addedBy && (
+              <>
+                <Box component="dt" sx={{ color: colors.muted }}>
+                  {t('Ekleyen')}
+                </Box>
+                <Box component="dd" sx={{ m: 0, overflowWrap: 'anywhere' }}>
+                  {device.addedBy.deviceId === devices.find((other) => other.isSelf)?.info.deviceId ? t('Bu cihaz') : device.addedBy.name}
+                </Box>
+              </>
+            )}
+            {device.addedAt !== undefined && (
+              <>
+                <Box component="dt" sx={{ color: colors.muted }}>
+                  {t('Eklenme')}
+                </Box>
+                <Box component="dd" sx={{ m: 0 }}>
+                  {dateTimeLabel(device.addedAt)}
+                </Box>
+              </>
+            )}
+            <Box component="dt" sx={{ color: colors.muted }}>
+              {t('Saat')}
+            </Box>
+            <Box component="dd" sx={{ m: 0 }}>
+              {/* "Saat · Saati 7 dk ileri" tekrar ediyor ve sonucu söylemiyordu (incelemenin önerisi) */}
+              {(() => {
+                const amount = clockOffsetAmount(device.clockOffsetMs);
+                return amount ? t('{amount} · doğrulama kodları tutmayabilir', { amount }) : t('Uyumlu');
+              })()}
+            </Box>
+          </Box>
+          {quantum && (
+            <Notice tone="neutral" icon="kalkan">
+              <Box component="strong" sx={{ display: 'block', color: colors.text, fontWeight: 600 }}>
+                {quantum.title}
+              </Box>
+              {quantum.detail} {quantum.fix}
+            </Notice>
+          )}
+          {device.nearby && (
+            <Button variant="outlined" onClick={() => void run(() => app.syncNow())} disabled={device.syncing}>
+              <Icon name="esitle" size={18} />
+              {t('Şimdi eşitle')}
+            </Button>
+          )}
+          <Button
+            variant="outlined"
+            color="error"
+            onClick={() => {
+              setTogether(new Set());
+              setConfirm(true);
+            }}
+          >
+            {t('Listeden çıkar')}
+          </Button>
+        </Box>
+      )}
+      <ConfirmDialog
+        open={confirm}
+        title={notice?.title ?? t('Cihaz çıkarılsın mı?')}
+        message={notice?.message ?? ''}
+        confirmLabel={notice?.confirmLabel(chosen.length) ?? t('Listeden çıkar')}
+        onConfirm={() => void remove()}
+        onClose={() => setConfirm(false)}
+      >
+        {notice?.note && (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+            <Notice>{notice.note}</Notice>
+            <Box component="ul" aria-label={t('Birlikte çıkarılacak cihazlar')} sx={{ m: 0, p: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 1 }}>
+              {notice.dependents.map((dependent) => {
+                const checked = together.has(dependent.deviceId);
+                return (
+                  <Box component="li" key={dependent.deviceId}>
+                    <ButtonBase
+                      role="checkbox"
+                      aria-checked={checked}
+                      onClick={() => toggle(dependent.deviceId)}
+                      sx={{
+                        width: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 1.5,
+                        p: 1.25,
+                        borderRadius: '14px',
+                        textAlign: 'left',
+                        bgcolor: colors.elevated,
+                        border: `1px solid ${checked ? colors.danger : colors.border}`,
+                        '&.Mui-focusVisible': { outline: `2px solid ${colors.primaryText}`, outlineOffset: 2 },
+                      }}
+                    >
+                      <Box
+                        component="span"
+                        sx={{
+                          width: 22,
+                          height: 22,
+                          flex: 'none',
+                          borderRadius: '7px',
+                          boxSizing: 'border-box',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          bgcolor: checked ? colors.danger : 'transparent',
+                          border: `1.5px solid ${checked ? colors.danger : colors.muted}`,
+                        }}
+                      >
+                        {checked && <Icon name="onay" size={16} color="#FFFFFF" strokeWidth={2.5} />}
+                      </Box>
+                      <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Box sx={{ fontSize: 15, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {dependent.name}
+                        </Box>
+                        <Box sx={{ fontSize: 13, color: colors.muted }}>{dependent.detail}</Box>
+                      </Box>
+                    </ButtonBase>
+                  </Box>
+                );
+              })}
+            </Box>
+          </Box>
+        )}
+      </ConfirmDialog>
+    </Dialog>
+  );
+}

@@ -1,0 +1,186 @@
+[
+  {
+    "id": "84db57b6-fd2f-4c65-8d29-bde326911f23",
+    "data": {
+      "kullaniciAdi": "deniz@ornek.com",
+      "sifre": "v_wjxz#ANcc4r07fbE7t"
+    },
+    "metadata": {
+      "serviceName": "GitHub",
+      "url": "https://github.com",
+      "android": "com.github.android",
+      "ios": "com.github.stormbreaker.prod"
+    }
+  },
+  {
+    "id": "5eb5def3-b294-4e2f-94ff-9011e5ac6e2b",
+    "data": {
+      "kullaniciAdi": "deniz.yilmaz@gmail.com",
+      "sifre": "vi*=3Xmkw=8!u8&4hloe"
+    },
+    "metadata": {
+      "serviceName": "Gmail",
+      "url": "https://mail.google.com",
+      "android": "com.google.android.gm",
+      "ios": "com.google.Gmail"
+    }
+  },
+  {
+    "id": "b539fc98-f139-4d0a-83f9-a7feac45d7f6",
+    "data": {
+      "kullaniciAdi": "deniz@ornek.com",
+      "sifre": "7GNvF_hWaPzu*oLD5i9M"
+    },
+    "metadata": {
+      "serviceName": "Figma",
+      "url": "https://www.figma.com"
+    }
+  },
+  {
+    "id": "0c5e8157-2f22-4053-9a3c-b6451dbb46b5",
+    "data": {
+      "kullaniciAdi": "deniz@ornek.com",
+      "sifre": "v%d3YBrSs8RSO63gUnCJ"
+    },
+    "metadata": {
+      "serviceName": "Slack",
+      "url": "https://slack.com",
+      "android": "com.Slack"
+    }
+  },
+  {
+    "id": "15f5924b-1f44-4d0f-bebb-779274e12771",
+    "data": {
+      "kullaniciAdi": "deniz@ornek.com",
+      "sifre": "S2Rog0%=wvP-BljY*enK"
+    },
+    "metadata": {
+      "serviceName": "Notion",
+      "url": "https://www.notion.so"
+    }
+  },
+  {
+    "id": "abb17eaa-9ddc-43d8-8963-43e22174772b",
+    "data": {
+      "kullaniciAdi": "deniz.yilmaz@gmail.com",
+      "sifre": "netflix2019"
+    },
+    "metadata": {
+      "serviceName": "Netflix",
+      "url": "https://www.netflix.com"
+    }
+  },
+  {
+    "id": "bc5b21c7-8cd9-46fa-b730-d70c19d733a1",
+    "data": {
+      "kullaniciAdi": "denizyilmaz",
+      "sifre": "Pj6ynUqziihpZBq4lX4u"
+    },
+    "metadata": {
+      "serviceName": "Spotify",
+      "url": "https://open.spotify.com",
+      "android": "com.spotify.music"
+    }
+  },
+  {
+    "id": "eaf458ab-3e2a-4ade-bdd3-c688d437de11",
+    "data": {
+      "kullaniciAdi": "deniz@icloud.com",
+      "sifre": "AFqGgLliz6SBznm*Q4T#"
+    },
+    "metadata": {
+      "serviceName": "Apple ID",
+      "url": "https://appleid.apple.com"
+    }
+  },
+  {
+    "id": "5e7405de-b088-4c55-897c-7c36d4cd4147",
+    "data": {
+      "kullaniciAdi": "deniz.yilmaz@gmail.com",
+      "sifre": "OIrz%2o?Ea%MQ3wtnYB8"
+    },
+    "metadata": {
+      "serviceName": "Amazon",
+      "url": "https://www.amazon.com.tr"
+    }
+  },
+  {
+    "id": "f27f95af-365e-4447-b364-2d6ac4690376",
+    "data": {
+      "kullaniciAdi": "deniz@ornek.com",
+      "sifre": "C0BlDBsd?bh?VhL!yM%F"
+    },
+    "metadata": {
+      "serviceName": "LinkedIn",
+      "url": "https://www.linkedin.com",
+      "android": "com.linkedin.android"
+    }
+  },
+  {
+    "id": "6fcadc1e-105b-42e7-9826-560d2d9277b4",
+    "data": {
+      "kullaniciAdi": "deniz@ornek.com",
+      "sifre": "BA+qtnyq1VnLY%H-oj+u"
+    },
+    "metadata": {
+      "serviceName": "Dropbox",
+      "url": "https://www.dropbox.com"
+    }
+  },
+  {
+    "id": "3f008581-2482-4af2-b59d-eaeecf8665ce",
+    "data": {
+      "kullaniciAdi": "denizyilmaz",
+      "sifre": "DVtMA43UrL#VZX7sBf!D"
+    },
+    "metadata": {
+      "serviceName": "Garanti BBVA",
+      "url": "https://www.garantibbva.com.tr",
+      "android": "com.garanti.cepsubesi"
+    }
+  },
+  {
+    "id": "8666e830-123f-480f-aec9-7b78bccf9d4f",
+    "data": {
+      "kullaniciAdi": "deniz.yilmaz@gmail.com",
+      "sifre": "deniz123"
+    },
+    "metadata": {
+      "serviceName": "Trendyol",
+      "url": "https://www.trendyol.com"
+    }
+  },
+  {
+    "id": "096be308-bb1d-40fb-8747-5dbedc25233d",
+    "data": {
+      "kullaniciAdi": "denizoynuyor",
+      "sifre": "Y!-CCBRyUOPKfsOtfCFW"
+    },
+    "metadata": {
+      "serviceName": "Steam",
+      "url": "https://store.steampowered.com"
+    }
+  },
+  {
+    "id": "e4f8dee0-afcd-418e-ae82-8c86ef845244",
+    "data": {
+      "kullaniciAdi": "deniz@ornek.com",
+      "sifre": "QwizRJjU9h7IVUKUd4uC"
+    },
+    "metadata": {
+      "serviceName": "Discord",
+      "url": "https://discord.com"
+    }
+  },
+  {
+    "id": "0d47dd16-cae0-44b9-a554-b8ce4fd619be",
+    "data": {
+      "kullaniciAdi": "deniz@ornek.com",
+      "sifre": "KfE8QY_3wOS?ZtcBAqae"
+    },
+    "metadata": {
+      "serviceName": "Vercel",
+      "url": "https://vercel.com"
+    }
+  }
+]

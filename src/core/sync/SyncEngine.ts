@@ -1,0 +1,1036 @@
+import { DeviceIdentity } from '../crypto/DeviceIdentity';
+import { LocalCipher } from '../crypto/LocalCipher';
+import { openEnvelope, sealEnvelope } from '../crypto/envelope';
+import { randomBytes } from '../crypto/primitives';
+import { bytesToBase64Url, bytesToUtf8, utf8ToBytes } from '../encoding';
+import { IdentityError, SyncProtocolError, UntrustedDeviceError } from '../errors';
+import { HybridLogicalClock } from '../hlc';
+import type { RecordStore, RegistryStore } from '../ports';
+import type { DevicePublicInfo, RecordPayload, RegistryOp, SealedEnvelope, StoredRecord, VaultRecord } from '../types';
+import { DeviceRegistry, RegistryView } from './DeviceRegistry';
+import { isDigest, knowledgeDigest } from './knowledge';
+import type { Knowledge } from './knowledge';
+import { selectNewer } from './merge';
+import { isObject, isRecordId, isString, isSummaryEntry, isVaultRecord } from './validation';
+
+const DEFAULT_SESSION_TIMEOUT_MS = 2 * 60 * 1000;
+const DEFAULT_MAX_ENVELOPE_LENGTH = 16 * 1024 * 1024;
+const DEFAULT_MAX_RECORDS_PER_MESSAGE = 500;
+const MAX_PENDING_SESSIONS = 32;
+/**
+ * Turu açan özetin tekrarına karşı, gönderenin kendi saatiyle: o eşten alınan en yeni özetten bu kadar önce gönderilmiş
+ * özet reddedilir, bu süre içindekilerin oturum değerleri hatırlanır (inceleme bulgusu G6).
+ */
+const SUMMARY_WINDOW_MS = 10 * 60 * 1000;
+/**
+ * Bir eş için hatırlanan en fazla özet. Özet yalnız kısa özetler farklıyken gider (bir eşitlemede en çok 50 tur): pencere
+ * bundan çok özet tutmaz. Aşılırsa en eskisi unutulur, onunla aynı anda ya da önce gönderilmişler de reddedilir.
+ */
+const MAX_REMEMBERED_SUMMARIES = 256;
+const NONCE_BYTES = 16;
+const NONCE_PATTERN = /^[A-Za-z0-9_-]{22}$/;
+/** Mektuptaki yolda listesinin sınırı: cihaz listesi bundan küçüktür, fazlası kırpılır. */
+const MAX_COVERED = 256;
+
+/**
+ * Kaydın liste bilgisini (özet) üreten ve okuyan kural (uygulamanınki: app/recordSummary.ts). Özet gizli alan taşımaz;
+ * her kayıtla ayrı şifreli yazılır, kasa açılınca yalnız özetler çözülür (mimari 4.2).
+ */
+export interface RecordSummarizer<P, S> {
+  /**
+   * Tam içerikten özet. Hata fırlatmamalı: bozuk içerikten de bir özet çıkar. Eşzamansız olabilir (uygulamanınki
+   * parolanın yerel izini WebCrypto'yla hesaplar).
+   */
+  summarize(payload: P): S | Promise<S>;
+  /** Diskten okunan özet bugünkü kuralla kullanılabilir mi; değilse (yok, eski kural) undefined: tam içerikten kurulur. */
+  read(value: unknown): S | undefined;
+}
+
+/** Yeniden kurulan kaydın yazılışı (SyncEngine.update): yeni ya da güncellenen içerik, ya da silme. */
+export type RecordWrite<P> = { id?: string; payload: P } | { id: string; deleted: true };
+
+export interface SyncEngineOptions<P = RecordPayload, S = unknown> {
+  identity: DeviceIdentity;
+  cipher: LocalCipher;
+  records: RecordStore;
+  registryStore: RegistryStore;
+  /** Verilirse kayıtların özetleri ayrıca şifreli yazılır ve açılışta yalnız onlar çözülür. */
+  summarizer?: RecordSummarizer<P, S>;
+  /** Fiziksel saat (varsayılan Date.now). */
+  now?: () => number;
+  /** Gelen kayıt ve işlemlerde izin verilen en fazla ileri saat kayması (varsayılan 24 saat). */
+  maxDriftMs?: number;
+  /** Bir oturumda karşı tarafın cevabının beklendiği en uzun süre (varsayılan 2 dk). */
+  sessionTimeoutMs?: number;
+  /** Kimlik doğrulamasından önce uygulanan en büyük zarf boyutu, karakter (varsayılan 16 MB). */
+  maxEnvelopeLength?: number;
+  /** Bir mesajda gönderilen veya istenen en fazla kayıt; fazlası sonraki turlara kalır (varsayılan 500). */
+  maxRecordsPerMessage?: number;
+}
+
+/** Kalıcı hale gelen değişiklik: yerel yazma ya da başka cihazdan gelen kayıt ve işlemler. */
+export interface EngineChange<P = RecordPayload> {
+  records: VaultRecord<P>[];
+  ops: RegistryOp[];
+  /** Karşıdan geldiyse gönderen cihaz; yerel değişiklikte yoktur. */
+  from?: string;
+  /**
+   * Mektupla geldiyse: değişikliğin mektubu yolda olan cihazlar (gönderen ve ona kadar aktaranlar dahil), aktaran
+   * bunlara yeniden göndermez. Önceki sürümün mektubunda, yerel değişiklikte ve etkileşimli turda yoktur.
+   */
+  covered?: string[];
+  /**
+   * Bir cihazın ML-DSA anahtarı sabitlenince geçersiz kalıp atılan işlemler (opId; AGENTS.md 3.14): cihaz listesi
+   * değişti ama aktarılacak işlem yok.
+   */
+  removedOps?: string[];
+}
+
+interface IndexEntry {
+  hlc: string;
+  deleted: boolean;
+}
+
+interface MessageHeader {
+  /** Özet mesajında başlatanın açtığı oturum; cevaplarda karşı tarafın beklediği oturum değeri. */
+  session: string;
+  /**
+   * Gönderenin saati. Saat farkı göstergesi bundan ölçülür (yalnız oturuma bağlı mesajda); özetin tekrarı, gönderenin
+   * önceki özetlerinin saatiyle karşılaştırılarak tanınır. İki cihazın saati birbiriyle karşılaştırılmaz.
+   */
+  sentAt: number;
+}
+
+interface SummaryBody {
+  type: 'summary';
+  records: Array<[string, string]>;
+  ops: string[];
+}
+
+interface DeltaBody<P> {
+  type: 'delta';
+  records: VaultRecord<P>[];
+  ops: RegistryOp[];
+  /** Sadece ilk cevapta: son mesajın getirmesi gereken yeni oturum değeri ve istenenler. */
+  next?: string;
+  want?: { records: string[]; ops: string[] };
+  /** Mesaj sınırı yüzünden gönderilemeyen veya istenemeyen kayıt kaldı mı. */
+  more?: boolean;
+}
+
+/** Tek yönlü güncelleme (mektup): oturum değeri taşımaz, karşı cihaz kilitliyken de bırakılabilir. */
+interface UpdateMessage<P> {
+  type: 'update';
+  records: VaultRecord<P>[];
+  ops: RegistryOp[];
+  sentAt: number;
+  /** Değişikliğin mektubu yolda olan cihazlar (isteğe bağlı; önceki sürüm yazmaz, okumaz). */
+  covered?: string[];
+}
+
+/**
+ * Durum mektubu: gönderenin elindekilerin kısa özeti (digest). Önceki sürüm bütün kasanın [kimlik, hlc] listesini ve
+ * işlem kimliklerini taşıyordu; o biçim de açılır (kısa özet yoksa liste doludur).
+ */
+export interface LetterStatus extends Knowledge {
+  digest?: string;
+}
+
+interface StatusMessage extends LetterStatus {
+  type: 'status';
+  sentAt: number;
+}
+
+type MessageBody<P> = SummaryBody | DeltaBody<P>;
+type SummaryMessage = SummaryBody & MessageHeader;
+type SyncMessage<P> = MessageBody<P> & MessageHeader;
+
+interface PendingSession {
+  peerId: string;
+  /** initiator: özet gönderdi, cevap bekliyor. responder: cevap gönderdi, son mesajı bekliyor. */
+  role: 'initiator' | 'responder';
+  expiresAt: number;
+}
+
+/** Bir eşten alınan özetler, eşin saatiyle (SUMMARY_WINDOW_MS). */
+interface SummaryWindow {
+  /** Alınan en yeni özetin gönderilme zamanı. */
+  newest: number;
+  /** Bundan önce gönderilmiş özet reddedilir. */
+  floor: number;
+  /** Penceredeki özetlerin oturum değerleri ve gönderilme zamanları. */
+  seen: Map<string, number>;
+}
+
+interface EngineState<P, S> {
+  identity: DeviceIdentity;
+  cipher: LocalCipher;
+  records: RecordStore;
+  registryStore: RegistryStore;
+  registry: DeviceRegistry;
+  clock: HybridLogicalClock;
+  index: Map<string, IndexEntry>;
+  unreadable: Set<string>;
+  summarizer?: RecordSummarizer<P, S>;
+  /** Silinmemiş, okunabilen kayıtların özetleri (summarizer varsa). */
+  summaries: Map<string, S>;
+  now: () => number;
+  sessionTimeoutMs: number;
+  maxEnvelopeLength: number;
+  maxRecordsPerMessage: number;
+}
+
+/**
+ * Platformdan bağımsız eşitleme motoru.
+ * - Yazmalar önce yerele gider (local-first); kayıtlar cihazın kendi yerel anahtarıyla şifreli saklanır.
+ * - Mesajlar alıcı cihazın açık anahtarına mühürlenir; taşıma katmanından (yerel ağ, bulut posta kutusu) bağımsızdır.
+ * - Sadece güvenilir cihaz listesindeki cihazlarla konuşur.
+ * - Tekrar koruması tek kullanımlık oturum değerlerine dayanır: her cevap, karşı tarafın o oturum için ürettiği değeri
+ *   taşımak zorundadır. Kullanılmış, süresi dolmuş veya yeniden başlatma sonrası bilinmeyen oturuma ait mesaj reddedilir.
+ *   Turu açan özet bir oturuma bağlı olamaz: tekrarı gönderenin kendi saatiyle tanınır (aynı oturum değeri ya da o eşin
+ *   en yeni özetinden 10 dakika önce gönderilmiş; inceleme bulgusu G6). Cihaz saatlerinin farklı olması eşitlemeyi
+ *   engellemez.
+ *
+ * Bir tur (A başlatır, B cevaplar):
+ *   A.startSync(B)  → özet (oturum: a)
+ *   B.receive(özet) → A'nın eksikleri + B'nin istedikleri (oturum: a, sonraki: b)
+ *   A.receive(...)  → birleştirir, B'nin istediklerini gönderir (oturum: b)
+ *   B.receive(...)  → birleştirir, null döner
+ * Fark mesaj sınırını aşarsa needsAnotherRound(B) true olur ve A yeni bir tur başlatır.
+ */
+export class SyncEngine<P = RecordPayload, S = unknown> {
+  private queue: Promise<unknown> = Promise.resolve();
+  private readonly sessions = new Map<string, PendingSession>();
+  private readonly moreRounds = new Set<string>();
+  private readonly clockOffsets = new Map<string, number>();
+  private readonly summaryWindows = new Map<string, SummaryWindow>();
+  private readonly changeListeners = new Set<(change: EngineChange<P>) => void>();
+
+  private constructor(private readonly state: EngineState<P, S>) {}
+
+  /**
+   * Kayıtlar açılışta doğrulanır: tam içerik AES-GCM'le doğrulanır ama okunmaz (baytlar sıfırlanır), özet (summarizer
+   * varsa) çözülür. Özeti olmayan ya da eski kuralla yazılmış kayıt bir kez tam içerikten okunur, özeti motorun sırasında
+   * aynı damgayla yazılır (geri doldurma): olay yayılmaz, mektup gitmez, kısa özet değişmez; kayıt arada değiştiyse
+   * yazılmaz.
+   */
+  static async open<P = RecordPayload, S = unknown>(options: SyncEngineOptions<P, S>): Promise<SyncEngine<P, S>> {
+    const [stored, ops] = await Promise.all([options.records.getAll(), options.registryStore.getAll()]);
+    const registry = await loadRegistry(options.identity, ops, options.registryStore);
+    const now = options.now ?? Date.now;
+    const selfId = options.identity.deviceId;
+    const { cipher, summarizer } = options;
+
+    // Çözülemeyenler dizine alınmaz ki eşitlemede karşı taraftan yeniden gelsin
+    const readable: StoredRecord[] = [];
+    const unreadable = new Set<string>();
+    const summaries = new Map<string, S>();
+    const backfill: SummaryBackfill<S>[] = [];
+    for (const record of stored) {
+      if (!(await cipher.verifyRecord(record))) {
+        unreadable.add(record.id);
+        continue;
+      }
+      readable.push(record);
+      if (!summarizer || record.deleted) continue;
+      const summary = await cipher.decryptSummary(record).then(
+        (value) => summarizer.read(value),
+        () => undefined
+      );
+      if (summary !== undefined) {
+        summaries.set(record.id, summary);
+        continue;
+      }
+      const full = await cipher.decryptRecord<P>(record).catch(() => undefined);
+      const rebuilt = full?.payload === undefined ? undefined : await summarizeSafely(summarizer, full.payload);
+      if (rebuilt === undefined) {
+        readable.pop();
+        unreadable.add(record.id);
+        continue;
+      }
+      summaries.set(record.id, rebuilt);
+      backfill.push({ id: record.id, hlc: record.hlc, iv: record.iv, summary: rebuilt });
+    }
+
+    // Kendi geçmişimiz saati doğrudan ilerletir; başka cihazların damgaları sadece kayma sınırı içindeyse
+    const hlcs = [...readable.map((record) => record.hlc), ...ops.map((op) => op.hlc)];
+    const clock = new HybridLogicalClock(selfId, {
+      now,
+      maxDriftMs: options.maxDriftMs,
+      last: latest(hlcs.filter((hlc) => nodeIdOf(hlc) === selfId)),
+    });
+    hlcs.filter((hlc) => nodeIdOf(hlc) !== selfId).forEach((hlc) => clock.tryReceive(hlc));
+
+    const engine = new SyncEngine<P, S>({
+      identity: options.identity,
+      cipher,
+      records: options.records,
+      registryStore: options.registryStore,
+      registry,
+      clock,
+      index: new Map(readable.map((record) => [record.id, { hlc: record.hlc, deleted: record.deleted }])),
+      unreadable,
+      summarizer,
+      summaries,
+      now,
+      sessionTimeoutMs: options.sessionTimeoutMs ?? DEFAULT_SESSION_TIMEOUT_MS,
+      maxEnvelopeLength: options.maxEnvelopeLength ?? DEFAULT_MAX_ENVELOPE_LENGTH,
+      maxRecordsPerMessage: options.maxRecordsPerMessage ?? DEFAULT_MAX_RECORDS_PER_MESSAGE,
+    });
+    // Geri doldurma açılışı bekletmez; motorun sırasındaki ilk iştir, sonraki her yazma ve okuma onu bekler
+    if (backfill.length > 0) void engine.exclusive(() => engine.writeSummaries(backfill)).catch(() => undefined);
+    return engine;
+  }
+
+  get deviceId(): string {
+    return this.state.identity.deviceId;
+  }
+
+  get registry(): RegistryView {
+    return this.state.registry;
+  }
+
+  /** Son turda mesaj sınırı yüzünden aktarılamayan kayıt kaldıysa true (başlatan taraf yeni tur açmalı). */
+  needsAnotherRound(peerId: string): boolean {
+    return this.moreRounds.has(peerId);
+  }
+
+  /**
+   * Karşı cihazın saatinin bizimkinden farkı (ms, pozitif: karşı taraf ileride); oturuma bağlı son mesajdan ölçülür
+   * (özet yeniden gönderilebilir, ölçüme girmez).
+   */
+  clockOffsetWith(peerId: string): number | undefined {
+    return this.clockOffsets.get(peerId);
+  }
+
+  /** Kalıcı hale gelen her değişikliği bildirir (giden kutusu buradan beslenir); dönen fonksiyon dinlemeyi bırakır. */
+  onChange(listener: (change: EngineChange<P>) => void): () => void {
+    this.changeListeners.add(listener);
+    return () => this.changeListeners.delete(listener);
+  }
+
+  /** Diskte olup çözülemeyen (bozulmuş) kayıtlar; eşitlemede karşı cihazdan onarılır veya silinebilir. */
+  unreadableRecordIds(): string[] {
+    return Array.from(this.state.unreadable).sort();
+  }
+
+  /**
+   * Bu cihazın bildikleri: okunabilen kayıtların [kimlik, hlc] listesi ve cihaz listesi işlemleri (turun özeti). Okunamayan
+   * kayıt sayılmaz: kısa özet karşıdakiyle tutmaz, tur onu karşı cihazdan onarır.
+   */
+  knowledge(): Knowledge {
+    return {
+      records: Array.from(this.state.index)
+        .filter(([id]) => isRecordId(id))
+        .map(([id, entry]): [string, string] => [id, entry.hlc]),
+      ops: this.state.registry.getOps().map((op) => op.opId),
+    };
+  }
+
+  // --- Yerel işlemler ---
+
+  /**
+   * Silinmemiş, okunabilen kayıtların özetleri (liste bilgisi; summarizer verilmediyse boş). Bellekteki özetlerdir,
+   * kasa çözülmez.
+   */
+  summaries(): Array<{ id: string; hlc: string; summary: S }> {
+    return Array.from(this.state.summaries, ([id, summary]) => ({ id, hlc: this.state.index.get(id)?.hlc ?? '', summary }));
+  }
+
+  summaryOf(id: string): { hlc: string; summary: S } | undefined {
+    const summary = this.state.summaries.get(id);
+    const entry = this.state.index.get(id);
+    return summary === undefined || !entry ? undefined : { hlc: entry.hlc, summary };
+  }
+
+  /** Silinmemiş ve okunabilen kayıtların tam içeriği: bütün kasa çözülür (yedek); liste için summaries. */
+  list(): Promise<VaultRecord<P>[]> {
+    return this.exclusive(async () => {
+      const result: VaultRecord<P>[] = [];
+      for (const stored of await this.state.records.getAll()) {
+        if (stored.deleted || this.state.unreadable.has(stored.id)) continue;
+        const record = await this.decrypt(stored);
+        if (record) result.push(record);
+      }
+      return result;
+    });
+  }
+
+  get(id: string): Promise<VaultRecord<P> | undefined> {
+    return this.exclusive(async () => {
+      const stored = await this.state.records.get(id);
+      if (!stored || stored.deleted || this.state.unreadable.has(id)) return undefined;
+      return this.decrypt(stored);
+    });
+  }
+
+  /** Yeni kayıt ekler veya id verilirse günceller. */
+  async save(payload: P, id?: string): Promise<VaultRecord<P>> {
+    const [record] = await this.saveMany([{ id, payload }]);
+    return record;
+  }
+
+  /** Kayıtları tek yazmada ekler veya günceller (içe aktarma); bir girdi geçersizse hiçbiri yazılmaz. */
+  saveMany(entries: Array<{ id?: string; payload: P }>): Promise<VaultRecord<P>[]> {
+    return this.exclusive(async () => {
+      for (const { id, payload } of entries) {
+        if (id !== undefined && !isRecordId(id)) {
+          throw new Error('Geçersiz kayıt kimliği.');
+        }
+        if (!isObject(payload)) {
+          throw new Error('Kayıt içeriği bir nesne olmalı.');
+        }
+      }
+      const records = entries.map(
+        ({ id = crypto.randomUUID(), payload }): VaultRecord<P> => ({ id, hlc: this.state.clock.now(), deleted: false, payload })
+      );
+      await this.persist(records);
+      return records;
+    });
+  }
+
+  /**
+   * Kayıtları motorun sırasında tam içeriklerinden yeniden kurar: build istenen kayıtların bugünkü halini (damgası ve tam
+   * içeriğiyle; silinmiş, olmayan ya da okunamayan kayıt yoktur) alır ve yazılacakları döner; arada başka yazma (eşitleme dahil) giremez.
+   * Var olan kayıt yalnız böyle yeniden kurulur: özetten kurulsaydı gizli alanlarını (parola, kod anahtarı, bilinmeyen
+   * alanlar) kaybederdi. Bir yazma geçersizse hiçbiri yazılmaz. Dönen: yazılan kayıtlar ve değişen kayıtların önceki
+   * şifreli halleri (geri almak için: açık metin tutulmaz).
+   */
+  update(
+    ids: readonly string[],
+    build: (current: ReadonlyMap<string, VaultRecord<P>>) => RecordWrite<P>[] | Promise<RecordWrite<P>[]>
+  ): Promise<{ records: VaultRecord<P>[]; previous: Map<string, StoredRecord> }> {
+    return this.exclusive(async () => {
+      const current = new Map<string, VaultRecord<P>>();
+      const stored = new Map<string, StoredRecord>();
+      for (const id of new Set(ids)) {
+        const record = await this.state.records.get(id);
+        if (!record || record.deleted || this.state.unreadable.has(id)) continue;
+        const open = await this.decrypt(record);
+        if (open?.payload === undefined) continue;
+        current.set(id, open);
+        stored.set(id, record);
+      }
+      const writes = await build(current);
+      for (const write of writes) {
+        if (write.id !== undefined && !isRecordId(write.id)) throw new Error('Geçersiz kayıt kimliği.');
+        if ('payload' in write && !isObject(write.payload)) throw new Error('Kayıt içeriği bir nesne olmalı.');
+        // Var olan kayıt ancak tam içeriği okunduysa yazılır
+        const existing = write.id === undefined ? undefined : this.state.index.get(write.id);
+        if (write.id !== undefined && existing && !existing.deleted && !current.has(write.id)) {
+          throw new Error('Var olan kayıt tam içeriği okunmadan yazılamaz.');
+        }
+      }
+      const records = writes.map(
+        (write): VaultRecord<P> =>
+          'deleted' in write
+            ? { id: write.id, hlc: this.state.clock.now(), deleted: true }
+            : { id: write.id ?? crypto.randomUUID(), hlc: this.state.clock.now(), deleted: false, payload: write.payload }
+      );
+      await this.persist(records);
+      const previous = new Map(records.flatMap((record) => (stored.has(record.id) ? [[record.id, stored.get(record.id) as StoredRecord] as const] : [])));
+      return { records, previous };
+    });
+  }
+
+  /** Kaydı silme işaretiyle siler; bozulmuş kayıtlar da silinebilir. Silinecek kayıt yoksa false döner. */
+  remove(id: string): Promise<boolean> {
+    return this.exclusive(async () => {
+      const current = this.state.index.get(id);
+      const removable = (current !== undefined && !current.deleted) || this.state.unreadable.has(id);
+      if (!removable) return false;
+      await this.persist([{ id, hlc: this.state.clock.now(), deleted: true }]);
+      return true;
+    });
+  }
+
+  // --- Cihaz listesi ---
+
+  /** QR ile doğrulanmış bir cihazı imzalı olarak güvenilir listeye ekler. */
+  pairWith(peer: DevicePublicInfo): Promise<RegistryOp> {
+    return this.exclusive(async () => {
+      const op = await DeviceRegistry.createAddOp(this.state.identity, peer, this.state.clock.now());
+      await this.applyOps([op]);
+      return op;
+    });
+  }
+
+  /**
+   * Bu cihazın listedeki bilgisi değişti (ad, ML-KEM ya da ML-DSA açık anahtarı): yeni bilgi kendine imzalı bir ekleme
+   * işlemiyle diğer cihazlara yayılır (listede aynı cihazın en son eklenen bilgisi geçerlidir; anahtarlar sadece cihazın
+   * kendi işleminden alınır). Cihaz kimliği aynı kalır. ML-DSA anahtarı olan cihazın duyurusu o anahtarla da imzalıdır
+   * (sahip olduğunun kanıtı) ve ML-DSA'sız imzaladığı kendi işlemlerini listeler (dsaPriorOps): anahtarı bilen cihaz
+   * bunlar dışında ML-DSA imzasız işlemini kabul etmez (AGENTS.md 3.14).
+   */
+  announce(identity: DeviceIdentity): Promise<RegistryOp> {
+    return this.exclusive(async () => {
+      if (identity.deviceId !== this.state.identity.deviceId) {
+        throw new IdentityError('Başka bir cihazın kimliğiyle duyuru yapılamaz.');
+      }
+      const prior = identity.dsaPublicKey === undefined ? [] : await DeviceRegistry.priorOpsOf(identity.deviceId, this.state.registry.getOps());
+      const target = prior.length > 0 ? { ...identity.listedInfo, dsaPriorOps: prior } : identity.listedInfo;
+      const op = await DeviceRegistry.createAddOp(identity, target, this.state.clock.now());
+      this.state.identity = identity;
+      this.state.registry = await loadRegistry(identity, this.state.registry.getOps(), this.state.registryStore);
+      await this.applyOps([op]);
+      return op;
+    });
+  }
+
+  /**
+   * Bu cihazın ML-DSA'sız imzaladığı ve hiçbir ML-DSA duyurusunda listelenmemiş kendi işlemi var mı: varsa cihaz
+   * duyurmalı (ML-DSA anahtarı ilk kez geldi, ya da çalışma ortamı bir süre desteklemedi). Anahtarı olmayan cihazda hayır.
+   */
+  async hasUnlistedPriorOps(identity: DeviceIdentity): Promise<boolean> {
+    if (identity.dsaPublicKey === undefined) return false;
+    const ops = this.state.registry.getOps();
+    const listed = new Set(
+      ops
+        .filter((op) => op.kind === 'add' && op.actor.deviceId === identity.deviceId && op.targetId === identity.deviceId)
+        .filter((op) => op.target?.dsaPublicKey === identity.dsaPublicKey && op.dsaSignature !== undefined)
+        .flatMap((op) => op.target?.dsaPriorOps ?? [])
+    );
+    return (await DeviceRegistry.priorOpsOf(identity.deviceId, ops)).some((digest) => !listed.has(digest));
+  }
+
+  async removeDevice(deviceId: string): Promise<RegistryOp> {
+    const [op] = await this.removeDevices([deviceId]);
+    return op;
+  }
+
+  /** Cihazları listeden çıkarır; birlikte çıkarılanlar tek değişikliktir (eşlere tek mektup). */
+  removeDevices(deviceIds: readonly string[]): Promise<RegistryOp[]> {
+    return this.exclusive(async () => {
+      const ops: RegistryOp[] = [];
+      for (const deviceId of deviceIds) {
+        ops.push(await DeviceRegistry.createRemoveOp(this.state.identity, deviceId, this.state.clock.now()));
+      }
+      await this.applyOps(ops);
+      return ops;
+    });
+  }
+
+  /**
+   * Kendini çıkarma (KASA_VE_ANAHTARLAR.md 3.16, "Bu cihazdaki kasayı sil"): bu cihazı listeden çıkaran olağan çıkarma
+   * işlemi (yapan ve hedef bu cihaz; klasik ve varsa ML-DSA imzalı) ve her eşe mühürlenmiş mektubu. İşlem bu cihazda
+   * uygulanmaz, depoya yazılmaz, değişiklik bildirilmez: cihaz ardından kasasını siler. Uygulansaydı cihaz kendini
+   * çıkarılmış sayar, eşlerine mühürleyemezdi. Mektupta "yolda" listesi yoktur: ona ulaşan her eş, işlemi gönderen
+   * dışındaki eşlerine aktarır (bu cihaz hangisine ulaşacağını bilemeden silinir). Mühürlenemeyen eş (anahtarı bozuk)
+   * mektupsuz kalır. Kendisi zaten çıkarılmış cihazda UntrustedDeviceError.
+   */
+  sealLeave(): Promise<{ op: RegistryOp; letters: Array<{ peerId: string; envelope: SealedEnvelope }> }> {
+    return this.exclusive(async () => {
+      if (this.state.registry.isSelfRemoved()) {
+        throw new UntrustedDeviceError('Bu cihaz kasadan çıkarılmış.');
+      }
+      const op = await DeviceRegistry.createRemoveOp(this.state.identity, this.deviceId, this.state.clock.now());
+      const message: UpdateMessage<P> = { type: 'update', records: [], ops: [op], sentAt: this.state.now() };
+      const body = utf8ToBytes(JSON.stringify(message));
+      const letters: Array<{ peerId: string; envelope: SealedEnvelope }> = [];
+      for (const peer of this.state.registry.trustedPeers()) {
+        try {
+          letters.push({ peerId: peer.deviceId, envelope: await sealEnvelope(this.state.identity, peer, body) });
+        } catch {
+          // Bu eşe mektup gitmez: başka bir eş aktarır ya da kullanıcı onda elle çıkarır
+        }
+      }
+      return { op, letters };
+    });
+  }
+
+  // --- Eşitleme protokolü ---
+
+  startSync(peerId: string): Promise<SealedEnvelope> {
+    return this.exclusive(async () => {
+      const peer = this.requirePeer(peerId);
+      const session = this.openSession(peer.deviceId, 'initiator');
+      return this.seal(peer, session, { type: 'summary', ...this.knowledge() });
+    });
+  }
+
+  /** Gelen mesajı işler; cevap gerekiyorsa karşı tarafa gönderilecek zarfı, tur bittiyse null döner. */
+  receive(envelope: SealedEnvelope): Promise<SealedEnvelope | null> {
+    return this.exclusive(async () => {
+      if (envelopeLength(envelope) > this.state.maxEnvelopeLength) {
+        throw new SyncProtocolError('Mesaj izin verilen boyutu aşıyor.');
+      }
+      const { sender, plaintext } = await openEnvelope(
+        this.state.identity,
+        (claimed) => this.authorize(claimed),
+        envelope
+      );
+      const message = parseMessage<P>(bytesToUtf8(plaintext));
+
+      if (message.type === 'summary') {
+        this.admitSummary(sender.deviceId, message);
+        return this.respondToSummary(sender, message);
+      }
+      const pending = this.takeSession(message.session, sender.deviceId);
+      const { next, want } = message;
+      if (pending.role === 'initiator' ? next === undefined || want === undefined : next !== undefined) {
+        throw new SyncProtocolError('Mesaj bu oturum adımına uymuyor.');
+      }
+      this.noteSessionMessage(sender.deviceId, message.sentAt);
+
+      await this.applyOps(message.ops, sender.deviceId);
+      // Gönderen güvenini kaybettiyse veya bu cihaz kasadan çıkarıldıysa tur burada biter
+      if (!this.state.registry.isTrusted(sender.deviceId) || this.state.registry.isSelfRemoved()) {
+        this.moreRounds.delete(sender.deviceId);
+        return null;
+      }
+      await this.applyRecords(message.records, sender.deviceId);
+      if (pending.role === 'responder' || next === undefined || want === undefined) {
+        return null;
+      }
+
+      // Karşı tarafta kalan fark varsa ya da istenenlerin hepsini bu mesaja sığdıramıyorsak yeni tur gerekir
+      if (message.more || want.records.length > this.state.maxRecordsPerMessage) {
+        this.moreRounds.add(sender.deviceId);
+      } else {
+        this.moreRounds.delete(sender.deviceId);
+      }
+      return this.seal(sender, next, {
+        type: 'delta',
+        records: await this.load(want.records.slice(0, this.state.maxRecordsPerMessage)),
+        ops: this.state.registry.getOpsByIds(want.ops),
+      });
+    });
+  }
+
+  // --- Mektuplar (tek yönlü güncelleme) ---
+
+  /**
+   * Kayıtları ve işlemleri eşe mühürler. Mektup oturum değeri taşımaz: karşı cihaz kilitliyken bırakılır ya da
+   * daha sonra alınır. Tekrar gelmesi zararsızdır; kayıtlar son yazan kazanır kuralıyla birleşir, işlemler etkisizdir.
+   * covered: değişikliğin mektubu yolda olan cihazlar; alan cihaz değişikliği yalnız kalanlara aktarır.
+   */
+  sealUpdate(peerId: string, records: VaultRecord<P>[], ops: RegistryOp[], covered?: string[]): Promise<SealedEnvelope> {
+    return this.exclusive(async () => {
+      const peer = this.requirePeer(peerId);
+      const message: UpdateMessage<P> = {
+        type: 'update',
+        records,
+        ops,
+        sentAt: this.state.now(),
+        ...(covered && { covered: covered.slice(0, MAX_COVERED) }),
+      };
+      return sealEnvelope(this.state.identity, peer, utf8ToBytes(JSON.stringify(message)));
+    });
+  }
+
+  /**
+   * Bu cihazın elindekilerin kısa özetini eşe mühürler. Bulut yolunda eş, değişikliğinin buraya ulaştığını başka türlü
+   * öğrenemez (yerel ağda bunu kısa yoklama söyler). Kısa özet eşinkiyle aynıysa eş, bu cihazın onun her şeyine sahip
+   * olduğunu bilir; bütün kasanın listesi taşınmaz (listeler önceki sürümler için boş).
+   */
+  sealStatus(peerId: string): Promise<SealedEnvelope> {
+    return this.exclusive(async () => {
+      const peer = this.requirePeer(peerId);
+      const message: StatusMessage = {
+        type: 'status',
+        records: [],
+        ops: [],
+        digest: await knowledgeDigest(this.knowledge()),
+        sentAt: this.state.now(),
+      };
+      return sealEnvelope(this.state.identity, peer, utf8ToBytes(JSON.stringify(message)));
+    });
+  }
+
+  /**
+   * Mektubu açar: güncellemeyse birleştirir, durum mektubuysa özeti döner (kasaya dokunmaz). changed: mektup kasada bir
+   * şey değiştirdi (aynı değişikliğin ikinci kopyası değiştirmez). Gönderen güvenilir değilse UntrustedDeviceError,
+   * bozuksa SyncProtocolError fırlatır.
+   */
+  receiveLetter(envelope: SealedEnvelope): Promise<{ sender: string; status?: LetterStatus; changed: boolean }> {
+    return this.exclusive(async () => {
+      if (envelopeLength(envelope) > this.state.maxEnvelopeLength) {
+        throw new SyncProtocolError('Mesaj izin verilen boyutu aşıyor.');
+      }
+      const { sender, plaintext } = await openEnvelope(
+        this.state.identity,
+        (claimed) => this.authorize(claimed),
+        envelope
+      );
+      const message = parseLetter<P>(bytesToUtf8(plaintext));
+      if (message.type === 'status') {
+        const { records, ops, digest } = message;
+        return { sender: sender.deviceId, status: { records, ops, ...(digest !== undefined && { digest }) }, changed: false };
+      }
+      let changed = (await this.applyOps(message.ops, sender.deviceId, message.covered)) > 0;
+      if (this.state.registry.isTrusted(sender.deviceId) && !this.state.registry.isSelfRemoved()) {
+        changed = (await this.applyRecords(message.records, sender.deviceId, message.covered)) > 0 || changed;
+      }
+      return { sender: sender.deviceId, changed };
+    });
+  }
+
+  // --- İç işleyiş ---
+
+  private exclusive<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(task);
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private requirePeer(peerId: string): DevicePublicInfo {
+    if (this.state.registry.isSelfRemoved()) {
+      throw new UntrustedDeviceError('Bu cihaz kasadan çıkarılmış.');
+    }
+    const peer = peerId === this.deviceId ? undefined : this.state.registry.getDevice(peerId);
+    if (!peer) {
+      throw new UntrustedDeviceError('Hedef cihaz güvenilir cihaz listesinde değil.');
+    }
+    return peer;
+  }
+
+  private authorize(claimed: DevicePublicInfo): DevicePublicInfo | undefined {
+    if (this.state.registry.isSelfRemoved() || claimed.deviceId === this.deviceId) return undefined;
+    return this.state.registry.getDevice(claimed.deviceId);
+  }
+
+  private seal(peer: DevicePublicInfo, session: string, body: MessageBody<P>): Promise<SealedEnvelope> {
+    const message: SyncMessage<P> = { ...body, session, sentAt: this.state.now() };
+    return sealEnvelope(this.state.identity, peer, utf8ToBytes(JSON.stringify(message)));
+  }
+
+  /** Tek kullanımlık oturum değeri üretir; bekleyen oturum sayısı sınırlıdır (en eskisi düşer). */
+  private openSession(peerId: string, role: PendingSession['role']): string {
+    const now = this.state.now();
+    this.sessions.forEach((session, nonce) => {
+      if (session.expiresAt < now) this.sessions.delete(nonce);
+    });
+    while (this.sessions.size >= MAX_PENDING_SESSIONS) {
+      const oldest = this.sessions.keys().next();
+      if (oldest.done) break;
+      this.sessions.delete(oldest.value);
+    }
+    const nonce = bytesToBase64Url(randomBytes(NONCE_BYTES));
+    this.sessions.set(nonce, { peerId, role, expiresAt: now + this.state.sessionTimeoutMs });
+    return nonce;
+  }
+
+  /**
+   * Özet oturuma bağlı değildir: aynı ağdaki biri yakaladığı özeti yeniden gönderebilir. Cihaz her seferinde 500'e kadar
+   * kaydı çözüp gerçek eşe mühürler ve yeni bir oturum açardı; oturum sınırı yüzünden gerçek turların oturumları düşerdi
+   * (inceleme bulgusu G6). Aynı oturum değerini taşıyan ya da o eşin en yeni özetinden SUMMARY_WINDOW_MS önce gönderilmiş
+   * özet reddedilir. Karşılaştırma gönderenin kendi saatleriyle yapılır: iki cihazın saati birbirini tutmasa da özet
+   * kabul edilir. Pencere bellektedir: yeniden açılan cihaz yakalanmış bir özeti bir kez daha cevaplayabilir (cevap gerçek
+   * eşe mühürlüdür, oturumu bilinmez).
+   */
+  private admitSummary(peerId: string, summary: SummaryMessage): void {
+    const window = this.summaryWindows.get(peerId) ?? { newest: summary.sentAt, floor: -Infinity, seen: new Map() };
+    if (summary.sentAt < window.floor || window.seen.has(summary.session)) {
+      throw new SyncProtocolError('Bu eşitleme özeti daha önce alındı ya da çok eski.');
+    }
+    window.seen.set(summary.session, summary.sentAt);
+    window.newest = Math.max(window.newest, summary.sentAt);
+    window.floor = Math.max(window.floor, window.newest - SUMMARY_WINDOW_MS);
+    if (window.seen.size > MAX_REMEMBERED_SUMMARIES) {
+      // En eskisi unutulur. Eşik onun hemen sonrasıdır: tam onun anında kalsaydı unutulan özet eşiği geçer, yeniden
+      // kabul edilir ve yine unutulurdu (sonsuz tekrar)
+      window.floor = Math.max(window.floor, Math.min(...window.seen.values()) + 1);
+    }
+    window.seen.forEach((sentAt, session) => {
+      if (sentAt < window.floor) window.seen.delete(session);
+    });
+    this.summaryWindows.set(peerId, window);
+  }
+
+  /**
+   * Oturuma bağlı mesaj tek kullanımlıktır, yeniden oynatılamaz: saat farkı yalnız buradan ölçülür. Eşin saati özet
+   * penceresinin altında kaldıysa (saati geri alındı) pencere eşin bugünkü saatine çekilir, yoksa yeni özetleri saati eski
+   * yerine gelene kadar reddedilirdi; hatırlanan oturum değerleri yine reddedilir. Bu mesajı, o eşin özetleri reddedilirken
+   * bu cihazın başlattığı tur getirir (tur iki yöne de veri taşır).
+   */
+  private noteSessionMessage(peerId: string, sentAt: number): void {
+    this.clockOffsets.set(peerId, sentAt - this.state.now());
+    const window = this.summaryWindows.get(peerId);
+    if (window && sentAt < window.floor) {
+      window.newest = sentAt;
+      window.floor = sentAt - SUMMARY_WINDOW_MS;
+    }
+  }
+
+  /** Oturumu tüketir; bilinmeyen, kullanılmış, süresi dolmuş veya başka cihaza ait oturumu reddeder. */
+  private takeSession(nonce: string, peerId: string): PendingSession {
+    const session = this.sessions.get(nonce);
+    this.sessions.delete(nonce);
+    if (!session || session.peerId !== peerId || session.expiresAt < this.state.now()) {
+      throw new SyncProtocolError('Eşitleme oturumu bulunamadı, kullanılmış veya süresi dolmuş.');
+    }
+    return session;
+  }
+
+  private async respondToSummary(sender: DevicePublicInfo, summary: SummaryMessage): Promise<SealedEnvelope> {
+    const limit = this.state.maxRecordsPerMessage;
+    const theirs = new Map(summary.records);
+    // Eskiden yeniye sıralanır: sınır aşılırsa önce eski farklar gider, ileri tarihliler sona kalır
+    const toSend = Array.from(this.state.index)
+      .filter(([id, entry]) => {
+        const their = theirs.get(id);
+        return isRecordId(id) && (their === undefined || HybridLogicalClock.compare(entry.hlc, their) > 0);
+      })
+      .sort(([, a], [, b]) => HybridLogicalClock.compare(a.hlc, b.hlc))
+      .map(([id]) => id);
+    const wanted = summary.records
+      .filter(([id, hlc]) => {
+        const mine = this.state.index.get(id);
+        return !mine || HybridLogicalClock.compare(hlc, mine.hlc) > 0;
+      })
+      .sort(([, a], [, b]) => HybridLogicalClock.compare(a, b))
+      .map(([id]) => id);
+    const theirOps = new Set(summary.ops);
+
+    return this.seal(sender, summary.session, {
+      type: 'delta',
+      records: await this.load(toSend.slice(0, limit)),
+      ops: this.state.registry.getOps().filter((op) => !theirOps.has(op.opId)),
+      next: this.openSession(sender.deviceId, 'responder'),
+      want: {
+        records: wanted.slice(0, limit),
+        ops: summary.ops.filter((opId) => !this.state.registry.hasOp(opId)),
+      },
+      more: toSend.length > limit || wanted.length > limit,
+    });
+  }
+
+  /**
+   * Kayma sınırını aşan işlemler saklanmaz; aksi halde açılışta saati ileri atabilirler. from: işlemler başka cihazdan
+   * geldi (kendi adına uydurulmuş işlem alınmaz). Bir cihazın ML-DSA anahtarı sabitlenince geçersiz kalan işlemler depodan
+   * da silinir. Kabul edilen sayısını döner.
+   */
+  private async applyOps(ops: RegistryOp[], from?: string, covered?: string[]): Promise<number> {
+    const acceptable = ops.filter((op) => this.state.clock.isWithinDrift(op.hlc));
+    const { accepted, removed } = await this.state.registry.merge(acceptable, { remote: from !== undefined });
+    if (removed.length > 0) await this.state.registryStore.removeMany(removed);
+    if (accepted.length === 0 && removed.length === 0) return 0;
+    accepted.forEach((op) => this.state.clock.tryReceive(op.hlc));
+    if (accepted.length > 0) await this.state.registryStore.putMany(accepted);
+    this.emit({ records: [], ops: accepted, from, ...(covered && { covered }), ...(removed.length > 0 && { removedOps: removed }) });
+    return accepted.length;
+  }
+
+  /** Sadece eldekinden yeni kayıtlar yazılır; yazılan sayısını döner. */
+  private async applyRecords(records: VaultRecord<P>[], from: string, covered?: string[]): Promise<number> {
+    const acceptable = records.filter((record) => this.state.clock.isWithinDrift(record.hlc));
+    const accepted = selectNewer(this.state.index, acceptable);
+    accepted.forEach((record) => this.state.clock.tryReceive(record.hlc));
+    await this.persist(accepted, from, covered);
+    return accepted.length;
+  }
+
+  private async persist(records: VaultRecord<P>[], from?: string, covered?: string[]): Promise<void> {
+    if (records.length === 0) return;
+    const { summarizer } = this.state;
+    const summaries = await Promise.all(
+      records.map((record) =>
+        summarizer && !record.deleted && record.payload !== undefined ? summarizeSafely(summarizer, record.payload) : undefined
+      )
+    );
+    const stored = await Promise.all(records.map((record, index) => this.state.cipher.encryptRecord(record, summaries[index])));
+    await this.state.records.putMany(stored);
+    stored.forEach((record, index) => {
+      this.state.index.set(record.id, { hlc: record.hlc, deleted: record.deleted });
+      this.state.unreadable.delete(record.id);
+      const summary = summaries[index];
+      if (summary === undefined) this.state.summaries.delete(record.id);
+      else this.state.summaries.set(record.id, summary);
+    });
+    this.emit({ records, ops: [], from, ...(covered && { covered }) });
+  }
+
+  /** Geri doldurma (open): kayıt diskte ve dizinde hâlâ aynı damga ve şifreli içerikteyse özeti eklenir; olay yayılmaz. */
+  private async writeSummaries(entries: SummaryBackfill<S>[]): Promise<void> {
+    const updated: StoredRecord[] = [];
+    for (const { id, hlc, iv, summary } of entries) {
+      const current = await this.state.records.get(id);
+      if (!current || current.deleted || current.hlc !== hlc || current.iv !== iv || this.state.index.get(id)?.hlc !== hlc) continue;
+      updated.push(await this.state.cipher.withSummary(current, summary));
+    }
+    if (updated.length > 0) await this.state.records.putMany(updated);
+  }
+
+  private emit(change: EngineChange<P>): void {
+    this.changeListeners.forEach((listener) => {
+      try {
+        listener(change);
+      } catch {
+        // Dinleyicinin hatası yazmayı bozmaz
+      }
+    });
+  }
+
+  private async load(ids: string[]): Promise<VaultRecord<P>[]> {
+    const result: VaultRecord<P>[] = [];
+    for (const id of ids) {
+      const stored = await this.state.records.get(id);
+      const record = stored && (await this.decrypt(stored));
+      if (record) result.push(record);
+    }
+    return result;
+  }
+
+  /** Çözülemeyen kayıt bozuk sayılır ve dizinden çıkarılır; böylece eşitlemede karşı taraftan yeniden istenir. */
+  private async decrypt(stored: StoredRecord): Promise<VaultRecord<P> | undefined> {
+    try {
+      return await this.state.cipher.decryptRecord<P>(stored);
+    } catch {
+      this.state.unreadable.add(stored.id);
+      this.state.index.delete(stored.id);
+      this.state.summaries.delete(stored.id);
+      return undefined;
+    }
+  }
+}
+
+interface SummaryBackfill<S> {
+  id: string;
+  hlc: string;
+  /** Tam içeriğin IV'si: kayıt arada yeniden yazıldıysa özet eklenmez. */
+  iv: string;
+  summary: S;
+}
+
+async function summarizeSafely<P, S>(summarizer: RecordSummarizer<P, S>, payload: P): Promise<S | undefined> {
+  try {
+    return await summarizer.summarize(payload);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Cihaz listesi bu cihazın gözüyle: kimliği ML-DSA'yı doğrulayabiliyorsa ML-DSA kurallarıyla (AGENTS.md 3.14). Depodan
+ * okunup artık geçersiz kalan işlem (çalışma ortamı destek kazandı, anahtarı bilinen cihazın onaysız klasik işlemi)
+ * depodan silinir.
+ */
+async function loadRegistry(identity: DeviceIdentity, ops: RegistryOp[], store: RegistryStore): Promise<DeviceRegistry> {
+  const registry = await DeviceRegistry.load(
+    identity.publicInfo,
+    ops,
+    identity.canVerifyDsa
+      ? {
+          verifyDsa: (publicKey, signature, message) => identity.verifyDsa(publicKey, signature, message),
+          selfDsaPublicKey: identity.dsaPublicKey,
+        }
+      : {}
+  );
+  if (registry.removedOnLoad.length > 0) await store.removeMany(registry.removedOnLoad);
+  return registry;
+}
+
+function nodeIdOf(hlc: string): string | undefined {
+  try {
+    return HybridLogicalClock.parse(hlc).nodeId;
+  } catch {
+    return undefined;
+  }
+}
+
+function latest(hlcs: string[]): string | undefined {
+  return hlcs.reduce<string | undefined>(
+    (max, hlc) => (max === undefined || HybridLogicalClock.compare(hlc, max) > 0 ? hlc : max),
+    undefined
+  );
+}
+
+function envelopeLength(envelope: SealedEnvelope): number {
+  if (!envelope || typeof envelope !== 'object') return 0;
+  return [envelope.epk, envelope.kct, envelope.sid, envelope.ct, envelope.sg].reduce(
+    (total, part) => total + (typeof part === 'string' ? part.length : 0),
+    0
+  );
+}
+
+const isNonce = (value: unknown): value is string => typeof value === 'string' && NONCE_PATTERN.test(value);
+
+/**
+ * Mesajın çerçevesini sıkı doğrular; tek tek geçersiz kayıt ve işlem girdileri ise atlanır.
+ * Böylece güvenilir ama hatalı bir cihazdaki tek bir bozuk kayıt, eşitlemenin tamamını durdurmaz.
+ */
+function parseMessage<P>(text: string): SyncMessage<P> {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new SyncProtocolError('Mesaj çözümlenemedi.');
+  }
+  const invalid = new SyncProtocolError('Mesaj beklenen yapıda değil.');
+  if (
+    !isObject(value) ||
+    !isNonce(value.session) ||
+    typeof value.sentAt !== 'number' ||
+    !Number.isFinite(value.sentAt) ||
+    !Array.isArray(value.records) ||
+    !Array.isArray(value.ops)
+  ) {
+    throw invalid;
+  }
+  const header: MessageHeader = { session: value.session, sentAt: value.sentAt };
+
+  if (value.type === 'summary') {
+    return { ...header, type: 'summary', records: value.records.filter(isSummaryEntry), ops: value.ops.filter(isString) };
+  }
+  if (value.type !== 'delta') {
+    throw invalid;
+  }
+  const { next, want } = value;
+  if (next !== undefined && !isNonce(next)) {
+    throw invalid;
+  }
+  if (want !== undefined && !(isObject(want) && Array.isArray(want.records) && Array.isArray(want.ops))) {
+    throw invalid;
+  }
+  return {
+    ...header,
+    type: 'delta',
+    records: value.records.filter(isVaultRecord) as VaultRecord<P>[],
+    ops: value.ops.filter(isObject) as unknown as RegistryOp[],
+    next,
+    want: want && {
+      records: (want.records as unknown[]).filter(isRecordId),
+      ops: (want.ops as unknown[]).filter(isString),
+    },
+    more: value.more === true,
+  };
+}
+
+/** Mektup: güncelleme ya da durum; oturumlu mesajlar (özet, fark) burada kabul edilmez. */
+function parseLetter<P>(text: string): UpdateMessage<P> | StatusMessage {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new SyncProtocolError('Mesaj çözümlenemedi.');
+  }
+  if (
+    !isObject(value) ||
+    (value.type !== 'update' && value.type !== 'status') ||
+    typeof value.sentAt !== 'number' ||
+    !Number.isFinite(value.sentAt) ||
+    !Array.isArray(value.records) ||
+    !Array.isArray(value.ops)
+  ) {
+    throw new SyncProtocolError('Mesaj beklenen yapıda değil.');
+  }
+  if (value.type === 'status') {
+    return {
+      type: 'status',
+      records: value.records.filter(isSummaryEntry),
+      ops: value.ops.filter(isString),
+      ...(isDigest(value.digest) && { digest: value.digest }),
+      sentAt: value.sentAt,
+    };
+  }
+  return {
+    type: 'update',
+    records: value.records.filter(isVaultRecord) as VaultRecord<P>[],
+    ops: value.ops.filter(isObject) as unknown as RegistryOp[],
+    sentAt: value.sentAt,
+    // Önceki sürüm yazmaz: alan cihaz eskisi gibi herkese aktarır
+    ...(Array.isArray(value.covered) && {
+      covered: value.covered.filter((id): id is string => isString(id) && id.length > 0).slice(0, MAX_COVERED),
+    }),
+  };
+}

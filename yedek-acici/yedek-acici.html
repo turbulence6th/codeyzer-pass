@@ -1,0 +1,1076 @@
+<!doctype html>
+<!--
+Codeyzer Pass yedek açıcı 1.0 (Codeyzer Pass backup opener)
+
+Codeyzer Pass'in şifreli yedek dosyasını uygulama olmadan açar ve kayıtları yalnız ekranda gösterir: dışa aktarma yoktur,
+dosyaya, panoya ya da tarayıcının deposuna bir şey yazmaz. Tek dosyadır: dış kaynak (yazı tipi, betik, stil) yüklemez, ağa
+istek atmaz (aşağıdaki içerik güvenliği politikası bunu tarayıcıya da dayatır), kaydedilip çevrimdışı açılır. Yalnız
+tarayıcının WebCrypto'sunu kullanır. Yedeğin biçimi Codeyzer Pass'in deposunda belgelidir: dokumanlar/YEDEK_VE_KURTARMA.md,
+bölüm 3.13.
+
+MIT License
+
+Copyright (c) 2026 Abdullah Oğuz Tanrıkulu
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+"Codeyzer" and "Codeyzer Pass" are trademarks; the MIT License above does not
+grant any rights to them.
+-->
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!--
+  İçerik güvenliği politikası: sayfa hiçbir şey yüklemez ve hiçbir yere bağlanmaz (ağ isteği, görüntü, yazı tipi, form
+  gönderimi; default-src 'none'). Yalnız bu dosyadaki iki betik ve stil çalışır, özetleri aşağıda. Betiği ya da stili
+  değiştiren özetleri yeniler: node yedek-acici/csp.mjs
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-5KAHxiuVzDo3FJ3vOCpzqxkdsGA3iKm720cwISBboU4=' 'sha256-tXnUw93dTCynDLHiBdRtFFcD7hHFyYqDAZ13rSCDP3o='; style-src 'sha256-V2ePNn17Dbt3azv+njU3akCf5gjR+KdMiwtwGe/SkC8='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Codeyzer Pass yedek açıcı</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230B7A75'/%3E%3Cpath d='M11 14v-3a5 5 0 0 1 10 0v3' fill='none' stroke='white' stroke-width='2.5'/%3E%3Crect x='8' y='14' width='16' height='11' rx='2.5' fill='white'/%3E%3C/svg%3E">
+<style>
+:root {
+  --zemin: #f4f7f7;
+  --yuzey: #ffffff;
+  --cizgi: #d5dfde;
+  --metin: #14201f;
+  --soluk: #4f5f5d;
+  --vurgu: #0b7a75;
+  --vurgu-metin: #ffffff;
+  --hata: #a3261d;
+  --hata-zemin: #fcebe9;
+  --kod: #eef3f2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --zemin: #0d1313;
+    --yuzey: #151f1e;
+    --cizgi: #2b3a39;
+    --metin: #e5eeec;
+    --soluk: #a1b2b0;
+    --vurgu: #4cc2b9;
+    --vurgu-metin: #04211f;
+    --hata: #ffb3aa;
+    --hata-zemin: #3b1714;
+    --kod: #1d2a29;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  background: var(--zemin);
+  color: var(--metin);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+.ust {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.marka {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 650;
+}
+
+.marka svg {
+  flex: none;
+}
+
+.diller {
+  display: flex;
+  gap: 4px;
+}
+
+.diller button[aria-pressed="true"] {
+  background: var(--vurgu);
+  border-color: var(--vurgu);
+  color: var(--vurgu-metin);
+}
+
+main {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 0 16px 32px;
+}
+
+h1 {
+  font-size: 1.75rem;
+  line-height: 1.25;
+  margin: 8px 0 12px;
+}
+
+h2 {
+  font-size: 1.35rem;
+  margin: 8px 0 4px;
+}
+
+.kart {
+  background: var(--yuzey);
+  border: 1px solid var(--cizgi);
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.notlar {
+  margin: 0 0 20px;
+  padding-left: 20px;
+  color: var(--soluk);
+}
+
+.notlar li + li {
+  margin-top: 4px;
+}
+
+form {
+  display: grid;
+  gap: 8px;
+}
+
+label {
+  font-weight: 600;
+  margin-top: 8px;
+}
+
+input[type="file"],
+input[type="password"],
+input[type="text"],
+input[type="search"] {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--cizgi);
+  border-radius: 8px;
+  background: var(--zemin);
+  color: var(--metin);
+  font: inherit;
+}
+
+input:focus-visible,
+button:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--vurgu);
+  outline-offset: 2px;
+}
+
+/* Yedek açılınca odak sonuç başlığına taşınır (ekran okuyucu oradan sürer); başlık tıklanan bir öğe değildir */
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
+.satir {
+  display: flex;
+  gap: 8px;
+}
+
+.satir input {
+  flex: 1;
+  min-width: 0;
+}
+
+button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--cizgi);
+  border-radius: 8px;
+  background: var(--yuzey);
+  color: var(--metin);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+button.ana {
+  margin-top: 12px;
+  background: var(--vurgu);
+  border-color: var(--vurgu);
+  color: var(--vurgu-metin);
+}
+
+button.kucuk {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 0.875rem;
+}
+
+.durum {
+  margin: 4px 0 0;
+  color: var(--soluk);
+}
+
+/* Boş durum satırı yer kaplamaz ama sayfada kalır: dolunca ekran okuyucu okur */
+.durum:empty {
+  margin: 0;
+}
+
+.hata {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--hata-zemin);
+  color: var(--hata);
+  font-weight: 600;
+}
+
+.ozet {
+  margin: 0;
+  color: var(--soluk);
+}
+
+.arac {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.arac input {
+  flex: 1 1 220px;
+}
+
+.liste {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.kayit details {
+  background: var(--yuzey);
+  border: 1px solid var(--cizgi);
+  border-radius: 10px;
+}
+
+.kayit summary {
+  display: grid;
+  gap: 2px;
+  padding: 12px 16px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.kayit summary::-webkit-details-marker {
+  display: none;
+}
+
+.kayit-ad {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.kayit-alt {
+  color: var(--soluk);
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.alanlar {
+  margin: 0;
+  padding: 4px 16px 16px;
+  border-top: 1px solid var(--cizgi);
+  display: grid;
+  gap: 10px;
+}
+
+.alan {
+  display: grid;
+  gap: 2px;
+  padding-top: 10px;
+}
+
+.alan dt {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--soluk);
+}
+
+.alan dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.deger {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.gizli,
+.kod {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: var(--kod);
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+
+.kod {
+  font-size: 1.125rem;
+  letter-spacing: 0.08em;
+}
+
+.sure,
+.ipucu {
+  color: var(--soluk);
+  font-size: 0.875rem;
+}
+
+.bos {
+  color: var(--soluk);
+}
+
+footer {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 0 16px 24px;
+  color: var(--soluk);
+  font-size: 0.8125rem;
+}
+
+/* Kayıtlar yalnız ekranda: yazdırılan sayfada (kâğıt ya da PDF) yer almaz */
+.yazdirma {
+  display: none;
+}
+
+@media print {
+  #sonuc {
+    display: none !important;
+  }
+
+  .yazdirma {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+<header class="ust">
+  <div class="marka">
+    <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0B7A75"/><path d="M11 14v-3a5 5 0 0 1 10 0v3" fill="none" stroke="#fff" stroke-width="2.5"/><rect x="8" y="14" width="16" height="11" rx="2.5" fill="#fff"/></svg>
+    <span data-t="marka"></span>
+  </div>
+  <div class="diller" role="group" aria-label="Dil / Language">
+    <button type="button" class="kucuk" data-dil="tr" lang="tr">Türkçe</button>
+    <button type="button" class="kucuk" data-dil="en" lang="en">English</button>
+  </div>
+</header>
+
+<main>
+  <noscript>
+    <p class="hata">Bu sayfa çalışmak için JavaScript ister. / This page needs JavaScript to work.</p>
+  </noscript>
+
+  <section id="giris">
+    <h1 data-t="baslik"></h1>
+    <p data-t="giris"></p>
+    <ul class="notlar">
+      <li data-t="not-ag"></li>
+      <li data-t="not-disa"></li>
+      <li data-t="not-kaydet"></li>
+    </ul>
+    <form id="form" class="kart" novalidate>
+      <label for="dosya" data-t="dosya"></label>
+      <input id="dosya" type="file" accept=".json,application/json">
+      <label for="parola" data-t="yedek-parolasi"></label>
+      <div class="satir">
+        <input id="parola" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button type="button" id="parola-goster" aria-controls="parola" data-t="goster"></button>
+      </div>
+      <button type="submit" id="ac" class="ana" data-t="ac"></button>
+      <p id="durum" class="durum" role="status" aria-live="polite"></p>
+      <p id="hata" class="hata" role="alert" hidden></p>
+    </form>
+  </section>
+
+  <section id="sonuc" hidden>
+    <h2 id="sonuc-baslik" tabindex="-1"></h2>
+    <p id="ozet" class="ozet"></p>
+    <div class="arac">
+      <input id="ara" type="search" autocomplete="off" spellcheck="false" data-t-placeholder="ara" data-t-label="ara">
+      <button type="button" id="kapat" data-t="kapat"></button>
+    </div>
+    <ol id="liste" class="liste"></ol>
+    <p id="bos" class="bos" hidden data-t="bos"></p>
+  </section>
+
+  <p class="yazdirma" data-t="yazdirma"></p>
+</main>
+
+<footer>
+  <p data-t="alt"></p>
+</footer>
+
+<template id="kayit-sablonu">
+  <li class="kayit">
+    <details>
+      <summary>
+        <span class="kayit-ad"></span>
+        <span class="kayit-alt"></span>
+      </summary>
+      <dl class="alanlar"></dl>
+    </details>
+  </li>
+</template>
+
+<template id="alan-sablonu">
+  <div class="alan">
+    <dt></dt>
+    <dd><span class="deger"></span></dd>
+  </div>
+</template>
+
+<script id="mantik">
+'use strict';
+/*
+ * Yedek açıcının mantığı: sayfadan (DOM'dan) bağımsızdır, yalnız dilin kendisini ve WebCrypto'yu kullanır. Testler bu
+ * betiği sayfasız, ağa erişimi olmayan bir ortamda tek başına çalıştırır. Biçim: YEDEK_VE_KURTARMA.md 3.13.
+ *
+ * Yedek dosyası JSON'dur:
+ *   { "format": "codeyzer-pass-yedek", "v": 1,
+ *     "kdf": { "name": "PBKDF2-SHA-256", "iterations": <tur>, "salt": <base64url> },
+ *     "iv": <base64url, 12 bayt>, "ciphertext": <base64url: AES-256-GCM şifreli metni ve 16 baytlık etiketi> }
+ * Anahtar: PBKDF2-HMAC-SHA-256(parolanın NFC'si UTF-8 olarak, tuz, tur) → 32 bayt. AAD: başlığın anahtarları sıralı,
+ * boşluksuz JSON'u, UTF-8: ["codeyzer-yedek-v1","codeyzer-pass-yedek",1,{"iterations":…,"name":"PBKDF2-SHA-256","salt":"…"}].
+ * Düz metin UTF-8 JSON'dur: { createdAt, device: { name, platform }, records: [{ id, hlc, payload: { data, metadata } }] }.
+ */
+const YedekAcici = (() => {
+  const FORMAT = 'codeyzer-pass-yedek';
+  const VERSION = 1;
+  const KDF_NAME = 'PBKDF2-SHA-256';
+  /** AAD'nin ilk öğesi: şifreli içerik başlığa (biçim, sürüm, türetme ayarları) bağlıdır, başlık değişirse açılmaz. */
+  const AAD_CONTEXT = 'codeyzer-yedek-v1';
+  const MIN_SALT_BYTES = 16;
+  const IV_BYTES = 12;
+  const TAG_BYTES = 16;
+  /** Uygulama da bundan çok turu reddeder: bozuk ya da kötü niyetli dosya tarayıcıyı dakikalarca meşgul etmesin. */
+  const MAX_ITERATIONS = 10000000;
+  /** Uygulamanın geri yüklediği en büyük yedek; daha büyüğü yedek değildir. */
+  const MAX_FILE_BYTES = 64 * 1024 * 1024;
+  const OTP_HASHES = { SHA1: 'SHA-1', SHA256: 'SHA-256', SHA512: 'SHA-512' };
+  const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+  /**
+   * Yedeğin açılmama sebebi (kod; iletiyi arayüz seçer): yedek-degil (yedek dosyası değil), yeni-bicim (daha yeni ya da
+   * bilinmeyen biçim), bozuk (başlık ya da içerik okunamıyor), parola (parola yanlış ya da şifreli metin değişmiş: AES-GCM
+   * ikisini ayırt edemez), webcrypto-yok (tarayıcı gereken şifrelemeyi sunmuyor).
+   */
+  class BackupError extends Error {
+    constructor(code) {
+      super(code);
+      this.name = 'BackupError';
+      this.code = code;
+    }
+  }
+
+  const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+  const text = (value) => (typeof value === 'string' ? value : '');
+  const utf8 = (value) => new TextEncoder().encode(value);
+
+  /** base64url (RFC 4648 bölüm 5, dolgusuz); geçersizse null. */
+  function base64UrlBytes(value) {
+    if (typeof value !== 'string' || !/^[A-Za-z0-9_-]*$/.test(value) || value.length % 4 === 1) return null;
+    const base64 = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (value.length % 4)) % 4);
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+    return bytes;
+  }
+
+  /** Nesnelerin anahtarları sıralı (UTF-16 kod birimlerine göre), boşluksuz JSON. */
+  function canonicalJson(value) {
+    const sorted = (item) => {
+      if (Array.isArray(item)) return item.map(sorted);
+      if (isObject(item)) {
+        const result = {};
+        for (const key of Object.keys(item).sort()) result[key] = sorted(item[key]);
+        return result;
+      }
+      return item;
+    };
+    return JSON.stringify(sorted(value));
+  }
+
+  function webCrypto() {
+    const subtle = typeof crypto === 'undefined' ? undefined : crypto.subtle;
+    if (!subtle) throw new BackupError('webcrypto-yok');
+    return subtle;
+  }
+
+  /** Dosyanın başlığını okur ve denetler; içerik açılmaz, parola sorulmadan önce yedek olmayanı ayırır. */
+  function readHeader(source) {
+    let file;
+    try {
+      file = JSON.parse(source);
+    } catch {
+      throw new BackupError('yedek-degil');
+    }
+    if (!isObject(file) || file.format !== FORMAT) throw new BackupError('yedek-degil');
+    if (file.v !== VERSION) throw new BackupError(typeof file.v === 'number' && file.v > VERSION ? 'yeni-bicim' : 'bozuk');
+    const kdf = file.kdf;
+    if (!isObject(kdf)) throw new BackupError('bozuk');
+    if (kdf.name !== KDF_NAME) throw new BackupError(typeof kdf.name === 'string' ? 'yeni-bicim' : 'bozuk');
+    const { iterations } = kdf;
+    if (!Number.isInteger(iterations) || iterations < 1 || iterations > MAX_ITERATIONS) throw new BackupError('bozuk');
+    const salt = base64UrlBytes(kdf.salt);
+    const iv = base64UrlBytes(file.iv);
+    const ciphertext = base64UrlBytes(file.ciphertext);
+    if (!salt || salt.length < MIN_SALT_BYTES || !iv || iv.length !== IV_BYTES || !ciphertext || ciphertext.length <= TAG_BYTES) {
+      throw new BackupError('bozuk');
+    }
+    return { kdf, iterations, salt, iv, ciphertext };
+  }
+
+  /** Yedeği parolayla açar; içerik: { createdAt, device, records }. */
+  async function openBackup(source, password) {
+    const header = readHeader(source);
+    // Uygulama parolasız yedek almaz
+    if (typeof password !== 'string' || !password) throw new BackupError('parola');
+    const subtle = webCrypto();
+    // Parola NFC'ye getirilir: aynı parola başka bir cihazın klavyesinde başka baytlarla yazılmış olabilir (ş, ğ, İ)
+    const passwordKey = await subtle.importKey('raw', utf8(password.normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
+    const bits = await subtle.deriveBits(
+      { name: 'PBKDF2', hash: 'SHA-256', salt: header.salt, iterations: header.iterations },
+      passwordKey,
+      256,
+    );
+    const key = await subtle.importKey('raw', bits, 'AES-GCM', false, ['decrypt']);
+    const aad = utf8(canonicalJson([AAD_CONTEXT, FORMAT, VERSION, header.kdf]));
+    let plaintext;
+    try {
+      plaintext = await subtle.decrypt({ name: 'AES-GCM', iv: header.iv, additionalData: aad }, key, header.ciphertext);
+    } catch {
+      throw new BackupError('parola');
+    }
+    let contents;
+    try {
+      contents = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plaintext));
+    } catch {
+      contents = undefined;
+    }
+    if (!isObject(contents) || !Array.isArray(contents.records)) throw new BackupError('bozuk');
+    return contents;
+  }
+
+  /** Adresin alan adı (www. atılır; şemasız adrese https:// eklenir); okunamazsa boş. */
+  function hostOf(url) {
+    if (!url.trim()) return '';
+    try {
+      return new URL(url.includes('://') ? url : `https://${url}`).hostname.replace(/^www\./, '');
+    } catch {
+      return '';
+    }
+  }
+
+  /** Kayda bağlı Android uygulamaları: ilki `android`'de, diğerleri `androidApps`'te; sırayla, tekrarsız. */
+  function androidAppsOf(metadata) {
+    const others = Array.isArray(metadata.androidApps) ? metadata.androidApps : [];
+    const apps = [metadata.android, ...others].filter((app) => typeof app === 'string' && app.trim()).map((app) => app.trim());
+    return [...new Set(apps)];
+  }
+
+  /**
+   * Kasanın ya da yedeğin bir kaydı, ekranda gösterilecek haliyle; silinmiş kayıtta (deleted ya da içeriksiz) null. Başlık
+   * uygulamanın listesindeki gibidir: site adı, yoksa adresin alan adı, o da yoksa ilk bağlı uygulama. Geçiş anahtarının
+   * yalnız sitesi ve kullanıcısı alınır, özel anahtarı alınmaz.
+   */
+  function entryOf(record) {
+    if (!isObject(record) || record.deleted === true || !isObject(record.payload)) return null;
+    const data = isObject(record.payload.data) ? record.payload.data : {};
+    const metadata = isObject(record.payload.metadata) ? record.payload.metadata : {};
+    const url = text(metadata.url);
+    const androidApps = androidAppsOf(metadata);
+    const passkey = isObject(data.passkey) ? { site: text(data.passkey.rpId), user: text(data.passkey.userName) } : null;
+    return {
+      id: text(record.id),
+      title: text(metadata.serviceName).trim() || hostOf(url) || androidApps[0] || '',
+      url,
+      username: text(data.kullaniciAdi),
+      // Parola ilk sürümlerde `sifre` alanındaydı
+      password: text(data.parola ?? data.sifre),
+      otpauth: text(data.otp),
+      androidApps,
+      passkey,
+      lastUpdated: text(metadata.lastUpdated),
+    };
+  }
+
+  function entriesOf(records) {
+    return (Array.isArray(records) ? records : []).map(entryOf).filter(Boolean);
+  }
+
+  /**
+   * Başlığa göre Türkçe harf sırası (uygulamanın listesindeki sıra): büyük-küçük harf ayrılmaz, sayılar sayı gibi; aynı
+   * başlıklılar geldiği sırayla.
+   */
+  function sortEntries(entries) {
+    const collator = new Intl.Collator('tr', { sensitivity: 'base', numeric: true });
+    return [...entries].sort((a, b) => collator.compare(a.title, b.title));
+  }
+
+  /** RFC 4648 Base32 (kurulum anahtarı): boşluk, tire ve dolgu yok sayılır, büyük-küçük harf fark etmez; geçersizse null. */
+  function base32Bytes(value) {
+    const clean = value.replace(/[\s-]/g, '').replace(/=+$/, '').toUpperCase();
+    if (!clean || /[^A-Z2-7]/.test(clean)) return null;
+    const bytes = [];
+    let buffer = 0;
+    let bits = 0;
+    for (const char of clean) {
+      buffer = (buffer << 5) | BASE32.indexOf(char);
+      bits += 5;
+      if (bits >= 8) {
+        bits -= 8;
+        bytes.push((buffer >> bits) & 0xff);
+      }
+      buffer &= (1 << bits) - 1;
+    }
+    return new Uint8Array(bytes);
+  }
+
+  /**
+   * otpauth://totp/Site:hesap?secret=…&algorithm=SHA1&digits=6&period=30 (Google Authenticator'ın anahtar biçimi).
+   * Okunamayan ya da zamana dayalı olmayan (hotp) bağlantıda null: kod hesaplanmaz.
+   */
+  function parseTotp(uri) {
+    const match = /^otpauth:\/\/([^/?#]+)\/?([^?#]*)(?:\?([^#]*))?/i.exec(text(uri).trim());
+    if (!match || match[1].toLowerCase() !== 'totp') return null;
+    const params = new URLSearchParams(match[3] || '');
+    const secretText = (params.get('secret') || '').replace(/[\s-]/g, '').replace(/=+$/, '').toUpperCase();
+    const secret = base32Bytes(secretText);
+    const hash = OTP_HASHES[(params.get('algorithm') || 'SHA1').toUpperCase().replace('-', '')];
+    const digits = Number(params.get('digits') || 6);
+    const period = Number(params.get('period') || 30);
+    if (!secret || !secret.length || !hash || !Number.isInteger(digits) || digits < 6 || digits > 8 || !Number.isInteger(period) || period < 1) {
+      return null;
+    }
+    return { secret, secretText, hash, digits, period };
+  }
+
+  /** O anki kod (RFC 6238) ve süresinin dolmasına kalan saniye. */
+  async function totpCode(params, nowMs) {
+    const seconds = Math.floor(nowMs / 1000);
+    let counter = Math.floor(seconds / params.period);
+    const message = new Uint8Array(8);
+    for (let index = 7; index >= 0; index--) {
+      message[index] = counter % 256;
+      counter = Math.floor(counter / 256);
+    }
+    const subtle = webCrypto();
+    const key = await subtle.importKey('raw', params.secret, { name: 'HMAC', hash: params.hash }, false, ['sign']);
+    const mac = new Uint8Array(await subtle.sign('HMAC', key, message));
+    const offset = mac[mac.length - 1] & 0x0f;
+    const binary = ((mac[offset] & 0x7f) << 24) | (mac[offset + 1] << 16) | (mac[offset + 2] << 8) | mac[offset + 3];
+    return {
+      code: String(binary % 10 ** params.digits).padStart(params.digits, '0'),
+      remaining: params.period - (seconds % params.period),
+    };
+  }
+
+  return Object.freeze({ MAX_FILE_BYTES, BackupError, readHeader, openBackup, entriesOf, sortEntries, parseTotp, totpCode });
+})();
+</script>
+
+<script id="arayuz">
+'use strict';
+/*
+ * Yedek açıcının arayüzü: yalnız gösterir. Değerler sayfaya yalnız metin olarak girer (textContent), HTML olarak hiç girmez.
+ * Açılan kayıtlar yalnız bu sayfanın belleğindedir: dosyaya, panoya ya da tarayıcının deposuna yazılmaz; "Kapat" ya da
+ * sayfayı kapatmak onları bırakır. Bir kaydın alanları (parola, doğrulama kodu) ancak kayıt açılınca sayfaya girer,
+ * kapanınca sayfadan çıkar.
+ */
+(() => {
+  const { MAX_FILE_BYTES, BackupError, openBackup, entriesOf, sortEntries, parseTotp, totpCode } = YedekAcici;
+
+  const TEXTS = {
+    tr: {
+      sayfa: 'Codeyzer Pass yedek açıcı',
+      marka: 'Codeyzer Pass · Yedek açıcı',
+      baslik: 'Şifreli yedeğini aç',
+      giris: 'Codeyzer Pass’in şifreli yedek dosyasını uygulama olmadan açar ve kayıtlarını ekranda gösterir: ad, adres, kullanıcı adı, parola ve doğrulama kodu.',
+      'not-ag': 'Her şey bu sayfada, tarayıcında olur: sayfa ağa hiçbir istek atmaz, yedeğin ve parolan hiçbir yere gönderilmez. İstersen önce internet bağlantını kapat.',
+      'not-disa': 'Dışa aktarma yok: açıcı kayıtlarını yalnız ekranda gösterir; dosyaya, panoya ya da tarayıcının deposuna bir şey yazmaz.',
+      'not-kaydet': 'Bu sayfayı kaydedip (Ctrl+S ya da ⌘S) yedeğinin yanında saklayabilirsin: tek bir dosyadır, internet olmadan da açılır.',
+      dosya: 'Yedek dosyası',
+      'yedek-parolasi': 'Yedek parolası',
+      goster: 'Göster',
+      gizle: 'Gizle',
+      ac: 'Yedeği aç',
+      aciliyor: 'Açılıyor… Parolanın anahtara çevrilmesi birkaç saniye sürebilir.',
+      'dosya-yok': 'Önce yedek dosyasını seç.',
+      'parola-yok': 'Yedeğin parolasını yaz.',
+      okunamadi: 'Dosya okunamadı.',
+      'yedek-degil': 'Bu dosya bir Codeyzer Pass yedeği değil. Uygulamada Ayarlar › Yedekleme › Şifreli yedek oluştur ile kaydedilen .json dosyasını seç.',
+      'yeni-bicim': 'Bu yedek uygulamanın daha yeni bir sürümüyle alınmış; bu açıcı onun biçimini tanımıyor. Açıcının güncel sürümünü kullan.',
+      bozuk: 'Yedek dosyası bozuk: bir kısmı eksik ya da değişmiş. Yedeğin başka bir kopyası varsa onu dene.',
+      'parola-hatali': 'Yedek bu parolayla açılmadı. Parolayı kontrol et (büyük-küçük harf, klavye dili). Parola doğruysa dosya sonradan değişmiş olabilir.',
+      'webcrypto-yok': 'Bu tarayıcı gereken şifrelemeyi (WebCrypto) sunmuyor. Sayfayı güncel bir Chrome, Edge, Firefox ya da Safari’de, kaydettiğin dosyadan ya da https adresinden aç.',
+      beklenmedik: 'Yedek açılamadı.',
+      kayitSayisi: (count) => `${count} kayıt`,
+      ozet: (device, date) => `${device} cihazında ${date} tarihinde alınmış yedek.`,
+      bilinmeyenCihaz: 'Bilinmeyen cihaz',
+      ara: 'Ara: ad, adres, kullanıcı adı',
+      kapat: 'Kapat',
+      bos: 'Aramaya uyan kayıt yok.',
+      adsiz: 'Adsız kayıt',
+      adres: 'Web adresi',
+      kullanici: 'Kullanıcı adı',
+      parola: 'Parola',
+      kod: 'Doğrulama kodu',
+      kalan: (seconds) => `${seconds} sn`,
+      'kod-yok': 'Bu bağlantının kodu hesaplanamadı.',
+      anahtar: 'Kurulum anahtarı',
+      uygulamalar: 'Bağlı uygulamalar',
+      gecis: 'Geçiş anahtarı',
+      'gecis-ipucu': 'Açıcı geçiş anahtarının özel anahtarını göstermez; başka bir parola yöneticisine geçersen o sitede yeni bir geçiş anahtarı oluşturursun.',
+      degisiklik: 'Son değişiklik',
+      yazdirma: 'Kayıtlar yalnız ekranda gösterilir; yazdırılmaz.',
+      alt: 'Codeyzer Pass yedek açıcı 1.0 · MIT lisansı · Lisans metni ve bütün kod bu sayfanın kaynağında.',
+    },
+    en: {
+      sayfa: 'Codeyzer Pass backup opener',
+      marka: 'Codeyzer Pass · Backup opener',
+      baslik: 'Open your encrypted backup',
+      giris: 'Opens a Codeyzer Pass encrypted backup file without the app and shows your items on screen: name, address, username, password and verification code.',
+      'not-ag': 'Everything happens on this page, in your browser: the page makes no network requests, and your backup and password are not sent anywhere. You can turn off your internet connection first.',
+      'not-disa': 'There is no export: the opener only shows your items on screen and writes nothing to a file, the clipboard or the browser’s storage.',
+      'not-kaydet': 'You can save this page (Ctrl+S or ⌘S) and keep it next to your backup: it is a single file and opens without an internet connection too.',
+      dosya: 'Backup file',
+      'yedek-parolasi': 'Backup password',
+      goster: 'Show',
+      gizle: 'Hide',
+      ac: 'Open backup',
+      aciliyor: 'Opening… Turning your password into the key can take a few seconds.',
+      'dosya-yok': 'Choose the backup file first.',
+      'parola-yok': 'Enter the backup’s password.',
+      okunamadi: 'The file couldn’t be read.',
+      'yedek-degil': 'This file isn’t a Codeyzer Pass backup. Choose the .json file saved in the app with Settings › Backup › Create encrypted backup.',
+      'yeni-bicim': 'This backup was made with a newer version of the app, and this opener doesn’t recognize its format. Use the latest version of the opener.',
+      bozuk: 'The backup file is corrupted: part of it is missing or has changed. If you have another copy of the backup, try that one.',
+      'parola-hatali': 'The backup didn’t open with this password. Check the password (upper and lower case, keyboard language). If it’s correct, the file may have been changed.',
+      'webcrypto-yok': 'This browser doesn’t provide the encryption this page needs (WebCrypto). Open the page in an up-to-date Chrome, Edge, Firefox or Safari, from the saved file or an https address.',
+      beklenmedik: 'The backup couldn’t be opened.',
+      kayitSayisi: (count) => (count === 1 ? '1 item' : `${count} items`),
+      ozet: (device, date) => `Backup made on ${device}, ${date}.`,
+      bilinmeyenCihaz: 'Unknown device',
+      ara: 'Search: name, address, username',
+      kapat: 'Close',
+      bos: 'No items match your search.',
+      adsiz: 'Untitled item',
+      adres: 'Web address',
+      kullanici: 'Username',
+      parola: 'Password',
+      kod: 'Verification code',
+      kalan: (seconds) => `${seconds}s`,
+      'kod-yok': 'The code for this link couldn’t be calculated.',
+      anahtar: 'Setup key',
+      uygulamalar: 'Linked apps',
+      gecis: 'Passkey',
+      'gecis-ipucu': 'The opener doesn’t show the passkey’s private key; if you switch to another password manager, create a new passkey for this site there.',
+      degisiklik: 'Last changed',
+      yazdirma: 'Items are shown on screen only; they aren’t printed.',
+      alt: 'Codeyzer Pass backup opener 1.0 · MIT License · The license text and all the code are in this page’s source.',
+    },
+  };
+
+  const PLATFORMS = { ios: 'iOS', android: 'Android', macos: 'macOS', windows: 'Windows', linux: 'Linux' };
+  /** Gizli değerin yeri: uzunluğu da gösterilmez. */
+  const MASK = '••••••••';
+
+  const $ = (id) => document.getElementById(id);
+  const form = $('form');
+  const fileInput = $('dosya');
+  const passwordInput = $('parola');
+  const showPassword = $('parola-goster');
+  const openButton = $('ac');
+  const statusLine = $('durum');
+  const errorLine = $('hata');
+  const intro = $('giris');
+  const results = $('sonuc');
+  const search = $('ara');
+  const list = $('liste');
+  const empty = $('bos');
+  const recordTemplate = $('kayit-sablonu');
+  const fieldTemplate = $('alan-sablonu');
+
+  let language = initialLanguage();
+  /** Açılan yedek: { contents, entries }; yalnız bellekte. */
+  let opened = null;
+  /** Açık kayıtların doğrulama kodları (kaydın details öğesi → kod): her saniye yenilenir. */
+  const liveCodes = new Map();
+  /** Listedeki her satırın arandığı metin (ad, kullanıcı adı, adres, uygulamalar); sayfaya yazılmaz. */
+  const searchTexts = new WeakMap();
+
+  /** Adres #tr ya da #en ile verilmişse o dil, yoksa tarayıcının tercih ettiği ilk desteklenen dil; hiçbiri yoksa İngilizce. */
+  function initialLanguage() {
+    const fromAddress = location.hash.slice(1);
+    if (TEXTS[fromAddress]) return fromAddress;
+    for (const tag of [...(navigator.languages || []), navigator.language || '']) {
+      const base = String(tag).toLowerCase().split('-')[0];
+      if (TEXTS[base]) return base;
+    }
+    return 'en';
+  }
+
+  const t = (key) => TEXTS[language][key];
+
+  function applyLanguage() {
+    document.documentElement.lang = language;
+    document.title = t('sayfa');
+    for (const element of document.querySelectorAll('[data-t]')) element.textContent = t(element.dataset.t);
+    for (const element of document.querySelectorAll('[data-t-placeholder]')) element.placeholder = t(element.dataset.tPlaceholder);
+    for (const element of document.querySelectorAll('[data-t-label]')) element.setAttribute('aria-label', t(element.dataset.tLabel));
+    for (const button of document.querySelectorAll('[data-dil]')) button.setAttribute('aria-pressed', String(button.dataset.dil === language));
+    showPassword.textContent = passwordInput.type === 'password' ? t('goster') : t('gizle');
+    if (opened) renderResults();
+  }
+
+  function showError(key) {
+    errorLine.textContent = t(key);
+    errorLine.hidden = false;
+  }
+
+  function setBusy(busy) {
+    for (const control of [fileInput, passwordInput, showPassword, openButton]) control.disabled = busy;
+    statusLine.textContent = busy ? t('aciliyor') : '';
+  }
+
+  async function open(event) {
+    event.preventDefault();
+    errorLine.hidden = true;
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return showError('dosya-yok');
+    if (!passwordInput.value) return showError('parola-yok');
+    if (file.size > MAX_FILE_BYTES) return showError('yedek-degil');
+    setBusy(true);
+    try {
+      let source;
+      try {
+        source = await file.text();
+      } catch {
+        return showError('okunamadi');
+      }
+      const contents = await openBackup(source, passwordInput.value);
+      opened = { contents, entries: sortEntries(entriesOf(contents.records)) };
+      passwordInput.value = '';
+      renderResults();
+      intro.hidden = true;
+      results.hidden = false;
+      $('sonuc-baslik').focus();
+    } catch (error) {
+      if (!(error instanceof BackupError)) console.error(error);
+      const code = error instanceof BackupError ? error.code : 'beklenmedik';
+      showError(code === 'parola' ? 'parola-hatali' : code);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function close() {
+    opened = null;
+    liveCodes.clear();
+    list.replaceChildren();
+    search.value = '';
+    fileInput.value = '';
+    passwordInput.value = '';
+    passwordInput.type = 'password';
+    showPassword.textContent = t('goster');
+    results.hidden = true;
+    intro.hidden = false;
+    fileInput.focus();
+  }
+
+  function formatDate(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short' }).format(date);
+  }
+
+  function renderResults() {
+    const { contents, entries } = opened;
+    const device = contents.device && typeof contents.device === 'object' ? contents.device : {};
+    const name = typeof device.name === 'string' && device.name ? device.name : t('bilinmeyenCihaz');
+    const platform = PLATFORMS[device.platform];
+    $('sonuc-baslik').textContent = t('kayitSayisi')(entries.length);
+    $('ozet').textContent = t('ozet')(platform ? `${name} (${platform})` : name, formatDate(contents.createdAt));
+    liveCodes.clear();
+    list.replaceChildren(...entries.map(renderEntry));
+    filter();
+  }
+
+  /** Listedeki satır: kapalıyken yalnız başlık, kullanıcı adı ve adres; alanlar açılınca kurulur, kapanınca atılır. */
+  function renderEntry(entry) {
+    const item = recordTemplate.content.firstElementChild.cloneNode(true);
+    item.querySelector('.kayit-ad').textContent = entry.title || t('adsiz');
+    item.querySelector('.kayit-alt').textContent = [entry.username, entry.url || entry.androidApps[0] || ''].filter(Boolean).join(' · ');
+    searchTexts.set(item, [entry.title, entry.username, entry.url, ...entry.androidApps].join('\n').toLocaleLowerCase(language));
+    const details = item.querySelector('details');
+    const fields = item.querySelector('.alanlar');
+    details.addEventListener('toggle', () => {
+      if (details.open) {
+        fillFields(details, fields, entry);
+      } else {
+        liveCodes.delete(details);
+        fields.replaceChildren();
+      }
+    });
+    return item;
+  }
+
+  function fillFields(details, fields, entry) {
+    fields.replaceChildren();
+    if (entry.url) addField(fields, t('adres'), entry.url);
+    if (entry.username) addField(fields, t('kullanici'), entry.username);
+    if (entry.password) addField(fields, t('parola'), entry.password, { secret: true });
+    if (entry.otpauth) addOtp(details, fields, entry.otpauth);
+    if (entry.androidApps.length) addField(fields, t('uygulamalar'), entry.androidApps.join(', '));
+    if (entry.passkey) {
+      const value = addField(fields, t('gecis'), [entry.passkey.site, entry.passkey.user].filter(Boolean).join(' · '));
+      const hint = document.createElement('span');
+      hint.className = 'ipucu';
+      hint.textContent = t('gecis-ipucu');
+      value.parentElement.append(hint);
+    }
+    const changed = formatDate(entry.lastUpdated);
+    if (entry.lastUpdated && changed) addField(fields, t('degisiklik'), changed);
+  }
+
+  /** Bir alan: başlık ve değer; gizli değer "Göster" denince görünür, "Gizle" ile yeniden kapanır. */
+  function addField(fields, label, value, options = {}) {
+    const field = fieldTemplate.content.firstElementChild.cloneNode(true);
+    field.querySelector('dt').textContent = label;
+    const shown = field.querySelector('.deger');
+    if (options.secret) {
+      shown.classList.add('gizli');
+      shown.textContent = MASK;
+      const toggle = button(t('goster'), () => {
+        const hidden = shown.textContent === MASK;
+        shown.textContent = hidden ? value : MASK;
+        toggle.textContent = hidden ? t('gizle') : t('goster');
+      });
+      field.querySelector('dd').append(toggle);
+    } else {
+      shown.textContent = value;
+    }
+    fields.append(field);
+    return shown;
+  }
+
+  function addOtp(details, fields, otpauth) {
+    const params = parseTotp(otpauth);
+    if (!params) {
+      addField(fields, t('kod'), t('kod-yok'));
+      addField(fields, 'otpauth', otpauth, { secret: true });
+      return;
+    }
+    const code = addField(fields, t('kod'), '');
+    code.classList.add('kod');
+    const remaining = document.createElement('span');
+    remaining.className = 'sure';
+    code.after(remaining);
+    addField(fields, t('anahtar'), params.secretText.replace(/(.{4})(?=.)/g, '$1 '), { secret: true });
+    const live = { params, code, remaining, details };
+    liveCodes.set(details, live);
+    refresh(live);
+  }
+
+  async function refresh(live) {
+    let result;
+    try {
+      result = await totpCode(live.params, Date.now());
+    } catch {
+      result = undefined;
+    }
+    // Kayıt bu arada kapandıysa kod sayfaya yazılmaz
+    if (liveCodes.get(live.details) !== live) return;
+    live.code.textContent = !result ? t('kod-yok') : result.code.length === 6 ? `${result.code.slice(0, 3)} ${result.code.slice(3)}` : result.code;
+    live.remaining.textContent = result ? t('kalan')(result.remaining) : '';
+  }
+
+  function tick() {
+    for (const live of liveCodes.values()) refresh(live);
+  }
+
+  function button(label, onClick) {
+    const element = document.createElement('button');
+    element.type = 'button';
+    element.className = 'kucuk';
+    element.textContent = label;
+    element.addEventListener('click', onClick);
+    return element;
+  }
+
+  function filter() {
+    const needle = search.value.trim().toLocaleLowerCase(language);
+    let visible = 0;
+    for (const item of list.children) {
+      item.hidden = Boolean(needle) && !searchTexts.get(item).includes(needle);
+      if (!item.hidden) visible++;
+    }
+    empty.hidden = visible > 0 || !opened || opened.entries.length === 0;
+  }
+
+  form.addEventListener('submit', open);
+  showPassword.addEventListener('click', () => {
+    passwordInput.type = passwordInput.type === 'password' ? 'text' : 'password';
+    showPassword.textContent = passwordInput.type === 'password' ? t('goster') : t('gizle');
+  });
+  search.addEventListener('input', filter);
+  $('kapat').addEventListener('click', close);
+  for (const choice of document.querySelectorAll('[data-dil]')) {
+    choice.addEventListener('click', () => {
+      language = choice.dataset.dil;
+      applyLanguage();
+    });
+  }
+  setInterval(tick, 1000);
+  applyLanguage();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+ext {
+    minSdkVersion = 26  // Android 8.0 - Autofill Framework minimum requirement
+    compileSdkVersion = 36
+    targetSdkVersion = 36  // Play: yeni uygulamalar ve güncellemeler 31 Ağustos 2026’dan beri API 36 ister
+    // Capacitor 8'in şablonundan yeni (Kasım 2026); androidx.core compileSdk 36'yla derlenen en yenisi (1.19 compileSdk 37 ve
+    // Android Gradle eklentisi 9 ister, Capacitor 8 eklentinin 8.13 hattıyla derlenir)
+    androidxActivityVersion = '1.13.0'
+    androidxAppCompatVersion = '1.8.0'
+    androidxCoordinatorLayoutVersion = '1.3.0'
+    androidxCoreVersion = '1.18.0'
+    androidxFragmentVersion = '1.9.1'
+    coreSplashScreenVersion = '1.2.0'
+    androidxWebkitVersion = '1.18.0'
+    junitVersion = '4.13.2'
+    androidxJunitVersion = '1.3.0'
+    androidxEspressoCoreVersion = '3.7.0'
+    cordovaAndroidVersion = '14.0.1'
+}

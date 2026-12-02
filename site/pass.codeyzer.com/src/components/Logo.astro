@@ -1,0 +1,37 @@
+---
+/**
+ * Sitenin logosu: uygulama simgesinin DIŞ KARESİZ hali (Codeyzer Screen'in sitesindeki karar, Kasım 2026). İşaret
+ * (ince açık asma kilit, büyüyerek parlayan üç şevron) simgeyle (`public/favicon.svg`, uygulamada
+ * `src/ui/components/Logo.tsx`) birebir aynıdır, yalnız koyu karo düşer ve görünüm kutusu işaretin kendisine kırpılır:
+ * karonun içinde işaret boyun ancak üçte ikisiydi. Kapı: `src/lib/brandMark.test.ts`. Sekme ve ana ekran simgeleri
+ * karolu kalır (açık zeminde de görünsün diye).
+ */
+interface Props {
+  /** İşaretin yüksekliği (px); genişlik oranından, yazının boyu ve aralık bundan gelir (`.logo` › `--logo-h`). */
+  size?: number;
+  /** false: sadece işaret (yazısız). */
+  wordmark?: boolean;
+}
+
+const { size = 32, wordmark = true } = Astro.props;
+// İşaretin sınırı (çizgi kalınlığı dahil): x 15,6–48,4, y 11,1–53,4
+const VIEW_BOX = { x: 15.4, y: 10.9, width: 33.2, height: 42.7 };
+const width = Math.round((size * VIEW_BOX.width) / VIEW_BOX.height);
+---
+
+<span class="logo" style={`--logo-h: ${size}px`}>
+  <svg width={width} height={size} viewBox={`${VIEW_BOX.x} ${VIEW_BOX.y} ${VIEW_BOX.width} ${VIEW_BOX.height}`} aria-hidden="true">
+    <path d="M24 28V20.5a8 8 0 0 1 16 0V28" fill="none" stroke="#ECEEF2" stroke-width="2.8" stroke-linecap="round"></path>
+    <rect x="17" y="28" width="30" height="24" rx="5.5" fill="#1D2127" stroke="#ECEEF2" stroke-width="2.8"></rect>
+    <path d="M24.2 37.5l2.5 2.5-2.5 2.5" fill="none" stroke="#2E6F6A" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"></path>
+    <path d="M29.1 36.5l3.5 3.5-3.5 3.5" fill="none" stroke="#3DB7A8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
+    <path d="M35 35.5l4.5 4.5-4.5 4.5" fill="none" stroke="#5EEAD4" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"></path>
+  </svg>
+  {
+    wordmark && (
+      <span class="logo-word">
+        Codeyzer <span class="logo-pass">Pass</span>
+      </span>
+    )
+  }
+</span>

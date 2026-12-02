@@ -1,0 +1,14 @@
+{
+  "description": "Ortak sürüm dosyasının sözleşmesi (DUYURU_BILDIRIMLERI.md 17): GitHub'daki son sürüme (yayın deposu desktop/package.json › build.publish) surumler.json adıyla eklenen dosya. Mağaza başına yayındaki sürüm; bir mağaza yeni sürümü onaylayınca o satır güncellenip dosya aynı sürüme yeniden yüklenir. Masaüstü kendi listesine (latest-mac.yml vb.) bakar, bu dosyayı okumaz. Dosya yalnız sürüm numarası taşır: bağlantı ve metin yok, 'Güncelle' uygulamanın içindeki sabit mağaza adresini açar. Satırı olmayan mağaza 'henüz yok' sayılır. Android (guncelleme/StoreUpdates.kt) aşağıdaki örneklerle sınanır; iPhone'un (StoreUpdatePlugin.swift) adresini ve satır adını src/__tests__/services/storeUpdateContract.test.ts kaynaktan kilitler.",
+  "url": "https://github.com/turbulence6th/codeyzer-pass/releases/latest/download/surumler.json",
+  "keys": { "appStore": "iPhone ve iPad (App Store, TestFlight)", "googlePlay": "Android, Google Play'den kurulan", "appGallery": "Android, AppGallery'den kurulan" },
+  "example": { "appStore": "4.0.1", "googlePlay": "4.0.1", "appGallery": "4.0.0" },
+  "valid": [
+    { "file": "{\"appStore\":\"4.0.1\",\"googlePlay\":\"4.0.1\",\"appGallery\":\"4.0.0\"}", "found": { "appStore": "4.0.1", "googlePlay": "4.0.1", "appGallery": "4.0.0" } },
+    { "file": "{\"googlePlay\":\"4.0.2\"}", "found": { "googlePlay": "4.0.2" } },
+    { "file": "{\"appStore\":\"4.0.10\",\"masaustu\":\"4.1.0\"}", "found": { "appStore": "4.0.10" } },
+    { "file": "{\"appStore\":\"v4.0.1\",\"googlePlay\":\"4.0.1-beta\",\"appGallery\":4}", "found": {} },
+    { "file": "{\"appStore\":\"4.0.1 \",\"googlePlay\":\"\",\"appGallery\":\"1.2.3.4.5\"}", "found": {} }
+  ],
+  "invalid": ["", "[]", "{", "null", "\"4.0.1\""]
+}
