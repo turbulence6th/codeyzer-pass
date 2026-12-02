@@ -216,7 +216,7 @@ Permissions:
 
 Syncing needs a second device (the Codeyzer Pass Mac app); every other feature works on a single iPhone or iPad. In the app's Settings › Sync, the optional "Sync from anywhere with Google Drive" switch connects the user's own Google Drive (the hidden app data folder only) as a sync mailbox for their non-Apple devices; it is not an account sign-in and no other feature needs it.
 
-The app collects no data, has no analytics or ads and does not talk to any server of ours. To show website icons, it downloads each icon from the saved website itself.
+The app collects no data, has no analytics or ads and does not talk to any server of ours. To show website icons, it downloads each icon from the saved website itself. To check for a new version, it downloads a small version file from GitHub; "Update" opens the app's App Store page.
 ```
 
 ## Yaş derecelendirmesi
@@ -246,3 +246,41 @@ Alan adları Apple'ın `AgeRatingDeclaration` kaynağınınkidir (Kasım 2026). 
 - violenceCartoonOrFantasy: `NONE`
 - violenceRealistic: `NONE`
 - violenceRealisticProlongedGraphicOrSadistic: `NONE`
+
+## TestFlight
+
+Açık test: dış grup "Açık test", herkese açık bağlantıyla (2 Aralık 2026). Bu bölümü mağaza aracı okumaz; metinler App Store Connect › TestFlight › Test bilgileri'nde ve derlemenin "Ne denenmeli" alanındadır (ilk kez API ile yazıldı). Beta App Review'un inceleme notu yukarıdaki "İnceleme notları"dır, iletişim bilgisi App Store'un inceleme bilgisiyle aynıdır. Geri bildirim e-postası support@codeyzer.com; pazarlama adresi `https://pass.codeyzer.com/en/` (Türkçesi `/tr/`), gizlilik `https://pass.codeyzer.com/en/privacy/` (Türkçesi `/tr/gizlilik/`).
+
+### Beta açıklaması: English (`en-US`)
+
+```text
+Codeyzer Pass is a password manager without a server and without accounts. Your vault stays only on your own devices: they sync directly on the same Wi-Fi, and through your own iCloud when they are apart. There is no master password: Face ID or your device passcode unlocks the vault. This open test covers iPhone and iPad.
+```
+
+### Beta açıklaması: Türkçe (`tr`)
+
+```text
+Codeyzer Pass sunucusuz ve hesapsız bir parola yöneticisi. Kasan yalnız kendi cihazlarında durur: cihazların aynı Wi-Fi'da doğrudan, birbirinden uzaktayken kendi iCloud'un üzerinden eşitlenir. Ana parola yoktur; kasayı Face ID ya da cihazının parolası açar. Bu açık test iPhone ve iPad içindir.
+```
+
+### Ne denenmeli: English (`en-US`)
+
+```text
+First open test of Codeyzer Pass 4.0.0. Please try:
+- Creating a vault and adding items (website, username, password).
+- AutoFill in Safari and other apps: Settings › General › AutoFill & Passwords › Codeyzer Pass.
+- Two-step verification codes: in an item, add one by scanning a QR code or pasting a setup key.
+- If you have Codeyzer Pass on another device, pairing and syncing on the same Wi-Fi.
+Send feedback with a TestFlight screenshot or to support@codeyzer.com.
+```
+
+### Ne denenmeli: Türkçe (`tr`)
+
+```text
+Codeyzer Pass 4.0.0'ın ilk açık testi. Şunları denemeni isteriz:
+- Kasa oluşturmak ve kayıt eklemek (site, kullanıcı adı, parola).
+- Safari'de ve uygulamalarda otomatik doldurma: Ayarlar › Genel › Otomatik Doldurma ve Parolalar › Codeyzer Pass.
+- Doğrulama kodları: bir kayıtta QR kod okutarak ya da kurulum anahtarını yapıştırarak ekle.
+- Başka bir cihazında da Codeyzer Pass varsa aynı Wi-Fi'da eşleştirme ve eşitleme.
+Geri bildirimi TestFlight'tan ekran görüntüsüyle ya da support@codeyzer.com'a gönderebilirsin.
+```
