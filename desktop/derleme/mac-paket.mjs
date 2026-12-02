@@ -11,7 +11,7 @@
 // burada ayrıca notarize edip bileti iliştiririz (indirilen DMG açılırken Gatekeeper uyarmasın). Zip'in içindeki uygulama
 // biletini taşır; zip'e dokunulmaz (latest-mac.yml'deki sha512'si değişmez).
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { iconProblems } from './simge.mjs';
@@ -60,8 +60,12 @@ if (notarize && process.env.CZ_GELISTIRME_EKLENTISI === '1') stop('Geliştirme e
 if (notarize && !auth) stop('CZ_NOTARIZE=1 ama notarizasyon kimlik bilgisi yok (APPLE_KEYCHAIN_PROFILE önerilir).');
 console.log(notarize ? 'Notarizasyon açık: uygulama ve DMG Apple\'a gönderilecek.' : 'Notarizasyon kapalı (yerel deneme derlemesi; açmak için CZ_NOTARIZE=1).');
 
-// Adlar sürümden sürüme aynı: önceki derlemenin dosyaları silinir, kalsaydı aşağıdaki "üretilmedi" denetimini geçerdi
-for (const file of [DMG, ZIP, `${ZIP}.blockmap`, CHANNEL]) rmSync(file, { force: true });
+// Adlar sürümden sürüme aynı: önceki derlemenin dosyaları silinir, kalsaydı aşağıdaki "üretilmedi" denetimini geçerdi.
+// Eski, adında sürüm olan çıktılar da (Codeyzer-Pass-4.0.0-arm64.dmg gibi, 2 Aralık 2026'dan önce) gider: klasörden
+// toptan yüklenirse yanlış dosya sürüme girerdi.
+const PAKET = path.dirname(DMG);
+if (existsSync(PAKET)) for (const name of readdirSync(PAKET)) if (name.startsWith('Codeyzer-Pass-')) rmSync(path.join(PAKET, name), { force: true });
+rmSync(CHANNEL, { force: true });
 run(path.join(desktop, 'node_modules', '.bin', 'electron-builder'), ['--mac', '--arm64', '--publish', 'never', `-c.mac.notarize=${notarize}`]);
 
 // Güncellemenin dayandığı imza: Squirrel.Mac yeni sürümü ancak aynı Developer ID ve kimlikle imzalıysa kurar. Uygulama
