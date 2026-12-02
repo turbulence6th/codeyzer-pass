@@ -22,7 +22,7 @@ API'de olmayan ya da kararı sende olan işler:
 - Uygulama kaydını açmak: App Store Connect › Apps › "+" › New App: iOS, ad "Codeyzer Pass", birincil dil, paket kimliği `com.codeyzer.pass`, SKU (ör. `codeyzer-pass`).
 - App Privacy: "Data Not Collected" (`dokumanlar/LISANS_VE_GUVEN.md`: hesap, analitik ve çökme raporu yok). Yeni sürüm denetimi GitHub'dan yalnız bir sürüm dosyası indirir, kimlik göndermez; push yok (`dokumanlar/DUYURU_BILDIRIMLERI.md` 17.6): etiket değişmez.
 - Fiyat ve bulunabilirlik, içerik hakları beyanı.
-- Derlemenin yüklenmesi, şifreleme beyanı ve incelemeye gönderme (bu araç henüz yapmıyor).
+- Derlemenin yüklenmesi ve incelemeye gönderme (bu araç henüz yapmıyor). Şifreleme beyanı `Info.plist`'te (`ITSAppUsesNonExemptEncryption = NO`, `dokumanlar/IOS_UYGULAMASI.md` 8.4).
 - İnceleme iletişim bilgisi depoya girmez (depo açılacak, bölüm 15). `npm run magaza -- iletisim app-store …` bu bilgisayara yazar, araç oradan gönderir; ya da App Store Connect'te bir kez elle girilir.
 
 ## Ayarlar
