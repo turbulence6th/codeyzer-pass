@@ -107,31 +107,46 @@ export const tr: SiteContent = {
     },
     platforms: {
       title: 'Hangi cihazlarda çalışır?',
-      lead: 'Telefona ve tablete kendi mağazasından, bilgisayara GitHub’daki sürüm sayfasından kurulur.',
-      items: [
-        { icon: 'telefon', name: 'iPhone ve iPad', detail: 'iOS ve iPadOS 17 ve sonrası', links: [{ label: 'App Store', href: '{appStore}' }] },
+      lead: 'Telefona ve tablete kendi mağazasından, bilgisayara indirdiğin kurulum dosyasıyla kurulur.',
+      groups: [
         {
-          icon: 'telefon',
-          name: 'Android',
-          detail: 'Android 8 ve sonrası',
-          links: [
-            { label: 'Google Play', href: '{googlePlay}' },
-            { label: 'AppGallery', href: '{appGallery}' },
+          title: 'Telefon ve tablet',
+          items: [
+            { icon: 'telefon', name: 'iPhone ve iPad', detail: 'iOS ve iPadOS 17 ve sonrası', links: [{ label: 'App Store', href: '{appStore}' }] },
+            {
+              icon: 'telefon',
+              name: 'Android',
+              detail: 'Android 8 ve sonrası',
+              links: [
+                { label: 'Google Play', href: '{googlePlay}' },
+                { label: 'AppGallery', href: '{appGallery}' },
+              ],
+            },
           ],
         },
-        { icon: 'dizustu', name: 'Mac', detail: 'macOS 13 ve sonrası, Apple çipli Mac’ler', links: [{ label: 'GitHub’dan indir', href: '{desktopReleases}' }] },
-        { icon: 'dizustu', name: 'Windows', detail: 'Windows 10 ve 11 (x64)', links: [{ label: 'GitHub’dan indir', href: '{desktopReleases}' }] },
         {
-          icon: 'dizustu',
-          name: 'Linux',
-          detail: 'x64, .deb ve .rpm; systemd 252 ve sonrası, Ubuntu’da ve Fedora’da denendi',
-          links: [{ label: 'GitHub’dan indir', href: '{desktopReleases}' }],
+          title: 'Bilgisayar',
+          items: [
+            { icon: 'dizustu', name: 'Mac', detail: 'macOS 13 ve sonrası, Apple çipli Mac’ler', links: [{ label: 'İndir', href: '{desktopReleases}' }] },
+            { icon: 'dizustu', name: 'Windows', detail: 'Windows 10 ve 11 (x64)', links: [{ label: 'İndir', href: '{desktopReleases}' }] },
+            {
+              icon: 'dizustu',
+              name: 'Linux',
+              detail: 'x64, .deb ve .rpm; systemd 252 ve sonrası, Ubuntu’da ve Fedora’da denendi',
+              links: [{ label: 'İndir', href: '{desktopReleases}' }],
+            },
+          ],
         },
         {
-          icon: 'tarayici',
-          name: 'Chrome eklentisi',
-          detail: 'Mac’te ve Windows’ta Chrome, Edge, Brave ve Opera; bilgisayardaki uygulamayla çalışır',
-          links: [{ label: 'Chrome Web Store', href: '{chromeWebStore}' }],
+          title: 'Tarayıcı eklentisi',
+          items: [
+            {
+              icon: 'tarayici',
+              name: 'Chrome eklentisi',
+              detail: 'Mac’te ve Windows’ta Chrome, Edge, Brave ve Opera; bilgisayardaki uygulamayla çalışır',
+              links: [{ label: 'Chrome Web Store', href: '{chromeWebStore}' }],
+            },
+          ],
         },
       ],
       link: { page: 'features', text: 'Hangi cihazda ne var: bütün özellikler' },

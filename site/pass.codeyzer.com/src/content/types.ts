@@ -175,7 +175,8 @@ export interface HomeContent {
   platforms: {
     title: string;
     lead: string;
-    items: Array<{ icon: IconName; name: string; detail: string; links: DownloadLink[] }>;
+    /** Telefon ve tablet, bilgisayar, tarayıcı eklentisi sırasıyla; her grup başlığıyla. */
+    groups: Array<{ title: string; items: Array<{ icon: IconName; name: string; detail: string; links: DownloadLink[] }> }>;
     link: PageLink;
   };
   /** Kısa SSS: SSS sayfasındaki soruların kimlikleri (metin tek yerde). */

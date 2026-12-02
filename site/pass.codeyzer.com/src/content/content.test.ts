@@ -218,11 +218,14 @@ describe('site içeriği', () => {
         expect(Object.keys(content.home)).toEqual(['meta', 'hero', 'why', 'safety', 'start', 'platforms', 'faq']);
         expect(content.home.why.items).toHaveLength(3);
         const downloads = DOWNLOAD_TOKENS.map((token) => `{${token}}`);
-        for (const item of content.home.platforms.items) {
+        const items = content.home.platforms.groups.flatMap((group) => group.items);
+        for (const item of items) {
           expect(item.links.length, item.name).toBeGreaterThan(0);
           for (const link of item.links) expect(downloads, `${item.name}: ${link.href}`).toContain(link.href);
         }
-        expect(content.home.platforms.items).toHaveLength(6);
+        // Üç grup: telefon ve tablet (2), bilgisayar (3), tarayıcı eklentisi (1); bu bölüm GitHub'ın adını anmaz (12.2)
+        expect(content.home.platforms.groups.map((group) => group.items.length)).toEqual([2, 3, 1]);
+        expect(JSON.stringify(content.home.platforms)).not.toContain('GitHub');
       });
 
       it('SSS: soru kimlikleri tekil; ana sayfanın kısa SSS’sindeki sorular SSS sayfasında', () => {

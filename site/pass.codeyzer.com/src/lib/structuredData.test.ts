@@ -36,7 +36,9 @@ describe('yapılandırılmış veri', () => {
 
   it('gereksinimler ana sayfanın platform listesiyle aynı sürümleri söyler (kayma kilidi)', () => {
     for (const locale of LOCALES) {
-      const [iphone, android, mac, windows, linux] = getContent(locale).home.platforms.items.map((item) => item.detail);
+      const [iphone, android, mac, windows, linux] = getContent(locale)
+        .home.platforms.groups.flatMap((group) => group.items)
+        .map((item) => item.detail);
       expect(iphone).toContain('17');
       expect(android).toContain('8');
       expect(mac).toContain('13');

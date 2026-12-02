@@ -1043,7 +1043,20 @@ a.lang-opt:focus-visible {
   }
 }
 
-/* Platformlar ve indirme */
+/* Platformlar ve indirme: üç grup (telefon ve tablet, bilgisayar, tarayıcı eklentisi), kartlar her grupta aynı genişlikte */
+
+.availability-group + .availability-group {
+  margin-top: 40px;
+}
+
+.availability-group-title {
+  margin-bottom: 14px;
+  color: var(--subtle);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
 
 .availability-grid {
   display: grid;
@@ -1061,7 +1074,7 @@ a.lang-opt:focus-visible {
   background: linear-gradient(180deg, var(--surface-raised), var(--surface));
 }
 
-.availability h3 {
+.availability h4 {
   margin-top: 18px;
   font-size: 20px;
   letter-spacing: -0.02em;

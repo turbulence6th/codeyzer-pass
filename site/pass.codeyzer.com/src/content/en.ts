@@ -107,31 +107,46 @@ export const en: SiteContent = {
     },
     platforms: {
       title: 'Which devices does it run on?',
-      lead: 'Phones and tablets get it from their own store, computers from the release page on GitHub.',
-      items: [
-        { icon: 'telefon', name: 'iPhone and iPad', detail: 'iOS and iPadOS 17 or later', links: [{ label: 'App Store', href: '{appStore}' }] },
+      lead: 'On phones and tablets, install it from their own store; on computers, with an installer you download.',
+      groups: [
         {
-          icon: 'telefon',
-          name: 'Android',
-          detail: 'Android 8 or later',
-          links: [
-            { label: 'Google Play', href: '{googlePlay}' },
-            { label: 'AppGallery', href: '{appGallery}' },
+          title: 'Phone and tablet',
+          items: [
+            { icon: 'telefon', name: 'iPhone and iPad', detail: 'iOS and iPadOS 17 or later', links: [{ label: 'App Store', href: '{appStore}' }] },
+            {
+              icon: 'telefon',
+              name: 'Android',
+              detail: 'Android 8 or later',
+              links: [
+                { label: 'Google Play', href: '{googlePlay}' },
+                { label: 'AppGallery', href: '{appGallery}' },
+              ],
+            },
           ],
         },
-        { icon: 'dizustu', name: 'Mac', detail: 'macOS 13 or later, Macs with Apple silicon', links: [{ label: 'Download from GitHub', href: '{desktopReleases}' }] },
-        { icon: 'dizustu', name: 'Windows', detail: 'Windows 10 and 11 (x64)', links: [{ label: 'Download from GitHub', href: '{desktopReleases}' }] },
         {
-          icon: 'dizustu',
-          name: 'Linux',
-          detail: 'x64, .deb and .rpm; systemd 252 or later, tested on Ubuntu and Fedora',
-          links: [{ label: 'Download from GitHub', href: '{desktopReleases}' }],
+          title: 'Computer',
+          items: [
+            { icon: 'dizustu', name: 'Mac', detail: 'macOS 13 or later, Macs with Apple silicon', links: [{ label: 'Download', href: '{desktopReleases}' }] },
+            { icon: 'dizustu', name: 'Windows', detail: 'Windows 10 and 11 (x64)', links: [{ label: 'Download', href: '{desktopReleases}' }] },
+            {
+              icon: 'dizustu',
+              name: 'Linux',
+              detail: 'x64, .deb and .rpm; systemd 252 or later, tested on Ubuntu and Fedora',
+              links: [{ label: 'Download', href: '{desktopReleases}' }],
+            },
+          ],
         },
         {
-          icon: 'tarayici',
-          name: 'Chrome extension',
-          detail: 'Chrome, Edge, Brave and Opera on Mac and Windows; works with the app on your computer',
-          links: [{ label: 'Chrome Web Store', href: '{chromeWebStore}' }],
+          title: 'Browser extension',
+          items: [
+            {
+              icon: 'tarayici',
+              name: 'Chrome extension',
+              detail: 'Chrome, Edge, Brave and Opera on Mac and Windows; works with the app on your computer',
+              links: [{ label: 'Chrome Web Store', href: '{chromeWebStore}' }],
+            },
+          ],
         },
       ],
       link: { page: 'features', text: 'What works on each device: all features' },

@@ -37,7 +37,7 @@ export function llmsIndex(): string {
   const c = getContent(LANG);
   const out: string[] = ['# Codeyzer Pass', '', `> ${c.home.meta.description}`, ''];
   out.push(c.home.platforms.title, '', c.home.platforms.lead, '');
-  for (const item of c.home.platforms.items) {
+  for (const item of c.home.platforms.groups.flatMap((group) => group.items)) {
     out.push(`- ${item.name}: ${item.detail}. ${item.links.map((link) => `[${link.label}](${link.href})`).join(', ')}`);
   }
 
