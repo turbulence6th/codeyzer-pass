@@ -1100,7 +1100,7 @@ export const tr: SiteContent = {
         {
           status: 'partial',
           threat: 'Bilgisayarında senin hesabınla çalışan zararlı program',
-          detail: 'Mac’te, Windows’ta ve Linux’ta kasanın anahtarını sorusuz alamaz. Chrome eklentisinin eşleşme anahtarını okusa da onunla doğrudan parola isteyemez: uygulama yalnız kendi imzalı köprü programımızla konuşur, köprü de yalnız imzalı bir tarayıcı başlatınca çalışır (macOS 14 ve sonrasında bunu işletim sistemi de denetler). Ama bir tarayıcıyı kendi denetiminde çalıştırarak bu engeli aşabilir; Windows’ta köprüyü başlatan süreci taklit edebilir ve kendi adına bir Windows Hello penceresi açtırabilir; uygulamanın belleğini doğrudan okuyamaz, değiştiremez, ama uygulamanın açılışını bekleyip ilk anda araya girebilir, pencerelerine kendi kodunu yükletebilir ya da uygulamanın dosyalarını değiştirip bir sonraki açılışı bekleyebilir. Linux’ta kasanın doğrulama penceresini açtırabilir (metnini değiştiremez); kasa açıkken uygulamanın belleğini okuyamaz, çünkü uygulamanın süreçleri bellek okumasına kapalıdır. Ama uygulamanın bir sonraki açılışına karışabilir (örneğin onu kendi kısayoluyla açtırarak); o açılışta bu koruma da kalkar. Kasa açıkken bellekte kayıtların yalnız liste bilgisi durur, parola yalnız kullanıldığı an çözülür; ama belleği okuyabilen o anı da görebilir.',
+          detail: 'Mac’te, Windows’ta ve Linux’ta kasanın anahtarını sorusuz alamaz. Chrome eklentisinin eşleşme anahtarını okusa da onunla doğrudan parola isteyemez: uygulama yalnız kendi imzalı köprü programımızla konuşur, köprü de yalnız imzalı bir tarayıcı başlatınca çalışır (macOS 14 ve sonrasında bunu işletim sistemi de denetler). Ama bir tarayıcıyı kendi denetiminde çalıştırarak bu engeli aşabilir; Windows’ta köprüyü başlatan süreci taklit edebilir ve kendi adına bir Windows Hello penceresi açtırabilir; uygulamanın belleğini doğrudan okuyamaz, değiştiremez, ama uygulamanın açılışını bekleyip ilk anda araya girebilir, pencerelerine kendi kodunu yükletebilir ya da uygulamanın değiştirilmiş bir kopyasını kendi kısayoluyla açtırabilir (kurulu uygulamanın dosyaları Program Files’ta, onları yönetici yetkisi olmadan değiştiremez). Linux’ta kasanın doğrulama penceresini açtırabilir (metnini değiştiremez); kasa açıkken uygulamanın belleğini okuyamaz, çünkü uygulamanın süreçleri bellek okumasına kapalıdır. Ama uygulamanın bir sonraki açılışına karışabilir (örneğin onu kendi kısayoluyla açtırarak); o açılışta bu koruma da kalkar. Kasa açıkken bellekte kayıtların yalnız liste bilgisi durur, parola yalnız kullanıldığı an çözülür; ama belleği okuyabilen o anı da görebilir.',
         },
         {
           status: 'partial',
@@ -1374,8 +1374,8 @@ export const tr: SiteContent = {
                 'Kasanın kilidini açmak için. Doğrulamayı işletim sistemi yapar; biyometrik verin uygulamaya verilmez.',
               ],
               [
-                'Yönetici yetkisi (Linux’ta güncellemeyi kurarken)',
-                'Güncelleme paketini sistemin paket yöneticisi kurar; bunun için masaüstünün parola penceresi (polkit) yönetici yetkisi ister. Parolayı sistem sorar, uygulama görmez.',
+                'Yönetici yetkisi (Windows’ta kurulum ve güncellemeler, Linux’ta güncellemeler)',
+                'Windows’ta uygulama Program Files’a kurulur: kurulum ve her güncelleme Kullanıcı Hesabı Denetimi penceresiyle yönetici onayı ister. Linux’ta güncelleme paketini sistemin paket yöneticisi kurar; bunun için masaüstünün parola penceresi (polkit) yönetici yetkisi ister. Onayı ve parolayı sistem sorar, uygulama parolayı görmez.',
               ],
               [
                 'iCloud ve arka planda yenileme',

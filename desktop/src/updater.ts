@@ -174,7 +174,8 @@ function realDriver(repo: ReleaseRepo, currentVersion: string, report: (error: u
   const updater: AppUpdater | VerifiedLinuxUpdater | null =
     process.platform === 'darwin' ? new MacUpdater() : process.platform === 'win32' ? new NsisUpdater() : linuxType ? verifiedLinuxUpdater(linuxType, gate) : null;
   if (!channelFile || !updater) return null;
-  // İndirme yalnız kullanıcı "İndir"e basınca; indirilen güncelleme "Yeniden başlat"la ya da çıkışta kurulur
+  // İndirme yalnız kullanıcı "İndir"e basınca; indirilen güncelleme "Yeniden başlat"la ya da çıkışta kurulur. Windows'ta
+  // uygulama Program Files'ta olduğundan ikisi de yönetici onayı (UAC) ister (MASAUSTU_WINDOWS.md 7.9)
   updater.autoDownload = false;
   updater.autoInstallOnAppQuit = true;
   updater.allowPrerelease = false;
@@ -282,7 +283,12 @@ function realDriver(repo: ReleaseRepo, currentVersion: string, report: (error: u
         return;
       }
       quit();
-      updater.quitAndInstall(false, true);
+      // Windows: kurulum sessiz (sihirbaz görünmez) ve bitince uygulamayı kullanıcı olarak yeniden açar (`/S --force-run`).
+      // Kurulum bilgisayar geneline olduğundan güncelleme listesi yönetici ister (`isAdminRightsRequired`, nsis.packElevateHelper):
+      // kurucuyu paketteki elevate.exe başlatır, Windows onay sorar. Onay verilmezse uygulama kapanmış kalır, güncelleme
+      // kurulmaz. Sessiz olmasaydı sihirbaz bitiş sayfasında kalır, uygulama "Son"a basılana kadar açılmazdı. Mac bu
+      // bayrakları yok sayar (Squirrel.Mac).
+      updater.quitAndInstall(true, true);
     },
     readNotes: async (tag, file) => {
       try {

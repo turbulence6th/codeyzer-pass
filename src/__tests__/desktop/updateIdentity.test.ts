@@ -55,6 +55,15 @@ describe('güncellemede değişmemesi gerekenler', () => {
     expect(build.win.verifyUpdateCodeSignature).not.toBe(false);
   });
 
+  it("Windows: Program Files'a, bilgisayar geneline kurulur; güncelleme yönetici onayıyla ve sessiz kurulur (MASAUSTU_WINDOWS.md 7.9)", () => {
+    expect(build.nsis).toMatchObject({ oneClick: false, perMachine: true, allowToChangeInstallationDirectory: false, runAfterFinish: true });
+    // Güncelleme listesine isAdminRightsRequired yalnız bununla yazılır (app-builder-lib NsisTarget): güncelleyici kurucuyu
+    // doğrudan elevate.exe ile başlatır; yazılmasaydı önce yükseltmeden dener, hata gelene kadar uygulama kapanmış olabilirdi
+    expect(build.nsis.packElevateHelper).toBe(true);
+    // Sessiz ve sonra aç: yardımlı kurulumun sihirbazı bitiş sayfasında beklemez, uygulama kullanıcı olarak yeniden açılır
+    expect(read('desktop/src/updater.ts')).toContain('updater.quitAndInstall(true, true)');
+  });
+
   it('dosya adları GitHub\'ın kabul ettiği karakterlerle (güncelleme listesindeki adla yüklenen dosya aynı olsun)', () => {
     for (const pattern of [build.mac.artifactName, build.nsis.artifactName, build.deb.artifactName, build.rpm.artifactName]) {
       expect(pattern.replace(/\$\{\w+\}/g, 'x')).toMatch(/^[0-9A-Za-z._-]+$/);

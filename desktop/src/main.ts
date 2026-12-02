@@ -60,6 +60,7 @@ import type { SystemAuth } from './systemAuth';
 import type { UpdateController } from './updateController';
 import { menuCheckOutcome } from './updateFlow';
 import { createUpdater, mockUpdateMode } from './updater';
+import { repairLoginItem } from './windows/loginItem';
 import { MemoryGuard } from './windows/memoryGuard';
 import { windowsHello } from './windows/windowsHello';
 
@@ -422,7 +423,9 @@ function start(): void {
   powerMonitor.on('suspend', requestLock);
   if (!profile) {
     registerDeepLink();
-    void applyLoginItemDefault();
+    void applyLoginItemDefault()
+      .then(repairLoginItemPath)
+      .catch((error) => console.error('[giriş]', error));
   }
   // Kasa arayüzde yaşar: pencere girişte gizli açılsa da arayüz yüklenir ki eklenti kilidi açtırabilsin
   const startHidden = process.argv.includes(HIDDEN_START_FLAG) || (mac && app.getLoginItemSettings().wasOpenedAtLogin);
@@ -656,6 +659,17 @@ async function applyLoginItemDefault(): Promise<void> {
   } catch {
     setLoginItem(true);
     await fs.writeFile(marker, JSON.stringify({ giristeBaslatAyarlandi: true }));
+  }
+}
+
+/**
+ * Windows: girişte başlatma kaydı başka bir yolu gösteriyorsa bu kopyaya çevrilir (4.0.2'de kurulum Program Files'a
+ * taşındı; windows/loginItem.ts). Kaydın adı Electron'un varsayılan uygulama kimliğidir: `electron.app.<ürün adı>`.
+ */
+async function repairLoginItemPath(): Promise<void> {
+  if (process.platform !== 'win32' || !loginItemSupported() || app.getLoginItemSettings(LOGIN_ITEM).openAtLogin) return;
+  if (await repairLoginItem(`electron.app.${app.getName()}`, process.execPath, LOGIN_ITEM.args)) {
+    console.log('[giriş] başlatma kaydı bu kopyaya çevrildi');
   }
 }
 
