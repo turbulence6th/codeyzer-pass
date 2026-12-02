@@ -1,14 +1,8 @@
-## Codeyzer Pass v4.0.0
+## Codeyzer Pass v4.0.1
 
 <!-- summary -->
-- Kasan yalnız senin cihazlarında: sunucu ve ana parola yok.
-- Aynı ağda doğrudan, evden uzaktayken iCloud ya da Google Drive üzerinden uçtan uca şifreli eşitleme.
-- Mac, Windows ve Linux uygulaması güncellemeleri GitHub'dan alır ve imzasını doğrular.
+- Mac: kurulum penceresi artık uygulamayı Uygulamalar klasörüne sürüklemeyi gösteriyor.
+- Windows'ta ve Linux'ta değişiklik yok; bu sürüm güncellemelerin sorunsuz kurulduğunu da doğruluyor.
 <!-- /summary -->
 
-Codeyzer Pass'in ilk sürümü: iPhone, iPad, Android, Mac, Windows, Linux ve Chrome eklentisi.
-
-- Parolalar, iki adımlı doğrulama kodları ve iPhone'da geçiş anahtarları tek kasada; kilidi cihazının kendi doğrulaması açar.
-- Yeni cihaz QR koduyla katılır; iki ekranda aynı güvenlik kodu onaylanır.
-- Parolayla şifreli yedek dosyası ve geri yükleme.
-- Güncelleme yalnız sen "İndir" deyince iner; Ayarlar › Hakkında'dan elle de denetlenir, kendiliğinden denetim kapatılabilir.
+- Mac: disk görüntüsü, Codeyzer Pass adı ve uygulamadan Uygulamalar klasörüne uzanan oklarla koyu bir pencerede açılıyor. Simgelerin altındaki adlar açık ve koyu görünümde okunuyor.

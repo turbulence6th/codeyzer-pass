@@ -1,14 +1,8 @@
-## Codeyzer Pass v4.0.0
+## Codeyzer Pass v4.0.1
 
 <!-- summary -->
-- Your vault stays only on your devices: no server and no master password.
-- End-to-end encrypted sync, directly on the same network and through iCloud or Google Drive when you're away.
-- The Mac, Windows and Linux apps get updates from GitHub and verify their signature.
+- Mac: the installer window now shows how to drag the app into Applications.
+- No changes on Windows and Linux; this release also confirms that updates install smoothly.
 <!-- /summary -->
 
-The first release of Codeyzer Pass: iPhone, iPad, Android, Mac, Windows, Linux and the Chrome extension.
-
-- Passwords, two-step verification codes and, on iPhone, passkeys in one vault; your device's own sign-in unlocks it.
-- A new device joins with a QR code; the same security code is confirmed on both screens.
-- Password-encrypted backup file and restore.
-- An update downloads only when you choose "Download"; you can also check in Settings › About, and automatic checking can be turned off.
+- Mac: the disk image opens on a dark window with the Codeyzer Pass name and arrows pointing from the app to the Applications folder. The labels under the icons stay readable in both light and dark appearance.

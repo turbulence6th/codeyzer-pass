@@ -1,7 +1,7 @@
 {
   "name": "codeyzer-pass-desktop",
   "productName": "Codeyzer Pass",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "private": true,
   "description": "Codeyzer Pass masaüstü uygulaması (Electron). Arayüz olarak kök projenin dist/ derlemesini yükler.",
   "author": "Codeyzer",
