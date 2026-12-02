@@ -136,7 +136,26 @@
     "dmg": {
       "title": "Codeyzer Pass ${version}",
       "icon": "mac/icon.icns",
-      "writeUpdateInfo": false
+      "writeUpdateInfo": false,
+      "background": "mac/dmg-arka-plan.png",
+      "window": {
+        "width": 660,
+        "height": 420
+      },
+      "iconSize": 100,
+      "contents": [
+        {
+          "x": 160,
+          "y": 230,
+          "type": "file"
+        },
+        {
+          "x": 500,
+          "y": 230,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
     },
     "win": {
       "target": [

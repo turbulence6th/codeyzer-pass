@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Mac kurulum DMG'sinin pencere arka planı, 660x420 (MASAUSTU_UYGULAMASI.md 7.7). desktop/package.json › build.dmg
+     ile aynı düzen: uygulama simgesi (160,230), Uygulamalar kısayolu (500,230), simge 100 px. Ortadaki üç ok,
+     uygulamayı Uygulamalar'a sürüklemeyi gösterir: soldan sağa büyüyüp belirginleşir (Pass'in işaretindeki
+     büyüyen oklar, scripts/simge-isareti.mjs). Düzen Codeyzer Screen'in DMG'sinden (assets/icon/dmg-background.svg).
+
+     Dil metni yok: macOS DMG'nin arka planını kullanıcının diline göre değiştiremez, tek resim gösterir. Tek yazı
+     marka adıdır (çevrilmez); sürükleme yönünü oklar anlatır.
+
+     Zemin koyu, uygulamanın kendi renkleriyle (kullanıcının isteği, 2 Aralık 2026; scripts/simge-isareti.mjs › GROUND,
+     TILE). Finder simge adlarını zemine göre değil Mac'in görünümüne göre renklendirir: koyu görünümde beyaz (okunur),
+     açık görünümde siyah (koyu zeminde zor okunur; Screen bu yüzden açık zemin seçmişti).
+     Kelime işareti uygulamadaki gibi (src/ui/components/Logo.tsx › Wordmark): Manrope, "Codeyzer" 700, "Pass" 800,
+     koyu zeminde uygulamanın açık yeşiliyle (#5EEAD4, tokens.ts › primaryText). Çizim: node desktop/derleme/dmg-arka-plan.mjs (Manrope'u
+     public/fonts'tan yükler; bu bilgisayarda kurulu olmasa da aynı çıkar). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 420" width="660" height="420">
+  <defs>
+    <linearGradient id="zemin" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#151A1E"/>
+      <stop offset="100%" stop-color="#0E1013"/>
+    </linearGradient>
+    <radialGradient id="parilti" cx="50%" cy="52%" r="42%">
+      <stop offset="0%" stop-color="#0F3330" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#0F3330" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ok" gradientUnits="userSpaceOnUse" x1="289" y1="198" x2="371" y2="262">
+      <stop offset="0" stop-color="#2E6F6A"/>
+      <stop offset="1" stop-color="#5EEAD4"/>
+    </linearGradient>
+    <filter id="golge" x="-20%" y="-40%" width="140%" height="180%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="2.2"/>
+      <feOffset dx="0" dy="2" result="kayik"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+      <feMerge>
+        <feMergeNode/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="660" height="420" fill="url(#zemin)"/>
+  <rect width="660" height="420" fill="url(#parilti)"/>
+
+  <!-- Simge adlarının zemini: Finder adları Mac'in görünümüne göre siyah ya da beyaz yazar, koyu zeminde açık görünümün
+       siyahı okunmazdı. Orta ton (#5F7A77, göreli parlaklık ~0,18) ikisine de ~4,5:1 karşıtlık verir. Yerler ölçüldü
+       (2 Aralık 2026, Retina ekran görüntüsünden): uygulamanın adı simge merkezinden 62 nokta, Uygulamalar kısayolunun
+       adı 68 nokta aşağıda ortalanıyor (Finder kısayolun adını rozeti yüzünden daha aşağı koyuyor). Zeminler 24 nokta:
+       macOS sürümleri arasındaki bir iki noktalık oynama içinde kalır. -->
+  <rect x="98" y="280" width="124" height="24" rx="12" fill="#5F7A77"/>
+  <rect x="438" y="286" width="124" height="24" rx="12" fill="#5F7A77"/>
+
+  <text x="330" y="86" text-anchor="middle" font-family="Manrope, -apple-system, system-ui, sans-serif" font-size="30" letter-spacing="-0.6"><tspan fill="#ECEEF2" font-weight="700">Codeyzer</tspan><tspan fill="#5EEAD4" font-weight="800" dx="8">Pass</tspan></text>
+
+  <g fill="none" stroke="url(#ok)" stroke-linecap="round" stroke-linejoin="round" filter="url(#golge)">
+    <path d="M289.4 212.6 L306.8 230 L289.4 247.4" stroke-width="8.7" opacity="0.55"/>
+    <path d="M314.0 205.35 L337.25 230 L314.0 254.65" stroke-width="10.15" opacity="0.8"/>
+    <path d="M340.15 198.1 L370.6 230 L340.15 261.9" stroke-width="12.3" opacity="1.0"/>
+  </g>
+</svg>
