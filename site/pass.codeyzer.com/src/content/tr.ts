@@ -142,7 +142,7 @@ export const tr: SiteContent = {
             {
               icon: 'dizustu',
               name: 'Linux',
-              detail: 'x64, .deb ve .rpm; systemd 252 ve sonrası, Ubuntu’da ve Fedora’da denendi',
+              detail: 'Ubuntu 24.04, Debian 12, Fedora 40 ve sonraki sürümler (x64)',
               links: [
                 { label: '.deb', href: '{desktopLinuxDeb}', ariaLabel: 'Linux için .deb dosyasını indir' },
                 { label: '.rpm', href: '{desktopLinuxRpm}', ariaLabel: 'Linux için .rpm dosyasını indir' },
@@ -428,7 +428,7 @@ export const tr: SiteContent = {
           {
             id: 'devices',
             q: 'Hangi cihazlarda çalışır?',
-            a: 'iPhone ve iPad (iOS ve iPadOS 17 ve sonrası), Android (8 ve sonrası), Mac (macOS 13 ve sonrası, Apple silikon işlemcili), Windows 10 ve 11 (x64) ve Linux (x64, .deb ve .rpm; systemd 252 ve sonrası). Chrome eklentisi Mac’te ve Windows’ta Chrome, Edge, Brave ve Opera’da çalışır; Linux’ta henüz yok. Hangi cihazda ne olduğu [özellikler sayfasında]({featuresPath}).',
+            a: 'iPhone ve iPad (iOS ve iPadOS 17 ve sonrası), Android (8 ve sonrası), Mac (macOS 13 ve sonrası, Apple silikon işlemcili), Windows 10 ve 11 (x64) ve Linux (Ubuntu 24.04, Debian 12, Fedora 40 ve sonraki sürümler; x64, .deb ve .rpm). Chrome eklentisi Mac’te ve Windows’ta Chrome, Edge, Brave ve Opera’da çalışır; Linux’ta henüz yok. Hangi cihazda ne olduğu [özellikler sayfasında]({featuresPath}).',
           },
           {
             id: 'account',

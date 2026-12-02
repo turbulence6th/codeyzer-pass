@@ -24,7 +24,7 @@ export const PRODUCT_NAME = 'Codeyzer Pass';
 /** İşletim sistemleri ve en düşük sürümler: ana sayfanın platform listesinin dilden bağımsız özeti (kayma kilidi testte). */
 export const OPERATING_SYSTEMS = 'iOS, iPadOS, Android, macOS, Windows, Linux';
 export const SOFTWARE_REQUIREMENTS =
-  'iOS 17+ · iPadOS 17+ · Android 8+ · macOS 13+ (Apple silicon) · Windows 10, 11 (x64) · Linux (x64, systemd 252+)';
+  'iOS 17+ · iPadOS 17+ · Android 8+ · macOS 13+ (Apple silicon) · Windows 10, 11 (x64) · Linux (x64; Ubuntu 24.04+, Debian 12+, Fedora 40+)';
 
 /** Ürünün indirildiği yerler: mağazalar ve masaüstünün en son kurulum dosyaları (Mac, Windows, Linux'un deb'i ve rpm'i). */
 export const DOWNLOAD_URLS: readonly string[] = [

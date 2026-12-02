@@ -49,9 +49,9 @@ describe('yapılandırılmış veri', () => {
       expect(mac).toContain('Apple');
       expect(windows).toContain('x64');
       expect(linux).toContain('x64');
-      expect(linux).toContain('252');
+      for (const distro of ['Ubuntu 24.04', 'Debian 12', 'Fedora 40']) expect(linux).toContain(distro);
     }
-    for (const part of ['iOS 17+', 'iPadOS 17+', 'Android 8+', 'macOS 13+ (Apple silicon)', 'Windows 10, 11 (x64)', 'Linux (x64, systemd 252+)']) {
+    for (const part of ['iOS 17+', 'iPadOS 17+', 'Android 8+', 'macOS 13+ (Apple silicon)', 'Windows 10, 11 (x64)', 'Linux (x64; Ubuntu 24.04+, Debian 12+, Fedora 40+)']) {
       expect(SOFTWARE_REQUIREMENTS).toContain(part);
     }
   });

@@ -22,7 +22,7 @@ Website: [pass.codeyzer.com](https://pass.codeyzer.com) · [Privacy policy](http
 | Android | Android 8 and later | Strong biometrics (such as a fingerprint) or the screen lock |
 | Mac | macOS 13 and later, Mac with Apple silicon | Touch ID, Apple Watch or the Mac's password |
 | Windows | Windows 10 and 11 (x64) | Windows Hello: face, fingerprint or PIN |
-| Linux | x64, `.deb` and `.rpm` (tested on Ubuntu 26.04 and Fedora 44) | The desktop's authentication dialog (polkit): your account password, or a fingerprint if set up |
+| Linux | x64, `.deb` and `.rpm`; Ubuntu 24.04, Debian 12, Fedora 40 or later (tested on Ubuntu 26.04 and Fedora 44) | The desktop's authentication dialog (polkit): your account password, or a fingerprint if set up |
 | Chrome extension | Chrome, Edge, Brave and Opera; on Mac and Windows | The vault is in the app on the computer, which unlocks it |
 
 The app is available in Turkish and English.
@@ -387,7 +387,7 @@ Tanıtım: [pass.codeyzer.com](https://pass.codeyzer.com) · [Gizlilik politikas
 | Android | Android 8 ve sonrası | Güçlü biyometri (parmak izi gibi) ya da ekran kilidi |
 | Mac | macOS 13 ve sonrası, Apple silikon işlemcili Mac | Touch ID, Apple Watch ya da Mac'in parolası |
 | Windows | Windows 10 ve 11 (x64) | Windows Hello: yüz, parmak izi ya da PIN |
-| Linux | x64, `.deb` ve `.rpm` (Ubuntu 26.04 ve Fedora 44'te denendi) | Masaüstünün yetki penceresi (polkit): hesabının parolası, kuruluysa parmak izi |
+| Linux | x64, `.deb` ve `.rpm`; Ubuntu 24.04, Debian 12, Fedora 40 ve sonraki sürümler (Ubuntu 26.04 ve Fedora 44'te denendi) | Masaüstünün yetki penceresi (polkit): hesabının parolası, kuruluysa parmak izi |
 | Chrome eklentisi | Chrome, Edge, Brave ve Opera; Mac'te ve Windows'ta | Kasa bilgisayardaki uygulamadadır, kilidini o açar |
 
 Arayüz Türkçe ve İngilizce.

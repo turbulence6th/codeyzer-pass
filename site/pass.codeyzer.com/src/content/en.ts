@@ -142,7 +142,7 @@ export const en: SiteContent = {
             {
               icon: 'dizustu',
               name: 'Linux',
-              detail: 'x64, .deb and .rpm; systemd 252 or later, tested on Ubuntu and Fedora',
+              detail: 'Ubuntu 24.04, Debian 12, Fedora 40 and later (x64)',
               links: [
                 { label: '.deb', href: '{desktopLinuxDeb}', ariaLabel: 'Download the .deb for Linux' },
                 { label: '.rpm', href: '{desktopLinuxRpm}', ariaLabel: 'Download the .rpm for Linux' },
@@ -428,7 +428,7 @@ export const en: SiteContent = {
           {
             id: 'devices',
             q: 'Which devices does it run on?',
-            a: 'iPhone and iPad (iOS and iPadOS 17 or later), Android (8 or later), Mac (macOS 13 or later, Apple silicon), Windows 10 and 11 (x64) and Linux (x64, .deb and .rpm; systemd 252 or later). The Chrome extension works in Chrome, Edge, Brave and Opera on Mac and Windows; not on Linux yet. What works on each device is on the [features page]({featuresPath}).',
+            a: 'iPhone and iPad (iOS and iPadOS 17 or later), Android (8 or later), Mac (macOS 13 or later, Apple silicon), Windows 10 and 11 (x64) and Linux (Ubuntu 24.04, Debian 12, Fedora 40 and later; x64, .deb and .rpm). The Chrome extension works in Chrome, Edge, Brave and Opera on Mac and Windows; not on Linux yet. What works on each device is on the [features page]({featuresPath}).',
           },
           {
             id: 'account',
