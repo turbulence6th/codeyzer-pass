@@ -385,7 +385,7 @@ Tanıtım: [pass.codeyzer.com](https://pass.codeyzer.com) · [Gizlilik politikas
 |---|---|---|
 | iPhone ve iPad | iOS ve iPadOS 17 ve sonrası | Face ID, Touch ID ya da cihaz parolası |
 | Android | Android 8 ve sonrası | Güçlü biyometri (parmak izi gibi) ya da ekran kilidi |
-| Mac | macOS 13 ve sonrası, Apple çipli Mac | Touch ID, Apple Watch ya da Mac'in parolası |
+| Mac | macOS 13 ve sonrası, Apple silikon işlemcili Mac | Touch ID, Apple Watch ya da Mac'in parolası |
 | Windows | Windows 10 ve 11 (x64) | Windows Hello: yüz, parmak izi ya da PIN |
 | Linux | x64, `.deb` ve `.rpm` (Ubuntu 26.04 ve Fedora 44'te denendi) | Masaüstünün yetki penceresi (polkit): hesabının parolası, kuruluysa parmak izi |
 | Chrome eklentisi | Chrome, Edge, Brave ve Opera; Mac'te ve Windows'ta | Kasa bilgisayardaki uygulamadadır, kilidini o açar |
