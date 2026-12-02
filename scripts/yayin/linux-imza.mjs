@@ -76,7 +76,7 @@ export function verifyChannel(bytes, signatureText, publicKeys) {
 }
 
 /** Listeyi uygulamanın kendi ayrıştırıcısıyla okur (electron-updater; uygulama da onu kullanır). */
-function parseChannel(text, file) {
+export function parseChannel(text, file) {
   const require = createRequire(fileURLToPath(new URL('../../desktop/package.json', import.meta.url)));
   const { parseUpdateInfo } = require('electron-updater/out/providers/Provider');
   return parseUpdateInfo(text, path.basename(file), new URL('file:///latest-linux.yml'));
