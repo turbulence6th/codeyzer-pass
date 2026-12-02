@@ -127,13 +127,26 @@ export const en: SiteContent = {
         {
           title: 'Computer',
           items: [
-            { icon: 'dizustu', name: 'Mac', detail: 'macOS 13 or later, Macs with Apple silicon', links: [{ label: 'Download', href: '{desktopReleases}' }] },
-            { icon: 'dizustu', name: 'Windows', detail: 'Windows 10 and 11 (x64)', links: [{ label: 'Download', href: '{desktopReleases}' }] },
+            {
+              icon: 'dizustu',
+              name: 'Mac',
+              detail: 'macOS 13 or later, Macs with Apple silicon',
+              links: [{ label: '.dmg', href: '{desktopMac}', ariaLabel: 'Download the .dmg for Mac' }],
+            },
+            {
+              icon: 'dizustu',
+              name: 'Windows',
+              detail: 'Windows 10 and 11 (x64)',
+              links: [{ label: '.exe', href: '{desktopWindows}', ariaLabel: 'Download the .exe for Windows' }],
+            },
             {
               icon: 'dizustu',
               name: 'Linux',
               detail: 'x64, .deb and .rpm; systemd 252 or later, tested on Ubuntu and Fedora',
-              links: [{ label: 'Download', href: '{desktopReleases}' }],
+              links: [
+                { label: '.deb', href: '{desktopLinuxDeb}', ariaLabel: 'Download the .deb for Linux' },
+                { label: '.rpm', href: '{desktopLinuxRpm}', ariaLabel: 'Download the .rpm for Linux' },
+              ],
             },
           ],
         },

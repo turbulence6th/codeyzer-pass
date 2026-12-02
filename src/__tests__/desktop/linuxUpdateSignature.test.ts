@@ -25,7 +25,7 @@ const RPM = Buffer.from('codeyzer-pass 4.0.1 rpm paketi');
 const sha = (bytes: Buffer) => createHash('sha512').update(bytes).digest('base64');
 
 /** electron-builder'ın yazdığı biçimde liste (deb ve rpm aynı listede). */
-function channel(version = '4.0.1', files: Array<[string, Buffer]> = [['codeyzer-pass_4.0.1_amd64.deb', DEB], ['codeyzer-pass-4.0.1.x86_64.rpm', RPM]]): Buffer {
+function channel(version = '4.0.1', files: Array<[string, Buffer]> = [['codeyzer-pass_amd64.deb', DEB], ['codeyzer-pass.x86_64.rpm', RPM]]): Buffer {
   const lines = [`version: ${version}`, 'files:'];
   for (const [url, bytes] of files) lines.push(`  - url: ${url}`, `    sha512: ${sha(bytes)}`, `    size: ${bytes.length}`);
   lines.push(`path: ${files[0]![0]}`, `sha512: ${sha(files[0]![1])}`, "releaseDate: '2026-11-29T10:00:00.000Z'", '');
@@ -39,7 +39,7 @@ const signature = script.signChannel(signed, owner.privateKey);
 const base = {
   channel: signed,
   signature,
-  fileName: 'codeyzer-pass_4.0.1_amd64.deb',
+  fileName: 'codeyzer-pass_amd64.deb',
   fileSha512: sha(DEB),
   version: '4.0.1',
   currentVersion: '4.0.0',
@@ -49,7 +49,7 @@ const base = {
 describe('imzalı liste', () => {
   it('geçerli imza, listedeki dosya, sürüm ve özet: kurulur (deb ve rpm)', () => {
     expect(checkLinuxUpdate(base)).toEqual({ ok: true });
-    expect(checkLinuxUpdate({ ...base, fileName: 'codeyzer-pass-4.0.1.x86_64.rpm', fileSha512: sha(RPM) })).toEqual({ ok: true });
+    expect(checkLinuxUpdate({ ...base, fileName: 'codeyzer-pass.x86_64.rpm', fileSha512: sha(RPM) })).toEqual({ ok: true });
   });
 
   it('bozuk imza: başka anahtar, değiştirilen liste, bozuk ya da boş imza metni', () => {
@@ -68,7 +68,7 @@ describe('imzalı liste', () => {
   });
 
   it('listede olmayan dosya', () => {
-    expect(checkLinuxUpdate({ ...base, fileName: 'codeyzer-pass_4.0.1_arm64.deb' })).toEqual({ ok: false, reason: 'dosya' });
+    expect(checkLinuxUpdate({ ...base, fileName: 'codeyzer-pass_arm64.deb' })).toEqual({ ok: false, reason: 'dosya' });
   });
 
   it('listede olmayan sürüm: indirilen sürüm başka, ya da kurulu sürümden yeni değil (eski imzalı sürüme inilmez)', () => {
@@ -87,8 +87,8 @@ describe('imzalı liste', () => {
     expect(parseSignedChannel(signed.toString())).toEqual({
       version: '4.0.1',
       files: [
-        { url: 'codeyzer-pass_4.0.1_amd64.deb', sha512: sha(DEB) },
-        { url: 'codeyzer-pass-4.0.1.x86_64.rpm', sha512: sha(RPM) },
+        { url: 'codeyzer-pass_amd64.deb', sha512: sha(DEB) },
+        { url: 'codeyzer-pass.x86_64.rpm', sha512: sha(RPM) },
       ],
     });
   });
@@ -100,7 +100,7 @@ describe('imzalı liste', () => {
 
 describe('kurulum kapısı', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'cz-kapi-'));
-  const file = path.join(dir, 'codeyzer-pass_4.0.1_amd64.deb');
+  const file = path.join(dir, 'codeyzer-pass_amd64.deb');
 
   it('yalnız onaylanan dosya, baytları onaylandığı andakiyle aynıysa kurulur', () => {
     writeFileSync(file, DEB);
@@ -137,11 +137,11 @@ describe('imza betiği (scripts/yayin/linux-imza.mjs)', () => {
   it('imzalanacak liste gönderilen paketlerle aynı olmalı: eksik dosya ve tutmayan özet bildirilir', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'cz-imza-'));
     writeFileSync(path.join(dir, 'latest-linux.yml'), signed);
-    writeFileSync(path.join(dir, 'codeyzer-pass_4.0.1_amd64.deb'), DEB);
-    expect(script.listedFileProblems(path.join(dir, 'latest-linux.yml')).problems).toEqual(['Listedeki dosya yanında yok: codeyzer-pass-4.0.1.x86_64.rpm']);
-    writeFileSync(path.join(dir, 'codeyzer-pass-4.0.1.x86_64.rpm'), Buffer.from('başka'));
-    expect(script.listedFileProblems(path.join(dir, 'latest-linux.yml')).problems).toEqual(['sha512 tutmuyor: codeyzer-pass-4.0.1.x86_64.rpm']);
-    writeFileSync(path.join(dir, 'codeyzer-pass-4.0.1.x86_64.rpm'), RPM);
+    writeFileSync(path.join(dir, 'codeyzer-pass_amd64.deb'), DEB);
+    expect(script.listedFileProblems(path.join(dir, 'latest-linux.yml')).problems).toEqual(['Listedeki dosya yanında yok: codeyzer-pass.x86_64.rpm']);
+    writeFileSync(path.join(dir, 'codeyzer-pass.x86_64.rpm'), Buffer.from('başka'));
+    expect(script.listedFileProblems(path.join(dir, 'latest-linux.yml')).problems).toEqual(['sha512 tutmuyor: codeyzer-pass.x86_64.rpm']);
+    writeFileSync(path.join(dir, 'codeyzer-pass.x86_64.rpm'), RPM);
     expect(script.listedFileProblems(path.join(dir, 'latest-linux.yml'))).toMatchObject({ version: '4.0.1', problems: [] });
   });
 

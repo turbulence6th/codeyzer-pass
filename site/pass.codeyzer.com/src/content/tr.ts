@@ -127,13 +127,26 @@ export const tr: SiteContent = {
         {
           title: 'Bilgisayar',
           items: [
-            { icon: 'dizustu', name: 'Mac', detail: 'macOS 13 ve sonrası, Apple silikon işlemcili Mac’ler', links: [{ label: 'İndir', href: '{desktopReleases}' }] },
-            { icon: 'dizustu', name: 'Windows', detail: 'Windows 10 ve 11 (x64)', links: [{ label: 'İndir', href: '{desktopReleases}' }] },
+            {
+              icon: 'dizustu',
+              name: 'Mac',
+              detail: 'macOS 13 ve sonrası, Apple silikon işlemcili Mac’ler',
+              links: [{ label: '.dmg', href: '{desktopMac}', ariaLabel: 'Mac için .dmg dosyasını indir' }],
+            },
+            {
+              icon: 'dizustu',
+              name: 'Windows',
+              detail: 'Windows 10 ve 11 (x64)',
+              links: [{ label: '.exe', href: '{desktopWindows}', ariaLabel: 'Windows için .exe dosyasını indir' }],
+            },
             {
               icon: 'dizustu',
               name: 'Linux',
               detail: 'x64, .deb ve .rpm; systemd 252 ve sonrası, Ubuntu’da ve Fedora’da denendi',
-              links: [{ label: 'İndir', href: '{desktopReleases}' }],
+              links: [
+                { label: '.deb', href: '{desktopLinuxDeb}', ariaLabel: 'Linux için .deb dosyasını indir' },
+                { label: '.rpm', href: '{desktopLinuxRpm}', ariaLabel: 'Linux için .rpm dosyasını indir' },
+              ],
             },
           ],
         },

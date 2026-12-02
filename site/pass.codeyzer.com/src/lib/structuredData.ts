@@ -12,8 +12,8 @@ import { plainText } from './richText';
  *  · SSS: `FAQPage`; soru ve cevaplar sayfadakiyle aynı kaynaktan (görünmeyen ya da farklı cevap arama motoruna çelişki).
  *  · Alt sayfalar: `BreadcrumbList` (Ana sayfa › Sayfa); sayfadaki görünen sayfa yolunun aynısı.
  *
- * İndirme: `downloadUrl` mağaza sayfaları ve masaüstünün sürüm sayfası, `sameAs` onlar ve açık depo (`downloadLinks.json`;
- * site ilk kez lansmanla açılır, 12.2).
+ * İndirme: `downloadUrl` mağaza sayfaları ve masaüstünün en son kurulum dosyaları (sürümsüz adlar, 12.2), `sameAs`
+ * mağaza sayfaları ve açık depo (`downloadLinks.json`; site ilk kez lansmanla açılır, 12.2).
  *
  * ⛔ `offers` BİLEREK YOK: fiyat belli değil; `price: 0` arama sonucunda makine-okunur bir "ücretsiz" sözüne dönüşürdü
  * (Screen'deki kural).
@@ -26,13 +26,16 @@ export const OPERATING_SYSTEMS = 'iOS, iPadOS, Android, macOS, Windows, Linux';
 export const SOFTWARE_REQUIREMENTS =
   'iOS 17+ · iPadOS 17+ · Android 8+ · macOS 13+ (Apple silicon) · Windows 10, 11 (x64) · Linux (x64, systemd 252+)';
 
-/** Ürünün indirildiği yerler: mağazalar ve masaüstünün sürüm sayfası. */
+/** Ürünün indirildiği yerler: mağazalar ve masaüstünün en son kurulum dosyaları (Mac, Windows, Linux'un deb'i ve rpm'i). */
 export const DOWNLOAD_URLS: readonly string[] = [
   downloadLinks.appStore,
   downloadLinks.googlePlay,
   downloadLinks.appGallery,
   downloadLinks.chromeWebStore,
-  downloadLinks.desktopReleases,
+  downloadLinks.desktopMac,
+  downloadLinks.desktopWindows,
+  downloadLinks.desktopLinuxDeb,
+  downloadLinks.desktopLinuxRpm,
 ];
 
 /** Ürünü tanıtan başka sayfalar: mağaza sayfaları ve açık depo. */

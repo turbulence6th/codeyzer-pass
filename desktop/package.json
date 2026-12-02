@@ -83,7 +83,7 @@
           ]
         }
       ],
-      "artifactName": "Codeyzer-Pass-${version}-${arch}.${ext}",
+      "artifactName": "Codeyzer-Pass-${arch}.${ext}",
       "category": "public.app-category.productivity",
       "icon": "mac/icon.icon",
       "extraResources": [
@@ -175,7 +175,7 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Codeyzer Pass",
-      "artifactName": "Codeyzer-Pass-Setup-${version}.${ext}",
+      "artifactName": "Codeyzer-Pass-Setup.${ext}",
       "deleteAppDataOnUninstall": false,
       "include": "windows/kurulum.nsh"
     },
@@ -212,7 +212,7 @@
     "deb": {
       "packageName": "codeyzer-pass",
       "packageCategory": "utils",
-      "artifactName": "codeyzer-pass_${version}_${arch}.${ext}",
+      "artifactName": "codeyzer-pass_${arch}.${ext}",
       "depends": [
         "libgtk-3-0",
         "libnotify4",
@@ -236,7 +236,7 @@
     },
     "rpm": {
       "packageName": "codeyzer-pass",
-      "artifactName": "codeyzer-pass-${version}.${arch}.${ext}",
+      "artifactName": "codeyzer-pass.${arch}.${ext}",
       "depends": [
         "gtk3",
         "libnotify",

@@ -3,6 +3,10 @@
   "googlePlay": "https://play.google.com/store/apps/details?id=com.codeyzer.pass",
   "appGallery": "https://appgallery.huawei.com/app/C120092289",
   "chromeWebStore": "https://chromewebstore.google.com/detail/dbbjgbbdbfjpckknlppoalklnmkohhln",
+  "desktopMac": "https://github.com/turbulence6th/codeyzer-pass/releases/latest/download/Codeyzer-Pass-arm64.dmg",
+  "desktopWindows": "https://github.com/turbulence6th/codeyzer-pass/releases/latest/download/Codeyzer-Pass-Setup.exe",
+  "desktopLinuxDeb": "https://github.com/turbulence6th/codeyzer-pass/releases/latest/download/codeyzer-pass_amd64.deb",
+  "desktopLinuxRpm": "https://github.com/turbulence6th/codeyzer-pass/releases/latest/download/codeyzer-pass.x86_64.rpm",
   "desktopReleases": "https://github.com/turbulence6th/codeyzer-pass/releases/latest",
   "sourceCode": "https://github.com/turbulence6th/codeyzer-pass"
 }

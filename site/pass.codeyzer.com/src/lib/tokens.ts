@@ -7,9 +7,10 @@ import { SITE, STATIC_FILES, developerNameFor, supportMailto } from './site';
  * Metinlerde `{jeton}` olarak geçen değişmezler: adres ve e-posta çeviri dosyalarına gömülmez, tek kaynaktan gelir.
  *
  *  · Dilden bağımsız: e-posta, gizlilik sayfasının dışarıya verdiği politika bağlantıları (`policyLinks.json`), ürünün
- *    indirildiği ve kaynak kodunun durduğu adresler (`downloadLinks.json`: mağazalar, masaüstünün sürüm sayfası, açık
- *    depo; TANITIM_SITESI.md 12.2), sitenin statik dosyaları (`public/`: güvenlik iletişimi `security.txt`, 12.9). Derleme
- *    denetimi `scripts/check-rendered.mjs` dışarıya giden bağlantıları bu iki listeyle sınırlar.
+ *    indirildiği ve kaynak kodunun durduğu adresler (`downloadLinks.json`: mağazalar, masaüstünün en son kurulum
+ *    dosyaları ve sürüm sayfası, açık depo; TANITIM_SITESI.md 12.2), sitenin statik dosyaları (`public/`: güvenlik
+ *    iletişimi `security.txt`, 12.9). Derleme denetimi `scripts/check-rendered.mjs` dışarıya giden bağlantıları bu iki
+ *    listeyle sınırlar.
  *  · Dile bağlı: sayfa adresleri (`lib/routes.ts`'ten; her sayfa için `{<sayfa>Path}`: `{featuresPath}`, `{syncPath}`),
  *    geliştiricinin adının yazımı.
  */

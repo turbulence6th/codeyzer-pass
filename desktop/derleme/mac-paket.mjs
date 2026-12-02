@@ -11,7 +11,7 @@
 // burada ayrıca notarize edip bileti iliştiririz (indirilen DMG açılırken Gatekeeper uyarmasın). Zip'in içindeki uygulama
 // biletini taşır; zip'e dokunulmaz (latest-mac.yml'deki sha512'si değişmez).
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { iconProblems } from './simge.mjs';
@@ -20,8 +20,10 @@ const desktop = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const { version } = JSON.parse(readFileSync(path.join(desktop, 'package.json'), 'utf8'));
 const notarize = process.env.CZ_NOTARIZE === '1';
 const APP = path.join(desktop, 'paket', 'mac-arm64', 'Codeyzer Pass.app');
-const DMG = path.join(desktop, 'paket', `Codeyzer-Pass-${version}-arm64.dmg`);
-const ZIP = path.join(desktop, 'paket', `Codeyzer-Pass-${version}-arm64.zip`);
+// Adlarda sürüm yok (package.json › artifactName): sitenin düğmesi en son sürümün dosyasına sabit adla bağlanır
+// (releases/latest/download/…, MASAUSTU_UYGULAMASI.md 7.11). Sürümü latest-mac.yml taşır.
+const DMG = path.join(desktop, 'paket', 'Codeyzer-Pass-arm64.dmg');
+const ZIP = path.join(desktop, 'paket', 'Codeyzer-Pass-arm64.zip');
 const CHANNEL = path.join(desktop, 'paket', 'latest-mac.yml');
 
 function stop(message) {
@@ -58,6 +60,8 @@ if (notarize && process.env.CZ_GELISTIRME_EKLENTISI === '1') stop('Geliştirme e
 if (notarize && !auth) stop('CZ_NOTARIZE=1 ama notarizasyon kimlik bilgisi yok (APPLE_KEYCHAIN_PROFILE önerilir).');
 console.log(notarize ? 'Notarizasyon açık: uygulama ve DMG Apple\'a gönderilecek.' : 'Notarizasyon kapalı (yerel deneme derlemesi; açmak için CZ_NOTARIZE=1).');
 
+// Adlar sürümden sürüme aynı: önceki derlemenin dosyaları silinir, kalsaydı aşağıdaki "üretilmedi" denetimini geçerdi
+for (const file of [DMG, ZIP, `${ZIP}.blockmap`, CHANNEL]) rmSync(file, { force: true });
 run(path.join(desktop, 'node_modules', '.bin', 'electron-builder'), ['--mac', '--arm64', '--publish', 'never', `-c.mac.notarize=${notarize}`]);
 
 // Güncellemenin dayandığı imza: Squirrel.Mac yeni sürümü ancak aynı Developer ID ve kimlikle imzalıysa kurar. Uygulama
@@ -72,6 +76,7 @@ const identity = run('codesign', ['-dvv', APP], { capture: true });
 if (!/Authority=Developer ID Application: .*\(4JNG5348BY\)/.test(identity)) stop('Uygulama Developer ID (4JNG5348BY) ile imzalı değil.');
 const channel = readFileSync(CHANNEL, 'utf8');
 if (!channel.includes(path.basename(ZIP)) || channel.includes('.dmg')) stop('latest-mac.yml yalnız zip\'i listelemeli.');
+if (!new RegExp(`^version: ${version.replace(/\./g, '\\.')}$`, 'm').test(channel)) stop(`latest-mac.yml ${version} sürümünü taşımıyor.`);
 // Simge (7.7): uygulama ve eşitleme yardımcısı Icon Composer biçimini (Assets.car, CFBundleIconName) ve macOS 13–15 için tam
 // .icns'i taşır; eksikse macOS 26 küçük boyutta gri kutu, yardımcı izin listelerinde boş ızgara çizer
 const iconIssues = [APP, path.join(APP, 'Contents', 'Helpers', 'Codeyzer Pass Sync.app')].flatMap((app) => iconProblems(app));

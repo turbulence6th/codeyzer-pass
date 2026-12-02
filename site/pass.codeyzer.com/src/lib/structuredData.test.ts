@@ -23,11 +23,15 @@ describe('yapılandırılmış veri', () => {
     expect(productJsonLd(input)['@type']).toBe('SoftwareApplication');
   });
 
-  it('ürün yayında: indirme adresleri mağazalar ve sürüm sayfası, açık depo da sameAs\'te; fiyat bilerek yok', () => {
+  it('ürün yayında: indirme adresleri mağazalar ve masaüstünün kurulum dosyaları, açık depo da sameAs\'te; fiyat bilerek yok', () => {
     const product = productJsonLd(input);
     expect(product).not.toHaveProperty('offers');
     expect(product.downloadUrl).toEqual(DOWNLOAD_URLS);
-    expect(DOWNLOAD_URLS).toContain(downloadLinks.desktopReleases);
+    for (const url of [downloadLinks.desktopMac, downloadLinks.desktopWindows, downloadLinks.desktopLinuxDeb, downloadLinks.desktopLinuxRpm]) {
+      expect(DOWNLOAD_URLS).toContain(url);
+    }
+    // Sürüm sayfası bir düğme değil: yalnız SSS'teki "Nereden indiririm?" cevabında (12.2)
+    expect(DOWNLOAD_URLS).not.toContain(downloadLinks.desktopReleases);
     expect(product.sameAs).toContain(downloadLinks.sourceCode);
     // Her adres downloadLinks.json'dan (derleme denetimi dışarıya giden bağlantıları bu listeyle sınırlar)
     const known = Object.values(downloadLinks);

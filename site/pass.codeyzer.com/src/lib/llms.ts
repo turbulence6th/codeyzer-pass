@@ -38,7 +38,7 @@ export function llmsIndex(): string {
   const out: string[] = ['# Codeyzer Pass', '', `> ${c.home.meta.description}`, ''];
   out.push(c.home.platforms.title, '', c.home.platforms.lead, '');
   for (const item of c.home.platforms.groups.flatMap((group) => group.items)) {
-    out.push(`- ${item.name}: ${item.detail}. ${item.links.map((link) => `[${link.label}](${link.href})`).join(', ')}`);
+    out.push(`- ${item.name}: ${item.detail}. ${item.links.map((link) => `[${link.ariaLabel ?? link.label}](${link.href})`).join(', ')}`);
   }
 
   // Hızlı cevaplar özetin başında, ilk bölüm başlığından önce (llmstxt.org: ayrıntı bloğu başlıksız): asistan dosyanın

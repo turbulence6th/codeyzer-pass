@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EXPLAINER_PAGES, LOCALES, PAGES, type Locale, type PageId } from '../lib/routes';
 import { plainText, richShape } from '../lib/richText';
+import downloadLinks from '../lib/downloadLinks.json';
 import { SITE } from '../lib/site';
 import { DOWNLOAD_TOKENS, POLICY_TOKENS, TOKEN_NAMES, fillTokens } from '../lib/tokens';
 import { RAW_CONTENT, getContent } from './index';
@@ -78,6 +79,21 @@ function allowedManagerPaths(content: SiteContent): Set<string> {
 const developer = (locale: Locale) => SITE.developerNameLocal[locale] ?? SITE.developerName;
 
 describe('site içeriği', () => {
+  it('bilgisayar düğmeleri: GitHub’ın en son sürümündeki sabit adlı kurulum dosyaları (12.2; adlar scripts/yayin/sabit-adlar.mjs)', () => {
+    const latest = 'https://github.com/turbulence6th/codeyzer-pass/releases/latest/download/';
+    expect({
+      mac: downloadLinks.desktopMac,
+      windows: downloadLinks.desktopWindows,
+      deb: downloadLinks.desktopLinuxDeb,
+      rpm: downloadLinks.desktopLinuxRpm,
+    }).toEqual({
+      mac: `${latest}Codeyzer-Pass-arm64.dmg`,
+      windows: `${latest}Codeyzer-Pass-Setup.exe`,
+      deb: `${latest}codeyzer-pass_amd64.deb`,
+      rpm: `${latest}codeyzer-pass.x86_64.rpm`,
+    });
+  });
+
   it('iki dil aynı yapıda: aynı alanlar, aynı sayıda öğe, aynı simgeler, kimlikler, görseller ve bağlantılı sayfalar', () => {
     expect(shape(RAW_CONTENT.en)).toEqual(shape(RAW_CONTENT.tr));
   });
@@ -226,6 +242,21 @@ describe('site içeriği', () => {
         // Üç grup: telefon ve tablet (2), bilgisayar (3), tarayıcı eklentisi (1); bu bölüm GitHub'ın adını anmaz (12.2)
         expect(content.home.platforms.groups.map((group) => group.items.length)).toEqual([2, 3, 1]);
         expect(JSON.stringify(content.home.platforms)).not.toContain('GitHub');
+        // Bilgisayar düğmeleri en son kurulum dosyasını doğrudan indirir (sürüm sayfasını açmaz); Linux'ta deb ve rpm yan yana
+        const computers = content.home.platforms.groups[1]?.items.map((item) => item.links.map((link) => link.href));
+        expect(computers).toEqual([['{desktopMac}'], ['{desktopWindows}'], ['{desktopLinuxDeb}', '{desktopLinuxRpm}']]);
+        expect(JSON.stringify(content.home.platforms)).not.toContain('{desktopReleases}');
+        // Düğmede yalnız dosya türü (iki dilde aynı), okuyucu için tam ad aria-label'da; öteki düğmelerde aria-label yok
+        const computerLinks = content.home.platforms.groups[1]?.items.flatMap((item) => item.links) ?? [];
+        expect(computerLinks.map((link) => link.label)).toEqual(['.dmg', '.exe', '.deb', '.rpm']);
+        expect(computerLinks.map((link) => link.ariaLabel)).toEqual(
+          locale === 'tr'
+            ? ['Mac için .dmg dosyasını indir', 'Windows için .exe dosyasını indir', 'Linux için .deb dosyasını indir', 'Linux için .rpm dosyasını indir']
+            : ['Download the .dmg for Mac', 'Download the .exe for Windows', 'Download the .deb for Linux', 'Download the .rpm for Linux'],
+        );
+        for (const group of [content.home.platforms.groups[0], content.home.platforms.groups[2]]) {
+          for (const link of group?.items.flatMap((item) => item.links) ?? []) expect(link.ariaLabel, link.label).toBeUndefined();
+        }
       });
 
       it('SSS: soru kimlikleri tekil; ana sayfanın kısa SSS’sindeki sorular SSS sayfasında', () => {

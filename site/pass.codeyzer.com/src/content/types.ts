@@ -39,10 +39,14 @@ export type IconName =
   | 'yedek'
   | 'ok';
 
-/** Platformun indirildiği yer: etiket ve `downloadLinks.json`'daki adresin jetonu (`{appStore}`). */
+/**
+ * Platformun indirildiği yer: etiket ve `downloadLinks.json`'daki adresin jetonu (`{appStore}`). Bilgisayar düğmeleri
+ * yalnız dosya türünü gösterir (`.dmg`); okuyucunun duyacağı tam ad `ariaLabel`'dadır ("Mac için .dmg dosyasını indir").
+ */
 export interface DownloadLink {
   label: string;
   href: string;
+  ariaLabel?: string;
 }
 
 /** Platformda kuantuma dayanıklı eşitleme: var ya da gerekmiyor (eşitleme mesajı taşımıyor). */

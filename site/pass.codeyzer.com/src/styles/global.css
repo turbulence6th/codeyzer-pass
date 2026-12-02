@@ -1086,7 +1086,7 @@ a.lang-opt:focus-visible {
   font-size: 15px;
 }
 
-/* Mağaza ya da sürüm sayfası: kartın altında, kartlar aynı boyda */
+/* Mağaza ya da kurulum dosyası: kartın altında, kartlar aynı boyda */
 .availability .store-links {
   display: flex;
   flex-wrap: wrap;

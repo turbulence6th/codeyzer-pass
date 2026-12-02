@@ -8,7 +8,8 @@ import SectionHead from './SectionHead.astro';
 /**
  * Ana sayfa › Hangi cihazlarda: platformlar üç grupta (telefon ve tablet, bilgisayar, tarayıcı eklentisi), en düşük
  * sürümler (README'deki tablo; iOS 17, Android 8, macOS 13 ve Apple silikon, Windows x64, Linux x64) ve indirildiği yer
- * (mağaza ya da masaüstünün sürüm sayfası; adresler `lib/downloadLinks.json`, TANITIM_SITESI.md 12.2). Başlıktaki ve
+ * (mağaza ya da masaüstünün en son kurulum dosyası: düğmede dosya türü, `aria-label`'da tam ad; Linux'ta deb ve rpm;
+ * adresler `lib/downloadLinks.json`, TANITIM_SITESI.md 12.2). Başlıktaki ve
  * girişteki "İndir" buraya gelir. Hangi platformda ne olduğu özellikler sayfasında.
  */
 interface Props {
@@ -36,7 +37,7 @@ const { platforms, locale } = Astro.props;
                 <p>{item.detail}</p>
                 <p class="store-links">
                   {item.links.map((link) => (
-                    <a class="store-link" href={link.href} rel="noreferrer">
+                    <a class="store-link" href={link.href} rel="noreferrer" aria-label={link.ariaLabel}>
                       {link.label}
                       <Icon name="ok" size={16} />
                     </a>
