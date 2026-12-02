@@ -15,7 +15,7 @@ Kurallar:
 
 ## Elle yapılanlar
 
-- Geliştirici hesabı (bir kerelik kayıt ücreti, iki adımlı doğrulama, iletişim e-postası doğrulaması; AB'deki tüccar beyanı: kişisel ve ücretsiz eklentide tüccar değil).
+- Geliştirici hesabı (bir kerelik kayıt ücreti, iki adımlı doğrulama, iletişim e-postası doğrulaması; AB'deki tacir beyanı: tacir, Google Play ve App Store'la aynı (kullanıcının kararı, 2 Aralık 2026); iletişim bilgisi AB'deki mağaza sayfasında görünür).
 - Öğe: Codeyzer Pass'in yıllar önce açılmış öğesi var (v3'ün eklentisi, son sürüm 1.3.3; v3'ün sunucusu Kasım 2026'da kapandığı için çalışmıyor). Yeni öğe açılmaz (aynı geliştiricinin aynı ad ve işteki iki eklentisi spam sayılabilir), 4.0.0 onun üstüne yüklenir: yayınlanınca eski kurulumlar v4'e geçer. Yükleme taslaktır, yayındaki sürüm incelemeye gönderilip onaylanana kadar değişmez.
 - API için (bir kez): servis hesabının Google Cloud projesinde Chrome Web Store API etkinleştirilir; panelin Hesap bölümüne servis hesabının e-postası eklenir (Web Store yayıncı başına tek servis hesabına izin verir; panel hesabında iki adımlı doğrulama şart). Yayıncı ve öğe kimliği aşağıdaki Ayarlar'a yazılır.
 - **Kimlik:** Web Store kimliği kendisi verir (32 harf, öğenin adresinde de görünür); v4'ün geliştirme kimliği (`afilhpmo…`, manifestteki `key`) Ekim 2026'da üretildi, eski öğeninkinden farklıysa mağaza kimliği köprünün izin listesine eklenir: `desktop/src/extensionBridge.ts › EXTENSION_ORIGINS` (`chrome-extension://<kimlik>/`, bölüm 6.5); mağazadan kurulan eklenti ancak bu kimliği tanıyan masaüstü sürümüyle bağlanır.
