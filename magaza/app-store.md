@@ -22,6 +22,8 @@ API'de olmayan ya da kararı sende olan işler:
 - Uygulama kaydını açmak: App Store Connect › Apps › "+" › New App: iOS, ad "Codeyzer Pass", birincil dil, paket kimliği `com.codeyzer.pass`, SKU (ör. `codeyzer-pass`).
 - App Privacy: "Data Not Collected" (`dokumanlar/LISANS_VE_GUVEN.md`: hesap, analitik ve çökme raporu yok). Yeni sürüm denetimi GitHub'dan yalnız bir sürüm dosyası indirir, kimlik göndermez; push yok (`dokumanlar/DUYURU_BILDIRIMLERI.md` 17.6): etiket değişmez.
 - Fiyat ve bulunabilirlik, içerik hakları beyanı.
+- AB Dijital Hizmetler Yasası (DSA): tacir beyanı verildi (2 Aralık 2026, Google Play'deki gibi); Apple doğrular, adres, telefon ve e-posta AB'deki App Store sayfasında görünür. "Paid Apps Agreement" ve tüzel kişi bilgisi yalnız ücretli uygulama ya da uygulama içi satın alma için; şimdilik gerekmez.
+- İçerik hakları: üçüncü taraf içerik gösteriyor (site simgeleri), hakları var (`USES_THIRD_PARTY_CONTENT`, 2 Aralık 2026; API alanı yazmadı, App Store Connect'ten girildi).
 - Derlemenin yüklenmesi ve incelemeye gönderme (bu araç henüz yapmıyor). Şifreleme beyanı `Info.plist`'te (`ITSAppUsesNonExemptEncryption = NO`, `dokumanlar/IOS_UYGULAMASI.md` 8.4).
 - İnceleme iletişim bilgisi depoya girmez (depo açılacak, bölüm 15). `npm run magaza -- iletisim app-store …` bu bilgisayara yazar, araç oradan gönderir; ya da App Store Connect'te bir kez elle girilir.
 
