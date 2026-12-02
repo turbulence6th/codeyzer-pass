@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { INSTALLERS, installerNames, releaseAssetProblems, repositoryOf } from './kurulum-dosyalari.mjs';
+import { INSTALLERS, UPDATE_LIST, installerNames, releaseAssetProblems, repositoryOf, updateListProblems } from './kurulum-dosyalari.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const readJson = (file) => JSON.parse(readFileSync(path.join(ROOT, file), 'utf8'));
@@ -59,6 +59,27 @@ describe('sürümün denetimi (gh release view --json assets)', () => {
     expect(releaseAssetProblems(empty, installers)).toEqual([expect.stringContaining('codeyzer-pass_amd64.deb')]);
     const pending = full.map((entry) => (entry.name === 'Codeyzer-Pass-Setup.exe' ? asset(entry.name, 100, 'starter') : entry));
     expect(releaseAssetProblems(pending, installers)).toEqual([expect.stringContaining('Codeyzer-Pass-Setup.exe')]);
+  });
+});
+
+describe('güncelleme listelerinin sürümü (yarım kalan derleme)', () => {
+  const list = (name, version) => ({ name, text: `version: ${version}\nfiles:\n  - url: x\n    sha512: y\npath: x\n` });
+
+  it('listeler etiketin sürümünü söylüyorsa sorun yok; electron-builder\'ın üç listesi tanınır', () => {
+    expect(updateListProblems([list('latest.yml', '4.0.1'), list('latest-mac.yml', '4.0.1'), list('latest-linux.yml', "'4.0.1'")], 'v4.0.1')).toEqual([]);
+    for (const name of ['latest.yml', 'latest-mac.yml', 'latest-linux.yml']) expect(UPDATE_LIST.test(name)).toBe(true);
+    for (const name of ['latest-linux.yml.sig', 'Codeyzer-Pass-Setup.exe', 'latest-arm64.yml']) expect(UPDATE_LIST.test(name)).toBe(false);
+  });
+
+  it('eski sürümü söyleyen liste yakalanır: adlarda sürüm olmadığı için bayat dosya ancak böyle anlaşılır', () => {
+    const problems = updateListProblems([list('latest.yml', '4.0.0'), list('latest-mac.yml', '4.0.1')], 'v4.0.1');
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/latest\.yml 4\.0\.0 sürümünü söylüyor, etiket v4\.0\.1/);
+  });
+
+  it('sürüm satırı olmayan liste sorundur; liste yoksa (kısmi sürümde taşınan platform) sorun yok', () => {
+    expect(updateListProblems([{ name: 'latest-linux.yml', text: 'files: []\n' }], 'v4.0.1')).toEqual(['latest-linux.yml sürüm söylemiyor.']);
+    expect(updateListProblems([], 'v4.0.1')).toEqual([]);
   });
 });
 
