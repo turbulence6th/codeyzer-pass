@@ -221,12 +221,13 @@ The app collects no data, has no analytics or ads and does not talk to any serve
 
 ## Yaş derecelendirmesi
 
-Alan adları Apple'ın `AgeRatingDeclaration` kaynağınınkidir (Kasım 2026). Codeyzer Pass'te bunların hiçbiri yok: reklam, sohbet, kullanıcıların paylaştığı içerik, sınırsız web erişimi (gömülü tarayıcı) yok.
+Alan adları Apple'ın `AgeRatingDeclaration` kaynağınınkidir (Kasım 2026). Codeyzer Pass'te bunların hiçbiri yok: reklam, sohbet, kullanıcıların paylaştığı içerik, sınırsız web erişimi (gömülü tarayıcı), konum paylaşımı, flört içeriği yok. Apple yeni soru ekleyince boş kalan alan beyanı eksik bırakır, App Store Connect gönderimi genel bir hatayla reddedebilir: `datingAndRelationships`, `sharedLocation` ve `socialMediaAgeRestricted` 2 Aralık 2026'da boş bulunup yazıldı.
 
 - advertising: `false`
 - ageAssurance: `false`
 - alcoholTobaccoOrDrugUseOrReferences: `NONE`
 - contests: `NONE`
+- datingAndRelationships: `false`
 - gambling: `false`
 - gamblingSimulated: `NONE`
 - gunsOrOtherWeapons: `NONE`
@@ -238,9 +239,11 @@ Alan adları Apple'ın `AgeRatingDeclaration` kaynağınınkidir (Kasım 2026). 
 - messagingAndChat: `false`
 - parentalControls: `false`
 - profanityOrCrudeHumor: `NONE`
+- sharedLocation: `false`
 - sexualContentGraphicAndNudity: `NONE`
 - sexualContentOrNudity: `NONE`
 - socialMedia: `false`
+- socialMediaAgeRestricted: `false`
 - unrestrictedWebAccess: `false`
 - userGeneratedContent: `false`
 - violenceCartoonOrFantasy: `NONE`

@@ -64,15 +64,18 @@ const SETTINGS = {
 };
 
 const LEVELS = ['NONE', 'INFREQUENT_OR_MILD', 'FREQUENT_OR_INTENSE', 'INFREQUENT', 'FREQUENT'];
-/** Yaş derecelendirmesi beyanının alanları (Apple'ın AgeRatingDeclaration belgesi, Kasım 2026). */
+/** Yaş derecelendirmesi beyanının alanları (Apple'ın AgeRatingDeclaration belgesi, Kasım 2026; datingAndRelationships ve
+ * sharedLocation Aralık 2026'da App Store Connect'te boş bulundu: yanıtsız soru beyanı eksik bırakır). */
 const AGE_FIELDS = {
   advertising: 'bool',
   ageAssurance: 'bool',
+  datingAndRelationships: 'bool',
   gambling: 'bool',
   healthOrWellnessTopics: 'bool',
   lootBox: 'bool',
   messagingAndChat: 'bool',
   parentalControls: 'bool',
+  sharedLocation: 'bool',
   socialMedia: 'bool',
   socialMediaAgeRestricted: 'bool',
   unrestrictedWebAccess: 'bool',
