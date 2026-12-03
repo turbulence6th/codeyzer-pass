@@ -27,7 +27,7 @@ API'de olmayan ya da kararı sende olan işler (Play Console):
 - Mağaza ayarları: kategori (Verimlilik), etiketler, iletişim e-postası (herkese görünür; belgeye yazılırsa depoya girer, depo açılacak: bölüm 15).
 - Uygulama içeriği: gizlilik politikası (`https://pass.codeyzer.com/en/privacy/`: Play tek adres alır, her dilde gösterir; inceleme ekibi İngilizce çalışır, Google'ın izin ekranındakiyle aynı adres; sayfanın dil menüsü Türkçeye geçirir), uygulamaya erişim (giriş gerekmez), reklam yok, içerik derecelendirmesi anketi, hedef kitle, veri güvenliği formu (aşağıda: "Veri güvenliği"), kamera izni.
 - Görsellerin alt metinleri (API'de alan yok).
-- Derlemenin yüklenmesi ve kapalı test (bu araç henüz yapmıyor).
+- Derlemenin yüklenmesi ve kapalı test (bu araç henüz yapmıyor). Kapalı test zorunlu: bireysel hesapta üretimden önce en az 12 test kullanıcısı kesintisiz en az 14 gün, sonra üretim erişimine başvuru. Test kullanıcıları herkese açık bir Google Grubu'ndan (Test › Kapalı test › Test kullanıcıları › Google Grupları; grubu kullanıcı açar, "Web'deki herkes" katılabilir, üyeleri yalnız yöneticiler görür); katılım bağlantısı `https://play.google.com/apps/testing/com.codeyzer.pass` sitede ve duyuruda (bekleyen işler › Yayın sırası 7; kullanıcının kararı, 4 Aralık 2026).
 
 ## Veri güvenliği
 
