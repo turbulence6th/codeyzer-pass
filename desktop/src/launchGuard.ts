@@ -9,8 +9,13 @@
  * (developmentRun).
  */
 
-/** Paketli uygulamanın tanıdığı anahtarlar: girişte gizli açılış (main.ts › HIDDEN_START_FLAG) ve profil. */
-const ALLOWED_SWITCHES = [/^--gizli$/, /^--profil=[a-z0-9-]{1,16}$/i];
+/**
+ * Paketli uygulamanın tanıdığı anahtarlar: girişte gizli açılış (main.ts › HIDDEN_START_FLAG), profil ve Windows kurulumunun
+ * güncellemeden sonra uygulamayı açarken verdiği `--updated` (electron-builder'ın NSIS şablonu › StartApp: bitiş sayfasının
+ * "çalıştır" kutusu ve sessiz kurulumun --force-run'ı). `--updated` Chromium'un anahtarı değildir, bir şey açmaz; tanınmayınca
+ * güncellemeden sonra uygulama açılır açılmaz kapanıyordu (4.0.2'ye kadar; Windows 11'de 3 Aralık 2026'da denendi).
+ */
+const ALLOWED_SWITCHES = [/^--gizli$/, /^--profil=[a-z0-9-]{1,16}$/i, /^--updated$/];
 /** Uygulamaya açtırılan bağlantılar: Windows ve Linux'ta argüman olarak gelir (macOS'ta open-url olayıyla). */
 const LINK = /^(codeyzer-pass|otpauth|otpauth-migration):/i;
 

@@ -13,6 +13,8 @@ describe('açılış argümanları', () => {
     [['--gizli']],
     [['--profil=b']],
     [['--gizli', '--profil=deneme-2']],
+    // Windows kurulumu güncellemeden sonra uygulamayı böyle açar (electron-builder › StartApp); tanınmayınca açılmıyordu
+    [['--updated']],
     [['codeyzer-pass://eslestir?k=1']],
     [['otpauth://totp/Ornek:deniz?secret=JBSWY3DPEHPK3PXP']],
     [['otpauth-migration://offline?data=CgYKBA']],
@@ -42,7 +44,7 @@ describe('açılış argümanları', () => {
   });
 
   it('geçersiz profil adı ve değer alan gizli açılış kabul edilmez', () => {
-    expect(launchViolations(['--profil=../kasa', '--profil=', '--gizli=1'], 'linux')).toEqual(['--profil=../kasa', '--profil=', '--gizli=1']);
+    expect(launchViolations(['--profil=../kasa', '--profil=', '--gizli=1', '--updated=1', '--UPDATED'], 'linux')).toEqual(['--profil=../kasa', '--profil=', '--gizli=1', '--updated=1', '--UPDATED']);
   });
 
   it("Windows'ta / ile başlayan anahtar da anahtardır; diğer sistemlerde konum argümanıdır", () => {

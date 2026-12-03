@@ -925,7 +925,7 @@ Teslimi sessizce engelleme (H7, H8) içeriği açmaz. Ama bir cihazın listeden 
   - Mac'te aynı kullanıcının programı imzalı uygulamayı bu anahtarla yeniden başlatıp CDP'ye bağlanabilirdi. Kullanıcı kilidi Touch ID'yle açınca bellekteki kasaya ulaşırdı; anahtar zinciri gerçek uygulamaya soru sormaz.
   - Aynı kökten: `NODE_EXTRA_CA_CERTS` ve vekil sunucu ortam değişkenleri süzülmüyor, Drive belirtecinin yenilenmesine araya girilebilir (düşük, olası; açık).
 - **Çözüm (27 Kasım 2026):**
-  - Paketli uygulama yalnız kendi argümanlarıyla açılır (`desktop/src/launchGuard.ts`): `--gizli`, `--profil=ad` ve açtırılan bağlantılar. Başka her anahtarda (`-` ile, Windows'ta `/` ile başlayan) açılmaz.
+  - Paketli uygulama yalnız kendi argümanlarıyla açılır (`desktop/src/launchGuard.ts`): `--gizli`, `--profil=ad`, `--updated` (Windows kurulumunun güncellemeden sonraki açışı; 3 Aralık 2026'da eklendi, tanınmadığı için güncellemeden sonra uygulama açılmıyordu) ve açtırılan bağlantılar. Başka her anahtarda (`-` ile, Windows'ta `/` ile başlayan) açılmaz.
   - Chromium'un ayrıştırdığı hata ayıklama anahtarlarına ayrıca `app.commandLine.hasSwitch` ile bakılır.
   - Test: `desktop/launchGuard.test.ts` (tek tire, büyük harf, `/`, `--` ayracı, vekil sunucu ve TLS anahtar günlüğü anahtarları, geliştirme bayrakları, meşru açılışlar).
   - MASAUSTU_UYGULAMASI.md 7.7 güncellendi.
