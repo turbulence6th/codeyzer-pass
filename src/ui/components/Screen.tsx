@@ -1,7 +1,7 @@
 import React from 'react';
 import { Box } from '@mui/material';
-import { useTheme } from '@mui/material/styles';
 import { useIsDesktop } from '../hooks';
+import { useContentTop } from '../layout/contentTop';
 import { belowTopInset } from '../theme/theme';
 
 /**
@@ -10,7 +10,8 @@ import { belowTopInset } from '../theme/theme';
  */
 export function Screen({ children, gap = 2, maxWidth = 720 }: { children: React.ReactNode; gap?: number; maxWidth?: number }) {
   const desktop = useIsDesktop();
-  const { platform } = useTheme();
+  // Başlık çubuğunun payı; güncelleme şeridi varken 0 (şerit başlık çubuğunun altında, DesktopShell)
+  const contentTop = useContentTop();
   return (
     <Box
       sx={{
@@ -19,7 +20,7 @@ export function Screen({ children, gap = 2, maxWidth = 720 }: { children: React.
         mx: 'auto',
         boxSizing: 'border-box',
         px: desktop ? 5 : 2.5,
-        pt: desktop ? `${platform.titleBar.height + 32}px` : belowTopInset(24),
+        pt: desktop ? `${contentTop + 32}px` : belowTopInset(24),
         pb: desktop ? 5 : 3,
         display: 'flex',
         flexDirection: 'column',

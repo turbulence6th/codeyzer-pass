@@ -1091,6 +1091,7 @@ export const en = {
   'Cihaz parolası': 'Device passcode',
 
   // --- Uygulama: güncelleme (src/ui/components/UpdateNotice.tsx; Ayarlar › Hakkında, SettingsScreen.tsx › AboutGroup) ---
+  Güncelleme: 'Update',
   'Yeni sürüm: {version}': 'New version: {version}',
   'İndirdikten sonra yeniden başlatınca ya da uygulamadan çıkınca kurulur.': "After it's downloaded, it's installed when you restart or quit the app.",
   'Güncelleme mağazadan kurulur.': 'The update is installed from the store.',

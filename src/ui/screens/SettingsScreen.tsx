@@ -15,6 +15,7 @@ import { ToggleSwitch } from '../components/Controls';
 import { Icon, IconName } from '../components/Icon';
 import { Screen } from '../components/Screen';
 import { UpdateNotice } from '../components/UpdateNotice';
+import { useIsDesktop } from '../hooks';
 import { minutesLabel, percentLabel, platformLabel, secondsLabel, unlockIcon, unlockLabel } from '../format';
 import { quantumNotice } from '../quantumNotice';
 import { resetNotice } from '../resetNotice';
@@ -212,6 +213,8 @@ export function SettingsScreen() {
  * Elle denetimin sonucu: yeni sürüm şeritte (grubun üstünde), güncel ya da denetlenemedi bildirimle.
  */
 function AboutGroup() {
+  // Geniş düzende güncelleme en üstteki şeritte (DesktopShell); kart yalnız dar düzende
+  const desktop = useIsDesktop();
   const t = useT();
   const app = useVault();
   const run = useRun();
@@ -238,7 +241,7 @@ function AboutGroup() {
 
   return (
     <>
-      <UpdateNotice />
+      {!desktop && <UpdateNotice />}
       <Group title={t('Hakkında')}>
         <ValueRow icon="bilgi" title={t('Sürüm')} value={currentVersion} />
         <ActionRow icon="yenile" title={t('Güncellemeleri denetle')} value={checking ? t('Denetleniyor…') : updateRowValue(status)} onClick={() => void check()} />

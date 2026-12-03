@@ -6,28 +6,34 @@ import { colors } from '../theme/tokens';
 import { Icon } from './Icon';
 import { useT } from '../i18n';
 
-/** Kurulum ve kilit gibi tek sütunlu tam ekranlar: mobilde kenardan kenara, masaüstünde ortada dar sütun. */
-export function Page({ children, gap = 3, center }: { children: React.ReactNode; gap?: number; center?: boolean }) {
+/**
+ * Kurulum ve kilit gibi tek sütunlu tam ekranlar: mobilde kenardan kenara, masaüstünde ortada dar sütun. `banner` (geniş
+ * düzende güncelleme şeridi) başlık çubuğunun altında tam genişlikte durur, sütun onun altından başlar.
+ */
+export function Page({ children, gap = 3, center, banner }: { children: React.ReactNode; gap?: number; center?: boolean; banner?: React.ReactNode }) {
   const { platform } = useTheme();
   const top = Math.max(platform.titleBar.height, 48);
   return (
-    <Box sx={{ minHeight: '100dvh', display: 'flex', justifyContent: 'center', bgcolor: colors.ground }}>
-      <Box
-        component="main"
-        sx={{
-          width: '100%',
-          maxWidth: 440,
-          boxSizing: 'border-box',
-          px: 3,
-          pt: `calc(env(safe-area-inset-top) + ${top}px)`,
-          pb: 'calc(env(safe-area-inset-bottom) + 32px)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap,
-          ...(center && { alignItems: 'center', textAlign: 'center' }),
-        }}
-      >
-        {children}
+    <Box sx={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', bgcolor: colors.ground }}>
+      {banner && <Box sx={{ flex: 'none', pt: `calc(env(safe-area-inset-top) + ${platform.titleBar.height}px)` }}>{banner}</Box>}
+      <Box sx={{ flex: 1, display: 'flex', justifyContent: 'center' }}>
+        <Box
+          component="main"
+          sx={{
+            width: '100%',
+            maxWidth: 440,
+            boxSizing: 'border-box',
+            px: 3,
+            pt: banner ? '48px' : `calc(env(safe-area-inset-top) + ${top}px)`,
+            pb: 'calc(env(safe-area-inset-bottom) + 32px)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap,
+            ...(center && { alignItems: 'center', textAlign: 'center' }),
+          }}
+        >
+          {children}
+        </Box>
       </Box>
     </Box>
   );

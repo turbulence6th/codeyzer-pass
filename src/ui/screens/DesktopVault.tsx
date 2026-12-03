@@ -9,9 +9,9 @@ import { useAppState } from '../AppContext';
 import { SearchField } from '../components/Controls';
 import { Icon } from '../components/Icon';
 import { NewDevicesNotice } from '../components/NewDevicesNotice';
-import { UpdateNotice } from '../components/UpdateNotice';
 import { RecordAvatar } from '../components/RecordAvatar';
 import { useVaultList } from '../hooks';
+import { useContentTop } from '../layout/contentTop';
 import { text } from '../theme/styles';
 import { colors } from '../theme/tokens';
 import { RecordDetail } from './RecordDetail';
@@ -70,7 +70,8 @@ export function DesktopVault() {
     }
   }, [selected, list.items, navigate]);
 
-  const top = platform.titleBar.height + 24;
+  // Güncelleme şeridi (en üstte, DesktopShell) varken başlık çubuğunun payı şeridin üstünde kalır
+  const top = useContentTop() + 24;
 
   return (
     <Box sx={{ display: 'flex', height: '100%', minHeight: 0 }}>
@@ -98,7 +99,6 @@ export function DesktopVault() {
           </Box>
           {state.selfRemoved && <RemovedNotice />}
           <NewDevicesNotice />
-          <UpdateNotice />
           <SearchField
             value={list.query}
             onChange={list.setQuery}

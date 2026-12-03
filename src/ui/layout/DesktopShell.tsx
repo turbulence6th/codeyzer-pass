@@ -7,7 +7,9 @@ import { Icon } from '../components/Icon';
 import { BareMark, Wordmark } from '../components/Logo';
 import { PeerStatusIcon, peerStatus } from '../components/PeerStatus';
 import { AttentionDot, PermissionNotice } from '../components/SyncPill';
+import { UpdateStrip, useUpdateBanner } from '../components/UpdateNotice';
 import { colors } from '../theme/tokens';
+import { ContentTopContext } from './contentTop';
 import { NAV_ITEMS } from './MobileShell';
 import { useT } from '../i18n';
 
@@ -23,6 +25,8 @@ export function DesktopShell({ children }: { children: React.ReactNode }) {
   // altındaki kenar çubuğuyla ve içerikle aynı renktir. Masaüstünde güvenli alan 0'dır; macOS'ta yarı saydam kenar
   // çubuğunun arkası boş kalmalı.
   const touch = platform.ui === 'android' || platform.ui === 'ios';
+  // Güncelleme şeridi içerik alanının en üstünde, başlık çubuğunun altında; içerik şeridin altından başlar (useContentTop)
+  const update = useUpdateBanner();
   return (
     <Box
       sx={{
@@ -40,8 +44,17 @@ export function DesktopShell({ children }: { children: React.ReactNode }) {
       }}
     >
       <Sidebar />
-      <Box component="main" id={CONTENT_SCROLL_ID} sx={{ flex: 1, minWidth: 0, height: '100%', overflowY: 'auto', bgcolor: colors.ground }}>
-        {children}
+      <Box component="main" sx={{ flex: 1, minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column', bgcolor: colors.ground }}>
+        {update && (
+          <Box sx={{ flex: 'none', pt: `${platform.titleBar.height}px` }}>
+            <UpdateStrip view={update} />
+          </Box>
+        )}
+        <ContentTopContext.Provider value={update ? 0 : platform.titleBar.height}>
+          <Box id={CONTENT_SCROLL_ID} sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+            {children}
+          </Box>
+        </ContentTopContext.Provider>
       </Box>
     </Box>
   );

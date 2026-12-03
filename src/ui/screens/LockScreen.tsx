@@ -8,8 +8,9 @@ import { Icon } from '../components/Icon';
 import { LogoMark } from '../components/Logo';
 import { Page } from '../components/Page';
 import { UnlockSetupNotice, useUnlockReadiness } from '../components/UnlockSetupNotice';
-import { UpdateNotice } from '../components/UpdateNotice';
+import { UpdateNotice, UpdateStrip, useUpdateBanner } from '../components/UpdateNotice';
 import { minutesLabel, unlockIcon, unlockLabel } from '../format';
+import { useIsDesktop } from '../hooks';
 import { lostKeysResetNotice } from '../resetNotice';
 import { text } from '../theme/styles';
 import { colors } from '../theme/tokens';
@@ -30,6 +31,10 @@ export function LockScreen({ autoPrompt }: { autoPrompt: boolean }) {
   const { self, recordCount, unlockMethod, settings, busy, keysLost } = useAppState();
   const { ui, visibility } = usePlatform();
   const run = useRun();
+  // Güncelleme kasa kilitliyken de gösterilir (masaüstünde çoğu kullanıcı pencereyi yalnız kilidi açmak için görür): geniş
+  // düzende en üstte şerit, dar düzende sütunda kart
+  const desktop = useIsDesktop();
+  const update = useUpdateBanner();
   const method = unlockLabel(unlockMethod, ui);
   const unlock = useCallback(
     () =>
@@ -61,7 +66,7 @@ export function LockScreen({ autoPrompt }: { autoPrompt: boolean }) {
   }, [autoPrompt, unlockMethod, unlock, visibility, readiness.ready]);
 
   return (
-    <Page center gap={0}>
+    <Page center gap={0} banner={desktop && update ? <UpdateStrip view={update} /> : undefined}>
       <Box sx={{ flex: 1 }} />
       <LogoMark size={72} />
       <Box component="h1" sx={{ ...text.title1, fontSize: 26, lineHeight: '32px', mt: 3 }}>
@@ -95,8 +100,7 @@ export function LockScreen({ autoPrompt }: { autoPrompt: boolean }) {
       <Box sx={{ mt: 3, width: '100%', maxWidth: 420, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
         <UnlockSetupNotice readiness={readiness} />
         {keysLost && <LostKeys message={keysLost} />}
-        {/* Güncelleme kasa kilitliyken de gösterilir: masaüstünde çoğu kullanıcı pencereyi yalnız kilidi açmak için görür */}
-        <UpdateNotice />
+        {!desktop && <UpdateNotice />}
       </Box>
 
       <Box sx={{ flex: 1 }} />
