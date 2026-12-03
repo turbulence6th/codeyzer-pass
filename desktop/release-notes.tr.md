@@ -1,11 +1,10 @@
-## Codeyzer Pass v4.0.2
+## Codeyzer Pass v4.0.3
 
 <!-- summary -->
-- Windows: uygulama artık Program Files'a kuruluyor; kurulum ve güncellemeler yönetici onayı istiyor, güncelleme pencere açmadan kuruluyor.
-- Güncelleme bildirimi artık pencerenin en üstünde, notlarının tamamıyla görünüyor.
-- Linux: güncellemeden sonra kendiliğinden açılan uygulamada kasanın kilidi yine hemen açılıyor.
+- Windows: güncellemeden sonra uygulama yine kendiliğinden açılıyor.
+- Kilidi açarken ya da kasayı kurarken sistemin sorusundan vazgeçmek artık hata göstermiyor.
 <!-- /summary -->
 
-- Windows: 4.0.1'den geçerken kullanıcı klasöründeki eski kopya kaldırılıyor; kasan, ayarların ve girişte başlatma olduğu gibi kalıyor. Windows, Codeyzer Pass'in ağı kullanmasına izin verilip verilmeyeceğini bir kez daha sorabilir.
-- Windows: güncelleme sırasında Codeyzer Pass başka bir Windows hesabında açıksa kurulum onu da kapatıyor.
-- Linux: güncellemeden sonra uygulama kendiliğinden açıldığında kilit penceresi, uygulama kapatılıp yeniden açılana kadar gelmiyordu.
+- Windows: 4.0.2'de güncelleme kurulunca uygulama açılmıyordu, elle açmak gerekiyordu.
+- Touch ID'nin, Windows Hello'nun ya da Linux'un parola penceresini kapatınca ekran olduğu gibi kalıyor; yanlış parola ya da parmak izinde "Kimlik doğrulanamadı" demeye devam ediyor.
+- Mac: macOS'un anahtar zinciri sorusunda Reddet seçilirse ne olduğu ve ne yapılacağı yazıyor.
