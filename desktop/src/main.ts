@@ -60,6 +60,7 @@ import type { SystemAuth } from './systemAuth';
 import type { UpdateController } from './updateController';
 import { menuCheckOutcome } from './updateFlow';
 import { createUpdater, mockUpdateMode } from './updater';
+import { relaunchWithoutNoNewPrivs } from './linux/noNewPrivs';
 import { repairLoginItem } from './windows/loginItem';
 import { MemoryGuard } from './windows/memoryGuard';
 import { windowsHello } from './windows/windowsHello';
@@ -294,7 +295,11 @@ const rendererRestarts = new RestartBudget();
 /** Windows'ta uygulamanın süreçlerinin belleği aynı kullanıcının diğer programlarına kapalı (memoryGuard.ts, 7.9). */
 let memoryGuard: MemoryGuard | undefined;
 
-if (!app.requestSingleInstanceLock()) {
+// Linux: no_new_privs ile açıldıysa (4.0.1'in güncelleyicisi uygulamayı app.relaunch() ile böyle açıyordu; pkexec yetki
+// alamaz, kasanın kilidi açılmaz) kendini bayraksız yeniden açar, bu süreç çıkar (linux/noNewPrivs.ts)
+const relaunching = process.platform === 'linux' && app.isPackaged && relaunchWithoutNoNewPrivs();
+
+if (relaunching || !app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   // Olabildiğince erken: Chromium'un alt süreçleri doğmadan bekçi çalışıyor olsun

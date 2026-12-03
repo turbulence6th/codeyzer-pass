@@ -428,6 +428,8 @@ export const en = {
   'PIN oluştur': 'Create a PIN',
   "Bu bilgisayarda polkit yok: kasanın kilidi açılırken kimlik doğrulanamaz. Dağıtımın polkit paketi kurulunca (Debian ve Ubuntu'da polkitd) kasa kurulabilir.":
     "This computer doesn't have polkit: your identity can't be verified when unlocking the vault. The vault can be set up once the distribution's polkit package is installed (polkitd on Debian and Ubuntu).",
+  "Kasanın kilidi bu açılışta açılamıyor: uygulama, sistemin doğrulamasına izin vermeyen bir yoldan açılmış. Codeyzer Pass'i kapatıp yeniden aç.":
+    "The vault can't be unlocked this time: the app was started in a way that doesn't allow the system's authentication. Quit Codeyzer Pass and open it again.",
   'Sistemin doğrulama penceresi açılamadı: masaüstünde polkit aracısı çalışmıyor. GNOME, KDE, Xfce, Cinnamon gibi masaüstleri kendisi başlatır; sadece pencere yöneticisi kullanılıyorsa (Sway, Hyprland, i3) bir aracı (ör. polkit-gnome) oturumla başlatılmalı.':
     "The system authentication window couldn't be opened: no polkit agent is running on the desktop. Desktops like GNOME, KDE, Xfce and Cinnamon start one themselves; with only a window manager (Sway, Hyprland, i3), an agent (e.g. polkit-gnome) has to be started with the session.",
   'Kilit açmanın polkit kuralı ya da yardımcısı kurulu değil. Geliştirme sürümünde bir kez: sudo install -m 644 desktop/linux/com.codeyzer.pass.policy {dir}/ && sudo install -D -m 755 desktop/linux/kasa-anahtari {helper}':

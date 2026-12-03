@@ -42,11 +42,12 @@ class VerifiedDebUpdater extends DebUpdater {
   }
 
   /**
-   * "Yeniden başlat": paketi şimdi kurar, kurulunca uygulama yeni sürümle yeniden açılır. Kurulamazsa (kapı reddetti, pkexec
-   * iptal edildi) false; electron-updater'ın bir kez kurma kilidi açılır ki "Tekrar dene" yeniden kurabilsin.
+   * "Yeniden başlat": paketi şimdi kurar. Uygulamayı electron-updater yeniden açmaz (app.relaunch() yeni sürece no_new_privs
+   * koyuyordu, noNewPrivs.ts): çağıran relaunchAfterQuit ile açar. Kurulamazsa (kapı reddetti, pkexec iptal edildi) false;
+   * electron-updater'ın bir kez kurma kilidi açılır ki "Tekrar dene" yeniden kurabilsin.
    */
-  installAndRelaunch(): boolean {
-    const installed = this.install(false, true);
+  installNow(): boolean {
+    const installed = this.install(false, false);
     if (!installed) this.quitAndInstallCalled = false;
     return installed;
   }
@@ -69,8 +70,8 @@ class VerifiedRpmUpdater extends RpmUpdater {
     await this.downloadedUpdateHelper?.clear().catch(() => undefined);
   }
 
-  installAndRelaunch(): boolean {
-    const installed = this.install(false, true);
+  installNow(): boolean {
+    const installed = this.install(false, false);
     if (!installed) this.quitAndInstallCalled = false;
     return installed;
   }

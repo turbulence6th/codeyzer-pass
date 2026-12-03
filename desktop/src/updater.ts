@@ -24,6 +24,7 @@ import {
   type ReleaseRepo,
 } from './updateRelease';
 import { verifiedLinuxUpdater, type LinuxPackageType, type VerifiedLinuxUpdater } from './linux/linuxUpdater';
+import { relaunchAfterQuit } from './linux/noNewPrivs';
 import { checkLinuxUpdate, InstallGate, linuxSignatureError } from './linux/updateSignature';
 
 /**
@@ -275,9 +276,11 @@ function realDriver(repo: ReleaseRepo, currentVersion: string, report: (error: u
     },
     install: (quit) => {
       if (process.platform === 'linux') {
-        // Kapı yeniden denetler (linuxUpdater.ts); paket kurulunca uygulama yeni sürümle yeniden açılır
+        // Kapı yeniden denetler (linuxUpdater.ts); paket kurulunca uygulama yeni sürümle yeniden açılır, no_new_privs'siz
+        // (Electron'un app.relaunch()'ı onu koyuyordu, pkexec ve kilit açılmıyordu: noNewPrivs.ts)
         const linux = updater as VerifiedLinuxUpdater;
-        if (!linux.installAndRelaunch()) throw new Error('Güncelleme kurulamadı.');
+        if (!linux.installNow()) throw new Error('Güncelleme kurulamadı.');
+        relaunchAfterQuit(() => app.relaunch());
         quit();
         app.quit();
         return;
@@ -326,7 +329,7 @@ function mockDriver(mode: MockUpdate, repo: ReleaseRepo | null): UpdateDriver {
     },
     install: (quit) => {
       quit();
-      app.relaunch();
+      relaunchAfterQuit(() => app.relaunch());
       app.quit();
     },
     readNotes: (_tag, file) => readFile(path.join(app.getAppPath(), file), 'utf8').catch(() => null),

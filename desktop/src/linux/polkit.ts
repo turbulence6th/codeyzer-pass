@@ -22,6 +22,12 @@ const NO_POLKIT: MsgId =
   "Bu bilgisayarda polkit yok: kasanın kilidi açılırken kimlik doğrulanamaz. Dağıtımın polkit paketi kurulunca (Debian ve Ubuntu'da polkitd) kasa kurulabilir.";
 const NO_AGENT: MsgId =
   'Sistemin doğrulama penceresi açılamadı: masaüstünde polkit aracısı çalışmıyor. GNOME, KDE, Xfce, Cinnamon gibi masaüstleri kendisi başlatır; sadece pencere yöneticisi kullanılıyorsa (Sway, Hyprland, i3) bir aracı (ör. polkit-gnome) oturumla başlatılmalı.';
+/**
+ * Uygulama no_new_privs ile açılmış: setuid pkexec yetki alamaz ("pkexec must be setuid root"). Açılışta kendini bayraksız
+ * yeniden açması tutmadıysa (noNewPrivs.ts) burada söylenir.
+ */
+const NO_NEW_PRIVS: MsgId =
+  "Kasanın kilidi bu açılışta açılamıyor: uygulama, sistemin doğrulamasına izin vermeyen bir yoldan açılmış. Codeyzer Pass'i kapatıp yeniden aç.";
 const NO_PKEXEC: MsgId =
   "Bu bilgisayarda pkexec yok: kasanın anahtarı açılamaz. Dağıtımın pkexec paketi kurulunca (Debian ve Ubuntu'da pkexec) kasa kurulabilir.";
 const NO_SYSTEMD_CREDS: MsgId =
@@ -120,6 +126,7 @@ function helperFailure(result: Result, key: MsgId): Error {
   // pkexec(1): 126 pencere kapatıldı, 127 yetki verilmedi ya da pkexec'in hatası (yardımcı 0, 1 ya da 2 ile çıkar)
   if (result.code === 126) return authDenied();
   if (result.code === 127 && /no authentication agent/i.test(result.stderr)) return new AuthUnavailableError(NO_AGENT);
+  if (result.code === 127 && /must be setuid root/i.test(result.stderr)) return new AuthUnavailableError(NO_NEW_PRIVS);
   if (result.code === 127 && /not authorized|dismissed/i.test(result.stderr)) return authDenied();
   // Beklenmeyen çıktı da sebebiyle bildirilir (kimlik doğrulanamadı sanılmasın)
   return new AuthFailedError(key, { params: { detail: result.output || t('çıkış kodu {code}', { code: String(result.code) }) } });
