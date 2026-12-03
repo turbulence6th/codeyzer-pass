@@ -1,8 +1,11 @@
-## Codeyzer Pass v4.0.1
+## Codeyzer Pass v4.0.2
 
 <!-- summary -->
-- Mac: kurulum penceresi artık uygulamayı Uygulamalar klasörüne sürüklemeyi gösteriyor.
-- Windows'ta ve Linux'ta değişiklik yok; bu sürüm güncellemelerin sorunsuz kurulduğunu da doğruluyor.
+- Windows: uygulama artık Program Files'a kuruluyor; kurulum ve güncellemeler yönetici onayı istiyor, güncelleme pencere açmadan kuruluyor.
+- Güncelleme bildirimi artık pencerenin en üstünde, notlarının tamamıyla görünüyor.
+- Linux: güncellemeden sonra kendiliğinden açılan uygulamada kasanın kilidi yine hemen açılıyor.
 <!-- /summary -->
 
-- Mac: disk görüntüsü, Codeyzer Pass adı ve uygulamadan Uygulamalar klasörüne uzanan oklarla koyu bir pencerede açılıyor. Simgelerin altındaki adlar açık ve koyu görünümde okunuyor.
+- Windows: 4.0.1'den geçerken kullanıcı klasöründeki eski kopya kaldırılıyor; kasan, ayarların ve girişte başlatma olduğu gibi kalıyor. Windows, Codeyzer Pass'in ağı kullanmasına izin verilip verilmeyeceğini bir kez daha sorabilir.
+- Windows: güncelleme sırasında Codeyzer Pass başka bir Windows hesabında açıksa kurulum onu da kapatıyor.
+- Linux: güncellemeden sonra uygulama kendiliğinden açıldığında kilit penceresi, uygulama kapatılıp yeniden açılana kadar gelmiyordu.
