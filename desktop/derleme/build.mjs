@@ -238,11 +238,17 @@ function signWindowsDevelopment(file) {
     "$ErrorActionPreference = 'Stop'",
     "$cert = Get-ChildItem Cert:\\CurrentUser\\My -CodeSigningCert | Where-Object { $_.Subject -eq 'CN=Codeyzer Test' -and $_.HasPrivateKey } | Select-Object -First 1",
     "if (-not $cert) { Write-Output 'yok'; exit 0 }",
-    `$result = Set-AuthenticodeSignature -FilePath '${file.replaceAll("'", "''")}' -Certificate $cert -HashAlgorithm SHA256`,
-    "Write-Output $result.Status",
+    `$null = Set-AuthenticodeSignature -FilePath '${file.replaceAll("'", "''")}' -Certificate $cert -HashAlgorithm SHA256`,
+    // İmza atılamayınca da (anahtar açılmadı) Set-AuthenticodeSignature UnknownError döner: dosyanın kendi imzasına bakılır
+    `$check = Get-AuthenticodeSignature -FilePath '${file.replaceAll("'", "''")}'`,
+    "if ($check.Status -eq 'NotSigned') { Write-Output 'imzasiz' } else { Write-Output $check.Status }",
   ].join('; ');
   const status = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script]).toString().trim();
-  if (status === 'UnknownError') {
+  if (status === 'imzasiz') {
+    // Sertifikanın anahtarı açılmadı ("Depo veya nesne için belirtilen sağlayıcı yok"): 3 Aralık 2026'da Windows 11 yeniden
+    // başlayıp giriş ekranında beklerken SSH'tan derlenince oldu; kullanıcı oturum açınca SSH'tan da imzalandı
+    console.warn("Windows yardımcısı imzalanamadı: geliştirme sertifikasının anahtarı açılmadı (Windows'ta oturum açık değilken olur). Chrome köprüsü çalışmaz: oturum açıkken yeniden derle (MASAUSTU_WINDOWS.md 7.9 › Paket).");
+  } else if (status === 'UnknownError') {
     // İmza atıldı ama zincir güvenilmeyen kökte bitiyor: sertifika makinenin güvenilen köklerinde değil
     console.warn('Windows yardımcısı geliştirme sertifikasıyla imzalandı ama sertifika bu makinede güvenilen köklerde değil: Chrome köprüsü çalışmaz. Bir kerelik kurulum: MASAUSTU_WINDOWS.md 7.9 › Paket.');
   } else if (status !== 'Valid') {
