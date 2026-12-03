@@ -1372,8 +1372,13 @@ static PACL guarded_acl(ACCESS_MASK allowed, ACCESS_MASK all) {
   wchar_t limited[16], full[16];
   std::swprintf(limited, std::size(limited), L"0x%lx", static_cast<unsigned long>(allowed));
   std::swprintf(full, std::size(full), L"0x%lx", static_cast<unsigned long>(all));
-  // P: üst nesneden miras alınmaz; OW (OWNER RIGHTS): sahibin örtük hakları yalnız bu girdidekilerdir
-  const std::wstring sddl = std::wstring(L"D:P(A;;") + full + L";;;SY)(A;;" + limited + L";;;" + sid + L")(A;;" + limited + L";;;OW)";
+  // P: üst nesneden miras alınmaz; OW (OWNER RIGHTS): sahibin örtük hakları yalnız bu girdidekilerdir. BA (Administrators)
+  // yalnız yükseltilmiş belirteçte geçerlidir (UAC'nin süzdüğü belirteçte grup yalnız reddeder): başka bir Windows hesabının
+  // yükseltilmiş kurulumu (Program Files'taki güncelleme) bu hesapta açık kalan uygulamayı bulup kapatabilsin diye aynı sınırlı
+  // haklar (sorgu, bekleme, sonlandırma; belleğe erişim yok). Yükseltilmiş yönetici listeyi SeDebugPrivilege'la zaten aşar:
+  // koruma zayıflamaz (kullanıcının kararı, 3 Aralık 2026; MASAUSTU_WINDOWS.md 7.9, Kurulum)
+  const std::wstring sddl =
+      std::wstring(L"D:P(A;;") + full + L";;;SY)(A;;" + limited + L";;;" + sid + L")(A;;" + limited + L";;;OW)(A;;" + limited + L";;;BA)";
   LocalFree(sid);
   PSECURITY_DESCRIPTOR descriptor = nullptr;
   if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.c_str(), SDDL_REVISION_1, &descriptor, nullptr)) return nullptr;

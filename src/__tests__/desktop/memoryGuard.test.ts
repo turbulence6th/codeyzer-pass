@@ -64,10 +64,14 @@ describe('bellek korumasının kaynağı', () => {
   const yardimci = kaynak('windows/yardimci.cpp');
   const main = kaynak('src/main.ts');
 
-  it('kullanıcıya ve sahibe (OWNER RIGHTS) yalnız bekleme, sınırlı sorgu ve sonlandırma kalır; SYSTEM tam', () => {
+  it('kullanıcıya, sahibe (OWNER RIGHTS) ve yükseltilmiş yöneticilere (BA) yalnız bekleme, sınırlı sorgu ve sonlandırma kalır; SYSTEM tam', () => {
     expect(yardimci).toContain('kProcessAllowed = SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE;');
     expect(yardimci).toContain('kThreadAllowed = SYNCHRONIZE | THREAD_QUERY_LIMITED_INFORMATION;');
-    expect(yardimci).toContain('std::wstring(L"D:P(A;;") + full + L";;;SY)(A;;" + limited + L";;;" + sid + L")(A;;" + limited + L";;;OW)"');
+    // BA: başka bir Windows hesabının Program Files'taki kurulumu bu hesapta açık kalan uygulamayı bulup kapatabilsin
+    // (MASAUSTU_WINDOWS.md 7.9, Kurulum); yalnız yükseltilmiş belirteçte geçerli, belleğe erişim vermez
+    expect(yardimci).toContain(
+      'std::wstring(L"D:P(A;;") + full + L";;;SY)(A;;" + limited + L";;;" + sid + L")(A;;" + limited + L";;;OW)(A;;" + limited + L";;;BA)"'
+    );
   });
 
   it('her kip açılışta kendini korur, köprünün iş parçacıkları da', () => {

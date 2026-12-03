@@ -12,8 +12,8 @@
 ; kendisinin çıkmasını bekler), kapatır, kapanmazsa "elle kapatın, Tekrar" der.
 ;
 ; Kurulum 4.0.2'den beri bilgisayar geneline (Program Files) ve yönetici olarak çalışır: yükseltilmiş belirtecin kullanıcısı
-; aynı olduğundan bu kullanıcının süreçleri yine açılır ve kapanır. Başka bir Windows hesabında açık kalan Pass açılamaz,
-; sayılmaz, kapatılamaz (süreçler başka hesaplara kapalı): dosyaları kullanımda kalır (MASAUSTU_WINDOWS.md 7.9, Kurulum).
+; aynı olduğundan bu kullanıcının süreçleri yine açılır ve kapanır. Başka bir Windows hesabında açık kalan Pass de sayılır ve
+; kapanır: bellek koruması yükseltilmiş yöneticilere (BA) aynı sınırlı hakları verir (MASAUSTU_WINDOWS.md 7.9, Kurulum).
 
 ; Adı _NAME olan ve bu kullanıcının açabildiği süreçleri sayar (_OUT, $1–$7 dışında bir yazmaç); _KILL 1 ise sonlandırır.
 ; PROCESSENTRY32W 32 bitlik kurulum programında 556 bayt: dokuz 4 baytlık alan ve 260 karakterlik ad.
