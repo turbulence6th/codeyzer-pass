@@ -174,16 +174,17 @@ function UpdateCard({ view }: { view: ShownUpdate }) {
 
 /**
  * Geniş düzende (masaüstü, yatay tablet) içerik alanının en üstündeki şerit (kullanıcının isteği, 3 Aralık 2026: dar
- * sütundaki kart çirkin duruyordu): başlık çubuğunun altında, tam genişlikte. Başlık, altında notların özeti " · " ile en
- * çok iki satır (tamamı ipucunda; notu olmayan aşamada kurulumun ne zaman olacağı), sağda düğmeler ve ✕; indirirken alt
- * kenarında ilerleme çizgisi. Kasa açıkken DesktopShell, kilitliyken LockScreen (Page › banner) koyar.
+ * sütundaki kart çirkin duruyordu): başlık çubuğunun altında, tam genişlikte. Başlık, altında notların özeti alt alta ve
+ * kesilmeden (en çok 4 madde; iki satıra sığdırılınca sonu okunmuyordu), notu olmayan aşamada kurulumun ne zaman olacağı;
+ * sağda düğmeler ve ✕; indirirken alt kenarında ilerleme çizgisi. Kasa açıkken DesktopShell, kilitliyken LockScreen
+ * (Page › banner) koyar.
  */
 export function UpdateStrip({ view }: { view: ShownUpdate }) {
   const t = useT();
   const monitor = useUpdateMonitor();
   const { title, hint } = useUpdateText(view);
   const failed = view.kind === 'failed';
-  const detail = view.kind === 'available' && view.notes.length > 0 ? view.notes.join(' · ') : hint;
+  const notes = view.kind === 'available' ? view.notes : [];
 
   // Canlı bölge değil (5.3, inceleme bulgusu A17)
   return (
@@ -193,7 +194,7 @@ export function UpdateStrip({ view }: { view: ShownUpdate }) {
       sx={{
         position: 'relative',
         display: 'flex',
-        alignItems: 'center',
+        alignItems: notes.length > 0 ? 'flex-start' : 'center',
         gap: 1.5,
         minHeight: 56,
         boxSizing: 'border-box',
@@ -210,14 +211,18 @@ export function UpdateStrip({ view }: { view: ShownUpdate }) {
         <Box component="p" sx={{ m: 0, fontSize: 14, lineHeight: '20px', fontWeight: 700, color: failed ? colors.warningPanelText : colors.text }}>
           {title}
         </Box>
-        {detail && (
-          <Box
-            component="p"
-            title={detail}
-            sx={{ m: 0, fontSize: 13, lineHeight: '19px', color: colors.muted, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
-          >
-            {detail}
+        {notes.length > 0 ? (
+          <Box component="ul" sx={{ m: 0, pl: 2.25, display: 'flex', flexDirection: 'column', gap: 0.25, fontSize: 13, lineHeight: '19px', color: colors.muted }}>
+            {notes.map((note, index) => (
+              <li key={index}>{note}</li>
+            ))}
           </Box>
+        ) : (
+          hint && (
+            <Box component="p" sx={{ m: 0, fontSize: 13, lineHeight: '19px', color: colors.muted }}>
+              {hint}
+            </Box>
+          )
         )}
       </Box>
       <Box sx={{ flex: 'none' }}>
