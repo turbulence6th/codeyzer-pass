@@ -358,6 +358,9 @@ export const en = {
   'Bu ortamda görüntüden QR okunamıyor.': "QR codes can't be read from images here.",
   'Bu ortamda kamerayla QR okunamıyor.': "QR codes can't be scanned with the camera here.",
   'Kimlik doğrulanamadı.': 'Authentication failed.',
+  'Doğrulama iptal edildi.': 'Verification was cancelled.',
+  "macOS, Codeyzer Pass'in anahtar zincirini kullanmasına izin vermedi: kasanın anahtarlarına erişilemedi. Codeyzer Pass'i kapatıp yeniden aç; macOS sorarsa İzin Ver'i seç.":
+    "macOS didn't allow Codeyzer Pass to use its keychain: the vault's keys couldn't be accessed. Quit Codeyzer Pass and open it again; if macOS asks, choose Allow.",
   'Bu cihazın kilit ekranı değiştiği için anahtarları kullanılamıyor. Cihazı kasadan çıkarıp yeniden eşleştir.':
     "This device's keys can't be used because its screen lock changed. Remove the device from the vault and pair it again.",
 

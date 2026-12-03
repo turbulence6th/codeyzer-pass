@@ -49,7 +49,7 @@ vi.mock('node:fs/promises', () => ({
 }));
 
 import { KEY_HELPER, polkit } from '../../../desktop/src/linux/polkit';
-import { AuthFailedError, AuthKeyLostError, AuthUnavailableError } from '../../../desktop/src/systemAuth';
+import { AuthCancelledError, AuthFailedError, AuthKeyLostError, AuthUnavailableError } from '../../../desktop/src/systemAuth';
 import { UserError } from '../../core/errors';
 
 const AD = '0123456789abcdef0123456789abcdef';
@@ -124,16 +124,21 @@ describe('Linux: kasanın anahtarı bu bilgisayara bağlı (G2)', () => {
     expect(await hatasi(ac())).toBeInstanceOf(AuthFailedError);
   });
 
-  it('pencere kapatıldı, yetki verilmedi ya da beş dakika cevapsız: "Kimlik doğrulanamadı"', async () => {
+  it('yetki verilmedi: "Kimlik doğrulanamadı"; pencere kapatıldı ya da beş dakika cevapsız: vazgeçildi (arayüz sessiz)', async () => {
+    sifirla({ kod: 127, stderr: 'Error executing command as another user: Not authorized\n\nThis incident has been reported.' });
+    const ret = await hatasi(ac());
+    expect((ret as Error).message).toBe('Kimlik doğrulanamadı.');
+    expect(ret).toBeInstanceOf(UserError);
+    expect(ret).not.toBeInstanceOf(AuthCancelledError);
     for (const sonuc of [
       { kod: 126, stderr: 'Error executing command as another user: Request dismissed' },
-      { kod: 127, stderr: 'Error executing command as another user: Not authorized\n\nThis incident has been reported.' },
+      { kod: 127, stderr: 'Error executing command as another user: Request dismissed' },
       { sureDoldu: true as const },
     ]) {
       sifirla(sonuc);
       const hata = await hatasi(ac());
-      expect((hata as Error).message, JSON.stringify(sonuc)).toBe('Kimlik doğrulanamadı.');
-      expect(hata).toBeInstanceOf(UserError);
+      expect(hata, JSON.stringify(sonuc)).toBeInstanceOf(AuthCancelledError);
+      expect(hata).toMatchObject({ code: 'dogrulama-iptal' });
     }
   });
 

@@ -4,7 +4,7 @@ import type { UnlockReadiness } from '../../../src/services/secretStore/SecretSt
 import type { MsgId } from '../../../src/i18n';
 import { t } from '../../../src/i18n/locale';
 import type { BoundKey, KeyBinding } from '../boundSecret';
-import { authDenied, AuthFailedError, AuthKeyLostError, AuthUnavailableError, type SystemAuth } from '../systemAuth';
+import { authCancelled, authDenied, AuthFailedError, AuthKeyLostError, AuthUnavailableError, type SystemAuth } from '../systemAuth';
 
 /** Kural dosyasındaki eylem: desktop/linux/com.codeyzer.pass.policy. Önceki sürümün kasası için (pkcheck). */
 export const POLKIT_ACTION = 'com.codeyzer.pass.kilit-ac';
@@ -121,13 +121,14 @@ async function processSubject(): Promise<string> {
 /** pkexec'in ya da yardımcının başarısızlığı: iptal, aracı yok, kayıp anahtar ya da sebebiyle hata. */
 function helperFailure(result: Result, key: MsgId): Error {
   if (result.missing) return new AuthUnavailableError(NO_PKEXEC);
-  // Süresi doldu (pencere beş dakika cevapsız kaldı): iptal gibi
-  if (result.code === null) return authDenied();
-  // pkexec(1): 126 pencere kapatıldı, 127 yetki verilmedi ya da pkexec'in hatası (yardımcı 0, 1 ya da 2 ile çıkar)
-  if (result.code === 126) return authDenied();
+  // Süresi doldu (pencere beş dakika cevapsız kaldı): vazgeçmek gibi
+  if (result.code === null) return authCancelled();
+  // pkexec(1): 126 pencere kapatıldı (vazgeçildi), 127 yetki verilmedi ya da pkexec'in hatası (yardımcı 0, 1 ya da 2 ile çıkar)
+  if (result.code === 126) return authCancelled();
   if (result.code === 127 && /no authentication agent/i.test(result.stderr)) return new AuthUnavailableError(NO_AGENT);
   if (result.code === 127 && /must be setuid root/i.test(result.stderr)) return new AuthUnavailableError(NO_NEW_PRIVS);
-  if (result.code === 127 && /not authorized|dismissed/i.test(result.stderr)) return authDenied();
+  if (result.code === 127 && /dismissed/i.test(result.stderr)) return authCancelled();
+  if (result.code === 127 && /not authorized/i.test(result.stderr)) return authDenied();
   // Beklenmeyen çıktı da sebebiyle bildirilir (kimlik doğrulanamadı sanılmasın)
   return new AuthFailedError(key, { params: { detail: result.output || t('çıkış kodu {code}', { code: String(result.code) }) } });
 }
@@ -200,14 +201,16 @@ export function polkit(options: { development: boolean }): SystemAuth {
       const subject = await processSubject();
       const result = await run('pkcheck', ['--action-id', POLKIT_ACTION, '--process', subject, '--allow-user-interaction'], 5 * 60_000);
       if (result.code === 0) return;
-      if (result.code === 1 || result.code === 3) throw authDenied();
+      // pkcheck(1): 1 yetki verilmedi (doğrulama tutmadı), 3 pencere kapatıldı (vazgeçildi)
+      if (result.code === 3) throw authCancelled();
+      if (result.code === 1) throw authDenied();
       if (result.code === 2) throw new AuthUnavailableError(NO_AGENT);
       if (result.missing) throw new AuthUnavailableError(NO_POLKIT);
       if (/is not registered/.test(result.output)) {
         throw new AuthUnavailableError(notInstalled(options.development), { params: { dir: POLICY_DIR, helper: KEY_HELPER } });
       }
-      // Süresi doldu (pencere beş dakika cevapsız kaldı): iptal gibi
-      if (result.code === null) throw authDenied();
+      // Süresi doldu (pencere beş dakika cevapsız kaldı): vazgeçmek gibi
+      if (result.code === null) throw authCancelled();
       throw new AuthFailedError('Sistemin doğrulaması açılamadı: {detail}', {
         params: { detail: result.output || t('çıkış kodu {code}', { code: String(result.code) }) },
       });

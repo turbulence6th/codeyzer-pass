@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { messageOf, UNEXPECTED_ERROR } from '../../app/errorMessages';
+import { isVerificationCancelled, messageOf, UNEXPECTED_ERROR, VERIFICATION_CANCELLED } from '../../app/errorMessages';
 import { asUserError, BackupFormatError, BackupPasswordError, DecryptionError, PairingError, SyncProtocolError, UserError } from '../../core/errors';
 import { OtpFormatError } from '../../core/otp';
 import { LinkError } from '../../services/desktopLink/DesktopLinkService';
@@ -87,5 +87,17 @@ describe('hatanın kullanıcıya gösterilen iletisi (inceleme bulgusu A7)', () 
     expect(new PairingError('Geçersiz eşleştirme kodu.').name).toBe('PairingError');
     expect(new UserError('Kasa kilitli.').name).toBe('UserError');
     expect(new SecretAccessDeniedError().name).toBe('SecretAccessDeniedError');
+  });
+});
+
+describe('doğrulamadan vazgeçmek', () => {
+  it('ana sürecin vazgeçme kodu tanınır (arayüz bildirim çıkarmaz); ret ve diğer hatalar tanınmaz', () => {
+    // Köprüden gelen hata: UserError ve kodu (src/services/desktop/bridgeErrors.ts)
+    const vazgecti = Object.assign(new UserError('Doğrulama iptal edildi.'), { code: VERIFICATION_CANCELLED });
+    expect(isVerificationCancelled(vazgecti)).toBe(true);
+    expect(isVerificationCancelled(new UserError('Kimlik doğrulanamadı.'))).toBe(false);
+    expect(isVerificationCancelled(Object.assign(new UserError('Kimlik doğrulanamadı.'), { code: 'anahtar-kayip' }))).toBe(false);
+    expect(isVerificationCancelled(Object.assign(new Error('x'), { code: VERIFICATION_CANCELLED }))).toBe(false);
+    expect(isVerificationCancelled(undefined)).toBe(false);
   });
 });

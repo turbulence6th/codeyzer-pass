@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
-import { messageOf } from '../app/errorMessages';
+import { isVerificationCancelled, messageOf } from '../app/errorMessages';
 import { AppState, VaultApp } from '../app/VaultApp';
 import type { PermissionMonitor, PermissionsView } from '../app/permissions';
 import type { UpdateMonitor, UpdatesView } from '../app/updates';
@@ -87,7 +87,8 @@ export function useRun() {
       try {
         return await work();
       } catch (error) {
-        notifyError(messageOf(error));
+        // Sistemin sorusundan vazgeçmek hata değildir: bildirim çıkmaz, ekran olduğu gibi kalır
+        if (!isVerificationCancelled(error)) notifyError(messageOf(error));
         return undefined;
       }
     },

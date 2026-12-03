@@ -3,7 +3,7 @@
 // - hello <pencere> <metin>: kasanın kilidini açmadan önce kullanıcıyı Windows Hello ile doğrular (PIN, yüz ya da parmak
 //   izi; hangisinin sorulacağına Windows karar verir). Sistemin penceresi verilen pencereye bağlanır (HWND, ondalık;
 //   uygulama öndeyken onun penceresi). 0 ise öndeki pencereye (kullanıcının baktığı, ör. eklentinin açılır penceresi)
-//   bağlanır, o da yoksa bağımsız açılır. Çıktı tek satır: "dogrulandi", "iptal", "yok:<sebep>" ya da "hata:<ileti>".
+//   bağlanır, o da yoksa bağımsız açılır. Çıktı tek satır: "dogrulandi", "iptal" (vazgeçildi), "basarisiz" (deneme hakkı bitti), "yok:<sebep>" ya da "hata:<ileti>".
 //   Uygulama (desktop/src/windows/windowsHello.ts) çıktıyı okur; çıkış kodu sadece kullanım hatasında sıfırdan farklıdır.
 // - kopru <pipe> <eklenti kökeni>: Chrome'un başlattığı köprü (native messaging; macOS'taki Codeyzer Pass Bridge'in
 //   karşılığı). Mesaj taşır: Chrome yönü 4 bayt (little-endian) uzunluk + UTF-8 JSON, çıktıya başka hiçbir şey yazılmaz;
@@ -123,8 +123,9 @@ static std::string verify(HWND window, const hstring& message) {
   }
   switch (operation.get()) {
     case UserConsentVerificationResult::Verified: return "dogrulandi";
-    case UserConsentVerificationResult::Canceled:
-    case UserConsentVerificationResult::RetriesExhausted: return "iptal";
+    // Vazgeçmek sessizdir, deneme hakkının bitmesi söylenir (desktop/src/systemAuth.ts)
+    case UserConsentVerificationResult::Canceled: return "iptal";
+    case UserConsentVerificationResult::RetriesExhausted: return "basarisiz";
     case UserConsentVerificationResult::DeviceNotPresent: return "yok:DeviceNotPresent";
     case UserConsentVerificationResult::NotConfiguredForUser: return "yok:NotConfiguredForUser";
     case UserConsentVerificationResult::DisabledByPolicy: return "yok:DisabledByPolicy";

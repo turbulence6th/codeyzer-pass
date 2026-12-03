@@ -44,7 +44,7 @@ vi.mock('node:fs/promises', () => ({
 
 import { KEY_CREATE_ACTION, KEY_HELPER, KEY_OPEN_ACTION, POLKIT_ACTION, polkit } from '../../../desktop/src/linux/polkit';
 import { UserError } from '../../core/errors';
-import { AuthFailedError, AuthUnavailableError } from '../../../desktop/src/systemAuth';
+import { AuthCancelledError, AuthFailedError, AuthUnavailableError } from '../../../desktop/src/systemAuth';
 
 const PKEXEC = '/usr/bin/pkexec';
 const SYSTEMD_CREDS = '/usr/bin/systemd-creds';
@@ -68,12 +68,16 @@ describe('Linux: kilit açarken polkit', () => {
     ]);
   });
 
-  it('ret ve iptal "Kimlik doğrulanamadı"; pencere beş dakika cevapsız kalırsa da', async () => {
-    for (const sonuc of [{ kod: 1 }, { kod: 3 }, { sureDoldu: true as const }]) {
+  it('ret "Kimlik doğrulanamadı"; pencereyi kapatmak ve beş dakika cevapsız bırakmak vazgeçmektir (arayüz sessiz)', async () => {
+    sifirla({ kod: 1 });
+    await expect(polkit({ development: false }).verify('Kasayı aç')).rejects.toThrow(/^Kimlik doğrulanamadı\.$/);
+    // İleti kullanıcı içindir: köprüden geçip olduğu gibi gösterilir (inceleme bulgusu A7)
+    await expect(polkit({ development: false }).verify('Kasayı aç')).rejects.toBeInstanceOf(UserError);
+    for (const sonuc of [{ kod: 3 }, { sureDoldu: true as const }]) {
       sifirla(sonuc);
-      await expect(polkit({ development: false }).verify('Kasayı aç'), JSON.stringify(sonuc)).rejects.toThrow(/^Kimlik doğrulanamadı\.$/);
-      // İleti kullanıcı içindir: köprüden geçip olduğu gibi gösterilir (inceleme bulgusu A7)
-      await expect(polkit({ development: false }).verify('Kasayı aç'), JSON.stringify(sonuc)).rejects.toBeInstanceOf(UserError);
+      const hata = await polkit({ development: false }).verify('Kasayı aç').catch((error: unknown) => error);
+      expect(hata, JSON.stringify(sonuc)).toBeInstanceOf(AuthCancelledError);
+      expect(hata).toMatchObject({ code: 'dogrulama-iptal', message: 'Doğrulama iptal edildi.' });
     }
   });
 

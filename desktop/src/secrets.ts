@@ -7,7 +7,7 @@ import { UserError } from '../../src/core/errors';
 import type { MsgId } from '../../src/i18n';
 import { t } from '../../src/i18n/locale';
 import { boundKeyName, isBound, openBound, sealBound, type KeyBinding } from './boundSecret';
-import { authDenied, AuthFailedError, AuthKeyLostError, AuthUnavailableError, type SystemAuth } from './systemAuth';
+import { AuthCancelledError, authDenied, AuthFailedError, AuthKeyLostError, AuthUnavailableError, type SystemAuth } from './systemAuth';
 import { protectedSafeStorage } from './safeStore';
 
 const KEY_PATTERN = /^[A-Za-z0-9.-]{1,100}$/;
@@ -25,6 +25,14 @@ const NO_KEYRING: MsgId =
  * deposunda bulamadığı ya da açamadığı anahtarın yerine sessizce yenisini oluşturur; eskisiyle şifrelenen dosyalar bu
  * cihazda bir daha açılmaz.
  */
+/**
+ * Mac: safeStorage'ın anahtar zinciri öğesine erişim verilmedi (macOS'un sorusunda Reddet, ya da giriş anahtar zinciri kilitli
+ * ve açılmadı; Chromium'un okuması -128 userCanceledErr ile düşer, şifreleme o süreç boyunca kullanılamaz). Kurulumda bu
+ * "beklenmeyen hata" gösteriyordu (3 Aralık 2026). Anahtar kayıp değildir: izin verilince açılır.
+ */
+const KEYCHAIN_CLOSED: MsgId =
+  "macOS, Codeyzer Pass'in anahtar zincirini kullanmasına izin vermedi: kasanın anahtarlarına erişilemedi. Codeyzer Pass'i kapatıp yeniden aç; macOS sorarsa İzin Ver'i seç.";
+
 const KEY_STORE_LOST: Partial<Record<NodeJS.Platform, MsgId>> = {
   darwin:
     "Kasanın anahtarı bu Mac'in anahtar zincirinde yok (Mac'in giriş parolası sıfırlandıysa macOS yeni bir anahtar zinciri açmış olabilir): kasa bu Mac'te artık açılamaz. Kasası açık başka bir cihazda bu Mac'i listeden çıkar, sonra bu Mac'i yeniden bağla ya da şifreli yedekten geri yükle.",
@@ -189,7 +197,7 @@ export class SecretVault {
       text = (await safeStorage.decryptStringAsync(sealed)).result;
     } catch (error) {
       if (await this.storeAvailable()) throw this.keyStoreLost(error);
-      throw error;
+      throw this.storeClosed(error);
     }
     if (garbled(text) && (await this.storeAvailable())) throw this.keyStoreLost();
     return text;
@@ -209,7 +217,8 @@ export class SecretVault {
   }
 
   /**
-   * Doğrulama kurulu değilse ne yapılacağı, açılamadıysa sebebi söylenir; iptal ve ret "Kimlik doğrulanamadı".
+   * Doğrulama kurulu değilse ne yapılacağı, açılamadıysa sebebi söylenir; vazgeçmek AuthCancelledError (arayüz sessiz),
+   * ret "Kimlik doğrulanamadı".
    * Hiçbir başarısızlıkta anahtar verilmez.
    */
   private async verify(): Promise<void> {
@@ -218,7 +227,7 @@ export class SecretVault {
       if (!this.options.systemAuth) throw new Error('Sistemin doğrulaması yok.');
       await this.options.systemAuth.verify(t(UNLOCK_MESSAGE));
     } catch (error) {
-      throw error instanceof AuthUnavailableError || error instanceof AuthFailedError ? error : authDenied();
+      throw error instanceof AuthUnavailableError || error instanceof AuthFailedError || error instanceof AuthCancelledError ? error : authDenied();
     }
   }
 
@@ -274,7 +283,13 @@ export class SecretVault {
     await this.excludeFromBackup();
     const file = this.file(key);
     const temp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.gecici`;
-    await fs.writeFile(temp, await safeStorage.encryptStringAsync(text), { mode: 0o600 });
+    let sealed: Buffer;
+    try {
+      sealed = await safeStorage.encryptStringAsync(text);
+    } catch (error) {
+      throw (await this.storeAvailable()) ? error : this.storeClosed(error);
+    }
+    await fs.writeFile(temp, sealed, { mode: 0o600 });
     try {
       await fs.rename(temp, file);
     } catch (error) {
@@ -284,7 +299,12 @@ export class SecretVault {
   }
 
   private async requireEncryption(): Promise<void> {
-    if (!(await this.storeAvailable())) throw new UserError('İşletim sisteminin şifreleme deposu kullanılamıyor.');
+    if (!(await this.storeAvailable())) throw this.storeClosed(new UserError('İşletim sisteminin şifreleme deposu kullanılamıyor.'));
+  }
+
+  /** Depo kapalı: Mac'te anahtar zincirine erişim verilmedi (KEYCHAIN_CLOSED); öteki sistemlerde hata olduğu gibi. */
+  private storeClosed(error: unknown): unknown {
+    return process.platform === 'darwin' ? new UserError(KEYCHAIN_CLOSED, { cause: error }) : error;
   }
 
   /**

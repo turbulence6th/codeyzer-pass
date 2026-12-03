@@ -3,7 +3,7 @@ import { systemPreferences } from 'electron';
 import type { MsgId } from '../../../src/i18n';
 import { t } from '../../../src/i18n/locale';
 import type { BoundKey, KeyBinding } from '../boundSecret';
-import { authDenied, AuthFailedError, AuthKeyLostError, type SystemAuth } from '../systemAuth';
+import { authCancelled, authDenied, AuthFailedError, AuthKeyLostError, type SystemAuth } from '../systemAuth';
 
 /**
  * macOS bunu "<uygulama> ... yapmaya çalışıyor" cümlesine yerleştirir (Touch ID'nin penceresi; çipteki anahtar da aynı
@@ -80,7 +80,8 @@ export function secureEnclaveBinding(native: EnclaveNative): KeyBinding {
       const result = await native.enclaveOpen(name, wrapped, t(UNLOCK_REASON));
       if (result.status === 'acildi' && result.key?.length === KEY_BYTES) return result.key;
       result.key?.fill(0);
-      if (result.status === 'iptal') throw authDenied();
+      if (result.status === 'iptal') throw authCancelled();
+      if (result.status === 'basarisiz') throw authDenied();
       // Anahtar zinciri yetkisiz uygulamaya da "yok" der (Kasım 2026'da denendi): anahtar, bu uygulama çipe erişebiliyorken
       // bulunmadıysa kayıptır; erişemiyorsa (profilsiz ya da yanlış imzalı sürüm) anahtar yerindedir, kasa kayıp sayılmaz
       if (result.status === 'gecersiz') {

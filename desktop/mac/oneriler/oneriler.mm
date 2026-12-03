@@ -205,31 +205,38 @@ std::string ErrorDetail(CFErrorRef error) {
 }
 
 /**
- * Kullanıcı vazgeçti ya da doğrulanamadı: pencere kapatıldı, parola yanlış, süre doldu (pencereyi uygulama kapattı),
- * pencere açılamadı. Çipin ve anahtar zincirinin hataları hata olarak kalır.
+ * Doğrulamanın sonucu, hata değilse: kullanıcı vazgeçti ("iptal": pencere kapatıldı, İptal, sistem ya da uygulama pencereyi
+ * kapattı) ya da doğrulanamadı ("basarisiz": parola ya da parmak izi tutmadı, pencere açılamadı). Arayüz vazgeçmeyi hata
+ * gibi göstermez, doğrulanamamayı söyler (desktop/src/systemAuth.ts). Çipin ve anahtar zincirinin hataları "hata" kalır.
  */
-bool Cancelled(CFErrorRef error) {
-  if (!error) return false;
+const char *AuthOutcome(CFErrorRef error) {
+  if (!error) return "hata";
   NSError *value = (__bridge NSError *)error;
   if ([value.domain isEqualToString:LAErrorDomain]) {
     switch (value.code) {
-      case LAErrorAuthenticationFailed:
       case LAErrorUserCancel:
       case LAErrorUserFallback:
       case LAErrorSystemCancel:
       case LAErrorAppCancel:
+        return "iptal";
+      case LAErrorAuthenticationFailed:
       case LAErrorNotInteractive:
-        return true;
+        return "basarisiz";
       default:
-        return false;
+        return "hata";
     }
   }
   if ([value.domain isEqualToString:NSOSStatusErrorDomain]) {
-    return value.code == errSecUserCanceled || value.code == errSecAuthFailed || value.code == errSecInteractionNotAllowed;
+    if (value.code == errSecUserCanceled) return "iptal";
+    if (value.code == errSecAuthFailed || value.code == errSecInteractionNotAllowed) return "basarisiz";
+    return "hata";
   }
   // CryptoTokenKit (TKErrorDomain): -4 kullanıcı vazgeçti, -5 doğrulanamadı
-  if ([value.domain isEqualToString:@"CryptoTokenKit"]) return value.code == -4 || value.code == -5;
-  return false;
+  if ([value.domain isEqualToString:@"CryptoTokenKit"]) {
+    if (value.code == -4) return "iptal";
+    if (value.code == -5) return "basarisiz";
+  }
+  return "hata";
 }
 
 /** Bu adın anahtarını siler; yoksa bir şey yapmaz. */
@@ -376,7 +383,7 @@ void EnclaveOpen(Work &work) {
   CFRelease(item);
   [context invalidate];
   if (!plain) {
-    work.status = Cancelled(error) ? "iptal" : "hata";
+    work.status = AuthOutcome(error);
     work.detail = ErrorDetail(error);
     if (error) CFRelease(error);
     os_log(Log(), "kasanın anahtarı açılmadı: %{public}s", work.detail.c_str());

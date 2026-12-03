@@ -14,7 +14,7 @@ vi.mock('../../../desktop/node_modules/electron/index.js', () => ({
 
 import { UserError } from '../../core/errors';
 import { ENCLAVE_KEY_LOST, touchId, secureEnclaveBinding, type EnclaveNative, type EnclaveResult } from '../../../desktop/src/mac/touchId';
-import { AuthFailedError, AuthKeyLostError } from '../../../desktop/src/systemAuth';
+import { AuthCancelledError, AuthFailedError, AuthKeyLostError } from '../../../desktop/src/systemAuth';
 
 /**
  * Yerel modülün güvenlik çipi işlerinin sahtesi (desktop/mac/oneriler/oneriler.mm): çipteki anahtarlar bellekte, sonucu
@@ -103,15 +103,20 @@ describe("Mac: kasanın anahtarı güvenlik çipinde (inceleme bulgusu H10)", ()
     expect(durum.acmaMetni).toEqual(['kasanın kilidini açmak']);
   });
 
-  it('vazgeçilirse ya da doğrulanamazsa "Kimlik doğrulanamadı." denmeli', async () => {
+  it('vazgeçmek AuthCancelledError (arayüz sessiz), doğrulanamamak "Kimlik doğrulanamadı." olmalı', async () => {
     const { baglama, durum } = sahteCip();
     const bagli = await baglama.create();
     durum.acma = { status: 'iptal', detail: 'com.apple.LocalAuthentication -2' };
+    const vazgecti = await baglama.open(bagli.name, bagli.wrapped, '').catch((error: unknown) => error);
+    expect(vazgecti).toBeInstanceOf(AuthCancelledError);
+    expect(vazgecti).toMatchObject({ code: 'dogrulama-iptal' });
 
-    const hata = await baglama.open(bagli.name, bagli.wrapped, '').catch((error: unknown) => error);
-    expect(hata).toBeInstanceOf(UserError);
-    expect((hata as Error).message).toBe('Kimlik doğrulanamadı.');
-    expect(hata).not.toBeInstanceOf(AuthKeyLostError);
+    durum.acma = { status: 'basarisiz', detail: 'com.apple.LocalAuthentication -1' };
+    const tutmadi = await baglama.open(bagli.name, bagli.wrapped, '').catch((error: unknown) => error);
+    expect(tutmadi).toBeInstanceOf(UserError);
+    expect((tutmadi as Error).message).toBe('Kimlik doğrulanamadı.');
+    expect(tutmadi).not.toBeInstanceOf(AuthCancelledError);
+    expect(tutmadi).not.toBeInstanceOf(AuthKeyLostError);
   });
 
   it("çipte anahtar yoksa (dosyalar başka bir Mac'ten geldi) kasa kayıp sayılmalı; ileti ne yapılacağını söylemeli", async () => {

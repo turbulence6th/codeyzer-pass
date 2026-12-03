@@ -4,7 +4,7 @@ import type { UnlockReadiness } from '../../../src/services/secretStore/SecretSt
 import type { BoundKey, KeyBinding } from '../boundSecret';
 import type { MsgId } from '../../../src/i18n';
 import { t } from '../../../src/i18n/locale';
-import { authDenied, AuthFailedError, AuthKeyLostError, AuthUnavailableError, type SystemAuth } from '../systemAuth';
+import { authCancelled, authDenied, AuthFailedError, AuthKeyLostError, AuthUnavailableError, type SystemAuth } from '../systemAuth';
 
 /** Windows'un Oturum açma seçenekleri: Windows Hello'nun PIN'i burada eklenir (uygulama kendisi kuramaz). */
 export const WINDOWS_HELLO_SETUP = 'ms-settings:signinoptions';
@@ -133,7 +133,8 @@ export function windowsHello(helper: string, owner: () => Buffer | undefined): S
 
 /** Yardımcının başarısız çıktısı: iptal, Windows Hello sorulamıyor, yardımcının hatası ya da beklenmeyen çıktı. */
 function failure(output: string, key: MsgId): Error {
-  if (output === 'iptal') return authDenied();
+  if (output === 'iptal') return authCancelled();
+  if (output === 'basarisiz') return authDenied();
   if (output.startsWith('yok:')) return new AuthUnavailableError(UNAVAILABLE[output.slice(4)] ?? 'Windows Hello kullanılamıyor.');
   // Beklenmeyen çıktı da sebebiyle bildirilir (kimlik doğrulanamadı sanılmasın)
   return new AuthFailedError(key, { params: { detail: output.startsWith('hata:') ? output.slice(5) : JSON.stringify(output) } });

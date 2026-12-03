@@ -21,7 +21,7 @@ vi.mock('../../../desktop/node_modules/electron/index.js', () => ({
 }));
 
 import { UserError } from '../../core/errors';
-import { AuthFailedError, AuthKeyLostError, AuthUnavailableError } from '../../../desktop/src/systemAuth';
+import { AuthCancelledError, AuthFailedError, AuthKeyLostError, AuthUnavailableError } from '../../../desktop/src/systemAuth';
 import { windowsHello } from '../../../desktop/src/windows/windowsHello';
 
 /** Electron'un getNativeWindowHandle'ı gibi: 64 bit HWND, küçük uçlu. */
@@ -41,11 +41,14 @@ describe('Windows Hello (yardımcı program)', () => {
     expect(sahte.argumanlar).toEqual([['hello', '2755398', 'Kasayı aç']]);
   });
 
-  it('iptal, Windows Hello kurulu değil ve yardımcının hatası ayrı ayrı bildirilmeli', async () => {
+  it('vazgeçmek, deneme hakkının bitmesi, Windows Hello kurulu değil ve yardımcının hatası ayrı ayrı bildirilmeli', async () => {
     const { verify: dogrula } = windowsHello('yardimci.exe', () => undefined);
 
-    // İletilerin hepsi kullanıcı içindir: köprüden geçip olduğu gibi gösterilir (inceleme bulgusu A7)
+    // Vazgeçmek hata değildir: kodla gelir, arayüz bildirim çıkarmaz
     sahte.cikti = 'iptal';
+    await expect(dogrula('Kasayı aç')).rejects.toBeInstanceOf(AuthCancelledError);
+    // İletilerin hepsi kullanıcı içindir: köprüden geçip olduğu gibi gösterilir (inceleme bulgusu A7)
+    sahte.cikti = 'basarisiz';
     await expect(dogrula('Kasayı aç')).rejects.toThrow('Kimlik doğrulanamadı.');
     await expect(dogrula('Kasayı aç')).rejects.toBeInstanceOf(UserError);
     sahte.cikti = 'yok:NotConfiguredForUser';
@@ -121,8 +124,7 @@ describe("Windows Hello'nun TPM'deki anahtarı (inceleme bulgusu G2)", () => {
     const { create } = windowsHello('yardimci.exe', () => undefined).binding!;
 
     sahte.cikti = 'iptal';
-    await expect(create()).rejects.toThrow('Kimlik doğrulanamadı.');
-    await expect(create()).rejects.toBeInstanceOf(UserError);
+    await expect(create()).rejects.toBeInstanceOf(AuthCancelledError);
     sahte.cikti = 'yok:NotConfiguredForUser';
     await expect(create()).rejects.toBeInstanceOf(AuthUnavailableError);
     sahte.cikti = 'hata:Erişim engellendi.';
@@ -152,7 +154,7 @@ describe("Windows Hello'nun TPM'deki anahtarı (inceleme bulgusu G2)", () => {
     const { open } = windowsHello('yardimci.exe', () => undefined).binding!;
 
     sahte.cikti = 'iptal';
-    await expect(open(ad, sarili, 'Kasayı aç')).rejects.toThrow('Kimlik doğrulanamadı.');
+    await expect(open(ad, sarili, 'Kasayı aç')).rejects.toBeInstanceOf(AuthCancelledError);
     sahte.cikti = 'gecersiz';
     const kayip = await open(ad, sarili, 'Kasayı aç').catch((error: unknown) => error);
     expect(kayip).toBeInstanceOf(AuthKeyLostError);
