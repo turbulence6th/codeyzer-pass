@@ -132,19 +132,12 @@ Codeyzer Pass is a password manager. The extension fills and saves login credent
 
 ## Test talimatları
 
-Panelde öğenin "Test instructions" bölümü, inceleyici için, İngilizce. Kullanıcı adı ve parola alanları boş kalır (hesap yok); metin "Additional instructions"a girer (3 Aralık 2026'da ilk gönderimde boş bulundu). Eklenti Linux'ta henüz çalışmadığı için (site: "Chrome eklentisi Mac'te ve Windows'ta ... çalışır; Linux'ta henüz yok") inceleme Mac'e ya da Windows'a yönlendirilir; Linux eklentiyle çalışınca bu satır güncellenir.
+Panelde öğenin "Test instructions" bölümü, inceleyici için, İngilizce. Kullanıcı adı ve parola alanları boş kalır (hesap yok); metin "Additional instructions"a girer, en çok 500 karakter (3 Aralık 2026'da ilk gönderimde boş bulundu; uzun metin sığmadı, kısaltıldı). Eklenti Linux'ta henüz çalışmadığı için (site: "Chrome eklentisi Mac'te ve Windows'ta ... çalışır; Linux'ta henüz yok") inceleme Mac'e ya da Windows'a yönlendirilir; Linux eklentiyle çalışınca bu satır güncellenir.
 
 ```text
-No account or test credentials are needed: Codeyzer Pass is a password manager without a server or accounts. The extension stores no passwords; it fills and saves logins with the vault of the Codeyzer Pass desktop app on the same computer, which it reaches only through Chrome's native messaging.
-
-Please test on macOS or Windows: the extension doesn't work with the Linux version of the desktop app yet.
-
-1. Install the desktop app from https://pass.codeyzer.com/ (or https://github.com/turbulence6th/codeyzer-pass/releases/latest): macOS 13 or later on Apple silicon (DMG) or Windows 10 or 11 x64 (installer, asks for administrator approval).
-2. Open the app, choose "Create new vault", enter any device name and choose "Create vault". The vault is unlocked with the system's own verification: Touch ID or the Mac password, or Windows Hello.
-3. Add an item with "New item": a website (for example https://github.com/login), a username and a password.
-4. Click the Codeyzer Pass icon in Chrome's toolbar and choose "Pair with the desktop app" ("Pair with the Mac app" on a Mac). The desktop app opens a window that shows the same code as the popup; approve it there. This is needed once per browser.
-5. Open the item's login page and click into the username field: a Codeyzer Pass icon appears at the right of the field. Click it and pick the account to fill the form. The toolbar popup also lists the site's accounts, fills them, and copies passwords and two-factor codes.
-6. Sign in on a site with a username and password that aren't in the vault: the extension offers to save them into the desktop app's vault.
-
-Without the desktop app, the popup says "The desktop app isn't running" and offers "Download the app". The extension makes no network requests of its own and never sends page contents anywhere.
+No account needed. The extension stores no passwords; it uses the Codeyzer Pass desktop app's vault via native messaging. Test on macOS or Windows (not Linux yet):
+1. Install the app from pass.codeyzer.com and choose "Create new vault".
+2. Add an item ("New item") with a site, username and password.
+3. Click the toolbar icon, "Pair with the desktop app", approve the same code in the app.
+4. On the site's login page, click the Codeyzer icon in the username field and pick the account.
 ```
