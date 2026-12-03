@@ -50,7 +50,20 @@
     "extraResources": [
       {
         "from": "../dist",
-        "to": "dist"
+        "to": "dist",
+        "filter": [
+          "**/*",
+          "!manifest.json",
+          "!_locales/**",
+          "!background.js",
+          "!contentScript.js",
+          "!inline.html",
+          "!inline.js",
+          "!kaydet.html",
+          "!kaydet.js",
+          "!logo16.png",
+          "!logo48.png"
+        ]
       }
     ],
     "protocols": [
