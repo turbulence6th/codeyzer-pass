@@ -82,25 +82,32 @@ export function revealedRecords<T>(app: Pick<Peer, 'vault'>, map: string): Promi
   return app.vault<T[]>(`app.revealRecords(app.getState().records.map((r) => r.id)).then((full) => [...full].map(([id, payload]) => (${map})(id, payload)))`);
 }
 
-export async function startDesktop(name: string): Promise<DesktopApp> {
-  const profile = `uctan-uca-${name}`;
+/**
+ * Masaüstü uygulamasını test kipinde açar. Seçenekler iki sürüm kipi içindir (ikiSurum.test.ts): desktop başka bir
+ * derlemenin masaüstü klasörü (eski sürümün ayrık çalışma ağacı; Electron yine bu deponunki), profile uctan-uca- önekli
+ * profil (varsayılan uctan-uca-<ad>), keep profili açarken ve kapatırken silmez (sürümler arası veri kalır).
+ */
+export async function startDesktop(name: string, options: { desktop?: string; profile?: string; keep?: boolean } = {}): Promise<DesktopApp> {
+  const profile = options.profile ?? `uctan-uca-${name}`;
+  if (!profile.startsWith('uctan-uca-')) throw new Error(`Test profili uctan-uca- ile başlamalı: ${profile}`);
   const userData = userDataOf(profile);
-  rmSync(userData, { recursive: true, force: true });
+  if (!options.keep) rmSync(userData, { recursive: true, force: true });
   const electron = createRequire(path.join(ROOT, 'desktop', 'package.json'))('electron') as string;
   const port = await freePort();
   const platformArgs = process.platform === 'darwin' ? ['--use-mock-keychain'] : process.platform === 'win32' ? ['--disable-gpu'] : [];
   // --lang=tr: testler düğmeleri Türkçe adıyla bulur; arayüz sistemin dilini izler (Ubuntu makinesi İngilizce)
-  const child = spawn(electron, [path.join(ROOT, 'desktop'), `--profil=${profile}`, '--uctan-uca', '--gizli', '--lang=tr', `--remote-debugging-port=${port}`, ...platformArgs], {
+  const child = spawn(electron, [options.desktop ?? path.join(ROOT, 'desktop'), `--profil=${profile}`, '--uctan-uca', '--gizli', '--lang=tr', `--remote-debugging-port=${port}`, ...platformArgs], {
     stdio: 'ignore',
   });
-  return attachDesktop(`http://127.0.0.1:${port}`, name, {
+  const app = await attachDesktop(`http://127.0.0.1:${port}`, name, {
     userData,
     stop: async () => {
       child.kill();
       await sleep(1500);
-      rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+      if (!options.keep) rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
     },
   });
+  return { ...app, profile };
 }
 
 /**

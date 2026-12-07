@@ -2,6 +2,7 @@
 // Uçtan uca testleri cihazlarda koşturur (TEST_STRATEJISI.md 9.6):
 //
 //   node scripts/uctan-uca/calistir.mjs [mac] [windows] [ubuntu] [iphone] [android] [--derlemeden] [--esitleme] [--yalniz-esitleme]
+//   node scripts/uctan-uca/calistir.mjs [mac] [windows] [ubuntu] [iphone] [android] --iki-surum[=<ref>] [--iz-birak]
 //
 // Her makinede o makinenin testleri (Chrome eklentisi ve masaüstü). --esitleme: sonra cihazlar arası eşitleme; bu
 // bilgisayar kasayı kurar, verilen uzak makinelerin uygulamaları (test kipinde, DevTools portları SSH'la tünelli) ve
@@ -9,6 +10,14 @@
 // koşar. android: emülatör Windows makinesinde açılır (Android emülatörleri Mac'te çalıştırılmaz), uygulama ve yerel giriş
 // uygulaması bu Mac'te derlenir; emülatör aynı ağdaki cihazları göremediği için eşitlemeye girmez. --yalniz-esitleme makine
 // başına testleri atlar; --derlemeden derlemeleri (iPhone'unki ve APK'lar varsa) yeniden kullanır.
+//
+// --iki-surum[=<ref>] (varsayılan v4.0.3; TEST_STRATEJISI.md 9.5, 9.6): eski sürüm (ref) ile bugünkü çalışma kopyası yan yana,
+// yalnız deneme kasalarıyla. Eski sürüm git dışındaki calisma/iki-surum/eski/'de ayrık bir çalışma ağacına çıkar (node_modules
+// ana depodakine bağlanır: kilit dosyaları aynı olmalı), orada derlenir; uzak makineye ref'in commit'i gider. Aşamalar:
+// "kur" (hepsi eski: Mac kasayı kurar, diğerleri katılır), sonra cihazlar sırayla yeni sürüme geçer (Mac, verilen uzak
+// masaüstleri, iPhone simülatörü); profiller ve simülatörün verisi aşamalar arasında kalır, uygulama üstüne kurulur. Her
+// aşamada ikiSurum.test.ts koşar. Sonunda deneme profilleri silinir, simülatör temizlenir (--iz-birak: kalır). android
+// verilirse ayrıca emülatörde tek cihazlık yükseltme (androidUpgrade).
 //
 // Mac bu bilgisayardır. Uzak makineler SSH'la sürülür; adresleri depoya girmez, git dışındaki
 // calisma/uctan-uca/makineler.json'da durur:
@@ -20,7 +29,7 @@
 // indirilir) ve npm run test:uctan-uca. Sonuçlar ve ekran görüntüleri calisma/uctan-uca/<zaman>/<makine>/ altına, özet
 // rapor.md'ye yazılır.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -56,6 +65,12 @@ const targets = args.filter((arg) => !arg.startsWith('--'));
 const build = !args.includes('--derlemeden');
 const syncOnly = args.includes('--yalniz-esitleme');
 const sync = syncOnly || args.includes('--esitleme');
+const twoVersionArg = args.find((arg) => arg === '--iki-surum' || arg.startsWith('--iki-surum='));
+/** İki sürüm kipinde eski sürümün ref'i (etiket ya da commit). */
+const OLD_REF = twoVersionArg ? twoVersionArg.split('=')[1] || 'v4.0.3' : undefined;
+const keepData = args.includes('--iz-birak');
+/** Eski sürümün ayrık çalışma ağacı (git dışı calisma/). */
+const OLD_DIR = path.join(ROOT, 'calisma', 'iki-surum', 'eski');
 for (const target of targets) if (!ALL.includes(target)) fail(`Bilinmeyen makine: ${target} (${ALL.join(', ')})`);
 if (targets.length === 0) targets.push('mac');
 
@@ -118,22 +133,28 @@ function freePort() {
  * Çalışma kopyasını tek commit nesnesine paketler (geçici indeks: buradaki indeks ve dallar değişmez) ve uzakta olan bir
  * commit'e göre bundle yapar. bases: uzaktaki HEAD ve dal; burada bulunan ilki taban olur, yoksa bütün geçmiş gider.
  */
-function bundleWorkingCopy(bases) {
+function bundleWorkingCopy(bases, fixed) {
   const index = path.join(os.tmpdir(), `uctan-uca-indeks-${process.pid}`);
   const env = { ...process.env, GIT_INDEX_FILE: index };
   const git = (gitArgs, extra = {}) => String(execFileSync('git', gitArgs, { cwd: ROOT, encoding: 'utf8', ...extra }) ?? '').trim();
   try {
-    git(['read-tree', 'HEAD'], { env });
-    git(['add', '-A', '--', '.', ':!.claude'], { env });
-    const tree = git(['write-tree'], { env });
-    const commit = git(['commit-tree', tree, '-p', 'HEAD', '-m', 'uçtan uca test: çalışma kopyası'], {
-      env: { ...process.env, GIT_AUTHOR_NAME: 'uctan-uca', GIT_AUTHOR_EMAIL: 'uctan-uca@localhost', GIT_COMMITTER_NAME: 'uctan-uca', GIT_COMMITTER_EMAIL: 'uctan-uca@localhost' },
-    });
+    // fixed: çalışma kopyası yerine bu commit (iki sürüm kipinde eski sürüm)
+    let commit = fixed;
+    if (!commit) {
+      git(['read-tree', 'HEAD'], { env });
+      git(['add', '-A', '--', '.', ':!.claude'], { env });
+      commit = git(['commit-tree', git(['write-tree'], { env }), '-p', 'HEAD', '-m', 'uçtan uca test: çalışma kopyası'], {
+        env: { ...process.env, GIT_AUTHOR_NAME: 'uctan-uca', GIT_AUTHOR_EMAIL: 'uctan-uca@localhost', GIT_COMMITTER_NAME: 'uctan-uca', GIT_COMMITTER_EMAIL: 'uctan-uca@localhost' },
+      });
+    }
+    const tree = git(['rev-parse', `${commit}^{tree}`]);
     const base = bases.find((hash) => hash && spawnSync('git', ['cat-file', '-e', `${hash}^{commit}`], { cwd: ROOT }).status === 0);
     const file = path.join(os.tmpdir(), `uctan-uca-${process.pid}.bundle`);
     git(['update-ref', 'refs/uctan-uca/kod', commit]);
     try {
       if (base && git(['rev-parse', `${base}^{tree}`]) === tree) return { file: undefined, commit: base };
+      // Commit uzakta zaten var (uzaktaki bir commit'in atası): bundle gerekmez (boş bundle yapılamaz)
+      if (base && spawnSync('git', ['merge-base', '--is-ancestor', commit, base], { cwd: ROOT }).status === 0) return { file: undefined, commit };
       git(['bundle', 'create', file, 'refs/uctan-uca/kod', ...(base ? [`^${base}`] : [])], { stdio: 'ignore' });
     } finally {
       git(['update-ref', '-d', 'refs/uctan-uca/kod']);
@@ -161,16 +182,64 @@ function buildLocal() {
  * iPhone simülatörünün debug derlemesi: dist/ Capacitor'la iOS projesine kopyalanır, Xcode simülatör için derler ve imzalar
  * (imzasız derlemede iCloud yetkisi olmaz, uygulama açılışta düşer). Çıktı git dışındaki calisma/'da; yolunu döner.
  */
-function buildIphone() {
-  const derived = path.join(ROOT, 'calisma', 'uctan-uca', 'ios-derleme');
+function buildIphone(source = ROOT) {
+  const old = source !== ROOT;
+  const derived = path.join(ROOT, 'calisma', 'uctan-uca', old ? 'ios-derleme-eski' : 'ios-derleme');
   const app = path.join(derived, 'Build', 'Products', 'Debug-iphonesimulator', 'App.app');
   if (!build && existsSync(app)) return app;
-  buildLocal();
-  step('iPhone: derleme (simülatör, debug, imzalı)');
-  run('npx', ['cap', 'sync', 'ios'], { cwd: ROOT });
+  if (old) prepareOld();
+  else buildLocal();
+  step(`iPhone: derleme (simülatör, debug, imzalı${old ? `; eski sürüm ${OLD_REF}` : ''})`);
+  run('npx', ['cap', 'sync', 'ios'], { cwd: source });
   // prettier-ignore
-  run('xcodebuild', ['-workspace', 'ios/App/App.xcworkspace', '-scheme', 'App', '-configuration', 'Debug', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', derived, '-allowProvisioningUpdates', '-quiet', 'ARCHS=arm64', 'build'], { cwd: ROOT });
+  run('xcodebuild', ['-workspace', 'ios/App/App.xcworkspace', '-scheme', 'App', '-configuration', 'Debug', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS Simulator', '-derivedDataPath', derived, '-allowProvisioningUpdates', '-quiet', 'ARCHS=arm64', 'build'], { cwd: source });
   return app;
+}
+
+let oldPrepared = false;
+
+/**
+ * Eski sürüm (iki sürüm kipi): ayrık çalışma ağacı calisma/iki-surum/eski/ (git dışı; buradaki dallara dokunmaz), ref'in
+ * commit'inde. Paket ve kilit dosyaları bugünküyle aynı olmalı: npm install yapılmaz, kökün ve masaüstünün node_modules'u
+ * ana depodakine bağlanır. Android için ana depodaki capacitor-cordova-android-plugins (build hariç) ve local.properties
+ * kopyalanır. Arayüz ve masaüstü (geliştirme derlemesi) orada derlenir.
+ */
+function prepareOld() {
+  if (oldPrepared) return;
+  step(`eski sürüm: ${OLD_REF} (ayrık çalışma ağacı ${path.relative(ROOT, OLD_DIR)})`);
+  const git = (gitArgs, cwd = ROOT) => execFileSync('git', gitArgs, { cwd, encoding: 'utf8' }).trim();
+  const commit = git(['rev-parse', `${OLD_REF}^{commit}`]);
+  const changed = git(['diff', '--name-only', commit, 'HEAD', '--', 'package.json', 'package-lock.json', 'desktop/package.json', 'desktop/package-lock.json']);
+  if (changed) fail(`Eski sürümün paket dosyaları bugünkünden farklı (${changed.split('\n').join(', ')}): node_modules paylaşılamaz`);
+  if (!existsSync(path.join(OLD_DIR, '.git'))) {
+    mkdirSync(path.dirname(OLD_DIR), { recursive: true });
+    run('git', ['worktree', 'add', '-q', '--detach', OLD_DIR, commit], { cwd: ROOT });
+  } else {
+    // cap sync ürettiği dosyalarda eklentilerin yolunu bağlantının gerçek yoluna göre yeniden yazar (node_modules ana
+    // depoda): eski hallerine döner, derlemeden önce cap sync yine yazar. Başka değişiklik olmamalı
+    run('git', ['checkout', '-q', '--', 'ios/App/Podfile', 'ios/App/Podfile.lock', 'android/capacitor.settings.gradle', 'android/app/capacitor.build.gradle'], { cwd: OLD_DIR });
+    const dirty = git(['status', '--porcelain'], OLD_DIR)
+      .split('\n')
+      .filter(Boolean);
+    if (dirty.length > 0) fail(`Eski sürümün çalışma ağacında değişiklik var: ${dirty.join(', ')}`);
+    run('git', ['checkout', '-q', '--detach', commit], { cwd: OLD_DIR });
+  }
+  for (const dir of ['', 'desktop']) {
+    const link = path.join(OLD_DIR, dir, 'node_modules');
+    if (!existsSync(link)) symlinkSync(path.join(ROOT, dir, 'node_modules'), link, 'dir');
+  }
+  const plugins = path.join(ROOT, 'android', 'capacitor-cordova-android-plugins');
+  if (existsSync(plugins)) {
+    cpSync(plugins, path.join(OLD_DIR, 'android', 'capacitor-cordova-android-plugins'), { recursive: true, filter: (from) => !from.split(path.sep).includes('build') });
+  }
+  if (existsSync(path.join(ROOT, 'android', 'local.properties'))) cpSync(path.join(ROOT, 'android', 'local.properties'), path.join(OLD_DIR, 'android', 'local.properties'));
+  console.log(`eski sürüm: ${git(['log', '--oneline', '-1'], OLD_DIR)}`);
+  if (build || !existsSync(path.join(OLD_DIR, 'desktop', 'out', 'main.js')) || !existsSync(path.join(OLD_DIR, 'dist', 'index.html'))) {
+    step('eski sürüm: derleme (arayüz, eklenti, masaüstü)');
+    run('npm', ['run', 'build'], { cwd: OLD_DIR });
+    run('npm', ['--prefix', 'desktop', 'run', 'build', '--', '--gelistirme'], { cwd: OLD_DIR });
+  }
+  oldPrepared = true;
 }
 
 /**
@@ -261,6 +330,113 @@ exit $code`,
   return passed;
 }
 
+/** Eski sürümün Android debug derlemesi (iki sürüm kipi): ayrık çalışma ağacında, yalnız uygulama. */
+function buildOldAndroid() {
+  const app = path.join(OLD_DIR, 'android', 'app', 'build', 'outputs', 'apk', 'debug', 'app-debug.apk');
+  prepareOld();
+  if (!build && existsSync(app)) return app;
+  step(`Android: derleme (debug; eski sürüm ${OLD_REF})`);
+  run('npx', ['cap', 'sync', 'android'], { cwd: OLD_DIR });
+  const env = {
+    ...process.env,
+    JAVA_HOME: execFileSync('/usr/libexec/java_home', ['-v', '21'], { encoding: 'utf8' }).trim(),
+    ANDROID_HOME: process.env.ANDROID_HOME ?? path.join(os.homedir(), 'Library', 'Android', 'sdk'),
+  };
+  run('sh', [path.join(OLD_DIR, 'android', 'gradlew'), '-q', '-p', path.join(OLD_DIR, 'android'), 'assembleDebug'], { cwd: OLD_DIR, env });
+  return app;
+}
+
+/**
+ * İki sürüm, Android emülatöründe (Windows makinesinde; eşitlemeye girmez): temiz emülatöre eski sürümün APK'sı kurulur,
+ * androidIkiSurum.test.ts "eski" aşamasıyla koşar (kasa ve kayıtlar); yeni APK silinmeden üstüne kurulur (install -r),
+ * test "yeni" aşamasıyla koşar (kasa açılır, kayıtlar durur, KEM deposu geçer). Test kodu Windows'taki bugünkü sürümden.
+ * İmajın WebView'ı (133) ML-KEM ve ML-DSA'yı desteklemez: kuantum kısmı için Chromium'un anlık derlemesindeki WebView
+ * (AndroidDesktop_x64'ün chrome-android-desktop.zip'i, ~500 MB) Windows'ta bir kez indirilip saklanır
+ * (uctan-uca/android/SystemWebView.apk), emülatöre com.android.webview olarak kurulup seçilir (TEST_STRATEJISI.md 9.6).
+ */
+function androidUpgrade(out) {
+  const machine = machines().windows ?? fail("Android emülatörü Windows makinesinde: makineler.json'da windows yok");
+  const oldApk = buildOldAndroid();
+  const apks = buildAndroid();
+  prepareRemote('windows', machine, 'yeni');
+  step('android: iki sürüm (emülatör, Windows)');
+  run('ssh', ['-o', 'BatchMode=yes', machine.ssh, 'if not exist uctan-uca\\android mkdir uctan-uca\\android']);
+  run('scp', ['-q', oldApk, `${machine.ssh}:uctan-uca/android/codeyzer-pass-eski.apk`]);
+  run('scp', ['-q', apks.app, `${machine.ssh}:uctan-uca/android/codeyzer-pass.apk`]);
+  const remoteOut = `uctan-uca/cikti/${stamp}-android-iki-surum`;
+  let passed = true;
+  try {
+    remote(
+      machine,
+      `$repo = Join-Path $env:USERPROFILE '${machine.depo.replaceAll('/', '\\')}'
+$sdk = Join-Path $env:LOCALAPPDATA 'Android\\Sdk'
+$adb = Join-Path $sdk 'platform-tools\\adb.exe'
+$emulator = Join-Path $sdk 'emulator\\emulator.exe'
+$serial = 'emulator-5560'
+$work = Join-Path $env:USERPROFILE 'uctan-uca\\android'
+$out = Join-Path $env:USERPROFILE '${remoteOut.replaceAll('/', '\\')}'
+New-Item -ItemType Directory -Force $out | Out-Null
+function Adb([string]$arguments) { cmd /c ($adb + ' -s ' + $serial + ' ' + $arguments + ' 2>&1') }
+# ML-KEM ve ML-DSA'lı WebView: Chromium'un anlık derlemesinden, bir kez indirilir
+$webview = Join-Path $work 'SystemWebView.apk'
+if (-not (Test-Path $webview)) {
+  $base = 'https://storage.googleapis.com/chromium-browser-snapshots/AndroidDesktop_x64/'
+  $rev = (curl.exe -s -f ($base + 'LAST_CHANGE'))
+  "> Chromium WebView indiriliyor (anlık derleme $rev, ~500 MB)"
+  $zip = Join-Path $env:TEMP 'cz-chrome-android-desktop.zip'
+  $unzip = Join-Path $env:TEMP 'cz-chrome-android-desktop'
+  curl.exe -s -f -L -o $zip ($base + $rev + '/chrome-android-desktop.zip')
+  if ($LASTEXITCODE) { throw 'Chromium WebView indirilemedi' }
+  $entry = (tar.exe -tf $zip | Select-String 'apks/SystemWebView\\.apk$' | Select-Object -First 1).Line
+  if (-not $entry) { Remove-Item -Force $zip; throw "Chromium derlemesinde SystemWebView.apk yok" }
+  New-Item -ItemType Directory -Force $unzip | Out-Null
+  tar.exe -xf $zip -C $unzip $entry
+  Move-Item -Force (Join-Path $unzip $entry) $webview
+  Remove-Item -Force $zip
+  Remove-Item -Recurse -Force $unzip
+}
+$adbWasRunning = [bool](Get-Process -Name adb -ErrorAction SilentlyContinue)
+$server = Start-Process $adb -ArgumentList 'start-server' -NoNewWindow -PassThru; $server.WaitForExit()
+$device = Start-Process $emulator -ArgumentList @('-avd', '${machine.avd ?? 'cz-telefon'}', '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-wipe-data', '-memory', '4096', '-gpu', 'swiftshader_indirect', '-port', '5560') -PassThru -RedirectStandardOutput (Join-Path $work 'emulator.log') -RedirectStandardError (Join-Path $work 'emulator.err')
+$code = 1
+try {
+  $booted = $false
+  for ($i = 0; $i -lt 100 -and -not $booted; $i++) { Start-Sleep 3; $booted = [bool]((Adb 'shell getprop sys.boot_completed') -match '^1') }
+  if (-not $booted) { throw 'Emülatör açılmadı' }
+  "emülatör açıldı: Android " + (Adb 'shell getprop ro.build.version.release')
+  Start-Sleep 10
+  Adb ('install ' + $webview) | Select-Object -Last 1
+  Adb 'shell cmd webviewupdate set-webview-implementation com.android.webview' | Select-Object -Last 1
+  Adb ('install ' + (Join-Path $work 'codeyzer-pass-eski.apk')) | Select-Object -Last 1
+  Adb 'shell cmd locale set-app-locales com.codeyzer.pass --locales tr-TR' | Out-Null
+  "WebView: " + ((Adb 'shell dumpsys webviewupdate') -match 'Current WebView package' | Select-Object -First 1)
+  Set-Location $repo
+  $env:UCTAN_UCA_ANDROID = $serial; $env:ADB = $adb; $env:UCTAN_UCA_CIKTI = $out
+  $env:UCTAN_UCA_ANDROID_ASAMA = 'eski'
+  cmd /c "npx vitest run --config vitest.uctan-uca.config.mts src/__tests__/uctan-uca/androidIkiSurum.test.ts --reporter=default --reporter=json --outputFile=$out\\sonuc-eski.json 2>&1"
+  if ($LASTEXITCODE) { throw 'eski aşama geçmedi' }
+  "> yeni sürüm üstüne kuruluyor (install -r)"
+  Adb ('install -r ' + (Join-Path $work 'codeyzer-pass.apk')) | Select-Object -Last 1
+  Adb 'shell am force-stop com.codeyzer.pass' | Out-Null
+  $env:UCTAN_UCA_ANDROID_ASAMA = 'yeni'
+  cmd /c "npx vitest run --config vitest.uctan-uca.config.mts src/__tests__/uctan-uca/androidIkiSurum.test.ts --reporter=default --reporter=json --outputFile=$out\\sonuc.json 2>&1"
+  $code = $LASTEXITCODE
+} finally {
+  Adb 'emu kill' | Out-Null
+  Start-Sleep 5
+  if (-not $device.HasExited) { Stop-Process -Id $device.Id -Force }
+  if (-not $adbWasRunning) { cmd /c ($adb + ' kill-server 2>&1') | Out-Null }
+}
+exit $code`,
+    );
+  } catch {
+    passed = false;
+  }
+  step('android: sonuçlar');
+  spawnSync('scp', ['-q', '-r', `${machine.ssh}:${remoteOut}`, path.join(out, 'uzak')], { stdio: 'inherit' });
+  return passed;
+}
+
 function localTests(name, out) {
   buildLocal();
   step('Mac: uçtan uca testler');
@@ -272,21 +448,24 @@ function localTests(name, out) {
   return result.status === 0;
 }
 
-const prepared = new Set();
+/** Uzak makinede hazırlanan sürüm (makine başına): iki sürüm kipinde sürüm değişince yeniden hazırlanır. */
+const prepared = new Map();
 
 /**
  * Uzak makinede kod ve derleme: çalışma kopyası ayrık açılır, bağımlılıklar kurulur, arayüz ve masaüstü derlenir, Chrome
  * for Testing yoksa indirilir. Bir koşuda makine başına bir kez (makine testleri ve eşitleme aynı derlemeyi kullanır).
  */
-function prepareRemote(target, machine) {
-  if (prepared.has(target)) return;
+function prepareRemote(target, machine, version = 'yeni') {
+  if (prepared.get(target) === version) return;
+  const switching = prepared.has(target);
+  const old = version === 'eski';
   const powershell = machine.kabuk === 'powershell';
-  step(`${target}: kod`);
+  step(`${target}: kod${old ? ` (eski sürüm ${OLD_REF})` : ''}`);
   run('ssh', ['-o', 'BatchMode=yes', machine.ssh, powershell ? 'if not exist uctan-uca mkdir uctan-uca' : 'mkdir -p uctan-uca']);
   const repo = machine.depo;
   // Uzaktaki son commit'ler: burada da olan ilki bundle'ın tabanı (dal adı makineden makineye değişir)
   const heads = ssh(machine.ssh, `git -C ${powershell ? repo.replaceAll('/', '\\') : repo} log --format=%H -n 200`).split(/\s+/);
-  const bundle = bundleWorkingCopy(heads);
+  const bundle = bundleWorkingCopy(heads, old ? execFileSync('git', ['rev-parse', `${OLD_REF}^{commit}`], { cwd: ROOT, encoding: 'utf8' }).trim() : undefined);
   if (bundle.file) {
     run('scp', ['-q', bundle.file, `${machine.ssh}:uctan-uca/kod.bundle`]);
     rmSync(bundle.file, { force: true });
@@ -309,7 +488,7 @@ ${bundle.file ? 'git fetch -q ~/uctan-uca/kod.bundle refs/uctan-uca/kod && git c
 echo "kod: $(git log --oneline -1)"`,
     );
   }
-  if (build) {
+  if (build || switching || old) {
     // npm ci: kilit dosyasına dokunmaz (Windows'taki npm 10, npm 11'in yazdığı libc alanlarını silerdi); kilit dosyası
     // değişmediyse kurulum tekrarlanmaz. Masaüstü kendi klasöründe kurulur: npm --prefix desktop install kökü masaüstüne
     // bağımlılık diye ekliyordu. Derleme izlenen bir dosyayı değiştirirse durur (bir sonraki koşu temiz depo ister).
@@ -346,7 +525,7 @@ test -z "$(git status --porcelain)" || { git status --porcelain; echo "Derleme i
 test -n "$(find ~/.cache/codeyzer-uctan-uca/chrome -name chrome -type f 2>/dev/null)" || { rm -rf ~/.cache/codeyzer-uctan-uca/chrome; npx -y @puppeteer/browsers@2 install chrome@${CHROME_VERSION} --path ~/.cache/codeyzer-uctan-uca/chrome | tail -1; }`,
     );
   }
-  prepared.add(target);
+  prepared.set(target, version);
 }
 
 function remoteTests(target, machine, out) {
@@ -437,35 +616,146 @@ async function syncScenario(remotes, iphone, out) {
   }
 }
 
-/** Uzak makinedeki test örneği: önceki koşudan kalan kapanır, profil silinir, uygulama gizli açılır, kapanana kadar beklenir. */
-function appScript(target, machine, port) {
-  const profile = `uctan-uca-${SHORT[target]}`;
+/**
+ * İki sürüm yan yana (--iki-surum): aşama "kur"da bütün cihazlar eski sürümde, sonra cihazlar sırayla yeni sürüme geçer (Mac,
+ * uzak masaüstleri, iPhone simülatörü). Her aşamada uzak uygulamalar o aşamanın sürümüyle ("kur"da temiz, sonra profilleri korunarak) açılır ve
+ * ikiSurum.test.ts koşar (Mac'i ve simülatörü test açar). Aşamalar arası bilgi durum dosyasında. "kur" geçmezse sonraki
+ * aşamalar koşmaz. Sonunda (--iz-birak verilmediyse) deneme profilleri silinir, simülatör temizlenir.
+ */
+async function twoVersionScenario(remotes, iphone, base) {
+  prepareOld();
+  buildLocal();
+  const apps = iphone ? { eski: buildIphone(OLD_DIR), yeni: buildIphone() } : undefined;
+  const order = ['mac', ...remotes, ...(iphone ? ['iphone'] : [])];
+  const versions = Object.fromEntries(order.map((target) => [target, 'eski']));
+  const stateFile = path.join(base, 'durum.json');
+  const outcomes = [];
+  // Önceki koşudan kalan Mac profili (iz bırakılmışsa): kasa yeniden kurulur
+  rmSync(path.join(os.homedir(), 'Library', 'Application Support', 'Codeyzer Pass-uctan-uca-2s-mac'), { recursive: true, force: true });
+  try {
+    for (const [index, stage] of ['kur', ...order].entries()) {
+      if (stage !== 'kur') versions[stage] = 'yeni';
+      const out = path.join(base, `${index}-${stage}`);
+      mkdirSync(out, { recursive: true });
+      const sessions = [];
+      let passed = false;
+      try {
+        for (const [slot, target] of remotes.entries()) {
+          const machine = machines()[target] ?? fail(`${target} makineler.json'da yok`);
+          prepareRemote(target, machine, versions[target]);
+          const remotePort = 9339 + slot;
+          const localPort = await freePort();
+          step(`${target}: uygulama (${versions[target]} sürüm, ${stage === 'kur' ? 'temiz profil' : 'profil korunur'}; DevTools ${remotePort} → buradaki ${localPort})`);
+          const command = upload(machine, appScript(target, machine, remotePort, stage !== 'kur'), 'uygulama');
+          const child = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-L', `${localPort}:127.0.0.1:${remotePort}`, machine.ssh, command], { stdio: ['ignore', 'pipe', 'inherit'] });
+          sessions.push({ target, machine, child });
+          await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error(`${target}: uygulama açılmadı`)), 60_000);
+            child.stdout.on('data', (data) => {
+              if (String(data).includes('hazir')) {
+                clearTimeout(timer);
+                resolve();
+              }
+            });
+            child.once('exit', (code) => reject(new Error(`${target}: uygulama oturumu kapandı (${code})`)));
+          });
+          sessions.at(-1).devtools = `http://127.0.0.1:${localPort}`;
+        }
+        step(`iki sürüm: aşama ${index} (${stage}; ${order.map((target) => `${target} ${versions[target]}`).join(', ')})`);
+        const plan = {
+          asama: stage,
+          sira: index,
+          son: index === order.length,
+          surumler: Object.fromEntries(order.map((target) => [SHORT[target], versions[target]])),
+          eskiMasaustu: path.join(OLD_DIR, 'desktop'),
+          durum: stateFile,
+        };
+        const result = spawnSync(
+          'npx',
+          ['vitest', 'run', '--config', 'vitest.uctan-uca.config.mts', 'src/__tests__/uctan-uca/ikiSurum.test.ts', '--reporter=default', '--reporter=json', `--outputFile=${path.join(out, 'sonuc.json')}`],
+          {
+            cwd: ROOT,
+            stdio: 'inherit',
+            env: {
+              ...process.env,
+              UCTAN_UCA_CIKTI: out,
+              UCTAN_UCA_IKI_SURUM: JSON.stringify(plan),
+              UCTAN_UCA_UZAK: JSON.stringify(sessions.map((session) => ({ ad: SHORT[session.target], devtools: session.devtools }))),
+              ...(apps ? { UCTAN_UCA_IPHONE: apps[versions.iphone] } : {}),
+            },
+          },
+        );
+        passed = result.status === 0;
+      } catch (error) {
+        console.error(`
+✗ iki sürüm, aşama ${stage}: ${error.message}`);
+      } finally {
+        for (const session of sessions) {
+          session.child.kill();
+          spawnSync('ssh', ['-o', 'BatchMode=yes', session.machine.ssh, upload(session.machine, cleanupScript(session.target, session.machine, true), 'kapat')], { stdio: 'inherit' });
+        }
+      }
+      outcomes.push({ target: `iki sürüm ${index}-${stage}`, passed, lines: summarize(`iki sürüm ${index}-${stage}`, out) });
+      if (stage === 'kur' && !passed) break;
+    }
+  } finally {
+    if (keepData) console.log('\n--iz-birak: deneme profilleri ve simülatörün verisi kaldı');
+    else {
+      step('iki sürüm: temizlik (deneme profilleri, simülatör)');
+      rmSync(path.join(os.homedir(), 'Library', 'Application Support', 'Codeyzer Pass-uctan-uca-2s-mac'), { recursive: true, force: true });
+      for (const target of remotes) {
+        const machine = machines()[target];
+        spawnSync('ssh', ['-o', 'BatchMode=yes', machine.ssh, upload(machine, cleanupScript(target, machine), 'temizle')], { stdio: 'inherit' });
+      }
+      if (iphone) {
+        spawnSync('xcrun', ['simctl', 'shutdown', 'Codeyzer uçtan uca'], { stdio: 'ignore' });
+        spawnSync('xcrun', ['simctl', 'erase', 'Codeyzer uçtan uca'], { stdio: 'inherit' });
+      }
+    }
+  }
+  if (existsSync(stateFile)) {
+    const { gozlemler = [] } = JSON.parse(readFileSync(stateFile, 'utf8'));
+    writeFileSync(path.join(base, 'gozlemler.md'), `# İki sürüm: gözlemler\n\n${gozlemler.map((line) => `- ${line}`).join('\n')}\n`);
+  }
+  return outcomes;
+}
+
+/** Uzak makinedeki test profili: iki sürüm kipinde olağan koşununkinden ayrı. */
+const profileOf = (target) => `uctan-uca-${OLD_REF ? '2s-' : ''}${SHORT[target]}`;
+
+/**
+ * Uzak makinedeki test örneği: önceki koşudan kalan kapanır, profil silinir (keep: iki sürüm kipinde aşamalar arasında
+ * kalır), uygulama gizli açılır, kapanana kadar beklenir.
+ */
+function appScript(target, machine, port, keep = false) {
+  const profile = profileOf(target);
   return machine.kabuk === 'powershell'
     ? `$repo = Join-Path $env:USERPROFILE '${machine.depo.replaceAll('/', '\\')}'
 Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'electron.exe' -and $_.CommandLine -match '--profil=${profile}' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-Remove-Item -Recurse -Force (Join-Path $env:APPDATA 'Codeyzer Pass-${profile}') -ErrorAction SilentlyContinue
+${keep ? '' : `Remove-Item -Recurse -Force (Join-Path $env:APPDATA 'Codeyzer Pass-${profile}') -ErrorAction SilentlyContinue`}
 $p = Start-Process (Join-Path $repo 'desktop\\node_modules\\electron\\dist\\electron.exe') -ArgumentList @((Join-Path $repo 'desktop'), '--profil=${profile}', '--uctan-uca', '--gizli', '--lang=tr', '--remote-debugging-port=${port}', '--disable-gpu') -PassThru
 'hazir'
 while (-not $p.HasExited) { Start-Sleep 1 }`
     : `cd ~/${machine.depo}
 ${LINUX_SESSION}
 ${linuxStop(profile)}
-rm -rf ~/.config/'Codeyzer Pass-${profile}'
+${keep ? '' : `rm -rf ~/.config/'Codeyzer Pass-${profile}'`}
 desktop/node_modules/electron/dist/electron desktop --profil=${profile} --uctan-uca --gizli --lang=tr --remote-debugging-port=${port} >/dev/null 2>&1 &
 echo hazir
 wait`;
 }
 
-function cleanupScript(target, machine) {
-  const profile = `uctan-uca-${SHORT[target]}`;
+/** Uzak test örneğini kapatır ve profilini siler (keep: yalnız kapatır; iki sürüm kipinde aşamalar arasında). */
+function cleanupScript(target, machine, keep = false) {
+  const profile = profileOf(target);
   return machine.kabuk === 'powershell'
     ? `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'electron.exe' -and $_.CommandLine -match '--profil=${profile}' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep 2
-Remove-Item -Recurse -Force (Join-Path $env:APPDATA 'Codeyzer Pass-${profile}') -ErrorAction SilentlyContinue
-'temizlendi'`
+${keep ? "'kapatildi'" : `Remove-Item -Recurse -Force (Join-Path $env:APPDATA 'Codeyzer Pass-${profile}') -ErrorAction SilentlyContinue
+'temizlendi'`}`
     : `${linuxStop(profile)}
-rm -rf ~/.config/'Codeyzer Pass-${profile}'
-echo temizlendi`;
+${keep ? 'echo kapatildi' : `rm -rf ~/.config/'Codeyzer Pass-${profile}'
+echo temizlendi`}`;
 }
 
 /**
@@ -500,38 +790,66 @@ function summarize(target, out) {
 }
 
 const results = [];
-if (targets.includes('iphone') && !sync) fail("iPhone'un makine başına testi yok: --esitleme ile ver");
-for (const target of syncOnly ? [] : targets.filter((name) => name !== 'iphone')) {
-  const out = path.join(RUN_DIR, target);
-  mkdirSync(out, { recursive: true });
-  let passed;
-  try {
-    passed =
-      target === 'mac'
-        ? localTests(SHORT.mac, out)
-        : target === 'android'
-          ? androidTests(out)
-          : remoteTests(target, machines()[target] ?? fail(`${target} makineler.json'da yok`), out);
-  } catch (error) {
-    console.error(`\n✗ ${target}: ${error.message}`);
-    passed = false;
-  }
-  results.push({ target, passed, lines: summarize(target, out) });
-}
-
-if (sync) {
+if (OLD_REF) {
+  // İki sürüm kipi: makine başına testler ve olağan eşitleme koşmaz
   const remotes = targets.filter((target) => REMOTE.includes(target));
   const iphone = targets.includes('iphone');
-  if (remotes.length === 0 && !iphone) fail('Eşitleme için Mac\'e katılacak en az bir cihaz ver (windows, ubuntu, iphone)');
-  const out = path.join(RUN_DIR, 'esitleme');
-  mkdirSync(out, { recursive: true });
-  let passed = false;
-  try {
-    passed = await syncScenario(remotes, iphone, out);
-  } catch (error) {
-    console.error(`\n✗ eşitleme: ${error.message}`);
+  if ((remotes.length > 0 || iphone) && !targets.includes('mac')) fail('İki sürüm kipinde kasayı Mac kurar: mac ver');
+  const base = path.join(RUN_DIR, 'iki-surum');
+  mkdirSync(base, { recursive: true });
+  if (remotes.length > 0 || iphone) {
+    try {
+      results.push(...(await twoVersionScenario(remotes, iphone, base)));
+    } catch (error) {
+      console.error(`\n✗ iki sürüm: ${error.message}`);
+      results.push({ target: 'iki sürüm', passed: false, lines: [`| iki sürüm | ✗ | ${error.message} |`] });
+    }
   }
-  results.push({ target: 'eşitleme', passed, lines: summarize('eşitleme', out) });
+  if (targets.includes('android')) {
+    const out = path.join(base, 'android');
+    mkdirSync(out, { recursive: true });
+    let passed = false;
+    try {
+      passed = androidUpgrade(out);
+    } catch (error) {
+      console.error(`\n✗ android (iki sürüm): ${error.message}`);
+    }
+    results.push({ target: 'android (iki sürüm)', passed, lines: summarize('android (iki sürüm)', out) });
+  }
+} else {
+  if (targets.includes('iphone') && !sync) fail("iPhone'un makine başına testi yok: --esitleme ile ver");
+  for (const target of syncOnly ? [] : targets.filter((name) => name !== 'iphone')) {
+    const out = path.join(RUN_DIR, target);
+    mkdirSync(out, { recursive: true });
+    let passed;
+    try {
+      passed =
+        target === 'mac'
+          ? localTests(SHORT.mac, out)
+          : target === 'android'
+            ? androidTests(out)
+            : remoteTests(target, machines()[target] ?? fail(`${target} makineler.json'da yok`), out);
+    } catch (error) {
+      console.error(`\n✗ ${target}: ${error.message}`);
+      passed = false;
+    }
+    results.push({ target, passed, lines: summarize(target, out) });
+  }
+
+  if (sync) {
+    const remotes = targets.filter((target) => REMOTE.includes(target));
+    const iphone = targets.includes('iphone');
+    if (remotes.length === 0 && !iphone) fail('Eşitleme için Mac\'e katılacak en az bir cihaz ver (windows, ubuntu, iphone)');
+    const out = path.join(RUN_DIR, 'esitleme');
+    mkdirSync(out, { recursive: true });
+    let passed = false;
+    try {
+      passed = await syncScenario(remotes, iphone, out);
+    } catch (error) {
+      console.error(`\n✗ eşitleme: ${error.message}`);
+    }
+    results.push({ target: 'eşitleme', passed, lines: summarize('eşitleme', out) });
+  }
 }
 
 const report = [

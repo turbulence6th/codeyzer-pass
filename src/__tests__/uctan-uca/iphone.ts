@@ -238,12 +238,13 @@ async function findPage(socket: InspectorSocket): Promise<{ app: string; page: n
 
 /**
  * Uygulamayı temiz simülatörde açar ve web görünümüne bağlanır. name: eşleşmedeki cihaz adı ve günlükteki etiket.
- * appPath: derlenmiş App.app (Debug-iphonesimulator).
+ * appPath: derlenmiş App.app (Debug-iphonesimulator). keep (iki sürüm kipi, ikiSurum.test.ts): simülatör silinmez,
+ * uygulama silinmeden üstüne kurulur (mağazadan güncelleme gibi: depo ve anahtar zinciri kalır).
  */
-export async function startIphone(appPath: string, name: string): Promise<Peer> {
+export async function startIphone(appPath: string, name: string, options: { keep?: boolean } = {}): Promise<Peer> {
   const udid = testDevice();
   spawnSync('xcrun', ['simctl', 'shutdown', udid], { stdio: 'ignore' });
-  simctl('erase', udid);
+  if (!options.keep) simctl('erase', udid);
   simctl('boot', udid);
   simctl('bootstatus', udid, '-b');
   simctl('install', udid, appPath);
