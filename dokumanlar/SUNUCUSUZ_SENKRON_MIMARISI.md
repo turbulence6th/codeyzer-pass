@@ -91,6 +91,11 @@ const cevap = await engine.receive(gelenZarf);          // null dönerse oturum 
 - Çalışma ortamı destekliyorsa kimlik ayrıca ML-KEM-1024 (karma mühür) ve ML-DSA-87 (karma imza) anahtarları taşır
   (AGENTS.md 3.14). İkisi de cihaz kimliğine katılmaz, cihaz listesinde cihazın kendi duyurusuyla yayılır. ML-DSA tohumu
   saklanmaz, kasa anahtarından türer: kasa anahtarlarıyla aynı yerde ve korumadadır, ayrıca kaybolamaz.
+- Cihazın açık bilgisi beş temel alandır (kimlik, ad, platform, ECDH ve ECDSA açık anahtarları); kuantuma dayanıklı
+  anahtarlar algoritmanın adıyla `algKeys` listesinde (`[{ alg, key }]`), cihazın kendi duyurusunda ayrıca `priorOps`
+  (algoritma başına, o algoritmanın imzası olmadan imzaladığı kendi işlemlerinin özetleri) durur. Listeler sıralı ve
+  tekrarsızdır, bu sürümün bilmediği algoritmalar korunur: yeni bir algoritma tabloya satır eklenerek gelir
+  (AGENTS.md 3.14 › "Algoritma çevikliği").
 
 ### 4.2. Yerel kasa şifrelemesi (`LocalCipher`)
 - Cihaza özel, rastgele 256 bitlik bir AES-GCM anahtarı kullanılır. Platform katmanı ham anahtarı işletim sistemi deposunda saklar.
@@ -115,20 +120,23 @@ Noise protokolünün "X" tek yönlü desenine benzer:
    Gönderen güvenilirse `ct`'yi açar.
 
 Karma mühür (AGENTS.md 3.14): alıcı ML-KEM-1024 açık anahtarını imzalı cihaz listesinde duyurduysa ve gönderenin
-çalışma ortamı ML-KEM'i destekliyorsa gönderen ayrıca `kss, kct = ML-KEM.Encaps(alıcı)` yapar. `kss` hem `sid`'in hem
-`ct`'nin anahtarına katılır (HKDF(es ‖ kss), HKDF(es ‖ ss ‖ kss)); `kct` ile alıcının ML-KEM açık anahtarı bağlamaya
-SHA-256 özetleriyle girer. Bugün kopyalanan mektup, ECDH ileride kuantum bilgisayarla kırılsa da ML-KEM kırılmadıkça
+çalışma ortamı ML-KEM'i destekliyorsa gönderen ayrıca `kss, şifreli metin = ML-KEM.Encaps(alıcı)` yapar ve şifreli
+metni zarfın `kem` listesine algoritmanın adıyla yazar (`[{ alg, ct }]`; iki tarafın ortak KEM algoritmalarından en
+yüksek sıralısı). `kss` hem `sid`'in hem `ct`'nin anahtarına katılır (HKDF(es ‖ kss), HKDF(es ‖ ss ‖ kss)); şifreli
+metin ile alıcının ML-KEM açık anahtarı bağlamaya algoritmanın adıyla ve SHA-256 özetleriyle girer. Bugün kopyalanan mektup, ECDH ileride kuantum bilgisayarla kırılsa da ML-KEM kırılmadıkça
 açılmaz. Biri desteklemiyorsa bugünkü mühür kullanılır; her cihaz ikisini de açar.
 
-Karma imza (AGENTS.md 3.14): göndereni ML-DSA-87 anahtarı olan zarf ayrıca onun imzasını taşır (`sg`). İmzalanan metin
-zarfın açık parçalarını (`epk`, `kct` özeti), iki cihazın kimliğini, alıcının anahtarlarını ve içeriğin SHA-256'sını bağlar;
+Karma imza (AGENTS.md 3.14): göndereni ML-DSA-87 anahtarı olan zarf ayrıca onun imzasını taşır (`sg` listesi,
+`[{ alg, sig }]`; gönderen sahip olduğu her imza algoritmasıyla imzalar). İmzalanan metin algoritmanın adını,
+zarfın açık parçalarını (`epk`, KEM şifreli metninin özeti), iki cihazın kimliğini, alıcının anahtarlarını ve içeriğin SHA-256'sını bağlar;
 imza içeriğin anahtarıyla şifrelidir (açık imza göndereni ele verirdi). Göndericinin ML-DSA anahtarını bilen ve ML-DSA'yı
 doğrulayabilen alıcı imzası olmayan, bozuk ya da başka anahtarla atılmış zarfı reddeder: `ss` kuantum bilgisayarla
 taklit edilse de imza edilemez, imzayı silmek klasik doğrulamaya düşürmez. Anahtarı bilmeyen ya da doğrulayamayan alıcı
-(desteklemeyen cihaz) `ss`'e güvenir.
+(desteklemeyen cihaz) `ss`'e güvenir. Alıcı bilmediği algoritmanın imzasını yok sayar; bilmediği KEM'le mühürlü zarfı
+açamaz. Baytları ve listelerin biçim kuralları: AGENTS.md 3.14 › "Algoritma çevikliği" › Zarf.
 
 Sonuçlar:
-- Zarf sadece `{ v, epk, sid, ct }` içerir (karma mühürde ayrıca `kct`, ML-DSA anahtarı olan gönderende `sg`). Üzerinde cihaz kimliği, adı veya anahtarı yoktur ve her mesajda değişir.
+- Zarf sadece `{ v, epk, sid, ct }` içerir (karma mühürde ayrıca `kem`, kuantuma dayanıklı imza anahtarı olan gönderende `sg`). Üzerinde cihaz kimliği, adı veya anahtarı yoktur ve her mesajda değişir.
 - Zarfı sadece alıcı açabilir. Başka bir cihaz, gönderen adına geçerli zarf üretemez.
 - Bir zarfın parçaları başka bir zarfa taşınamaz.
 - Sınır: alıcının özel anahtarı ele geçirilirse eski mesajlar açılabilir, yani tam ileri gizlilik yoktur (bkz. 12).
@@ -199,15 +207,18 @@ receive: a'yı tüketir, birleştirir
 
 - **İşlemler:** iki tür işlem var: `add` (eklenen cihazın açık bilgisiyle birlikte) ve `remove`.
   - Her işlem, işlemi yapan cihazın ECDSA imzasını taşır; ML-DSA-87 anahtarı olan cihazınki aynı gövdenin ML-DSA imzasını
-    da (`dsaSignature`; işlem kimliğine ve ECDSA'nın gövdesine girmez, önceki sürüm doğrular ve aktarır).
+    da (`algSignatures`: algoritma başına bir öğe, `[{ alg, sig }]`; işlem kimliğine ve ECDSA'nın gövdesine girmez,
+    algoritmayı bilmeyen sürüm işlemi klasik imzasıyla doğrular, imzayı saklayıp aktarır; AGENTS.md 3.14 › "Algoritma
+    çevikliği" › İşlem imzaları).
   - `opId` imzalanan gövdenin özetidir; işlemin herhangi bir alanı değiştirilirse doğrulamadan geçemez.
-- **ML-DSA kuralları** (AGENTS.md 3.14; yalnız ML-DSA'yı doğrulayabilen cihazda): bir cihazın anahtarı ilk kaynağından
+- **ML-DSA kuralları** (AGENTS.md 3.14; yalnız ML-DSA'yı doğrulayabilen cihazda; cihazın doğrulayabildiği her imza
+  algoritmasına ayrı ayrı uygulanır, bilmediği algoritma hiçbir şey istemez): bir cihazın anahtarı ilk kaynağından
   sabitlenir. Kaynaklar: bu cihazın kendi eşleşme işlemi (eşleşmede doğrulanan anahtarlar; her zaman önce), ya da kabul
   sırasıyla hangisi önce geldiyse, bir **kefilin** eşleşme işlemi ya da cihazın kendi imzaladığı ve anahtarla da imzalı
   (kanıtlı) duyurusu. Kefil listede, anahtarı sabitlenmiş ve çıkarılmamış bir cihazdır; işlem onun anahtarıyla imzalı
   olmalı (kefilin anahtarı sonra sabitlenirse kefalet o an sayılır; kefil çıkarılınca kefaleti sayılmaz, sabitleme kalan
   kaynaklardan yeniden hesaplanır). Ondan sonra o cihazın her işlemi o anahtarla da imzalı olmalı, ya da duyurusunun
-  önceki işlem listesinde (`dsaPriorOps`: ML-DSA'dan önce imzaladıkları) olmalı; anahtarı kaldıran duyuru, imzası silinmiş
+  önceki işlem listesinde (`priorOps`'ta o algoritmanın listesi: ML-DSA'dan önce imzaladıkları) olmalı; anahtarı kaldıran duyuru, imzası silinmiş
   ya da başka anahtarla imzalı işlem, kanıtsız duyuru geçersizdir. Anahtar gelince geçersiz kalan işlem atılır ve depodan
   silinir (geçiş anında klasik anahtarla uydurulmuş işlem). Cihaz başkasından gelen, kendi adına olup elinde olmayan
   işlemi almaz.
@@ -222,8 +233,8 @@ receive: a'yı tüketir, birleştirir
     (geçerli bir ekleme gelince) işlemi o anda gelmiş sayılır (etkin sıra): önceden gelmiş sahte duyuru onu ekleyen
     kefaletten önce sayılmaz. Değerlendirme işlem sayısıyla doğrusaldır (sıralama hariç); önceden her sabitlemede bütün
     işlemler taranıyordu, üye olmayanın duyurularıyla açılış yavaşlatılabiliyordu.
-  - **Aynı işlemin iki kopyası:** ML-DSA imzası işlem kimliğine girmez; imzalı kopya, saklanan imzasız kopyanın yerini
-    alır (doğrulamayan aktarıcıda da): imzası silinmiş kopya önce gelse de işlem imzalı yayılır.
+  - **Aynı işlemin iki kopyası:** ML-DSA imzası işlem kimliğine girmez; saklananın bütün imzalarını taşıyıp en az bir
+    fazlası olan kopya saklananın yerini alır (doğrulamayan aktarıcıda da): imzası silinmiş kopya önce gelse de işlem imzalı yayılır.
   - **Doğrulayıcının hatası** (iPhone'da köprünün reddi) geçersiz imza sayılmaz (`DsaUnavailableError`): birleştirme ve
     açılış iptal edilir, hiçbir şey silinmez; mektup gelen kutusunda, bulutta ya da eşte kalır.
 - **Kurallar:**
@@ -328,7 +339,7 @@ Kalan: iki ekranı karşılaştırmadan Windows'ta onaylayan kullanıcı korunma
 
 Ayrıntı ve gerekçe: AGENTS.md 3.14 › "Eşleştirme: katılma anı" ve "Taahhütlü güvenlik kodu" (`dokumanlar/KARMA_MUHUR.md`;
 30 Kasım 2026). Özet: QR'ın sahibi (bugünkü yönde kasası açık cihaz, ters yönde yeni bilgisayar) ML-KEM-1024 ve ML-DSA-87'yi
-destekliyorsa QR iki açık anahtarının SHA-256 özetini (32 bayt; platform baytının üst biti işaretler) taşır. Öyleyse iki
+destekliyorsa QR kuantuma dayanıklı açık anahtar listesinin (`algKeys`, bilinmeyen öğeler dahil) SHA-256 özetini (32 bayt; platform baytının üst biti işaretler) taşır. Öyleyse iki
 taraf anahtarlarını eşleşme iletilerinde verir: QR sahibininki QR'daki özetle, diğerininki QR'ın sırrıyla (iletinin HMAC
 kanıtı) doğrulanır. Bugünkü yönde yeni cihaz bunun için önce selam verir (cevabı Mac'in anahtarlarını taşır, özete uymayan
 reddedilir). Güvenlik kodu taahhütlüdür (Bluetooth LE Secure Connections'ın sayısal karşılaştırması gibi): yeni cihaz
