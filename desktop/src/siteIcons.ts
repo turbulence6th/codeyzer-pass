@@ -8,6 +8,7 @@ import {
   MAX_REDIRECTS,
   RawImage,
 } from '../../src/services/siteIcon/SiteIconService';
+import { CHROME_PLATFORM, chromeUserAgent, ICON_LANGUAGES } from '../../src/services/siteIcon/iconHeaders';
 import { openIconGate } from './siteIconGate';
 
 /**
@@ -25,7 +26,7 @@ function sessionOf(): Promise<Session> {
     const gate = await openIconGate();
     // "persist:" öneki olmayan bölüm bellekte kalır
     const ses = session.fromPartition('simgeler', { cache: false });
-    ses.setUserAgent(browserUserAgent());
+    ses.setUserAgent(browserUserAgent(), ICON_LANGUAGES);
     ses.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     // Bütün bağlantılar kapıdan: Chromium adı kendisi çözmez, doğrudan bağlanmaz; kapıya ulaşamazsa istek düşer.
     // Geri döngüye giden istekler de kapıya sorulur (Chromium onları varsayılan olarak vekilsiz gönderir)
@@ -38,15 +39,14 @@ function sessionOf(): Promise<Session> {
   return iconSession;
 }
 
-/** Sıradan bir Chrome gibi: bazı siteler tanımadığı tarayıcıya farklı sayfa verir; uygulamanın adı gönderilmez. */
+/**
+ * Sıradan bir Chrome gibi (SITE_SIMGELERI.md 3.11 › Başlıklar): bazı siteler tanımadığı tarayıcıya farklı sayfa verir;
+ * uygulamanın adı ve kullanıcının dili gönderilmez (dil verilmezse Electron sistemin dilini gönderir).
+ */
 function browserUserAgent(): string {
   const platform =
-    process.platform === 'darwin'
-      ? 'Macintosh; Intel Mac OS X 10_15_7'
-      : process.platform === 'win32'
-        ? 'Windows NT 10.0; Win64; x64'
-        : 'X11; Linux x86_64';
-  return `Mozilla/5.0 (${platform}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${process.versions.chrome} Safari/537.36`;
+    process.platform === 'darwin' ? CHROME_PLATFORM.mac : process.platform === 'win32' ? CHROME_PLATFORM.windows : CHROME_PLATFORM.linux;
+  return chromeUserAgent(platform, process.versions.chrome);
 }
 
 export async function fetchIconPage(url: unknown): Promise<{ url: string; html: string } | null> {
