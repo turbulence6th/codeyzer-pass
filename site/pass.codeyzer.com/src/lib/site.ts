@@ -26,7 +26,7 @@ export const SITE = {
    * çerezi için açık onay ister), onaydan önce Google'a istek gitmez. Boşken GA, onay penceresi ve alt bilgideki "Çerez
    * tercihleri" hiç derlenmez; derleme denetimi uyarır. Kapı: `content/site-analytics.test.ts`, `scripts/check-rendered.mjs`.
    */
-  gaMeasurementId: '' as string,
+  gaMeasurementId: 'G-JVRNM1HJM9' as string,
 
   /** Gizlilik politikasının yürürlük tarihi (ISO); sayfada dile göre yazılır. Metin değişince güncellenir. */
   privacyUpdated: '2026-12-03',
