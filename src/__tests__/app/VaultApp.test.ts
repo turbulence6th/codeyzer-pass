@@ -224,6 +224,31 @@ describe('VaultApp - kurulum ve kilit', () => {
     expect(eski.storage.items.has('test.kem-anahtarlari')).toBe(false);
   });
 
+  it('KEM deposu yeniden yazılırken bu sürümün okuyamadığı öğeler ve bilinmeyen alanlar korunmalı (yeni sürümün yazdığı depo)', async () => {
+    const test = testPlatform();
+    const app = uygulama(test.platform);
+    await app.start();
+    await app.createVault('Mac');
+    await waitFor(() => duyurular(test.storage).length === 1);
+    app.lock();
+    const { localKey } = JSON.parse((await test.platform.secrets.load('test.anahtarlar', '')) as string) as { localKey: string };
+    const cipher = await LocalCipher.fromRawKey(base64UrlToBytes(localKey));
+    type Depo = { v: 1; keys: Array<Record<string, unknown>>; gelecek?: unknown };
+    const oku = async () => cipher.decryptBlob<Depo>('kem-anahtarlari', JSON.parse(test.storage.items.get('test.kem-anahtarlari') as string));
+    // Yeni sürüm başka biçimli bir öğe ve deponun üstüne bir alan eklemiş; ML-KEM-1024 öğesi kaybolmuş (yenisi yazılacak)
+    const yabanci = { alg: 'ZZ-TEST-KEM', ozel: 'AAAA', gelecek: 1 };
+    const yazilan: Depo = { v: 1, keys: [yabanci], gelecek: { bir: true } };
+    test.storage.items.set('test.kem-anahtarlari', JSON.stringify(await cipher.encryptBlob('kem-anahtarlari', yazilan)));
+
+    await app.unlock();
+    await waitFor(() => duyurular(test.storage).length === 2);
+    const depo = await oku();
+    expect(depo.gelecek).toEqual({ bir: true });
+    expect(depo.keys.map((key) => key.alg)).toEqual([KEM, 'ZZ-TEST-KEM']);
+    expect(depo.keys[1]).toEqual(yabanci);
+    expect(depo.keys[0].publicKey).toBe(kemOf(duyurular(test.storage)[1].target));
+  });
+
   it('ML-DSA anahtarı kasa anahtarından türemeli, ayrı saklanmamalı; ML-KEM ile aynı duyuruda bir kez, kanıtıyla duyurulmalı', async () => {
     const test = testPlatform();
     const app = uygulama(test.platform);

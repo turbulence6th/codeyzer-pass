@@ -1941,15 +1941,17 @@ export class VaultApp {
     } catch {
       return { identity, settled: false };
     }
-    let entries: StoredKemKey[] = [];
+    // Depo yeniden yazılırken bu sürümün okuyamadığı öğeler (yeni sürümün başka biçimli öğesi) ve bilinmeyen alanlar korunur
+    let store: StoredKemKeys = { v: 1, keys: [] };
     if (stored) {
       try {
-        const store = await cipher.decryptBlob<StoredKemKeys>(KEM_STORE, stored);
-        if (store.v === 1 && Array.isArray(store.keys)) entries = store.keys.filter(isStoredKemKey);
+        const opened = await cipher.decryptBlob<StoredKemKeys>(KEM_STORE, stored);
+        if (opened.v === 1 && Array.isArray(opened.keys)) store = opened;
       } catch {
         // Açılamayan depo yenisiyle değişir; duyurulunca eşler yeni anahtarlara mühürler
       }
     }
+    const entries = store.keys.filter(isStoredKemKey);
     let loaded = identity;
     const fresh: Array<{ entry: StoredKemKey; backend: KemBackend }> = [];
     for (const { spec, backend } of supported) {
@@ -1974,8 +1976,9 @@ export class VaultApp {
       let next = loaded;
       for (const { entry, backend } of fresh) next = await next.withKem(entry.alg, pairOf(entry), backend);
       const renewed = new Set(fresh.map(({ entry }) => entry.alg));
-      const keys = [...entries.filter((entry) => !renewed.has(entry.alg)), ...fresh.map(({ entry }) => entry)].sort(byAlgName);
-      await this.writeKemKeys(cipher, { v: 1, keys });
+      const kept = store.keys.filter((entry) => hasAlg(entry) && !renewed.has(entry.alg));
+      const keys = [...kept, ...fresh.map(({ entry }) => entry)].sort(byAlgName);
+      await this.writeKemKeys(cipher, { ...store, v: 1, keys });
       return { identity: next, settled: true };
     } catch {
       return { identity: loaded, settled: false };
@@ -2417,10 +2420,15 @@ async function listRecords(engine: SyncEngine): Promise<VaultRecord[]> {
   return (await engine.list()).map((record) => ({ ...record, payload: normalizeParolaPayload(record.payload) }));
 }
 
-/** Depodaki KEM öğesi okunabilir mi (bilinmeyen alanları serbest). */
+/** Depodaki öğenin algoritması var mı (yeniden yazılırken korunur; biçimini yalnız o algoritmayı bilen sürüm bilir). */
+function hasAlg(value: unknown): value is { alg: string } {
+  return typeof value === 'object' && value !== null && typeof (value as { alg?: unknown }).alg === 'string';
+}
+
+/** Depodaki KEM öğesi bu sürümce okunabilir mi (bilinmeyen alanları serbest). */
 function isStoredKemKey(value: unknown): value is StoredKemKey {
   const entry = value as StoredKemKey;
-  return !!entry && typeof entry.alg === 'string' && typeof entry.seed === 'string' && typeof entry.publicKey === 'string';
+  return hasAlg(entry) && typeof entry.seed === 'string' && typeof entry.publicKey === 'string';
 }
 
 const pairOf = (entry: StoredKemKey) => ({ seed: base64UrlToBytes(entry.seed), publicKey: base64UrlToBytes(entry.publicKey) });
