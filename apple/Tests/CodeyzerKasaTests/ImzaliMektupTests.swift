@@ -1,8 +1,9 @@
 @testable import CodeyzerKasa
+import CryptoKit
 import Foundation
 import XCTest
 
-// İmzalı mektup (KARMA_MUHUR.md 3.14): göndericinin ML-DSA-65 anahtarı biliniyorsa (ağ sırlarındaki eş bilgisinde
+// İmzalı mektup (KARMA_MUHUR.md 3.14): göndericinin ML-DSA-87 anahtarı biliniyorsa (ağ sırlarındaki eş bilgisinde
 // dsaPublicKey) otomatik doldurma uzantısı mektubu ancak geçerli imzasıyla açar; imzası silinmiş, değiştirilmiş, başka
 // anahtarla atılmış ya da başka içeriğin, başka alıcının imzasını taşıyan mektup reddedilir. Anahtarı bilinmeyen (duyurmamış,
 // desteklemeyen) göndericinin imzasız mektubu açılır. Örnekler test-verileri/ml-dsa/ornekler.json › mektup (node:crypto ile,
@@ -19,7 +20,7 @@ final class ImzaliMektupTests: XCTestCase {
     }
 
     private func requireMlDsa() throws {
-        guard #available(macOS 26.0, iOS 26.0, *) else { throw XCTSkip("CryptoKit'in ML-DSA-65'i ve ML-KEM-768'i macOS 26 / iOS 26 ister.") }
+        guard #available(macOS 26.0, iOS 26.0, *) else { throw XCTSkip("CryptoKit'in ML-DSA-87'si ve ML-KEM-1024'i macOS 26 / iOS 26 ister.") }
     }
 
     private func mektup() throws -> Mektup {
@@ -70,6 +71,30 @@ final class ImzaliMektupTests: XCTestCase {
         XCTAssertEqual(örnek.invalid.count, 6)
         for (name, envelope) in örnek.invalid {
             XCTAssertThrowsError(try Envelope.open(envelope, recipient: örnek.keys, trusted: [örnek.sender]), name) { error in
+                XCTAssertEqual(error as? PostaFailure, .unreadable, name)
+            }
+        }
+    }
+
+    /// Geçiş: ağ sırlarında bir eşin ML-DSA-87'den önceki (ML-DSA-65, 1952 baytlık) anahtarı kalmış olabilir. Çökmez, anahtar
+    /// bilinen sayılır: o eşin mektubu (imzalı ya da imzasız) reddedilir.
+    func testEskiBoyutluML_DSAAnahtarlıEşinMektubuReddedilmeli() throws {
+        try requireMlDsa()
+        guard #available(macOS 26.0, iOS 26.0, *) else { return }
+        let örnek = try mektup()
+        let eskiAnahtar = Base64URL.encode(try MLDSA65.PrivateKey().publicKey.rawRepresentation)
+        XCTAssertEqual(Base64URL.decode(eskiAnahtar)?.count, 1952)
+        var gönderen = try XCTUnwrap(try XCTUnwrap(try mlDsaÖrnekleri("ornekler.json")["mektup"] as? [String: Any])["gonderen"] as? [String: Any])
+        gönderen["dsaPublicKey"] = eskiAnahtar
+        // Ağ sırlarından okunur (codeyzer.ag-sirlari), eş düşmez
+        let sırlar = try JSONSerialization.data(withJSONObject: [
+            "v": 1, "self": örnek.keys.deviceId,
+            "peers": [["info": gönderen, "discovery": Base64URL.encode(Data(count: 32)), "post": Base64URL.encode(Data(count: 32))]],
+        ])
+        let eş = try XCTUnwrap(NetworkSecrets(json: String(decoding: sırlar, as: UTF8.self))?.peers.first?.info)
+        XCTAssertEqual(eş.dsaPublicKey, eskiAnahtar)
+        for (name, envelope) in örnek.valid + [("imzasız", örnek.unsigned)] {
+            XCTAssertThrowsError(try Envelope.open(envelope, recipient: örnek.keys, trusted: [eş]), name) { error in
                 XCTAssertEqual(error as? PostaFailure, .unreadable, name)
             }
         }

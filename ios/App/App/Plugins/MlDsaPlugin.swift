@@ -2,7 +2,7 @@ import Capacitor
 import CodeyzerKasa
 import Foundation
 
-/// Yerel ML-DSA-65 (Apple'ın CryptoKit'i, iOS 26 ve sonrası; AGENTS.md 3.14): WebKit WebCrypto'da ML-DSA'yı desteklemezken
+/// Yerel ML-DSA-87 (Apple'ın CryptoKit'i, iOS 26 ve sonrası; AGENTS.md 3.14): WebKit WebCrypto'da ML-DSA'yı desteklemezken
 /// JS çekirdeği cihaz listesi işlemlerini ve mektupları bununla imzalar, eşlerin imzasını bununla doğrular
 /// (src/services/dsa/CapacitorDsaBackend.ts). Baytlar base64url'dir. iOS 26'dan eskide her yöntem "desteklenmiyor" der:
 /// çekirdeğin denemesi başarısız olur, cihaz klasik imzayla sürer. WebKit desteği gelince çekirdek WebCrypto'yu seçer ve

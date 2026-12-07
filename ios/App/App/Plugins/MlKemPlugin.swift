@@ -2,7 +2,7 @@ import Capacitor
 import CodeyzerKasa
 import Foundation
 
-/// Yerel ML-KEM-768 (Apple'ın CryptoKit'i, iOS 26 ve sonrası; AGENTS.md 3.14): WebKit WebCrypto'da ML-KEM'i desteklemezken
+/// Yerel ML-KEM-1024 (Apple'ın CryptoKit'i, iOS 26 ve sonrası; AGENTS.md 3.14): WebKit WebCrypto'da ML-KEM'i desteklemezken
 /// JS çekirdeği karma mühür için bunu kullanır (src/services/kem/CapacitorKemBackend.ts). Baytlar base64url'dir. iOS 26'dan
 /// eskide her yöntem "desteklenmiyor" der: çekirdeğin denemesi başarısız olur, cihaz bugünkü mühürle (ECDH) sürer. WebKit
 /// desteği gelince çekirdek WebCrypto'yu seçer ve eklenti kullanılmaz; anahtar aynı kalır (tohumun biçimi aynı), eklenti

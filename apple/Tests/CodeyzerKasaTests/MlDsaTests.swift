@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-// ML-DSA-65 (FIPS 204; KARMA_MUHUR.md 3.14): iPhone'un yerel arka ucu (MlDsa, CryptoKit) ile WebCrypto aynı tohumdan aynı
+// ML-DSA-87 (FIPS 204; KARMA_MUHUR.md 3.14): iPhone'un yerel arka ucu (MlDsa, CryptoKit) ile WebCrypto aynı tohumdan aynı
 // anahtarı çıkarmalı, birbirinin imzasını doğrulamalı. Ortak örnekler test-verileri/ml-dsa/ (TEST_STRATEJISI.md 9.5):
 // ornekler.json node:crypto'nun (WebCrypto'nun) ürettiği, cryptokit.json CryptoKit'in ürettiği. Ters yönü
 // src/__tests__/core/dsa.test.ts denetler.
@@ -17,7 +17,7 @@ func mlDsaÖrnekleri(_ ad: String) throws -> [String: Any] {
 
 final class MlDsaTests: XCTestCase {
     private func requireMlDsa() throws {
-        guard #available(macOS 26.0, iOS 26.0, *) else { throw XCTSkip("CryptoKit'in ML-DSA-65'i macOS 26 / iOS 26 ister.") }
+        guard #available(macOS 26.0, iOS 26.0, *) else { throw XCTSkip("CryptoKit'in ML-DSA-87'si macOS 26 / iOS 26 ister.") }
     }
 
     private func base64(_ text: String) -> String {
@@ -69,7 +69,7 @@ final class MlDsaTests: XCTestCase {
         let publicKey = try MlDsa.publicKey(seed: seed)
         let mesaj = base64("cihaz listesi işlemi")
         let imza = try MlDsa.sign(seed: seed, publicKey: publicKey, message: mesaj)
-        XCTAssertEqual(Base64URL.decode(imza)?.count, 3309)
+        XCTAssertEqual(Base64URL.decode(imza)?.count, 4627)
         XCTAssertTrue(MlDsa.verify(publicKey: publicKey, signature: imza, message: mesaj))
     }
 

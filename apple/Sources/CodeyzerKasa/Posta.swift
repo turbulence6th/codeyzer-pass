@@ -60,7 +60,7 @@ public struct DevicePublicInfo: Equatable {
     public let platform: String
     public let ecdhPublicKey: String
     public let signingPublicKey: String
-    /// ML-DSA-65 açık anahtarı (AGENTS.md 3.14): uygulama ağ sırlarına eşin doğrulanmış (sabitlenmiş) anahtarını yazar.
+    /// ML-DSA-87 açık anahtarı (AGENTS.md 3.14): uygulama ağ sırlarına eşin doğrulanmış (sabitlenmiş) anahtarını yazar.
     /// Varsa bu eşin mektubu ancak geçerli imzasıyla açılır.
     public let dsaPublicKey: String?
 
@@ -113,7 +113,7 @@ public struct NetworkSecrets {
     }
 }
 
-/// Bu cihazın ECDH anahtarı (kasa anahtarlarından, Face ID ile açılır) ve varsa ML-KEM-768 anahtarı: mektupları açmak için.
+/// Bu cihazın ECDH anahtarı (kasa anahtarlarından, Face ID ile açılır) ve varsa ML-KEM-1024 anahtarı: mektupları açmak için.
 public struct DeviceKeys {
     public let deviceId: String
     public let ecdhPublicKey: String
@@ -122,7 +122,7 @@ public struct DeviceKeys {
     let kem: KemKey?
 
     /// - keysJson: `codeyzer.anahtarlar` içeriği: { identity: { ecdhPublicKey, ecdhPrivateKey (JWK), signingPublicKey }, localKey }.
-    /// - kemJson: `codeyzer.mlkem-anahtari` içeriği (kasa anahtarıyla şifreli ML-KEM-768 anahtar çifti); yoksa nil.
+    /// - kemJson: `codeyzer.mlkem-anahtari` içeriği (kasa anahtarıyla şifreli ML-KEM-1024 anahtar çifti); yoksa nil.
     public init(keysJson: String, kemJson: String? = nil) throws {
         try self.init(keysJson: keysJson, kem: kemJson.flatMap { try? KemKey(json: $0, keysJson: keysJson) })
     }
@@ -148,7 +148,7 @@ public struct DeviceKeys {
     }
 }
 
-/// ML-KEM-768 özel anahtarı (src/core/crypto/kem.ts): uygulama 64 baytlık tohumu (d ‖ z) ve açık anahtarı yazar
+/// ML-KEM-1024 özel anahtarı (src/core/crypto/kem.ts): uygulama 64 baytlık tohumu (d ‖ z) ve açık anahtarı yazar
 /// (src/app/VaultApp.ts › withKem). CryptoKit'te iOS 26 ve macOS 26'dan itibaren var.
 struct KemKey {
     static let storeName = "mlkem-anahtari"
@@ -169,8 +169,11 @@ struct KemKey {
     init(seed: Data, publicKey: String) throws {
         guard let publicRaw = Base64URL.decode(publicKey) else { throw PostaFailure.unreadable }
         guard #available(iOS 26.0, macOS 26.0, *) else { throw PostaFailure.unreadable }
+        // Başka boyutlu çift (ML-KEM-768'in, uygulama yenisini yazmadan önce kalan) anahtar sayılmaz: karma mühürlü mektup
+        // açılmaz, diğerleri açılır
+        guard seed.count == MlKem.seedBytes, publicRaw.count == MlKem.publicKeyBytes else { throw PostaFailure.unreadable }
         // Açık anahtar verilince CryptoKit tohumdan türeyenle karşılaştırır: uyuşmayan çift reddedilir
-        let key = try MLKEM768.PrivateKey(seedRepresentation: seed, publicKey: MLKEM768.PublicKey(rawRepresentation: publicRaw))
+        let key = try MLKEM1024.PrivateKey(seedRepresentation: seed, publicKey: MLKEM1024.PublicKey(rawRepresentation: publicRaw))
         self.publicKey = publicKey
         decapsulate = { ciphertext in try key.decapsulate(ciphertext).withUnsafeBytes { Data($0) } }
     }
@@ -254,7 +257,7 @@ public enum PostFrame {
 
 /// src/core/crypto/envelope.ts › openEnvelope: önce gönderen bilgisi açılır ve güvenilir listede aranır, sonra içerik.
 /// Karma mühürde (kct) ML-KEM ortak sırrı da anahtarlara katılır; şifreli metin ve alıcının ML-KEM açık anahtarı
-/// bağlamaya SHA-256 özetleriyle girer. Göndericinin ML-DSA-65 anahtarı biliniyorsa zarfın imzası (sg, içeriğin
+/// bağlamaya SHA-256 özetleriyle girer. Göndericinin ML-DSA-87 anahtarı biliniyorsa zarfın imzası (sg, içeriğin
 /// anahtarıyla şifreli) zarfın açık parçalarına, iki cihaza, alıcının anahtarlarına ve içeriğin özetine karşı doğrulanır.
 public enum Envelope {
     private static let context = "codeyzer-envelope-v1"
