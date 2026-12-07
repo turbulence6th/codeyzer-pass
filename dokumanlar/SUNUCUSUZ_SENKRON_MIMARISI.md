@@ -49,7 +49,7 @@ ortamında koşar; aynı kod Capacitor WebView'da ve Electron'da değişmeden ç
 | `crypto/DeviceIdentity.ts` | Cihaz anahtar çiftleri, cihaz kimliği, imza |
 | `crypto/LocalCipher.ts` | Cihaz içi kayıt şifrelemesi |
 | `crypto/envelope.ts` | Alıcıya mühürlü, göndereni doğrulanan mesaj |
-| `crypto/kem.ts`, `crypto/dsa.ts` | Kuantuma dayanıklı ML-KEM-768 (karma mühür) ve ML-DSA-65 (karma imza): WebCrypto ya da platformun arka ucu (AGENTS.md 3.14) |
+| `crypto/kem.ts`, `crypto/dsa.ts` | Kuantuma dayanıklı ML-KEM-1024 (karma mühür) ve ML-DSA-87 (karma imza): WebCrypto ya da platformun arka ucu (AGENTS.md 3.14) |
 | `sync/merge.ts` | "Son yazan kazanır" birleştirmesi |
 | `sync/DeviceRegistry.ts` | İmzalı güvenilir cihaz listesi |
 | `sync/SyncEngine.ts` | Yerel işlemler ve eşitleme protokolü |
@@ -88,7 +88,7 @@ const cevap = await engine.receive(gelenZarf);          // null dönerse oturum 
   bitler yüzünden birden fazla metinle yazılabilir; bu yazılışlar reddedildiği için metin üzerinden yapılan kimlik
   karşılaştırmaları atlatılamaz.
 - P-256 seçildi, çünkü WebCrypto, Android Keystore ve iOS Secure Enclave'in hepsi destekliyor.
-- Çalışma ortamı destekliyorsa kimlik ayrıca ML-KEM-768 (karma mühür) ve ML-DSA-65 (karma imza) anahtarları taşır
+- Çalışma ortamı destekliyorsa kimlik ayrıca ML-KEM-1024 (karma mühür) ve ML-DSA-87 (karma imza) anahtarları taşır
   (AGENTS.md 3.14). İkisi de cihaz kimliğine katılmaz, cihaz listesinde cihazın kendi duyurusuyla yayılır. ML-DSA tohumu
   saklanmaz, kasa anahtarından türer: kasa anahtarlarıyla aynı yerde ve korumadadır, ayrıca kaybolamaz.
 
@@ -114,13 +114,13 @@ Noise protokolünün "X" tek yönlü desenine benzer:
 4. Alıcı önce `sid`'i açar ve göndereni kendi güvenilir listesinde arar; anahtarlar birebir eşleşmelidir.
    Gönderen güvenilirse `ct`'yi açar.
 
-Karma mühür (AGENTS.md 3.14): alıcı ML-KEM-768 açık anahtarını imzalı cihaz listesinde duyurduysa ve gönderenin
+Karma mühür (AGENTS.md 3.14): alıcı ML-KEM-1024 açık anahtarını imzalı cihaz listesinde duyurduysa ve gönderenin
 çalışma ortamı ML-KEM'i destekliyorsa gönderen ayrıca `kss, kct = ML-KEM.Encaps(alıcı)` yapar. `kss` hem `sid`'in hem
 `ct`'nin anahtarına katılır (HKDF(es ‖ kss), HKDF(es ‖ ss ‖ kss)); `kct` ile alıcının ML-KEM açık anahtarı bağlamaya
 SHA-256 özetleriyle girer. Bugün kopyalanan mektup, ECDH ileride kuantum bilgisayarla kırılsa da ML-KEM kırılmadıkça
 açılmaz. Biri desteklemiyorsa bugünkü mühür kullanılır; her cihaz ikisini de açar.
 
-Karma imza (AGENTS.md 3.14): göndereni ML-DSA-65 anahtarı olan zarf ayrıca onun imzasını taşır (`sg`). İmzalanan metin
+Karma imza (AGENTS.md 3.14): göndereni ML-DSA-87 anahtarı olan zarf ayrıca onun imzasını taşır (`sg`). İmzalanan metin
 zarfın açık parçalarını (`epk`, `kct` özeti), iki cihazın kimliğini, alıcının anahtarlarını ve içeriğin SHA-256'sını bağlar;
 imza içeriğin anahtarıyla şifrelidir (açık imza göndereni ele verirdi). Göndericinin ML-DSA anahtarını bilen ve ML-DSA'yı
 doğrulayabilen alıcı imzası olmayan, bozuk ya da başka anahtarla atılmış zarfı reddeder: `ss` kuantum bilgisayarla
@@ -198,7 +198,7 @@ receive: a'yı tüketir, birleştirir
 ## 6. Güvenilir Cihaz Listesi (`DeviceRegistry`)
 
 - **İşlemler:** iki tür işlem var: `add` (eklenen cihazın açık bilgisiyle birlikte) ve `remove`.
-  - Her işlem, işlemi yapan cihazın ECDSA imzasını taşır; ML-DSA-65 anahtarı olan cihazınki aynı gövdenin ML-DSA imzasını
+  - Her işlem, işlemi yapan cihazın ECDSA imzasını taşır; ML-DSA-87 anahtarı olan cihazınki aynı gövdenin ML-DSA imzasını
     da (`dsaSignature`; işlem kimliğine ve ECDSA'nın gövdesine girmez, önceki sürüm doğrular ve aktarır).
   - `opId` imzalanan gövdenin özetidir; işlemin herhangi bir alanı değiştirilirse doğrulamadan geçemez.
 - **ML-DSA kuralları** (AGENTS.md 3.14; yalnız ML-DSA'yı doğrulayabilen cihazda): bir cihazın anahtarı ilk kaynağından
@@ -327,7 +327,7 @@ Kalan: iki ekranı karşılaştırmadan Windows'ta onaylayan kullanıcı korunma
 ### 8.2. Eşleştirme ve kuantuma dayanıklı anahtarlar
 
 Ayrıntı ve gerekçe: AGENTS.md 3.14 › "Eşleştirme: katılma anı" ve "Taahhütlü güvenlik kodu" (`dokumanlar/KARMA_MUHUR.md`;
-30 Kasım 2026). Özet: QR'ın sahibi (bugünkü yönde kasası açık cihaz, ters yönde yeni bilgisayar) ML-KEM-768 ve ML-DSA-65'i
+30 Kasım 2026). Özet: QR'ın sahibi (bugünkü yönde kasası açık cihaz, ters yönde yeni bilgisayar) ML-KEM-1024 ve ML-DSA-87'yi
 destekliyorsa QR iki açık anahtarının SHA-256 özetini (32 bayt; platform baytının üst biti işaretler) taşır. Öyleyse iki
 taraf anahtarlarını eşleşme iletilerinde verir: QR sahibininki QR'daki özetle, diğerininki QR'ın sırrıyla (iletinin HMAC
 kanıtı) doğrulanır. Bugünkü yönde yeni cihaz bunun için önce selam verir (cevabı Mac'in anahtarlarını taşır, özete uymayan
@@ -359,8 +359,8 @@ desteklemeyen cihaz) eşleşme bugünkü gibi klasiktir. Önceki sürüm özetli
 | Ele geçmiş güvenilir cihazın geriye tarihli işlemleri | Kısmen | Bilinen sınır (bkz. 6 ve 12). Çıkarırken yalnız onun üzerinden tanınan cihazlar gösterilir, birlikte çıkarılabilir. |
 | Eşitlenmemiş değişiklik ve ardından cihaz kaybı | Hayır | Bilinçli kabul. Arayüz eşitlenmemiş değişiklikleri göstermeli. |
 | Ağ sırları ele geçirildi (cihazın kilidi açıldıktan sonra alınan adli kopya) | Kasa içeriği evet | Ağ sırları kasa anahtarı değildir: saldırgan cihazları ağda tanıyabilir, mühürlü mektupları alabilir ama açamaz; sahte mektup bırakabilir ama açılırken reddedilir (bölüm 13.6). |
-| Mektupları bugün kopyalayıp ileride kuantum bilgisayarla açmak | Karma mühürde evet | İki cihaz da ML-KEM-768'i destekliyorsa ECDH kırılsa da mektup açılmaz; desteklemeyen cihaza giden ya da ondan gelen mektup klasik (AGENTS.md 3.14). |
-| Kuantum bilgisayarı olan etkin saldırgan (klasik özel anahtarları açık anahtardan bulur, mektup ve işlem uydurur) | Kısmen | Kasadaki bütün cihazlar ML-DSA-65'i destekliyor ve birbirinin anahtarını biliyorsa sahte mektup ve cihaz listesi işlemi geçmez: imza silinemez, başka anahtarla atılamaz, anahtar değiştirilemez, ML-KEM anahtarı araya sokulamaz; eşleşmede güvenlik kodu taahhütlüdür. Kasada desteklemeyen bir cihaz varsa o cihaz adına uydurulan mektup ve işlem her cihazda geçer: sahte cihaz eklenebilir, kayıtlar değiştirilebilir (kayıtların cihaz başına imzası yok). Açık kalanlar ayrıca: bir cihazın anahtarını ilk duyurduğu an, iki ekranı karşılaştırmadan onaylanan eşleşme, anahtar duyurmadan listeden çıkarılmış cihaz adına geriye tarihli ekleme (AGENTS.md 3.14, bölüm 8.2). |
+| Mektupları bugün kopyalayıp ileride kuantum bilgisayarla açmak | Karma mühürde evet | İki cihaz da ML-KEM-1024'ü destekliyorsa ECDH kırılsa da mektup açılmaz; desteklemeyen cihaza giden ya da ondan gelen mektup klasik (AGENTS.md 3.14). |
+| Kuantum bilgisayarı olan etkin saldırgan (klasik özel anahtarları açık anahtardan bulur, mektup ve işlem uydurur) | Kısmen | Kasadaki bütün cihazlar ML-DSA-87'yi destekliyor ve birbirinin anahtarını biliyorsa sahte mektup ve cihaz listesi işlemi geçmez: imza silinemez, başka anahtarla atılamaz, anahtar değiştirilemez, ML-KEM anahtarı araya sokulamaz; eşleşmede güvenlik kodu taahhütlüdür. Kasada desteklemeyen bir cihaz varsa o cihaz adına uydurulan mektup ve işlem her cihazda geçer: sahte cihaz eklenebilir, kayıtlar değiştirilebilir (kayıtların cihaz başına imzası yok). Açık kalanlar ayrıca: bir cihazın anahtarını ilk duyurduğu an, iki ekranı karşılaştırmadan onaylanan eşleşme, anahtar duyurmadan listeden çıkarılmış cihaz adına geriye tarihli ekleme (AGENTS.md 3.14, bölüm 8.2). |
 
 ## 10. Platform Entegrasyonu: Yapılacaklar
 
@@ -372,8 +372,8 @@ desteklemeyen cihaz) eşleşme bugünkü gibi klasiktir. Önceki sürüm özetli
 - [ ] Mevcut sunucu kullanıcıları için tek seferlik taşıma
 - [x] Parolayla şifreli yedek dosyası, elle, ve ondan geri yükleme (kurulum ekranında yeni kasa, Ayarlar'da açık kasaya katma; AGENTS.md 3.13)
 - [ ] Kurtarma anahtarıyla bulut yedeği (biçimi: AGENTS.md 3.13)
-- [x] Mektup mührüne kuantuma karşı karma anahtar değişimi: ECDH P-256 ve ML-KEM-768 (AGENTS.md 3.14; çalışma ortamlarının WebCrypto desteği bekleniyor)
-- [x] Kuantuma dayanıklı karma imza: mektupların göndereni ve cihaz listesinin işlemleri ML-DSA-65'le de imzalı, düşürmeye karşı kurallarla (AGENTS.md 3.14; 30 Kasım 2026)
+- [x] Mektup mührüne kuantuma karşı karma anahtar değişimi: ECDH P-256 ve ML-KEM-1024 (AGENTS.md 3.14; çalışma ortamlarının WebCrypto desteği bekleniyor)
+- [x] Kuantuma dayanıklı karma imza: mektupların göndereni ve cihaz listesinin işlemleri ML-DSA-87'yle de imzalı, düşürmeye karşı kurallarla (AGENTS.md 3.14; 30 Kasım 2026)
 - [x] Cihazlar ekranı (son eşitleme zamanı; çıkarırken yalnız o cihaz üzerinden tanınanlar: `dependentsOf()`) ve eşitlenmemiş değişiklik göstergesi
 
 ### iOS

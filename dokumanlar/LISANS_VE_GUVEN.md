@@ -24,7 +24,7 @@ Ekim 2026 kararı: uygulama yayına çıkarken kullanıcı güveniyle ticari gel
 
 ## 3. Gerekçe: açık kod kasayı zayıflatmaz
 
-- Algoritmalar zaten açık standartlardır (AES-256-GCM, ECDH ve ECDSA P-256, ML-KEM-768, PBKDF2, HKDF). Kasayı algoritmanın gizliliği değil anahtar korur (Kerckhoffs ilkesi); anahtar işletim sisteminin güvenli deposunda, doğrulamanın arkasındadır (bölüm 1.2, 4.1). Kodu okuyan anahtarı öğrenmez.
+- Algoritmalar zaten açık standartlardır (AES-256-GCM, ECDH ve ECDSA P-256, ML-KEM-1024, ML-DSA-87, PBKDF2, HKDF). Kasayı algoritmanın gizliliği değil anahtar korur (Kerckhoffs ilkesi); anahtar işletim sisteminin güvenli deposunda, doğrulamanın arkasındadır (bölüm 1.2, 4.1). Kodu okuyan anahtarı öğrenmez.
 - Kod bugün de gizli değildir: masaüstünde çekirdeğin tamamı `app.asar` içinde JS'tir (`npx asar extract`), Chrome eklentisi kullanıcının profilinde açıkça durur, mobil paketlerde arayüz düz dosyadır (Android `assets/public`, iPhone `App/public`). Küçültülmüş kod kolayca okunur hale getirilir. Kapalı tutmak saldırganı değil, iyi niyetli araştırmacıyı ve kullanıcıyı dışarıda bırakır.
 - Asıl risk algoritmada değil kodlama hatasındadır (yanlış bağlanmış AAD, atlanan doğrulama); onu daha çok göz bulur.
 - Örnekler: Bitwarden, KeePassXC, Proton Pass ve Signal'in kodu açıktır. Kodu kapalı 1Password güveni bağımsız denetimlerle ve ayrıntılı güvenlik belgesiyle kazanır.

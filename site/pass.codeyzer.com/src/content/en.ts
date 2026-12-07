@@ -474,7 +474,7 @@ export const en: SiteContent = {
           {
             id: 'quantum',
             q: 'Is it protected against quantum computers?',
-            a: 'Yes, between current devices. Sync messages travel under a hybrid seal that combines classic ECDH with quantum-resistant ML-KEM-768: a message copied today stays protected even when quantum computers arrive. The sender and every change to the device list are also signed with quantum-resistant ML-DSA-65 alongside the classic signature: if all your devices are current, even someone with a quantum computer can’t slip in fake messages or a fake device in their name. Messages with an older device keep classic protection, and messages can be forged in that device’s name; the [table on the security page]({quantumPath}) shows which version each platform needs.',
+            a: 'Yes, between current devices. Sync messages travel under a hybrid seal that combines classic ECDH with quantum-resistant ML-KEM-1024: a message copied today stays protected even when quantum computers arrive. The sender and every change to the device list are also signed with quantum-resistant ML-DSA-87 alongside the classic signature: if all your devices are current, even someone with a quantum computer can’t slip in fake messages or a fake device in their name. Messages with an older device keep classic protection, and messages can be forged in that device’s name; the [table on the security page]({quantumPath}) shows which version each platform needs.',
           },
           {
             id: 'source',
@@ -977,7 +977,7 @@ export const en: SiteContent = {
         {
           icon: 'muhur',
           title: 'Sync sealed to the recipient',
-          body: 'Every message is sealed to the recipient’s public keys: classic ECDH P-256 together with quantum-resistant ML-KEM-768. The sender is authenticated with both devices’ long-term keys (ECDH P-256) and a quantum-resistant ML-DSA-65 signature: no other device can write a message in its name; a captured message can’t be replayed.',
+          body: 'Every message is sealed to the recipient’s public keys: classic ECDH P-256 together with quantum-resistant ML-KEM-1024. The sender is authenticated with both devices’ long-term keys (ECDH P-256) and a quantum-resistant ML-DSA-87 signature: no other device can write a message in its name; a captured message can’t be replayed.',
         },
         {
           icon: 'wifi',
@@ -997,13 +997,13 @@ export const en: SiteContent = {
         {
           icon: 'cihazlar',
           title: 'Signed device list',
-          body: 'Every device that joins or leaves the vault is recorded with the signature of the device that made the change: classic ECDSA P-256 together with quantum-resistant ML-DSA-65 (NIST FIPS 204). Once a device’s ML-DSA key is known, its messages and list changes without that signature are rejected: stripping the signature doesn’t fall back to classic protection, and the key can’t be removed or replaced. Once you remove a lost device from the list, it stops receiving new passwords; we recommend changing the passwords it has seen.',
+          body: 'Every device that joins or leaves the vault is recorded with the signature of the device that made the change: classic ECDSA P-256 together with quantum-resistant ML-DSA-87 (NIST FIPS 204). Once a device’s ML-DSA key is known, its messages and list changes without that signature are rejected: stripping the signature doesn’t fall back to classic protection, and the key can’t be removed or replaced. Once you remove a lost device from the list, it stops receiving new passwords; we recommend changing the passwords it has seen.',
         },
       ],
       quantum: {
         id: 'quantum',
         title: 'Sync built to withstand quantum computers',
-        body: 'An encrypted message copied from the network or the cloud today could be attacked years from now with a powerful quantum computer (“harvest now, decrypt later”). That’s why sync messages travel under a **hybrid seal**: classic ECDH P-256 together with quantum-resistant **ML-KEM-768** (NIST FIPS 203). A message stays closed unless both are broken; Apple’s iMessage and Signal take the same approach. A **hybrid signature** protects the sender and the device list too: quantum-resistant **ML-DSA-65** (NIST FIPS 204) alongside the classic signature. Even someone who could forge the classic signature with a quantum computer can’t get a message or a device-list change accepted in the name of a device whose ML-DSA key is known without that ML-DSA signature.',
+        body: 'An encrypted message copied from the network or the cloud today could be attacked years from now with a powerful quantum computer (“harvest now, decrypt later”). That’s why sync messages travel under a **hybrid seal**: classic ECDH P-256 together with quantum-resistant **ML-KEM-1024** (NIST FIPS 203). A message stays closed unless both are broken; Apple’s iMessage and Signal take the same approach. A **hybrid signature** protects the sender and the device list too: quantum-resistant **ML-DSA-87** (NIST FIPS 204) alongside the classic signature. Both use NIST’s highest security category (5). Even someone who could forge the classic signature with a quantum computer can’t get a message or a device-list change accepted in the name of a device whose ML-DSA key is known without that ML-DSA signature.',
         platforms: [
           { icon: 'telefon', name: 'iPhone and iPad', status: 'yes', statusLabel: 'Yes', detail: 'iOS and iPadOS 26 or later' },
           { icon: 'telefon', name: 'Android', status: 'yes', statusLabel: 'Yes', detail: 'Android System WebView 156 or later; on most devices it updates itself' },
@@ -1140,7 +1140,7 @@ export const en: SiteContent = {
         {
           status: 'partial',
           threat: 'Quantum computers',
-          detail: 'Letters between current devices travel under a quantum-resistant hybrid seal, and their sender and the device list are also protected by a quantum-resistant signature. A newly joining device’s keys are verified with the QR code during pairing. Messages with an older device and the moment a paired device first announces its key keep classic protection; if your vault includes an older device, a message forged in its name is accepted on all your devices (see “What if quantum computers arrive?” below).',
+          detail: 'Letters between current devices travel under a quantum-resistant hybrid seal, and their sender and the device list are also protected by a quantum-resistant signature. A newly joining device’s keys are verified with the QR code during pairing. The quantum-resistant algorithms (ML-KEM-1024 and ML-DSA-87) are at NIST’s highest security category (5). Messages with an older device and the moment a paired device first announces its key keep classic protection; if your vault includes an older device, a message forged in its name is accepted on all your devices (see “What if quantum computers arrive?” below).',
         },
         {
           status: 'no',
@@ -1196,7 +1196,7 @@ export const en: SiteContent = {
         {
           icon: 'kalkan',
           question: 'What if quantum computers arrive?',
-          answer: 'Sync letters between current devices travel under a hybrid seal: ECDH P-256 together with quantum-resistant ML-KEM-768. A letter copied today stays closed even if ECDH is broken one day, as long as ML-KEM isn’t. The sender and every change to the device list are also signed with quantum-resistant ML-DSA-65 alongside the classic signature: once a device’s ML-DSA key is known, its unsigned or falsely signed messages and changes are rejected, and stripping the signature doesn’t lower the protection. The limits: messages with an older device (such as an iPhone that can’t update to iOS 26) use the classic seal and signature, and that device is only as well protected as classic cryptography; if your vault includes such a device, someone with a quantum computer can forge messages in its name to add a fake device or change entries; the moment a paired device first announces its quantum-resistant key (for example after an update) is classic against someone with a quantum computer stepping in at exactly that moment. When a new device joins, both devices’ keys are verified with the QR code, and the first transfer of the vault also travels under the hybrid seal. The versions for each platform are [in the table above]({quantumPath}).',
+          answer: 'Sync letters between current devices travel under a hybrid seal: ECDH P-256 together with quantum-resistant ML-KEM-1024. A letter copied today stays closed even if ECDH is broken one day, as long as ML-KEM isn’t. The sender and every change to the device list are also signed with quantum-resistant ML-DSA-87 alongside the classic signature: once a device’s ML-DSA key is known, its unsigned or falsely signed messages and changes are rejected, and stripping the signature doesn’t lower the protection. The limits: messages with an older device (such as an iPhone that can’t update to iOS 26) use the classic seal and signature, and that device is only as well protected as classic cryptography; if your vault includes such a device, someone with a quantum computer can forge messages in its name to add a fake device or change entries; the moment a paired device first announces its quantum-resistant key (for example after an update) is classic against someone with a quantum computer stepping in at exactly that moment. When a new device joins, both devices’ keys are verified with the QR code, and the first transfer of the vault also travels under the hybrid seal. The versions for each platform are [in the table above]({quantumPath}).',
         },
       ],
     },

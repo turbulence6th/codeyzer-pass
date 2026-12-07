@@ -83,7 +83,7 @@ MAC’İNLE EŞİTLENİR
 
 GÜVENLİK
 • Her cihaz kasasını kendi anahtarıyla şifreler (AES-256-GCM). Anahtar, Anahtar Zinciri’nde durur; Face ID ya da cihaz parolası olmadan uygulamanın kendisine bile verilmez.
-• Kuantum bilgisayarlara karşı dayanıklı eşitleme: her mesaj alıcının açık anahtarlarına, klasik ECDH P-256 ile kuantuma dayanıklı ML-KEM-768 (NIST FIPS 203) birlikte mühürlenir; bugün kopyalanan bir mesaj ileride de korunur (iOS 26 ve sonrası). Gönderen, iki cihazın kalıcı anahtarlarıyla ve kuantuma dayanıklı ML-DSA-65 (NIST FIPS 204) imzasıyla doğrulanır.
+• Kuantum bilgisayarlara karşı dayanıklı eşitleme: her mesaj alıcının açık anahtarlarına, klasik ECDH P-256 ile kuantuma dayanıklı ML-KEM-1024 (NIST FIPS 203) birlikte mühürlenir; bugün kopyalanan bir mesaj ileride de korunur (iOS 26 ve sonrası). Gönderen, iki cihazın kalıcı anahtarlarıyla ve kuantuma dayanıklı ML-DSA-87 (NIST FIPS 204) imzasıyla doğrulanır.
 • Kayıtlar diske her zaman şifreli yazılır; açık hali yalnızca kasa açıkken bellekte durur.
 • Kopyaladığın parola bu cihazın panosunda kalır, diğer Apple cihazlarına geçmez ve seçtiğin sürenin sonunda silinir.
 
@@ -160,7 +160,7 @@ SYNCS WITH YOUR MAC
 
 SECURITY
 • Each device encrypts its vault with its own key (AES-256-GCM). The key stays in the keychain and isn’t handed out without Face ID or your device passcode, not even to the app itself.
-• Sync built to withstand quantum computers: every message is sealed to the recipient’s public keys with classic ECDH P-256 together with quantum-resistant ML-KEM-768 (NIST FIPS 203), so a message copied today stays protected later (iOS 26 and later). The sender is authenticated with both devices’ long-term keys and a quantum-resistant ML-DSA-65 (NIST FIPS 204) signature.
+• Sync built to withstand quantum computers: every message is sealed to the recipient’s public keys with classic ECDH P-256 together with quantum-resistant ML-KEM-1024 (NIST FIPS 203), so a message copied today stays protected later (iOS 26 and later). The sender is authenticated with both devices’ long-term keys and a quantum-resistant ML-DSA-87 (NIST FIPS 204) signature.
 • Entries are always written to disk encrypted; the decrypted data exists only in memory while the vault is open.
 • A copied password stays on this device’s clipboard, doesn’t move to your other Apple devices and is cleared after the time you choose.
 

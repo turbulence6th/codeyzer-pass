@@ -136,16 +136,16 @@ Accounts are suggested by the item's site (its registrable domain): your account
 │                        │                           │                        │
 │ Seals the change to    │   3. Sealed letter        │ Opens it only with its │
 │ the recipient          │ ─────────────────────────▶│ own private key,       │
-│                        │   ECDH P-256 + ML-KEM-768 │ verifies the sender    │
-│                        │   ML-DSA-65 signature     │                        │
+│                        │  ECDH P-256 + ML-KEM-1024 │ verifies the sender    │
+│                        │   ML-DSA-87 signature     │                        │
 │                        │   AES-256-GCM             │                        │
 └────────────────────────┘                           └────────────────────────┘
 ```
 
 - **Seal:** each letter is sealed to the receiving device's public key, with a new ephemeral key every time; only the recipient can open it. The sender is verified by a second ECDH between its own key and the recipient's: another device can't produce a letter in the sender's name. The envelope carries no device ID, name or key; a captured and replayed message is rejected.
-- **Hybrid seal:** if both devices support it, quantum-resistant ML-KEM-768 is added alongside ECDH P-256; a letter can't be opened unless both are broken. A letter copied today stays closed even if ECDH is broken by a quantum computer in the future, as long as ML-KEM isn't. With a device that doesn't support it, today's seal (ECDH P-256) is used.
-- **Hybrid signature:** a supporting device signs each of its letters and each of its operations in the device list with quantum-resistant ML-DSA-65 as well as the classic authentication (ECDH, ECDSA P-256). A device that knows its key rejects a letter or operation whose signature is missing or doesn't match: removing the signature doesn't fall back to classic authentication, and the key can't be removed or replaced. With a device that doesn't support it, the classic signature is used.
-- **Trusted devices** are on a signed list (ECDSA P-256, and ML-DSA-65 on supporting devices): only a device paired via QR, or added by a device on the list, gets on it; letters from a removed device are rejected.
+- **Hybrid seal:** if both devices support it, quantum-resistant ML-KEM-1024 is added alongside ECDH P-256; a letter can't be opened unless both are broken. A letter copied today stays closed even if ECDH is broken by a quantum computer in the future, as long as ML-KEM isn't. With a device that doesn't support it, today's seal (ECDH P-256) is used.
+- **Hybrid signature:** a supporting device signs each of its letters and each of its operations in the device list with quantum-resistant ML-DSA-87 as well as the classic authentication (ECDH, ECDSA P-256). A device that knows its key rejects a letter or operation whose signature is missing or doesn't match: removing the signature doesn't fall back to classic authentication, and the key can't be removed or replaced. With a device that doesn't support it, the classic signature is used.
+- **Trusted devices** are on a signed list (ECDSA P-256, and ML-DSA-87 on supporting devices): only a device paired via QR, or added by a device on the list, gets on it; letters from a removed device are rejected.
 - **Away from home,** the same letter is left in the recipient's hidden box in iCloud or Google Drive if the recipient isn't on the same network; the local network is tried first.
 
 ### Cryptography
@@ -154,8 +154,8 @@ Accounts are suggested by the item's site (its registrable domain): your account
 |---|---|
 | **AES-256-GCM** | The vault on the device (item ID, timestamp and deletion marker bound to the encrypted content), the content of letters and of the backup file |
 | **ECDH P-256** | Sealing to the recipient (a new ephemeral key for every letter), verifying the sender, the discovery key of two paired devices |
-| **ML-KEM-768** (FIPS 203) | The hybrid seal, together with ECDH P-256. With WebCrypto on desktop and on Android (Android System WebView 156 and later); with Apple's CryptoKit on iPhone and iPad with iOS 26 and later |
-| **ML-DSA-65** (FIPS 204) | The hybrid signature, alongside the classic signature: the sender of every letter and every operation in the device list. The key is derived from the vault key and never leaves the device. Platforms as for ML-KEM |
+| **ML-KEM-1024** (FIPS 203) | The hybrid seal, together with ECDH P-256; NIST's highest security category (5). With WebCrypto on desktop and on Android (Android System WebView 156 and later); with Apple's CryptoKit on iPhone and iPad with iOS 26 and later |
+| **ML-DSA-87** (FIPS 204) | The hybrid signature, alongside the classic signature: the sender of every letter and every operation in the device list; NIST's highest security category (5). The key is derived from the vault key and never leaves the device. Platforms as for ML-KEM |
 | **ECDSA P-256** | The signed device list (adding and removing devices, announcing the device name and the ML-KEM and ML-DSA keys); passkeys (ES256) |
 | **HKDF-SHA-256, HMAC-SHA-256** | Key derivation, discovery labels in the announcement, proof of knowing the QR's secret during pairing |
 | **SHA-256** | Device ID, security code, the short sync summary |
@@ -294,7 +294,7 @@ For Google Drive sync, enable the Google Drive API in your own Google Cloud proj
 ### Tests and development
 
 ```bash
-npm run test:run                    # unit tests (hybrid seal and signature tests run with real ML-KEM-768 and ML-DSA-65)
+npm run test:run                    # unit tests (hybrid seal and signature tests run with real ML-KEM-1024 and ML-DSA-87)
 npx tsc                             # type check
 npm run test:tarayici               # real-browser tests of the content script (headless Chromium)
 npm --prefix desktop run typecheck  # desktop type check
@@ -500,16 +500,16 @@ Hesaplar kaydın sitesine (kayıt edilebilir alan adına) göre önerilir: adres
 │                        │                           │                        │
 │ Değişikliği alıcıya    │   3. Mühürlü mektup       │ Yalnız kendi özel      │
 │ mühürler               │ ─────────────────────────▶│ anahtarıyla açar,      │
-│                        │   ECDH P-256 + ML-KEM-768 │ göndereni doğrular     │
-│                        │   ML-DSA-65 imzası        │                        │
+│                        │  ECDH P-256 + ML-KEM-1024 │ göndereni doğrular     │
+│                        │   ML-DSA-87 imzası        │                        │
 │                        │   AES-256-GCM             │                        │
 └────────────────────────┘                           └────────────────────────┘
 ```
 
 - **Mühür:** her mektup alıcı cihazın açık anahtarına, her seferinde yeni bir geçici anahtarla mühürlenir; mektubu yalnız alıcı açar. Gönderen, kendi anahtarıyla alıcınınki arasındaki ikinci bir ECDH'yle doğrulanır: başka bir cihaz gönderen adına mektup üretemez. Zarfın üzerinde cihaz kimliği, adı ya da anahtarı yoktur; yakalanıp yeniden gönderilen mesaj reddedilir.
-- **Karma mühür:** iki cihaz da destekliyorsa ECDH P-256'nın yanına kuantuma dayanıklı ML-KEM-768 eklenir; ikisi birden kırılmadıkça mektup açılmaz. Bugün kopyalanan bir mektup, ECDH ileride kuantum bilgisayarla kırılsa da ML-KEM kırılmadıkça açılmaz. Desteklemeyen cihazla bugünkü mühür (ECDH P-256) kullanılır.
-- **Karma imza:** destekleyen cihaz her mektubunu ve cihaz listesindeki her işlemini klasik doğrulamanın (ECDH, ECDSA P-256) yanında kuantuma dayanıklı ML-DSA-65 ile de imzalar. Anahtarını bilen cihaz imzası olmayan ya da tutmayan mektubu ve işlemi reddeder: imzayı silmek klasik doğrulamaya düşürmez, anahtar kaldırılamaz ve değiştirilemez. Desteklemeyen cihazla klasik imzayla konuşulur.
-- **Güvenilen cihazlar** imzalı bir listededir (ECDSA P-256 ve destekleyen cihazda ML-DSA-65): listeye yalnız QR'la eşleşen ya da listedeki bir cihazın eklediği cihaz girer; listeden çıkarılan cihazın mektupları reddedilir.
+- **Karma mühür:** iki cihaz da destekliyorsa ECDH P-256'nın yanına kuantuma dayanıklı ML-KEM-1024 eklenir; ikisi birden kırılmadıkça mektup açılmaz. Bugün kopyalanan bir mektup, ECDH ileride kuantum bilgisayarla kırılsa da ML-KEM kırılmadıkça açılmaz. Desteklemeyen cihazla bugünkü mühür (ECDH P-256) kullanılır.
+- **Karma imza:** destekleyen cihaz her mektubunu ve cihaz listesindeki her işlemini klasik doğrulamanın (ECDH, ECDSA P-256) yanında kuantuma dayanıklı ML-DSA-87 ile de imzalar. Anahtarını bilen cihaz imzası olmayan ya da tutmayan mektubu ve işlemi reddeder: imzayı silmek klasik doğrulamaya düşürmez, anahtar kaldırılamaz ve değiştirilemez. Desteklemeyen cihazla klasik imzayla konuşulur.
+- **Güvenilen cihazlar** imzalı bir listededir (ECDSA P-256 ve destekleyen cihazda ML-DSA-87): listeye yalnız QR'la eşleşen ya da listedeki bir cihazın eklediği cihaz girer; listeden çıkarılan cihazın mektupları reddedilir.
 - **Evden uzakta** aynı mektup, alıcı aynı ağda değilse iCloud'daki ya da Google Drive'daki gizli kutusuna bırakılır; önce yerel ağ denenir.
 
 #### Kriptografi
@@ -518,8 +518,8 @@ Hesaplar kaydın sitesine (kayıt edilebilir alan adına) göre önerilir: adres
 |---|---|
 | **AES-256-GCM** | Cihazdaki kasa (kayıt kimliği, zaman damgası ve silme işareti şifreli içeriğe bağlı), mektupların ve yedek dosyasının içeriği |
 | **ECDH P-256** | Alıcıya mühür (her mektupta yeni geçici anahtar), gönderenin doğrulanması, eşleşmiş iki cihazın keşif anahtarı |
-| **ML-KEM-768** (FIPS 203) | Karma mühür, ECDH P-256'yla birlikte. Masaüstünde ve Android'de (Android System WebView 156 ve sonrası) WebCrypto'yla; iPhone'da ve iPad'de iOS 26 ve sonrasında Apple'ın CryptoKit'iyle |
-| **ML-DSA-65** (FIPS 204) | Karma imza, klasik imzanın yanında: her mektubun göndereni ve cihaz listesinin her işlemi. Anahtar kasa anahtarından türer, cihazdan çıkmaz. Platformlar ML-KEM'deki gibi |
+| **ML-KEM-1024** (FIPS 203) | Karma mühür, ECDH P-256'yla birlikte; NIST'in en yüksek güvenlik kategorisi (5). Masaüstünde ve Android'de (Android System WebView 156 ve sonrası) WebCrypto'yla; iPhone'da ve iPad'de iOS 26 ve sonrasında Apple'ın CryptoKit'iyle |
+| **ML-DSA-87** (FIPS 204) | Karma imza, klasik imzanın yanında: her mektubun göndereni ve cihaz listesinin her işlemi; NIST'in en yüksek güvenlik kategorisi (5). Anahtar kasa anahtarından türer, cihazdan çıkmaz. Platformlar ML-KEM'deki gibi |
 | **ECDSA P-256** | İmzalı cihaz listesi (cihaz ekleme ve çıkarma, cihaz adının, ML-KEM ve ML-DSA anahtarlarının duyurulması); geçiş anahtarları (ES256) |
 | **HKDF-SHA-256, HMAC-SHA-256** | Anahtar türetme, ilandaki keşif etiketleri, eşleştirmede QR'daki sırrı bildiğinin kanıtı |
 | **SHA-256** | Cihaz kimliği, güvenlik kodu, eşitlemenin kısa özeti |
@@ -658,7 +658,7 @@ Google Drive ile eşitleme için kendi Google Cloud projende Google Drive API'yi
 #### Testler ve geliştirme
 
 ```bash
-npm run test:run                    # birim testleri (karma mühür ve imza testleri gerçek ML-KEM-768 ve ML-DSA-65'le koşar)
+npm run test:run                    # birim testleri (karma mühür ve imza testleri gerçek ML-KEM-1024 ve ML-DSA-87'yle koşar)
 npx tsc                             # tip denetimi
 npm run test:tarayici               # içerik betiğinin gerçek tarayıcı testleri (başsız Chromium)
 npm --prefix desktop run typecheck  # masaüstünün tip denetimi

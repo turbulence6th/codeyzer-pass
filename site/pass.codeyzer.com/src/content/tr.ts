@@ -474,7 +474,7 @@ export const tr: SiteContent = {
           {
             id: 'quantum',
             q: 'Kuantum bilgisayarlara karşı korunuyor mu?',
-            a: 'Evet, güncel cihazlar arasında. Eşitleme mesajları klasik ECDH ile kuantuma dayanıklı ML-KEM-768’i birlikte kullanan karma bir mühürle gider: bugün kopyalanan bir mesaj, ileride kuantum bilgisayarlar çıksa da korunur. Gönderen ve cihaz listesindeki her değişiklik de klasik imzanın yanında kuantuma dayanıklı ML-DSA-65 ile imzalanır: bütün cihazların güncelse kuantum bilgisayarı olan biri de onların adına sahte mesaj ya da sahte cihaz sokamaz. Eski bir cihazla yazışma klasik korumayla gider ve o cihaz adına sahte mesaj uydurulabilir; hangi platformda hangi sürümden itibaren olduğu [güvenlik sayfasındaki tabloda]({quantumPath}).',
+            a: 'Evet, güncel cihazlar arasında. Eşitleme mesajları klasik ECDH ile kuantuma dayanıklı ML-KEM-1024’ü birlikte kullanan karma bir mühürle gider: bugün kopyalanan bir mesaj, ileride kuantum bilgisayarlar çıksa da korunur. Gönderen ve cihaz listesindeki her değişiklik de klasik imzanın yanında kuantuma dayanıklı ML-DSA-87 ile imzalanır: bütün cihazların güncelse kuantum bilgisayarı olan biri de onların adına sahte mesaj ya da sahte cihaz sokamaz. Eski bir cihazla yazışma klasik korumayla gider ve o cihaz adına sahte mesaj uydurulabilir; hangi platformda hangi sürümden itibaren olduğu [güvenlik sayfasındaki tabloda]({quantumPath}).',
           },
           {
             id: 'source',
@@ -977,7 +977,7 @@ export const tr: SiteContent = {
         {
           icon: 'muhur',
           title: 'Alıcıya mühürlü eşitleme',
-          body: 'Her mesaj alıcının açık anahtarlarına mühürlenir: klasik ECDH P-256 ile kuantuma dayanıklı ML-KEM-768 birlikte. Gönderen, iki cihazın kalıcı anahtarlarıyla (ECDH P-256) ve kuantuma dayanıklı ML-DSA-65 imzasıyla doğrulanır: başka bir cihaz onun adına mesaj üretemez; yakalanan bir mesaj tekrar oynatılamaz.',
+          body: 'Her mesaj alıcının açık anahtarlarına mühürlenir: klasik ECDH P-256 ile kuantuma dayanıklı ML-KEM-1024 birlikte. Gönderen, iki cihazın kalıcı anahtarlarıyla (ECDH P-256) ve kuantuma dayanıklı ML-DSA-87 imzasıyla doğrulanır: başka bir cihaz onun adına mesaj üretemez; yakalanan bir mesaj tekrar oynatılamaz.',
         },
         {
           icon: 'wifi',
@@ -997,13 +997,13 @@ export const tr: SiteContent = {
         {
           icon: 'cihazlar',
           title: 'İmzalı cihaz listesi',
-          body: 'Kasaya giren ve çıkan her cihaz, işlemi yapan cihazın imzasıyla listeye yazılır: klasik ECDSA P-256 ile kuantuma dayanıklı ML-DSA-65 (NIST FIPS 204) birlikte. Bir cihazın ML-DSA anahtarı bilindikten sonra onun bu imzayı taşımayan mesajı ve liste değişikliği reddedilir: imzayı silmek korumayı klasiğe düşürmez, anahtar kaldırılamaz ve değiştirilemez. Kaybolan bir cihazı listeden çıkardığında ona artık yeni parola gitmez; onun gördüğü parolaları sitelerde değiştirmeni öneririz.',
+          body: 'Kasaya giren ve çıkan her cihaz, işlemi yapan cihazın imzasıyla listeye yazılır: klasik ECDSA P-256 ile kuantuma dayanıklı ML-DSA-87 (NIST FIPS 204) birlikte. Bir cihazın ML-DSA anahtarı bilindikten sonra onun bu imzayı taşımayan mesajı ve liste değişikliği reddedilir: imzayı silmek korumayı klasiğe düşürmez, anahtar kaldırılamaz ve değiştirilemez. Kaybolan bir cihazı listeden çıkardığında ona artık yeni parola gitmez; onun gördüğü parolaları sitelerde değiştirmeni öneririz.',
         },
       ],
       quantum: {
         id: 'quantum',
         title: 'Kuantum bilgisayarlara karşı dayanıklı eşitleme',
-        body: 'Bugün ağdan ya da buluttan kopyalanan şifreli bir mesaj, yıllar sonra güçlü bir kuantum bilgisayarla açılmaya çalışılabilir (“şimdi topla, sonra çöz”). Bu yüzden eşitleme mesajları **karma mühürle** gider: klasik ECDH P-256 ile kuantuma dayanıklı **ML-KEM-768** (NIST FIPS 203) birlikte. İkisi birden kırılmadıkça mesaj açılmaz; Apple’ın iMessage’ı ve Signal da aynı yolu izliyor. Göndereni ve cihaz listesini de **karma imza** korur: klasik imzanın yanında kuantuma dayanıklı **ML-DSA-65** (NIST FIPS 204). Kuantum bilgisayarı olan biri klasik imzayı taklit edebilse de, ML-DSA anahtarı bilinen bir cihazın adına ML-DSA imzası olmadan mesaj ya da cihaz listesi değişikliği kabul edilmez.',
+        body: 'Bugün ağdan ya da buluttan kopyalanan şifreli bir mesaj, yıllar sonra güçlü bir kuantum bilgisayarla açılmaya çalışılabilir (“şimdi topla, sonra çöz”). Bu yüzden eşitleme mesajları **karma mühürle** gider: klasik ECDH P-256 ile kuantuma dayanıklı **ML-KEM-1024** (NIST FIPS 203) birlikte. İkisi birden kırılmadıkça mesaj açılmaz; Apple’ın iMessage’ı ve Signal da aynı yolu izliyor. Göndereni ve cihaz listesini de **karma imza** korur: klasik imzanın yanında kuantuma dayanıklı **ML-DSA-87** (NIST FIPS 204). İkisi de NIST’in en yüksek güvenlik kategorisinde (5). Kuantum bilgisayarı olan biri klasik imzayı taklit edebilse de, ML-DSA anahtarı bilinen bir cihazın adına ML-DSA imzası olmadan mesaj ya da cihaz listesi değişikliği kabul edilmez.',
         platforms: [
           { icon: 'telefon', name: 'iPhone ve iPad', status: 'yes', statusLabel: 'Var', detail: 'iOS ve iPadOS 26 ve sonrası' },
           { icon: 'telefon', name: 'Android', status: 'yes', statusLabel: 'Var', detail: 'Android System WebView 156 ve sonrası; çoğu cihazda kendiliğinden güncellenir' },
@@ -1140,7 +1140,7 @@ export const tr: SiteContent = {
         {
           status: 'partial',
           threat: 'Kuantum bilgisayarlar',
-          detail: 'Güncel cihazlar arasındaki mektuplar kuantuma dayanıklı karma mühürle gider, göndereni ve cihaz listesi kuantuma dayanıklı imzayla da korunur. Yeni katılan cihazın anahtarları eşleşmede QR koduyla doğrulanır. Eski bir cihazla yazışma ve eşleşmiş bir cihazın anahtarını ilk duyurduğu an klasik korumayla kalır; kasada eski bir cihaz varsa onun adına uydurulan mesaj bütün cihazlarda geçer (aşağıda: “Kuantum bilgisayarlar gelirse?”).',
+          detail: 'Güncel cihazlar arasındaki mektuplar kuantuma dayanıklı karma mühürle gider, göndereni ve cihaz listesi kuantuma dayanıklı imzayla da korunur. Yeni katılan cihazın anahtarları eşleşmede QR koduyla doğrulanır. Kuantuma dayanıklı algoritmalar (ML-KEM-1024 ve ML-DSA-87) NIST’in en yüksek güvenlik kategorisindedir (5). Eski bir cihazla yazışma ve eşleşmiş bir cihazın anahtarını ilk duyurduğu an klasik korumayla kalır; kasada eski bir cihaz varsa onun adına uydurulan mesaj bütün cihazlarda geçer (aşağıda: “Kuantum bilgisayarlar gelirse?”).',
         },
         {
           status: 'no',
@@ -1196,7 +1196,7 @@ export const tr: SiteContent = {
         {
           icon: 'kalkan',
           question: 'Kuantum bilgisayarlar gelirse?',
-          answer: 'Güncel cihazlar arasındaki eşitleme mektupları karma mühürle gider: ECDH P-256 ile kuantuma dayanıklı ML-KEM-768 birlikte. Bugün kopyalanan bir mektup, ileride ECDH kırılsa da ML-KEM kırılmadıkça açılmaz. Gönderen ve cihaz listesindeki her değişiklik de klasik imzanın yanında kuantuma dayanıklı ML-DSA-65 ile imzalıdır: bir cihazın ML-DSA anahtarı bilindikten sonra onun imzasız ya da sahte imzalı mesajı ve değişikliği reddedilir, imzayı silmek korumayı düşürmez. Sınırları: eski bir cihazla (örneğin iOS 26’ya geçemeyen bir iPhone’la) yazışma klasik mühür ve imzayla gider, o cihaz da klasik kadar korunur; kasada böyle bir cihaz varsa kuantum bilgisayarı olan biri onun adına mesaj uydurup sahte cihaz ekleyebilir ya da kayıtları değiştirebilir; eşleşmiş bir cihazın kuantuma dayanıklı anahtarını ilk duyurduğu an (örneğin güncellemeden sonra), kuantum bilgisayarı olan ve tam o anda araya giren birine karşı klasiktir. Yeni bir cihaz katılırken iki cihazın anahtarları QR koduyla doğrulanır, kasanın ilk aktarımı da karma mühürle gider. Platformların sürümleri [yukarıdaki tabloda]({quantumPath}).',
+          answer: 'Güncel cihazlar arasındaki eşitleme mektupları karma mühürle gider: ECDH P-256 ile kuantuma dayanıklı ML-KEM-1024 birlikte. Bugün kopyalanan bir mektup, ileride ECDH kırılsa da ML-KEM kırılmadıkça açılmaz. Gönderen ve cihaz listesindeki her değişiklik de klasik imzanın yanında kuantuma dayanıklı ML-DSA-87 ile imzalıdır: bir cihazın ML-DSA anahtarı bilindikten sonra onun imzasız ya da sahte imzalı mesajı ve değişikliği reddedilir, imzayı silmek korumayı düşürmez. Sınırları: eski bir cihazla (örneğin iOS 26’ya geçemeyen bir iPhone’la) yazışma klasik mühür ve imzayla gider, o cihaz da klasik kadar korunur; kasada böyle bir cihaz varsa kuantum bilgisayarı olan biri onun adına mesaj uydurup sahte cihaz ekleyebilir ya da kayıtları değiştirebilir; eşleşmiş bir cihazın kuantuma dayanıklı anahtarını ilk duyurduğu an (örneğin güncellemeden sonra), kuantum bilgisayarı olan ve tam o anda araya giren birine karşı klasiktir. Yeni bir cihaz katılırken iki cihazın anahtarları QR koduyla doğrulanır, kasanın ilk aktarımı da karma mühürle gider. Platformların sürümleri [yukarıdaki tabloda]({quantumPath}).',
         },
       ],
     },
