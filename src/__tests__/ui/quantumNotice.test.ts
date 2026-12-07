@@ -37,7 +37,7 @@ describe('kuantuma dayanıklı eşitleme notu', () => {
     for (const platform of ['ios', 'android', 'macos', 'windows', 'linux'] as const) {
       const notice = quantumNotice('outdated', platform);
       expect(notice?.title).toBe('Bu cihazdaki Codeyzer Pass eski');
-      expect(notice?.detail).toBe('Diğer cihazların daha yeni bir koruma kullanıyor; bu cihaz onu güncelleyince kullanır.');
+      expect(notice?.detail).toBe('Diğer cihazların daha yeni bir koruma kullanıyor; güncelleyince bu cihaz da kullanır.');
       expect(notice?.fix).toBe("Codeyzer Pass'i güncelle.");
     }
   });

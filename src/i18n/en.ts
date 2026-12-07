@@ -852,8 +852,8 @@ export const en = {
   'Diğer cihazlar bu cihazdaki değişiklikleri şimdilik almıyor; güncelleyince eşitleme kendiliğinden sürer.':
     'Your other devices aren’t receiving this device’s changes for now; once you update, sync carries on by itself.',
   'Bu cihazdaki Codeyzer Pass eski': 'Codeyzer Pass on this device is out of date',
-  'Diğer cihazların daha yeni bir koruma kullanıyor; bu cihaz onu güncelleyince kullanır.':
-    'Your other devices use newer protection; this device will use it once you update.',
+  'Diğer cihazların daha yeni bir koruma kullanıyor; güncelleyince bu cihaz da kullanır.':
+    'Your other devices use newer protection; this device will use it too once you update.',
   'Bu cihaz güncel değil': 'This device is out of date',
   "Güncelleyene kadar bu cihazla eşitleme kuantuma karşı tam korunmaz; Codeyzer Pass'i çok eskiyse eşitleme durur.":
     'Until you update it, sync with this device isn’t fully protected against quantum computers; if its Codeyzer Pass is very old, sync stops.',

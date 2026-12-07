@@ -128,8 +128,8 @@ function DeviceCard({ device, detail, onOpen }: { device: DeviceView; detail?: s
   const { cloudIssues } = useAppState();
   const offset = clockOffsetLabel(device.clockOffsetMs);
   const status = device.isSelf ? undefined : peerStatus(device, cloudIssues);
-  // Kuantuma dayanıklı eşitlemeyi desteklemeyen eş (3.14): sakin bir not ve ne yapılacağı; bu cihazınki Ayarlar'da. Anahtar
-  // çelişkisi varsa önce o
+  // Kuantuma dayanıklı eşitlemeye hazır olmayan eş (3.14; desteklemiyor ya da uygulaması eski): sakin bir not ve ne
+  // yapılacağı; bu cihazınki Ayarlar'da. Anahtar çelişkisi varsa önce o
   const quantum = device.isSelf ? undefined : (keyConflictNotice(device.keyConflict) ?? quantumNotice(device.quantum, device.info.platform));
   const content = (
     <>

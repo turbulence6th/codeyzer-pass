@@ -33,7 +33,7 @@ export function quantumNotice(status: QuantumStatus, platform: DevicePlatform): 
     case 'outdated':
       return {
         title: t('Bu cihazdaki Codeyzer Pass eski'),
-        detail: t('Diğer cihazların daha yeni bir koruma kullanıyor; bu cihaz onu güncelleyince kullanır.'),
+        detail: t('Diğer cihazların daha yeni bir koruma kullanıyor; güncelleyince bu cihaz da kullanır.'),
         fix: t("Codeyzer Pass'i güncelle."),
       };
     case 'update-system':

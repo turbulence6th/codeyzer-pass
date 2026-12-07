@@ -489,8 +489,8 @@ function SwitchRow({
 }
 
 /**
- * Bu cihaz kuantuma dayanıklı eşitlemeyi desteklemiyorsa (çalışma ortamından; KARMA_MUHUR.md 3.14 › gösterge): ne olduğu
- * ve ne yapılacağı, sade dille. Destekliyorsa satır yok (korumalar normal kullanımda görünmez, ARAYUZ_KURALLARI.md 5.11).
+ * Bu cihaz kuantuma dayanıklı eşitlemeyi desteklemiyorsa (çalışma ortamından) ya da uygulaması eşlerinden eskiyse (eşi bu
+ * sürümün bilmediği bir algoritmayı duyurdu; KARMA_MUHUR.md 3.14 › gösterge): ne olduğu ve ne yapılacağı, sade dille. Destekliyorsa satır yok (korumalar normal kullanımda görünmez, ARAYUZ_KURALLARI.md 5.11).
  */
 function QuantumRow() {
   useT();
