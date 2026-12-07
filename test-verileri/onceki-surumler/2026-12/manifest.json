@@ -1,0 +1,124 @@
+{
+  "aciklama": [
+    "Önceki sürümün donmuş örnekleri (TEST_STRATEJISI.md 9.5; KARMA_MUHUR.md 3.14 › Algoritma çevikliği): bu sürümün diske",
+    "yazdıkları ve gönderdiği mektuplar. Sonraki her sürüm bunları okumak zorundadır (src/__tests__/app/oncekiSurumler.test.ts,",
+    "apple/Tests/CodeyzerKasaTests/OncekiSurumlerTests.swift, android/…/OncekiSurumlerTest.kt).",
+    "cihazlar/<ad>.json: cihazın platform deposundaki (depo) ve anahtar deposundaki (sirlar) bütün öğeler, değerleri olduğu",
+    "gibi (metin); önek test platformunun ad alanı (test.), uygulamada codeyzer.",
+    "mektuplar/: yakalanan zarflar (JSON); kimden kime, hangi yoldan ve düz metnin türü aşağıda.",
+    "Kayıtlar, parolalar ve anahtarlar yalnızca bu test içindir: gerçek bir kasaya ait değildir."
+  ],
+  "kural": "Bu klasör ilk mağaza sürümü yayımlanana kadar yeniden üretilebilir; yayımlanınca donmus: true yapılır, bir daha üretilmez ve değiştirilmez. Sonraki biçim değişikliği (anahtar, mühür, depo, mektup) yeni tarihli bir klasör ekler.",
+  "uretec": "ONCEKI_SURUM_URET=2026-12 npx vitest run src/__tests__/app/oncekiSurumler.test.ts",
+  "commit": "76898a460410c2ad2ccb2b6e370155bb59737d2e",
+  "uretildi": "2026-12-07",
+  "donmus": false,
+  "cihazlar": {
+    "mac": {
+      "dosya": "cihazlar/mac.json",
+      "deviceId": "DPLtFfzsuBXVVIh59v36Pg",
+      "ad": "MacBook",
+      "platform": "macos"
+    },
+    "iphone": {
+      "dosya": "cihazlar/iphone.json",
+      "deviceId": "5he0EQ_qktkoRBIrQVkedA",
+      "ad": "iPhone",
+      "platform": "ios"
+    }
+  },
+  "kayitlar": [
+    {
+      "servis": "Banka",
+      "kullaniciAdi": "deniz",
+      "parola": "deneme-banka",
+      "url": "banka.example",
+      "otp": "otpauth://totp/Banka:deniz?secret=JBSWY3DPEHPK3PXP&issuer=Banka"
+    },
+    {
+      "servis": "GitHub",
+      "kullaniciAdi": "deniz",
+      "parola": "deneme-github-2",
+      "url": "github.com"
+    },
+    {
+      "servis": "Netflix",
+      "kullaniciAdi": "deniz",
+      "parola": "deneme-netflix",
+      "url": "netflix.com"
+    },
+    {
+      "servis": "Notion",
+      "kullaniciAdi": "deniz@example.com",
+      "parola": "deneme-notion",
+      "url": "notion.so"
+    },
+    {
+      "servis": "Slack",
+      "kullaniciAdi": "deniz-is",
+      "parola": "deneme-slack",
+      "url": "slack.com"
+    }
+  ],
+  "silinenler": [
+    "Dropbox"
+  ],
+  "mektuplar": [
+    {
+      "dosya": "mektuplar/01-mac-iphone-yerel-ag-update.json",
+      "kimden": "mac",
+      "kime": "iphone",
+      "yol": "yerel-ag",
+      "tur": "update"
+    },
+    {
+      "dosya": "mektuplar/02-iphone-mac-yerel-ag-update.json",
+      "kimden": "iphone",
+      "kime": "mac",
+      "yol": "yerel-ag",
+      "tur": "update"
+    },
+    {
+      "dosya": "mektuplar/03-mac-iphone-bulut-update.json",
+      "kimden": "mac",
+      "kime": "iphone",
+      "yol": "bulut",
+      "tur": "update"
+    },
+    {
+      "dosya": "mektuplar/04-mac-iphone-bulut-update.json",
+      "kimden": "mac",
+      "kime": "iphone",
+      "yol": "bulut",
+      "tur": "update"
+    },
+    {
+      "dosya": "mektuplar/05-mac-iphone-bulut-update.json",
+      "kimden": "mac",
+      "kime": "iphone",
+      "yol": "bulut",
+      "tur": "update"
+    },
+    {
+      "dosya": "mektuplar/06-iphone-mac-bulut-status.json",
+      "kimden": "iphone",
+      "kime": "mac",
+      "yol": "bulut",
+      "tur": "status"
+    },
+    {
+      "dosya": "mektuplar/07-iphone-mac-bulut-update.json",
+      "kimden": "iphone",
+      "kime": "mac",
+      "yol": "bulut",
+      "tur": "update"
+    },
+    {
+      "dosya": "mektuplar/08-mac-iphone-bulut-status.json",
+      "kimden": "mac",
+      "kime": "iphone",
+      "yol": "bulut",
+      "tur": "status"
+    }
+  ]
+}
