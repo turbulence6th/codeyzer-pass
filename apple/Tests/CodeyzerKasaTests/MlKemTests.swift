@@ -12,6 +12,9 @@ private let webCrypto = (
     sharedSecret: "6-IgNH4QQ2-k3JkBxhlyupFZBu3EyeTo9jgNHwkq9a4"
 )
 
+/// Algoritma adıyla çağrılır (QuantumAlgorithm).
+private let kem = QuantumAlgorithm.mlKem1024.id
+
 final class MlKemTests: XCTestCase {
     private func requireMlKem() throws {
         guard #available(macOS 26.0, iOS 26.0, *) else { throw XCTSkip("CryptoKit'in ML-KEM-1024'i macOS 26 / iOS 26 ister.") }
@@ -20,39 +23,56 @@ final class MlKemTests: XCTestCase {
     func testÜretilenAnahtarlaKapsüllenenSırAçılmalı() throws {
         try requireMlKem()
         guard #available(macOS 26.0, iOS 26.0, *) else { return }
-        let pair = try MlKem.generate()
+        let pair = try MlKem.generate(alg: kem)
         XCTAssertEqual(Base64URL.decode(pair.seed)?.count, 64)
         XCTAssertEqual(Base64URL.decode(pair.publicKey)?.count, 1568)
-        let sealed = try MlKem.encapsulate(publicKey: pair.publicKey)
+        let sealed = try MlKem.encapsulate(alg: kem, publicKey: pair.publicKey)
         XCTAssertEqual(Base64URL.decode(sealed.ciphertext)?.count, 1568)
         XCTAssertEqual(Base64URL.decode(sealed.sharedSecret)?.count, 32)
-        XCTAssertEqual(try MlKem.decapsulate(seed: pair.seed, publicKey: pair.publicKey, ciphertext: sealed.ciphertext), sealed.sharedSecret)
+        XCTAssertEqual(try MlKem.decapsulate(alg: kem, seed: pair.seed, publicKey: pair.publicKey, ciphertext: sealed.ciphertext), sealed.sharedSecret)
     }
 
     func testWebCryptonunAnahtarıVeKapsülüAçılmalı() throws {
         try requireMlKem()
         guard #available(macOS 26.0, iOS 26.0, *) else { return }
-        let opened = try MlKem.decapsulate(seed: webCrypto.seed, publicKey: webCrypto.publicKey, ciphertext: webCrypto.ciphertext)
+        let opened = try MlKem.decapsulate(alg: kem, seed: webCrypto.seed, publicKey: webCrypto.publicKey, ciphertext: webCrypto.ciphertext)
         XCTAssertEqual(opened, webCrypto.sharedSecret)
         // CryptoKit WebCrypto'nun açık anahtarına da kapsüller, aynı tohumla açılır
-        let sealed = try MlKem.encapsulate(publicKey: webCrypto.publicKey)
-        XCTAssertEqual(try MlKem.decapsulate(seed: webCrypto.seed, publicKey: webCrypto.publicKey, ciphertext: sealed.ciphertext), sealed.sharedSecret)
+        let sealed = try MlKem.encapsulate(alg: kem, publicKey: webCrypto.publicKey)
+        XCTAssertEqual(try MlKem.decapsulate(alg: kem, seed: webCrypto.seed, publicKey: webCrypto.publicKey, ciphertext: sealed.ciphertext), sealed.sharedSecret)
     }
 
     func testUyuşmayanÇiftReddedilmeli() throws {
         try requireMlKem()
         guard #available(macOS 26.0, iOS 26.0, *) else { return }
-        let other = try MlKem.generate()
-        XCTAssertThrowsError(try MlKem.decapsulate(seed: webCrypto.seed, publicKey: other.publicKey, ciphertext: webCrypto.ciphertext))
+        let other = try MlKem.generate(alg: kem)
+        XCTAssertThrowsError(try MlKem.decapsulate(alg: kem, seed: webCrypto.seed, publicKey: other.publicKey, ciphertext: webCrypto.ciphertext))
     }
 
     func testYanlışBoyutReddedilmeli() throws {
         try requireMlKem()
         guard #available(macOS 26.0, iOS 26.0, *) else { return }
         let short = Base64URL.encode(Data(repeating: 1, count: 10))
-        XCTAssertThrowsError(try MlKem.encapsulate(publicKey: short))
-        XCTAssertThrowsError(try MlKem.encapsulate(publicKey: "base64url değil!"))
-        XCTAssertThrowsError(try MlKem.decapsulate(seed: short, publicKey: webCrypto.publicKey, ciphertext: webCrypto.ciphertext))
-        XCTAssertThrowsError(try MlKem.decapsulate(seed: webCrypto.seed, publicKey: webCrypto.publicKey, ciphertext: short))
+        XCTAssertThrowsError(try MlKem.encapsulate(alg: kem, publicKey: short))
+        XCTAssertThrowsError(try MlKem.encapsulate(alg: kem, publicKey: "base64url değil!"))
+        XCTAssertThrowsError(try MlKem.decapsulate(alg: kem, seed: short, publicKey: webCrypto.publicKey, ciphertext: webCrypto.ciphertext))
+        XCTAssertThrowsError(try MlKem.decapsulate(alg: kem, seed: webCrypto.seed, publicKey: webCrypto.publicKey, ciphertext: short))
+    }
+
+    /// Yalnız tablodaki ve arka ucu olan ad: başka parametre kümesi, yazım farkı ya da imza algoritmasının adı reddedilir.
+    func testBilinmeyenAlgoritmaReddedilmeli() throws {
+        try requireMlKem()
+        guard #available(macOS 26.0, iOS 26.0, *) else { return }
+        XCTAssertTrue(MlKem.supports(kem))
+        for alg in ["ML-KEM-768", "ml-kem-1024", "ML-DSA-87", "ZZ-TEST-KEM", ""] {
+            XCTAssertFalse(MlKem.supports(alg), alg)
+            XCTAssertThrowsError(try MlKem.generate(alg: alg), alg) { XCTAssertEqual($0 as? MlKem.Failure, .unsupported, alg) }
+            XCTAssertThrowsError(try MlKem.encapsulate(alg: alg, publicKey: webCrypto.publicKey), alg) {
+                XCTAssertEqual($0 as? MlKem.Failure, .unsupported, alg)
+            }
+            XCTAssertThrowsError(
+                try MlKem.decapsulate(alg: alg, seed: webCrypto.seed, publicKey: webCrypto.publicKey, ciphertext: webCrypto.ciphertext), alg
+            ) { XCTAssertEqual($0 as? MlKem.Failure, .unsupported, alg) }
+        }
     }
 }

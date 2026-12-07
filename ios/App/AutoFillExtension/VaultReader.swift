@@ -8,8 +8,8 @@ import Foundation
 enum VaultReader {
     static let recordsKey = "codeyzer.kayitlar"
     static let keysKey = "codeyzer.anahtarlar"
-    /// Karma mühürlü mektuplar için ML-KEM-1024 anahtarı (kasa anahtarıyla şifreli; uygulama yazar).
-    static let kemKey = "codeyzer.mlkem-anahtari"
+    /// Karma mühürlü mektuplar için KEM anahtarları (bugün ML-KEM-1024; kasa anahtarıyla şifreli, uygulama yazar; KemKey).
+    static let kemKey = "codeyzer.kem-anahtarlari"
     /// Bu uzantının oluşturduğu, uygulamanın henüz kayda yazmadığı geçiş anahtarları (kasa anahtarıyla şifreli).
     static let pendingPasskeysKey = "codeyzer.\(PendingPasskeys.storeName)"
 

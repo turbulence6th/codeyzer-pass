@@ -51,6 +51,12 @@ enum Base64URL {
     static func decode(_ text: String) -> Data? {
         VaultCrypto.base64UrlDecode(text)
     }
+
+    /// Yalnız standart yazılış (src/core/encoding.ts › base64UrlToBytes): dolgusuz, yalnız base64url harfleri, son karakterin
+    /// kullanılmayan bitleri sıfır. Aynı baytların tek metni olur.
+    static func decodeCanonical(_ text: String) -> Data? {
+        decode(text).flatMap { encode($0) == text ? $0 : nil }
+    }
 }
 
 /// Bir cihazın açık bilgisi (src/core/types.ts › DevicePublicInfo).
@@ -60,23 +66,33 @@ public struct DevicePublicInfo: Equatable {
     public let platform: String
     public let ecdhPublicKey: String
     public let signingPublicKey: String
-    /// ML-DSA-87 açık anahtarı (AGENTS.md 3.14): uygulama ağ sırlarına eşin doğrulanmış (sabitlenmiş) anahtarını yazar.
-    /// Varsa bu eşin mektubu ancak geçerli imzasıyla açılır.
-    public let dsaPublicKey: String?
+    /// Bilinen imza algoritmalarının açık anahtarları (algoritma adı → ham anahtar; `algKeys`'ten, AGENTS.md 3.14): uygulama
+    /// ağ sırlarına eşin doğrulanmış (sabitlenmiş) anahtarlarını yazar. Algoritmayı destekleyen alıcı bu eşin mektubunu ancak
+    /// o algoritmanın geçerli imzasıyla açar. Bilinmeyen algoritmaların anahtarları ve KEM anahtarları tutulmaz.
+    public let signatureKeys: [String: Data]
 
+    /// `algKeys` genel biçim kurallarına (AlgorithmList) uymuyorsa ya da bilinen bir algoritmanın anahtarı tam boyunda
+    /// değilse bilgi geçersizdir (nil): eş tanınmaz, mektubu açılmaz. Eski `dsaPublicKey` alanı okunmaz.
     public init?(json: Any?) {
         guard let object = json as? [String: Any],
               let deviceId = object["deviceId"] as? String,
               let name = object["name"] as? String,
               let platform = object["platform"] as? String,
               let ecdhPublicKey = object["ecdhPublicKey"] as? String,
-              let signingPublicKey = object["signingPublicKey"] as? String else { return nil }
+              let signingPublicKey = object["signingPublicKey"] as? String,
+              let algKeys = try? AlgorithmList.parse(object["algKeys"], AlgorithmList.algKeys) else { return nil }
+        var signatureKeys: [String: Data] = [:]
+        for item in algKeys {
+            guard let algorithm = QuantumAlgorithm.named(item.alg) else { continue }
+            guard item.value.count == algorithm.publicKeyBytes else { return nil }
+            if algorithm.kind == .signature { signatureKeys[item.alg] = item.value }
+        }
         self.deviceId = deviceId
         self.name = name
         self.platform = platform
         self.ecdhPublicKey = ecdhPublicKey
         self.signingPublicKey = signingPublicKey
-        dsaPublicKey = object["dsaPublicKey"] as? String
+        self.signatureKeys = signatureKeys
     }
 
     /// Kimlik ve anahtarlar aynı mı (ad değişebilir; kimlik anahtarlardan türer).
@@ -113,22 +129,23 @@ public struct NetworkSecrets {
     }
 }
 
-/// Bu cihazın ECDH anahtarı (kasa anahtarlarından, Face ID ile açılır) ve varsa ML-KEM-1024 anahtarı: mektupları açmak için.
+/// Bu cihazın ECDH anahtarı (kasa anahtarlarından, Face ID ile açılır) ve KEM anahtarları: mektupları açmak için.
 public struct DeviceKeys {
     public let deviceId: String
     public let ecdhPublicKey: String
     let ecdh: P256.KeyAgreement.PrivateKey
-    /// Karma mühürün alıcı payı; anahtar yoksa ya da sistem iOS 26'dan eskiyse karma mühürlü mektup açılmaz.
-    let kem: KemKey?
+    /// Karma mühürün alıcı payları, algoritma adına göre. Zarftaki KEM'lerden birinin anahtarı yoksa (depo yok, okunamıyor,
+    /// algoritma bilinmiyor ya da sistem iOS 26'dan eski) o mektup açılmaz; klasik mühürlü mektuplar yine açılır.
+    let kemKeys: [String: KemKey]
 
     /// - keysJson: `codeyzer.anahtarlar` içeriği: { identity: { ecdhPublicKey, ecdhPrivateKey (JWK), signingPublicKey }, localKey }.
-    /// - kemJson: `codeyzer.mlkem-anahtari` içeriği (kasa anahtarıyla şifreli ML-KEM-1024 anahtar çifti); yoksa nil.
+    /// - kemJson: `codeyzer.kem-anahtarlari` içeriği (kasa anahtarıyla şifreli KEM anahtarları, KemKey.store); yoksa nil.
     public init(keysJson: String, kemJson: String? = nil) throws {
-        try self.init(keysJson: keysJson, kem: kemJson.flatMap { try? KemKey(json: $0, keysJson: keysJson) })
+        try self.init(keysJson: keysJson, kemKeys: kemJson.map { KemKey.store(json: $0, keysJson: keysJson) } ?? [])
     }
 
-    /// Açılmış ML-KEM anahtarıyla (testler ortak örneklerin tohumunu doğrudan verir).
-    init(keysJson: String, kem: KemKey?) throws {
+    /// Açılmış KEM anahtarlarıyla.
+    init(keysJson: String, kemKeys: [KemKey]) throws {
         guard let object = try? JSONSerialization.jsonObject(with: Data(keysJson.utf8)) as? [String: Any],
               let identity = object["identity"] as? [String: Any],
               let ecdhPublicKey = identity["ecdhPublicKey"] as? String,
@@ -143,39 +160,45 @@ public struct DeviceKeys {
         self.ecdhPublicKey = ecdhPublicKey
         // src/core/crypto/DeviceIdentity.ts › computeDeviceId: SHA-256(ECDH ‖ imza açık anahtarı) ilk 16 bayt
         deviceId = Base64URL.encode(Data(SHA256.hash(data: ecdhRaw + signingRaw)).prefix(16))
-        // Açılamayan ML-KEM anahtarı karma mühürlü mektupları okutmaz; diğer mektuplar yine açılır
-        self.kem = kem
+        self.kemKeys = Dictionary(kemKeys.map { ($0.alg, $0) }, uniquingKeysWith: { first, _ in first })
     }
 }
 
-/// ML-KEM-1024 özel anahtarı (src/core/crypto/kem.ts): uygulama 64 baytlık tohumu (d ‖ z) ve açık anahtarı yazar
-/// (src/app/VaultApp.ts › withKem). CryptoKit'te iOS 26 ve macOS 26'dan itibaren var.
+/// Bir KEM özel anahtarı (src/core/crypto/kem.ts). Uygulama (src/app/VaultApp.ts) cihazın KEM anahtarlarını kasa anahtarıyla
+/// şifreli tek depoya yazar: `codeyzer.kem-anahtarlari`, içerik { v: 1, keys: [{ alg, seed, publicKey }] } (KARMA_MUHUR.md
+/// 3.14). Burada bilinen ve bu sistemde çalışan algoritmaların öğeleri kullanılır (bugün ML-KEM-1024; CryptoKit'te iOS 26 ve
+/// macOS 26'dan itibaren), diğerleri yok sayılır. Eski `codeyzer.mlkem-anahtari` deposu okunmaz.
 struct KemKey {
-    static let storeName = "mlkem-anahtari"
-    /// Açık anahtar (base64url): karma mühürün bağlamına özetiyle girer.
-    let publicKey: String
+    static let storeName = "kem-anahtarlari"
+    let alg: String
+    /// Ham açık anahtar: karma mühürün bağlamına özetiyle girer.
+    let publicKey: Data
     let decapsulate: (Data) throws -> Data
 
-    init(json: String, keysJson: String) throws {
-        let plaintext = try VaultCrypto.openBlob(name: Self.storeName, json: json, keysJson: keysJson)
-        guard let object = try JSONSerialization.jsonObject(with: plaintext) as? [String: Any], (object["v"] as? Int) == 1,
-              let seed = (object["seed"] as? String).flatMap(Base64URL.decode),
-              let publicKey = object["publicKey"] as? String
-        else { throw PostaFailure.unreadable }
-        try self.init(seed: seed, publicKey: publicKey)
+    /// Deponun kullanılabilir anahtarları; okunamayan depo anahtarsızdır, açılamayan öğe (boyutu ya da çifti tutmayan,
+    /// algoritması bilinmeyen) anahtar sayılmaz.
+    static func store(json: String, keysJson: String) -> [KemKey] {
+        guard let plaintext = try? VaultCrypto.openBlob(name: storeName, json: json, keysJson: keysJson),
+              let object = try? JSONSerialization.jsonObject(with: plaintext) as? [String: Any], (object["v"] as? Int) == 1,
+              let keys = object["keys"] as? [Any] else { return [] }
+        var opened: [KemKey] = []
+        for case let item as [String: Any] in keys {
+            guard let alg = item["alg"] as? String, !opened.contains(where: { $0.alg == alg }),
+                  let seed = (item["seed"] as? String).flatMap(Base64URL.decode),
+                  let publicKey = (item["publicKey"] as? String).flatMap(Base64URL.decode),
+                  let key = try? KemKey(alg: alg, seed: seed, publicKey: publicKey) else { continue }
+            opened.append(key)
+        }
+        return opened
     }
 
-    /// Tohum (d ‖ z, 64 bayt) ve açık anahtar (base64url).
-    init(seed: Data, publicKey: String) throws {
-        guard let publicRaw = Base64URL.decode(publicKey) else { throw PostaFailure.unreadable }
+    /// Tohum (ML-KEM'de d ‖ z, 64 bayt) ve ham açık anahtar. Boyutu algoritmanınkiyle tutmayan çift anahtar sayılmaz.
+    init(alg: String, seed: Data, publicKey: Data) throws {
         guard #available(iOS 26.0, macOS 26.0, *) else { throw PostaFailure.unreadable }
-        // Başka boyutlu çift (ML-KEM-768'in, uygulama yenisini yazmadan önce kalan) anahtar sayılmaz: karma mühürlü mektup
-        // açılmaz, diğerleri açılır
-        guard seed.count == MlKem.seedBytes, publicRaw.count == MlKem.publicKeyBytes else { throw PostaFailure.unreadable }
         // Açık anahtar verilince CryptoKit tohumdan türeyenle karşılaştırır: uyuşmayan çift reddedilir
-        let key = try MLKEM1024.PrivateKey(seedRepresentation: seed, publicKey: MLKEM1024.PublicKey(rawRepresentation: publicRaw))
+        decapsulate = try MlKem.decapsulator(alg: alg, seed: seed, publicKey: publicKey)
+        self.alg = alg
         self.publicKey = publicKey
-        decapsulate = { ciphertext in try key.decapsulate(ciphertext).withUnsafeBytes { Data($0) } }
     }
 }
 
@@ -255,17 +278,25 @@ public enum PostFrame {
 
 // MARK: - Zarf ve mektup
 
-/// src/core/crypto/envelope.ts › openEnvelope: önce gönderen bilgisi açılır ve güvenilir listede aranır, sonra içerik.
-/// Karma mühürde (kct) ML-KEM ortak sırrı da anahtarlara katılır; şifreli metin ve alıcının ML-KEM açık anahtarı
-/// bağlamaya SHA-256 özetleriyle girer. Göndericinin ML-DSA-87 anahtarı biliniyorsa zarfın imzası (sg, içeriğin
-/// anahtarıyla şifreli) zarfın açık parçalarına, iki cihaza, alıcının anahtarlarına ve içeriğin özetine karşı doğrulanır.
+/// src/core/crypto/envelope.ts › openEnvelope: { v: 1, epk, kem?: [{ alg, ct }], sid, ct, sg?: [{ alg, sig }] } (KARMA_MUHUR.md
+/// 3.14). Önce gönderen bilgisi açılır ve güvenilir listede aranır, sonra içerik. Karma mühürde her KEM'in ortak sırrı da
+/// anahtarlara katılır; algoritmanın adı ile şifreli metnin ve alıcının o algoritmadaki açık anahtarının SHA-256 özetleri
+/// bağlamaya girer: zarftaki her KEM için alıcının anahtarı olmalı. Göndericinin bilinen bir imza algoritmasındaki anahtarı
+/// biliniyorsa ve alıcı o algoritmayı destekliyorsa zarfın o algoritmadaki imzası (sg, içeriğin anahtarıyla şifreli) şarttır
+/// ve zarfın açık parçalarına, iki cihaza, alıcının anahtarlarına, algoritmanın adına ve içeriğin özetine karşı doğrulanır;
+/// diğer imzalar (bilinmeyen algoritmanın ya da anahtarı bilinmeyen) açılmaz, yok sayılır. Listeler AlgorithmList'in genel
+/// biçim kurallarına uymalı.
 public enum Envelope {
     private static let context = "codeyzer-envelope-v1"
+    private static let signatureLabel = "sg"
 
     public static func open(_ envelope: Any?, recipient: DeviceKeys, trusted: [DevicePublicInfo]) throws -> (sender: DevicePublicInfo, plaintext: Data) {
+        // Biçim: eski biçimin `sg` metni hatadır, `kct`'si bilinmeyen alandır (zarf açılamaz)
         guard let object = envelope as? [String: Any], (object["v"] as? Int) == 1,
               let epk = object["epk"] as? String, let sid = object["sid"] as? String, let ct = object["ct"] as? String,
-              let ephemeralRaw = Base64URL.decode(epk), let sidPacked = Base64URL.decode(sid), let ctPacked = Base64URL.decode(ct)
+              let ephemeralRaw = Base64URL.decode(epk), let sidPacked = Base64URL.decode(sid), let ctPacked = Base64URL.decode(ct),
+              let kems = try? AlgorithmList.parse(object["kem"], AlgorithmList.envelopeKem),
+              let signatures = try? AlgorithmList.parse(object[signatureLabel], AlgorithmList.envelopeSignatures)
         else { throw PostaFailure.unreadable }
         do {
             let ephemeral = try P256.KeyAgreement.PublicKey(x963Representation: ephemeralRaw)
@@ -273,12 +304,12 @@ public enum Envelope {
             var exchanged: [Any] = [epk]
             var recipientKeys: [Any] = [recipient.ecdhPublicKey]
             var kss = Data()
-            if let kct = object["kct"] {
-                guard let kct = kct as? String, let ciphertext = Base64URL.decode(kct), let kem = recipient.kem,
-                      let kemRaw = Base64URL.decode(kem.publicKey) else { throw PostaFailure.unreadable }
-                kss = try kem.decapsulate(ciphertext)
-                exchanged.append(digest(ciphertext))
-                recipientKeys.append(digest(kemRaw))
+            for entry in kems {
+                // Bilinmeyen KEM ya da başka adla yazılmış şifreli metin: alıcının o algoritmada anahtarı yok, açılmaz
+                guard let kem = recipient.kemKeys[entry.alg] else { throw PostaFailure.unreadable }
+                kss += try kem.decapsulate(entry.value)
+                exchanged += [entry.alg, digest(entry.value)]
+                recipientKeys += [entry.alg, digest(kem.publicKey)]
             }
             let senderKey = hkdf(es + kss, info: [context, "sender"] + exchanged + recipientKeys)
             let claimedData = try unpackAndOpen(sidPacked, key: senderKey, aad: aad([context, 1] + exchanged))
@@ -292,17 +323,20 @@ public enum Envelope {
                 info: [context, "payload"] + exchanged + [sender.deviceId, sender.ecdhPublicKey, recipient.deviceId] + recipientKeys
             )
             let plaintext = try unpackAndOpen(ctPacked, key: payloadKey, aad: aad([context, 1] + exchanged + [sid]))
-            // Göndericinin ML-DSA anahtarı biliniyorsa imza şart (envelope.ts › openEnvelope): silinmiş, değiştirilmiş ya da
-            // başka anahtarla atılmış imza reddedilir. iOS 26'dan eskide ML-DSA yok: uygulama da doğrulayamaz, klasik yetinir.
-            if let dsaPublicKey = sender.dsaPublicKey {
-                if #available(iOS 26.0, macOS 26.0, *) {
-                    guard let sg = object["sg"] as? String, let sgPacked = Base64URL.decode(sg),
-                          let keyRaw = Base64URL.decode(dsaPublicKey) else { throw PostaFailure.unreadable }
-                    let signature = try unpackAndOpen(sgPacked, key: payloadKey, aad: aad([context, 1] + exchanged + [sid, "sg"]))
+            // Göndericinin anahtarı bilinen her imza algoritması için imza şart: silinmiş, değiştirilmiş ya da başka anahtarla
+            // atılmış imza reddedilir. iOS 26'dan eskide ML-DSA yok: uygulama da doğrulayamaz, klasik yetinir.
+            if #available(iOS 26.0, macOS 26.0, *) {
+                for (alg, publicKey) in sender.signatureKeys where MlDsa.supports(alg) {
+                    guard let entry = signatures.first(where: { $0.alg == alg }) else { throw PostaFailure.unreadable }
+                    let signature = try unpackAndOpen(
+                        entry.value, key: payloadKey, aad: aad([context, 1] + exchanged + [sid, signatureLabel, alg])
+                    )
                     let transcript = Data(CanonicalJSON.string(
-                        [context, "sg"] + exchanged + [sender.deviceId, recipient.deviceId] + recipientKeys + [digest(plaintext)]
+                        [context, signatureLabel, alg] + exchanged + [sender.deviceId, recipient.deviceId] + recipientKeys + [digest(plaintext)]
                     ).utf8)
-                    guard MlDsa.verify(publicKey: keyRaw, signature: signature, message: transcript) else { throw PostaFailure.unreadable }
+                    guard try MlDsa.verify(alg: alg, publicKey: publicKey, signature: signature, message: transcript) else {
+                        throw PostaFailure.unreadable
+                    }
                 }
             }
             return (sender, plaintext)
