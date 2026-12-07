@@ -645,7 +645,7 @@ describe('SyncEngine - Sunucusuz eşitleme motoru', () => {
     });
   });
 
-  describe('Karma mühür (ML-KEM-768)', () => {
+  describe('Karma mühür (ML-KEM-1024)', () => {
     it('ML-KEM anahtarını duyuran cihazlar birbirine karma mühürle yazmalı; duyurmayan cihazla bugünkü mühürle', async () => {
       const mac = await cihazOlustur('Mac', 'macos');
       const iphone = await cihazOlustur('iPhone', 'ios');
@@ -673,7 +673,7 @@ describe('SyncEngine - Sunucusuz eşitleme motoru', () => {
     });
   });
 
-  describe('ML-DSA-65: kuantuma dayanıklı imza (3.14)', () => {
+  describe('ML-DSA-87: kuantuma dayanıklı imza (3.14)', () => {
     /** Çalışma ortamı ML-DSA'yı destekliyor: cihaz anahtarını duyurur (kimliği aynı kalır). */
     const gecir = async (cihaz: Awaited<ReturnType<typeof cihazOlustur>>) => {
       const kimlik = await cihaz.identity.withDsa(randomBytes(32));

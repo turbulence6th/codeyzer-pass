@@ -111,7 +111,7 @@ async function quiet(page) {
 }
 
 /**
- * Tarayıcı ML-KEM-768 ve ML-DSA-65'i çalıştırmalı (WebCrypto'da Chromium 156 ve sonrası; KARMA_MUHUR.md 3.14): yoksa
+ * Tarayıcı ML-KEM-1024 ve ML-DSA-87'yi çalıştırmalı (WebCrypto'da Chromium 156 ve sonrası; KARMA_MUHUR.md 3.14): yoksa
  * cihazlar kuantuma dayanıklı anahtar duyurmaz ve Cihazlar ekranında her eşin satırına "Bu cihazla eşitleme kuantuma karşı
  * korunmuyor" girer, gerçek cihazda (iOS 26, güncel WebView, masaüstü) olmayan bir not (1 Aralık 2026: Playwright'ın Chrome
  * 145'iyle bütün Cihazlar karelerinde vardı). Çekim başlamadan denenir.
@@ -119,7 +119,7 @@ async function quiet(page) {
 async function assertQuantum(page) {
   const { missing, agent } = await page.run(`(async () => {
     const missing = [];
-    for (const [name, usages] of [['ML-KEM-768', ['encapsulateBits', 'decapsulateBits']], ['ML-DSA-65', ['sign', 'verify']]]) {
+    for (const [name, usages] of [['ML-KEM-1024', ['encapsulateBits', 'decapsulateBits']], ['ML-DSA-87', ['sign', 'verify']]]) {
       try {
         await crypto.subtle.generateKey({ name }, true, usages);
       } catch {

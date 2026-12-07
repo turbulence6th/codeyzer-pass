@@ -14,16 +14,17 @@ export interface DevicePublicInfo {
   /** ECDSA P-256 açık anahtarı (ham, base64url). */
   signingPublicKey: string;
   /**
-   * ML-KEM-768 açık anahtarı (ham, 1184 bayt, base64url; AGENTS.md 3.14): varsa mektuplar karma mühürle gider.
+   * ML-KEM-1024 açık anahtarı (ham, 1568 bayt, base64url; AGENTS.md 3.14): varsa mektuplar karma mühürle gider.
    * Cihaz kendi imzaladığı ekleme işlemiyle duyurur; cihaz kimliğine katılmaz, eşleştirmede ve zarfın gönderen
    * bilgisinde yoktur.
    */
   kemPublicKey?: string;
   /**
-   * ML-DSA-65 açık anahtarı (ham, 1952 bayt, base64url; AGENTS.md 3.14): biliniyorsa cihazın her cihaz listesi işlemi ve
+   * ML-DSA-87 açık anahtarı (ham, 2592 bayt, base64url; AGENTS.md 3.14): biliniyorsa cihazın her cihaz listesi işlemi ve
    * mektubu bu anahtarla da imzalı olmalı. Cihaz kendi duyurusunda verir, duyuru bu anahtarla da imzalıdır (sahip olduğunun
    * kanıtı); cihaz kimliğine katılmaz, eşleştirmede ve zarfın gönderen bilgisinde yoktur. Doğrulayan cihazda listede ilk
-   * kanıtlı duyurudaki anahtardır: kaldırılamaz, değiştirilemez.
+   * kanıtlı duyurudaki anahtardır: kaldırılamaz, değiştirilemez. Aralık 2026'dan önceki cihaz listesi işlemlerinde iki
+   * anahtar da eski boyuttadır (ML-KEM-768, ML-DSA-65): liste onları yokmuş gibi okur (DeviceRegistry › LEGACY_*).
    */
   dsaPublicKey?: string;
   /**
@@ -100,8 +101,9 @@ export interface RegistryOp {
   /** ECDSA P-256 imzası (imzalanan gövde: v, kind, actor, target, targetId, hlc). */
   signature: string;
   /**
-   * ML-DSA-65 imzası (base64url, AGENTS.md 3.14): aynı gövdenin, bağlamıyla. İşlemi yapan cihazın ML-DSA anahtarı varsa
-   * hep vardır; işlem kimliğine ve klasik imzaya girmez (önceki sürüm onları doğrulayabilsin, alanı korur).
+   * ML-DSA-87 imzası (base64url, AGENTS.md 3.14): aynı gövdenin, bağlamıyla. İşlemi yapan cihazın ML-DSA anahtarı varsa
+   * hep vardır; işlem kimliğine ve klasik imzaya girmez (önceki sürüm onları doğrulayabilsin, alanı korur). Aralık 2026'dan
+   * önceki işlemlerde ML-DSA-65 imzasıdır: liste onu yokmuş gibi okur (DeviceRegistry › LEGACY_*).
    */
   dsaSignature?: string;
 }
@@ -109,7 +111,7 @@ export interface RegistryOp {
 /**
  * Alıcı cihazın açık anahtarına mühürlenmiş mesaj. Üzerinde cihaz kimliği veya kalıcı tanımlayıcı yoktur.
  * - epk: tek kullanımlık geçici ECDH açık anahtarı
- * - kct: karma mühürde (alıcı ML-KEM anahtarını duyurduysa) alıcının ML-KEM anahtarına kapsüllenmiş sır (1088 bayt)
+ * - kct: karma mühürde (alıcı ML-KEM anahtarını duyurduysa) alıcının ML-KEM anahtarına kapsüllenmiş sır (1568 bayt)
  * - sid: şifrelenmiş gönderen bilgisi (iv + şifreli metin)
  * - ct: şifrelenmiş içerik (iv + şifreli metin)
  * - sg: gönderenin ML-DSA anahtarı varsa onun imzası, içeriğin anahtarıyla şifreli (iv + şifreli metin; AGENTS.md 3.14)

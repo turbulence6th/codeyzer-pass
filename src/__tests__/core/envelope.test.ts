@@ -122,7 +122,7 @@ describe('envelope - Alıcının açık anahtarına mühürlü mesaj', () => {
   });
 });
 
-describe('envelope - Karma mühür (ECDH P-256 ve ML-KEM-768)', () => {
+describe('envelope - Karma mühür (ECDH P-256 ve ML-KEM-1024)', () => {
   let mac: DeviceIdentity;
   let iphone: DeviceIdentity;
   /** Aynı iPhone, ML-KEM anahtarı olmadan (çalışma ortamı desteklemiyor). */
@@ -188,19 +188,19 @@ describe('envelope - Karma mühür (ECDH P-256 ve ML-KEM-768)', () => {
     }
   });
 
-  it('karma mühürde de zarf cihaz kimliği, adı ya da anahtar içermemeli; ML-KEM payı zarfı yaklaşık 1,5 KB büyütmeli', async () => {
+  it('karma mühürde de zarf cihaz kimliği, adı ya da anahtar içermemeli; ML-KEM payı zarfı yaklaşık 2,1 KB büyütmeli', async () => {
     const karma = JSON.stringify(await sealEnvelope(mac, iphone.listedInfo, mesaj));
     const bugunku = JSON.stringify(await sealEnvelope(macKemsiz, iphone.listedInfo, mesaj));
 
     for (const parca of [mac.deviceId, iphone.deviceId, 'MacBook', 'iPhone', mac.kemPublicKey, iphone.kemPublicKey]) {
       expect(karma).not.toContain(parca);
     }
-    expect(karma.length - bugunku.length).toBeGreaterThan(1400);
-    expect(karma.length - bugunku.length).toBeLessThan(1500);
+    expect(karma.length - bugunku.length).toBeGreaterThan(2050);
+    expect(karma.length - bugunku.length).toBeLessThan(2150);
   });
 });
 
-describe('envelope - ML-DSA-65 imzası (gönderenin kuantuma dayanıklı doğrulaması, 3.14)', () => {
+describe('envelope - ML-DSA-87 imzası (gönderenin kuantuma dayanıklı doğrulaması, 3.14)', () => {
   let mac: DeviceIdentity;
   let iphone: DeviceIdentity;
   /** ML-DSA'yı desteklemeyen cihaz (iOS 26'dan eski iPhone, eski WebView, eski sürüm): imzalamaz, doğrulayamaz. */
@@ -292,7 +292,7 @@ describe('envelope - ML-DSA-65 imzası (gönderenin kuantuma dayanıklı doğrul
     expect((await openEnvelope(android, sadece(mac), imzasiz)).plaintext).toEqual(mesaj);
   });
 
-  it('karma mühürde de imzalamalı; zarfta cihaz kimliği, adı ya da anahtar yok; imza zarfı yaklaşık 4,4 KB büyütmeli', async () => {
+  it('karma mühürde de imzalamalı; zarfta cihaz kimliği, adı ya da anahtar yok; imza zarfı yaklaşık 6,2 KB büyütmeli', async () => {
     const macKemli = await mac.withKem(await generateKemKeyPair());
     const iphoneKemli = await iphone.withKem(await generateKemKeyPair());
     const karma = await sealEnvelope(macKemli, iphoneKemli.listedInfo, mesaj);
@@ -305,9 +305,9 @@ describe('envelope - ML-DSA-65 imzası (gönderenin kuantuma dayanıklı doğrul
     for (const parca of [mac.deviceId, iphone.deviceId, 'MacBook', mac.dsaPublicKey as string, mac.kemPublicKey as string]) {
       expect(metin).not.toContain(parca);
     }
-    // 3309 baytlık imza, iv ve etiketiyle base64url: 4450 karakter
-    expect(metin.length - JSON.stringify(imzasiz).length).toBeGreaterThan(4400);
-    expect(metin.length - JSON.stringify(imzasiz).length).toBeLessThan(4500);
+    // 4627 baytlık imza, iv ve etiketiyle base64url: 6207 karakter
+    expect(metin.length - JSON.stringify(imzasiz).length).toBeGreaterThan(6150);
+    expect(metin.length - JSON.stringify(imzasiz).length).toBeLessThan(6250);
   });
 
   describe('ortak örnekler (test-verileri/ml-dsa; node:crypto ile, çekirdekten bağımsız)', () => {

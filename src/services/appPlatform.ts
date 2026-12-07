@@ -84,12 +84,12 @@ export interface AppPlatform {
   /** Uygulamanın ekranının ekran görüntüsüne ve kaydına kapatılması (Android; Ayarlar › Güvenlik). */
   screenCapture: ScreenCaptureService;
   /**
-   * Platformun kendi ML-KEM-768'i: tarayıcı motoru WebCrypto'da desteklemezken (iPhone'da CryptoKit, iOS 26 ve sonrası);
+   * Platformun kendi ML-KEM-1024'ü: tarayıcı motoru WebCrypto'da desteklemezken (iPhone'da CryptoKit, iOS 26 ve sonrası);
    * yoksa yok. Çekirdek önce WebCrypto'yu dener (kem.ts › chooseKemBackend).
    */
   kem?: KemBackend;
   /**
-   * Platformun kendi ML-DSA-65'i: tarayıcı motoru WebCrypto'da desteklemezken (iPhone'da CryptoKit, iOS 26 ve sonrası);
+   * Platformun kendi ML-DSA-87'si: tarayıcı motoru WebCrypto'da desteklemezken (iPhone'da CryptoKit, iOS 26 ve sonrası);
    * yoksa yok. Çekirdek önce WebCrypto'yu dener (dsa.ts › chooseDsaBackend).
    */
   dsa?: DsaBackend;

@@ -10,10 +10,22 @@ const OP_ID_BYTES = 16;
 const MAX_ASSESS_ROUNDS = 4;
 /** ML-DSA imzasının bağlamı: imzalanan metin [bağlam, gövde] (UTF-8 JSON); zarfın imzasıyla karışmaz. */
 const DSA_CONTEXT = 'codeyzer-cihaz-listesi-mldsa-v1';
+/**
+ * Yalnız Aralık 2026'dan önceki cihaz listesi işlemlerini tanımak için: o dönemin ML-KEM-768 ve ML-DSA-65 açık anahtarlarının
+ * ve ML-DSA-65 imzasının boyutları (KARMA_MUHUR.md 3.14). Anahtarlar ML-KEM-1024'e ve ML-DSA-87'ye doğrudan geçti (yan yana
+ * anahtar, çift imza yok); o dönemin işlemleri (duyurular, kuantum anahtarlı eşleşmeler, eski imzalılar) silinemez, işlem
+ * kimliği ve klasik imzaları onları taşır. Bu yüzden klasik imzalarıyla geçerli sayılır (verifyOp), ama eski anahtar ve imza
+ * yokmuş gibi okunur (readable): çelişki, geçersiz işlem ya da "anahtarı kaldıran duyuru" doğurmaz, üyelere geçmez. Cihaz
+ * yeni anahtarlarını duyururken eski imzalı işlemlerini önceki işlem listesine koyar (priorOpsOf). Yeni veri katıdır:
+ * işlem üretmek, eşleştirme ve zarf yalnız bugünkü boyutları kabul eder (DeviceIdentity.verifyPublicInfo).
+ */
+const LEGACY_KEM_PUBLIC_KEY_BYTES = 1184;
+const LEGACY_DSA_PUBLIC_KEY_BYTES = 1952;
+const LEGACY_DSA_SIGNATURE_BYTES = 3309;
 
 type UnsignedOp = Omit<RegistryOp, 'opId' | 'signature' | 'dsaSignature'>;
 
-/** ML-DSA-65 imzasını doğrulayan işlev (DeviceIdentity.verifyDsa). */
+/** ML-DSA-87 imzasını doğrulayan işlev (DeviceIdentity.verifyDsa). */
 export type DsaVerifier = (publicKey: string, signature: Uint8Array, message: Uint8Array) => Promise<boolean>;
 
 export interface RegistryOptions {
@@ -131,7 +143,7 @@ export interface Introduction {
  * dependentsOf() ile yalnız onun üzerinden tanınan cihazları gösterip birlikte çıkarılmalarını önerir (çıkarma anında
  * bilinenler). Kesin çözüm işlemleri nedensel (hash zinciri) bağlamaktır.
  *
- * ML-DSA-65 (AGENTS.md 3.14; yalnız bu cihaz doğrulayabiliyorsa, RegistryOptions.verifyDsa): bir cihazın anahtarı ilk
+ * ML-DSA-87 (AGENTS.md 3.14; yalnız bu cihaz doğrulayabiliyorsa, RegistryOptions.verifyDsa): bir cihazın anahtarı ilk
  * kaynağından sabitlenir (dsaAssess): bu cihazın kendi eşleşme işlemi, ya da kabul sırasıyla, listede ve anahtarı
  * sabitlenmiş, çıkarılmamış bir kefilin o anahtarla imzalı eşleşme işlemi ya da cihazın kendi imzaladığı ve anahtarla da
  * imzalı (sahip olduğunun kanıtı) duyurusu. Listede olmayan cihazın işlemi sabitlemeye girmez; sonraki kaynak var olan
@@ -184,15 +196,19 @@ export class DeviceRegistry {
   }
 
   /**
-   * Cihazın ML-DSA imzası olmadan imzaladığı işlemlerinin özetleri (imzalanan gövdenin SHA-256'sı): ML-DSA duyurusunun
-   * önceki işlem listesi (dsaPriorOps).
+   * Cihazın bugünkü ML-DSA imzası olmadan imzaladığı işlemlerinin özetleri (imzalanan gövdenin SHA-256'sı): ML-DSA
+   * duyurusunun önceki işlem listesi (dsaPriorOps). ML-DSA-65 imzalı eski işlemleri de içerir (LEGACY_*): yeni anahtarı
+   * duyuran cihazın o işlemleri eşlerde geçerli kalır.
    */
   static async priorOpsOf(deviceId: string, ops: readonly RegistryOp[]): Promise<string[]> {
-    const own = ops.filter((op) => op.actor.deviceId === deviceId && op.dsaSignature === undefined);
+    const own = ops.filter((op) => op.actor.deviceId === deviceId && readable(op).dsaSignature === undefined);
     return Promise.all(own.map(bodyDigest));
   }
 
-  /** İmzayı, işlem kimliğini ve içindeki cihaz bilgilerinin anahtarlara bağlılığını doğrular (ML-DSA imzası hariç). */
+  /**
+   * İmzayı, işlem kimliğini ve içindeki cihaz bilgilerinin anahtarlara bağlılığını doğrular (ML-DSA imzası hariç). Hedefin
+   * eski boyutlu kuantum anahtarları (Aralık 2026'dan önceki işlem, LEGACY_*) geçerli sayılır; liste onları yokmuş gibi okur.
+   */
   static async verifyOp(op: RegistryOp): Promise<boolean> {
     try {
       if (!op || op.v !== 1 || (op.kind !== 'add' && op.kind !== 'remove')) return false;
@@ -203,7 +219,7 @@ export class DeviceRegistry {
       if (!(await DeviceIdentity.verifyPublicInfo(op.actor))) return false;
       if (op.kind === 'add') {
         if (!op.target || op.target.deviceId !== op.targetId) return false;
-        if (!(await DeviceIdentity.verifyPublicInfo(op.target))) return false;
+        if (!(await DeviceIdentity.verifyPublicInfo(readable(op).target as DevicePublicInfo))) return false;
       } else if (op.target !== undefined) {
         return false;
       }
@@ -348,7 +364,7 @@ export class DeviceRegistry {
     const sources = new Map<string, RegistryOp>();
     const conflicts = new Map<string, Set<string>>();
     for (const op of ops) {
-      const key = op.target?.dsaPublicKey;
+      const key = readable(op).target?.dsaPublicKey;
       if (op.actor.deviceId !== selfId || !isPairing(op) || op.targetId === selfId || key === undefined || pins.has(op.targetId)) continue;
       pins.set(op.targetId, key);
       sources.set(op.targetId, op);
@@ -369,7 +385,7 @@ export class DeviceRegistry {
     };
     const consider = async (op: RegistryOp): Promise<void> => {
       const actor = op.actor.deviceId;
-      const key = op.target?.dsaPublicKey;
+      const key = readable(op).target?.dsaPublicKey;
       if (actor === selfId || key === undefined) return;
       if (isPairing(op)) {
         // Kefil: listede, çıkarılmamış ve anahtarı sabitlenmiş; işlem o anahtarla imzalı
@@ -390,11 +406,12 @@ export class DeviceRegistry {
     for (const op of effective) {
       const actor = op.actor.deviceId;
       const key = pins.get(actor);
-      if (actor === selfId || key === undefined || !isAnnouncement(op) || op.target?.dsaPublicKey !== key || !(await this.dsaSigned(op, key))) {
+      const target = readable(op).target;
+      if (actor === selfId || key === undefined || !isAnnouncement(op) || target?.dsaPublicKey !== key || !(await this.dsaSigned(op, key))) {
         continue;
       }
       const set = prior.get(actor) ?? new Set<string>();
-      (op.target.dsaPriorOps ?? []).forEach((digest) => set.add(digest));
+      (target.dsaPriorOps ?? []).forEach((digest) => set.add(digest));
       prior.set(actor, set);
     }
     const invalid = new Set<string>();
@@ -403,7 +420,7 @@ export class DeviceRegistry {
       const actor = op.actor.deviceId;
       if (actor === selfId) continue;
       const key = pins.get(actor);
-      const claimed = isAnnouncement(op) ? op.target?.dsaPublicKey : undefined;
+      const claimed = isAnnouncement(op) ? readable(op).target?.dsaPublicKey : undefined;
       if (key === undefined) {
         // Anahtar iddia eden ama kanıtı tutmayan duyuru (tutsaydı anahtar sabitlenirdi)
         if (claimed !== undefined) invalid.add(op.opId);
@@ -433,7 +450,8 @@ export class DeviceRegistry {
    */
   private async dsaSigned(op: RegistryOp, key: string): Promise<boolean> {
     const verify = this.options.verifyDsa;
-    if (!verify || typeof op.dsaSignature !== 'string') return false;
+    const dsaSignature = readable(op).dsaSignature;
+    if (!verify || typeof dsaSignature !== 'string') return false;
     let byKey = dsaResults.get(op);
     if (!byKey) {
       byKey = new Map();
@@ -443,7 +461,7 @@ export class DeviceRegistry {
     if (result === undefined) {
       let signature: Uint8Array;
       try {
-        signature = base64UrlToBytes(op.dsaSignature);
+        signature = base64UrlToBytes(dsaSignature);
       } catch {
         signature = new Uint8Array(0);
       }
@@ -512,14 +530,17 @@ export class DeviceRegistry {
     return this.evaluation.removedAt.has(deviceId);
   }
 
-  /** Bu cihazın kendine imzalayıp duyurduğu en son bilgi (ad, ML-KEM açık anahtarı); hiç duyurmadıysa yok. */
+  /**
+   * Bu cihazın kendine imzalayıp duyurduğu en son bilgi (ad, ML-KEM açık anahtarı); hiç duyurmadıysa yok. Eski boyutlu
+   * anahtarlar yokmuş gibi (LEGACY_*): yeni anahtarları olan cihaz onları duyurmamış sayılır, ilk açılışta duyurur.
+   */
   announcedSelf(): DevicePublicInfo | undefined {
     let latest: RegistryOp | undefined;
     for (const op of this.ops.values()) {
       if (op.kind !== 'add' || op.actor.deviceId !== this.self.deviceId || op.targetId !== this.self.deviceId) continue;
       if (!latest || compareOps(op, latest) > 0) latest = op;
     }
-    return latest?.target;
+    return latest && readable(latest).target;
   }
 
   /**
@@ -587,13 +608,61 @@ const isAnnouncement = (op: RegistryOp): boolean => op.kind === 'add' && op.acto
 /** Başka bir cihazı ekleme (eşleşme): hedefin bilgisinde eşleşmede doğrulanan anahtarları olabilir (3.14). */
 const isPairing = (op: RegistryOp): boolean => op.kind === 'add' && op.actor.deviceId !== op.targetId;
 
+/** İşlemin listenin okuduğu hali: hedefin bilgisi ve ML-DSA imzası, eski boyutlu anahtarlar ve imza çıkarılmış. */
+interface Readable {
+  target?: DevicePublicInfo;
+  dsaSignature?: string;
+}
+
+const readables = new WeakMap<RegistryOp, Readable>();
+
+/**
+ * İşlemin hedefi ve ML-DSA imzası, Aralık 2026'dan önceki boyutlar (LEGACY_*) yokmuş gibi; işlem nesnesi başına bir kez
+ * hesaplanır. Listenin bütün hesapları (sabitleme, kefil, duyuru, önceki işlem listesi, üyeler, eşleşmede öğrenilen ML-KEM
+ * anahtarı) bununla okur; işlem kimliği, klasik imza ve önceki işlem özeti (bodyDigest) işlemin kendisinden hesaplanır.
+ */
+function readable(op: RegistryOp): Readable {
+  let result = readables.get(op);
+  if (!result) {
+    result = {
+      target: op.target && withoutLegacyKeys(op.target),
+      dsaSignature: hasBytes(op.dsaSignature, LEGACY_DSA_SIGNATURE_BYTES) ? undefined : op.dsaSignature,
+    };
+    readables.set(op, result);
+  }
+  return result;
+}
+
+/** Cihaz bilgisi, eski boyutlu ML-KEM ve ML-DSA açık anahtarı çıkarılmış; ikisi de yoksa aynı nesne. */
+function withoutLegacyKeys(info: DevicePublicInfo): DevicePublicInfo {
+  const legacyKem = hasBytes(info.kemPublicKey, LEGACY_KEM_PUBLIC_KEY_BYTES);
+  const legacyDsa = hasBytes(info.dsaPublicKey, LEGACY_DSA_PUBLIC_KEY_BYTES);
+  if (!legacyKem && !legacyDsa) return info;
+  const { kemPublicKey, dsaPublicKey, ...rest } = info;
+  return {
+    ...rest,
+    ...(!legacyKem && kemPublicKey !== undefined && { kemPublicKey }),
+    ...(!legacyDsa && dsaPublicKey !== undefined && { dsaPublicKey }),
+  };
+}
+
+/** Değer, base64url'den çözülünce tam bu kadar bayt mı. */
+function hasBytes(value: unknown, bytes: number): boolean {
+  if (typeof value !== 'string') return false;
+  try {
+    return base64UrlToBytes(value).length === bytes;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Aynı işlemin (aynı opId: gövde ve klasik imza aynı) daha iyi kopyası: saklanan ML-DSA imzasızken gelen imzalı. İmza işlem
  * kimliğine girmez; imzası silinmiş kopya önce gelseydi işlem bir daha imzalı yayılamazdı (doğrulamayan aktarıcı). Bu
  * cihazın kendi işlemleri değişmez.
  */
 function isBetterCopy(stored: RegistryOp, incoming: RegistryOp, selfId: string): boolean {
-  return stored.actor.deviceId !== selfId && stored.dsaSignature === undefined && typeof incoming.dsaSignature === 'string';
+  return stored.actor.deviceId !== selfId && readable(stored).dsaSignature === undefined && typeof readable(incoming).dsaSignature === 'string';
 }
 
 /**
@@ -639,7 +708,8 @@ function ownPairings(selfId: string, ops: Iterable<RegistryOp>): Map<string, Reg
 function kemOfSources(sources: Map<string, RegistryOp>): Map<string, string> {
   const keys = new Map<string, string>();
   sources.forEach((op, deviceId) => {
-    if (op.target?.kemPublicKey !== undefined) keys.set(deviceId, op.target.kemPublicKey);
+    const key = readable(op).target?.kemPublicKey;
+    if (key !== undefined) keys.set(deviceId, key);
   });
   return keys;
 }
@@ -724,8 +794,9 @@ function computeMembers(
   const dsaKeys = new Map<string, string | undefined>();
   const addedBy = new Map<string, Set<string>>();
   for (const op of validAdds) {
-    if (!reachable.has(op.actor.deviceId) || op.targetId === self.deviceId || !op.target) continue;
-    const { kemPublicKey, dsaPublicKey, dsaPriorOps: _prior, ...info } = op.target;
+    const target = readable(op).target;
+    if (!reachable.has(op.actor.deviceId) || op.targetId === self.deviceId || !target) continue;
+    const { kemPublicKey, dsaPublicKey, dsaPriorOps: _prior, ...info } = target;
     members.set(op.targetId, info);
     if (op.actor.deviceId === op.targetId) {
       // Cihazın kendi duyurusu (ad, ML-KEM ve ML-DSA anahtarı): eklediği cihazlardan sayılmaz

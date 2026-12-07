@@ -4,11 +4,12 @@ import { DeviceIdentity } from '@/core/crypto/DeviceIdentity';
 import { DeviceRegistry } from '@/core/sync/DeviceRegistry';
 import { generateKemKeyPair } from '@/core/crypto/kem';
 import { randomBytes } from '@/core/crypto/primitives';
-import { bytesToBase64Url } from '@/core/encoding';
+import { base64UrlToBytes, bytesToBase64Url } from '@/core/encoding';
 import { HybridLogicalClock } from '@/core/hlc';
-import type { RegistryOp } from '@/core/types';
+import type { DevicePublicInfo, RegistryOp } from '@/core/types';
 import { DsaUnavailableError } from '@/core/errors';
 import { flipByte } from './coreTestHelpers';
+import { type EskiCihaz, eskiCihaz, eskiIslem, eskiOzet } from './eskiKuantumTestHelpers';
 
 describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
   let a: DeviceIdentity;
@@ -454,7 +455,7 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
     });
   });
 
-  describe('ML-DSA-65: kuantuma dayanıklı imza ve düşürmeye karşı kurallar (3.14)', () => {
+  describe('ML-DSA-87: kuantuma dayanıklı imza ve düşürmeye karşı kurallar (3.14)', () => {
     let aPq: DeviceIdentity;
     let bPq: DeviceIdentity;
     /**
@@ -1045,6 +1046,135 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
         expect(sonuc.removed).toEqual([uydurma.opId]);
         expect(registry.dsaKeyOf(b.deviceId)).toBe(bPq.dsaPublicKey);
       });
+    });
+  });
+
+  describe('Aralık 2026\'dan önceki işlemler (ML-KEM-768, ML-DSA-65): okunur kalmalı, eski anahtar yokmuş gibi (3.14)', () => {
+    let aE: EskiCihaz;
+    let bE: EskiCihaz;
+    let cE: EskiCihaz;
+    let dE: EskiCihaz;
+    /** Bugünkü sürümün iPhone'u: ML-KEM-1024 ve ML-DSA-87 anahtarlı. */
+    let bYeni: DeviceIdentity;
+    let dogrulayici: DeviceIdentity;
+    /** Geliştiricinin kasası gibi: klasik eşleşme, ML-KEM-768 duyurusu, ML-DSA-65 duyurusu, kuantum eşleşmesi, çıkarma. */
+    let tum: RegistryOp[];
+
+    const dogrulayan = (kendi: DeviceIdentity, islemler: RegistryOp[]) =>
+      DeviceRegistry.load(kendi.publicInfo, islemler, { verifyDsa: (anahtar, imza, mesaj) => dogrulayici.verifyDsa(anahtar, imza, mesaj) });
+    const eskiEkle = (yapan: EskiCihaz, hedef: DevicePublicInfo, zaman: number, dsa = true) =>
+      eskiIslem(yapan, { kind: 'add', target: hedef, targetId: hedef.deviceId, hlc: ts(zaman, yapan.kimlik) }, { dsa });
+    const yeniDuyuru = async (islemler: RegistryOp[], zaman: number) =>
+      DeviceRegistry.createAddOp(
+        bYeni,
+        { ...bYeni.listedInfo, dsaPriorOps: await DeviceRegistry.priorOpsOf(b.deviceId, islemler) },
+        ts(zaman, bYeni)
+      );
+    const kimlikler = (islemler: RegistryOp[]) => islemler.map((op) => op.opId).sort();
+
+    beforeAll(async () => {
+      [aE, bE, cE, dE] = await Promise.all([a, b, c, d].map(eskiCihaz));
+      bYeni = await (await b.withKem(await generateKemKeyPair())).withDsa(randomBytes(32));
+      dogrulayici = await a.withDsa(randomBytes(32));
+      // Ekim: klasik eşleşme ve ML-KEM-768 duyuruları (ML-DSA yok)
+      const klasik = [await eskiEkle(aE, b.publicInfo, 1, false), await eskiEkle(bE, a.publicInfo, 1, false)];
+      const kemDuyurusu = [
+        await eskiEkle(aE, { ...a.publicInfo, kemPublicKey: aE.kem.publicKey }, 2, false),
+        await eskiEkle(bE, { ...b.publicInfo, kemPublicKey: bE.kem.publicKey }, 2, false),
+      ];
+      // Kasım: ML-DSA-65 duyuruları, önceki (klasik) işlemlerini listeleyerek
+      const onceki = async (cihaz: EskiCihaz) =>
+        Promise.all([...klasik, ...kemDuyurusu].filter((op) => op.actor.deviceId === cihaz.kimlik.deviceId).map(eskiOzet));
+      const dsaDuyurusu = [
+        await eskiEkle(aE, { ...aE.listedInfo, dsaPriorOps: await onceki(aE) }, 3),
+        await eskiEkle(bE, { ...bE.listedInfo, dsaPriorOps: await onceki(bE) }, 3),
+      ];
+      // Kuantum eşleşmesi (eşleşmede doğrulanan anahtarlar hedefte), duyuru, Mac'in Tablet'i çıkarması
+      const kuantum = [
+        await eskiEkle(aE, cE.listedInfo, 4),
+        await eskiEkle(cE, aE.listedInfo, 4),
+        await eskiEkle(cE, cE.listedInfo, 5),
+        await eskiEkle(cE, dE.listedInfo, 6),
+        await eskiEkle(dE, cE.listedInfo, 6),
+        await eskiIslem(aE, { kind: 'remove', targetId: d.deviceId, hlc: ts(7, a) }),
+      ];
+      tum = [...klasik, ...kemDuyurusu, ...dsaDuyurusu, ...kuantum];
+    });
+
+    it('eski boyutlu işlemler üretilmiş olmalı (testin önkoşulu)', () => {
+      const boyut = (deger?: string) => (deger === undefined ? 0 : base64UrlToBytes(deger).length);
+      expect(boyut(aE.listedInfo.kemPublicKey)).toBe(1184);
+      expect(boyut(aE.listedInfo.dsaPublicKey)).toBe(1952);
+      expect(boyut(tum[4].dsaSignature)).toBe(3309);
+    });
+
+    it('liste yüklenince hiçbir işlem reddedilmemeli ve silinmemeli; cihazlar güvenilir kalmalı, çelişki olmamalı', async () => {
+      for (const kendi of [a, b, c]) {
+        for (const registry of [await dogrulayan(kendi, tum), await yukle(kendi, tum)]) {
+          expect(registry.removedOnLoad).toEqual([]);
+          expect(kimlikler(registry.getOps())).toEqual(kimlikler(tum));
+          expect(guvenilenler(registry)).toEqual([a.deviceId, b.deviceId, c.deviceId].sort());
+          expect(registry.isRemoved(d.deviceId)).toBe(true);
+          expect(registry.keyConflicts()).toEqual([]);
+          // Üyeler eski anahtar taşımaz: mektuplar onlara klasik mühürle gider, imzaları beklenmez
+          for (const uye of registry.trustedPeers()) {
+            expect(uye.kemPublicKey).toBeUndefined();
+            expect(uye.dsaPublicKey).toBeUndefined();
+            expect(registry.dsaKeyOf(uye.deviceId)).toBeUndefined();
+          }
+          // Kendi eski duyurusu anahtarsız okunur: yeni anahtarlarını duyurmamış sayılır
+          expect(registry.announcedSelf()?.kemPublicKey).toBeUndefined();
+          expect(registry.announcedSelf()?.dsaPublicKey).toBeUndefined();
+        }
+      }
+      // Eşten gelen eski işlemler de alınır
+      const tablet = (op: RegistryOp) => op.actor.deviceId === c.deviceId;
+      const registry = await dogrulayan(c, tum.filter(tablet));
+      const sonuc = await registry.merge(tum.filter((op) => !tablet(op)), { remote: true });
+      expect(kimlikler(sonuc.accepted)).toEqual(kimlikler(tum.filter((op) => !tablet(op))));
+      expect(sonuc.removed).toEqual([]);
+    });
+
+    it('yeni anahtarlarını duyuran cihaz eşlerde sabitlenmeli; eski işlemlerinin hiçbiri geçersiz olmamalı ve silinmemeli', async () => {
+      // Önceki işlem listesi ML-DSA-65 imzalıları da içerir
+      const bEskileri = tum.filter((op) => op.actor.deviceId === b.deviceId);
+      expect(await DeviceRegistry.priorOpsOf(b.deviceId, tum)).toEqual(await Promise.all(bEskileri.map(eskiOzet)));
+      const duyuru = await yeniDuyuru(tum, 10);
+
+      for (const kendi of [a, c]) {
+        const registry = await dogrulayan(kendi, tum);
+        const sonuc = await registry.merge([duyuru], { remote: true });
+        expect(sonuc.accepted).toEqual([duyuru]);
+        expect(sonuc.removed).toEqual([]);
+        expect(registry.dsaKeyOf(b.deviceId)).toBe(bYeni.dsaPublicKey);
+        expect(registry.getDevice(b.deviceId)?.dsaPublicKey).toBe(bYeni.dsaPublicKey);
+        expect(registry.getDevice(b.deviceId)?.kemPublicKey).toBe(bYeni.kemPublicKey);
+        expect(kimlikler(registry.getOps())).toEqual(kimlikler([...tum, duyuru]));
+        expect(guvenilenler(registry)).toEqual([a.deviceId, b.deviceId, c.deviceId].sort());
+        expect(registry.keyConflicts()).toEqual([]);
+        // Açılışta da, işlemler hangi sırayla gelirse gelsin
+        const yeniden = await dogrulayan(kendi, [duyuru, ...tum].reverse());
+        expect(yeniden.removedOnLoad).toEqual([]);
+        expect(yeniden.dsaKeyOf(b.deviceId)).toBe(bYeni.dsaPublicKey);
+      }
+    });
+
+    it('yeni anahtar sabitlendikten sonra eski biçimde uydurulan işlem ve duyuru reddedilmeli', async () => {
+      const registry = await dogrulayan(a, [...tum, await yeniDuyuru(tum, 10)]);
+      // Kuantum bilgisayarlı saldırgan iPhone'un eski anahtarlarını bilse de yeni anahtarla imzalayamaz
+      const uydurma = await eskiEkle(bE, d.publicInfo, 11);
+      const eskiAnahtarlar = await eskiEkle(bE, bE.listedInfo, 12);
+      const klasik = await eskiEkle(bE, { ...b.publicInfo, kemPublicKey: bE.kem.publicKey }, 13, false);
+
+      expect((await registry.merge([uydurma, eskiAnahtarlar, klasik], { remote: true })).accepted).toEqual([]);
+      expect(registry.dsaKeyOf(b.deviceId)).toBe(bYeni.dsaPublicKey);
+      expect(registry.getDevice(b.deviceId)?.kemPublicKey).toBe(bYeni.kemPublicKey);
+      expect(registry.isRemoved(d.deviceId)).toBe(true);
+    });
+
+    it('yeni veri katı: eski boyutlu anahtarlı cihaz eklenememeli', async () => {
+      await expect(DeviceRegistry.createAddOp(a, cE.listedInfo, ts(20, a))).rejects.toThrow();
+      await expect(DeviceRegistry.createAddOp(a, { ...c.publicInfo, kemPublicKey: cE.kem.publicKey }, ts(20, a))).rejects.toThrow();
     });
   });
 });

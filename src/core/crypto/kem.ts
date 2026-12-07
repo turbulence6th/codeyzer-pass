@@ -1,9 +1,11 @@
 /**
- * ML-KEM-768 (FIPS 203). Varsayılan arka uç WebCrypto'nun yeni algoritmalarıdır (WICG "Modern Algorithms in the Web
- * Cryptography API": encapsulateBits / decapsulateBits, 'raw-public' ve 'raw-seed' biçimleri). Tarayıcı motoru
- * desteklemiyorsa platform kendi kütüphanesini verebilir (KemBackend; iPhone'da WebKit gelene kadar Apple'ın CryptoKit'i,
- * src/services/kem): üçüncü taraf kütüphane yoktur (AGENTS.md 3.14). Hiçbiri yoksa cihaz ML-KEM anahtarı üretmez,
- * mektuplar bugünkü mühürle (ECDH P-256) gider. Kasım 2026: Chromium 156 ve Node destekliyor, WebKit desteklemiyor.
+ * ML-KEM-1024 (FIPS 203; NIST'in en yüksek seviyesi, kategori 5; Aralık 2026'ya kadar ML-KEM-768). Varsayılan arka uç
+ * WebCrypto'nun yeni algoritmalarıdır (WICG "Modern Algorithms in the Web Cryptography API": encapsulateBits /
+ * decapsulateBits, 'raw-public' ve 'raw-seed' biçimleri). Tarayıcı motoru desteklemiyorsa platform kendi kütüphanesini
+ * verebilir (KemBackend; iPhone'da WebKit gelene kadar Apple'ın CryptoKit'i, src/services/kem): üçüncü taraf kütüphane
+ * yoktur (AGENTS.md 3.14). Hiçbiri yoksa cihaz ML-KEM anahtarı üretmez, mektuplar bugünkü mühürle (ECDH P-256) gider.
+ * Kasım 2026: Chromium 156 ve Node destekliyor, WebKit desteklemiyor (Aralık 2026: Node 26.14 ve Electron 45.4.1'de
+ * ML-KEM-1024 'raw-seed' dahil denendi).
  *
  * Seçim her açılışta yapılır ve WebCrypto önce denenir (chooseKemBackend): motor desteği gelince cihaz kendiliğinden
  * WebCrypto'ya geçer. Saklanan anahtar arka uçtan bağımsızdır (tohum ve açık anahtar; CryptoKit'in tohumu WebCrypto'nun
@@ -11,18 +13,18 @@
  * denetlenir.
  */
 
-export const KEM_PUBLIC_KEY_BYTES = 1184;
+export const KEM_PUBLIC_KEY_BYTES = 1568;
 export const KEM_SEED_BYTES = 64;
-export const KEM_CIPHERTEXT_BYTES = 1088;
+export const KEM_CIPHERTEXT_BYTES = 1568;
 const SHARED_SECRET_BYTES = 32;
 
-/** Saklanan anahtar çifti: özel anahtarın tohumu (d ‖ z, 64 bayt) ve açık anahtar (1184 bayt). */
+/** Saklanan anahtar çifti: özel anahtarın tohumu (d ‖ z, 64 bayt) ve açık anahtar (1568 bayt). */
 export interface KemKeyPair {
   seed: Uint8Array;
   publicKey: Uint8Array;
 }
 
-/** Alıcının açık anahtarına kapsüllenen sır: ortak sır (32 bayt) ve şifreli metin (1088 bayt). */
+/** Alıcının açık anahtarına kapsüllenen sır: ortak sır (32 bayt) ve şifreli metin (1568 bayt). */
 export interface KemEncapsulation {
   sharedSecret: Uint8Array;
   ciphertext: Uint8Array;
@@ -33,7 +35,7 @@ export interface KemPrivateKey {
   decapsulate(ciphertext: Uint8Array): Promise<Uint8Array>;
 }
 
-/** ML-KEM-768'i çalıştıran yer: WebCrypto ya da platformun kendi kütüphanesi. Baytlarla konuşur. */
+/** ML-KEM-1024'ü çalıştıran yer: WebCrypto ya da platformun kendi kütüphanesi. Baytlarla konuşur. */
 export interface KemBackend {
   generate(): Promise<KemKeyPair>;
   /** Açık anahtar da verilir: arka uç çiftin uyuştuğunu kendisi de denetleyebilir (CryptoKit denetler). */
@@ -41,7 +43,7 @@ export interface KemBackend {
   encapsulate(publicKey: Uint8Array): Promise<KemEncapsulation>;
 }
 
-const ALGORITHM: Algorithm = { name: 'ML-KEM-768' };
+const ALGORITHM: Algorithm = { name: 'ML-KEM-1024' };
 
 /** TypeScript'in WebCrypto tiplerinde henüz olmayan yöntemler ve biçimler. */
 interface KemSubtle {
@@ -86,7 +88,7 @@ export const webCryptoKem: KemBackend = {
 
 const support = new WeakMap<KemBackend, Promise<boolean>>();
 
-/** Arka uç ML-KEM-768'i çalıştırıyor mu: anahtar üretilip bir kez kapsüllenip açılarak denenir, sonuç saklanır. */
+/** Arka uç ML-KEM-1024'ü çalıştırıyor mu: anahtar üretilip bir kez kapsüllenip açılarak denenir, sonuç saklanır. */
 export function kemSupported(backend: KemBackend = webCryptoKem): Promise<boolean> {
   let result = support.get(backend);
   if (!result) {
@@ -125,13 +127,13 @@ export async function generateKemKeyPair(backend: KemBackend = webCryptoKem): Pr
 
 export async function importKemPrivateKey(pair: KemKeyPair, backend: KemBackend = webCryptoKem): Promise<KemPrivateKey> {
   if (pair.seed.length !== KEM_SEED_BYTES) throw new Error('ML-KEM tohumu 64 bayt olmalı.');
-  if (pair.publicKey.length !== KEM_PUBLIC_KEY_BYTES) throw new Error('ML-KEM açık anahtarı 1184 bayt olmalı.');
+  if (pair.publicKey.length !== KEM_PUBLIC_KEY_BYTES) throw new Error('ML-KEM açık anahtarı 1568 bayt olmalı.');
   return backend.importPrivateKey(pair);
 }
 
-/** Alıcının açık anahtarına yeni bir sır kapsüller: { ortak sır (32 bayt), şifreli metin (1088 bayt) }. */
+/** Alıcının açık anahtarına yeni bir sır kapsüller: { ortak sır (32 bayt), şifreli metin (1568 bayt) }. */
 export async function kemEncapsulate(publicKey: Uint8Array, backend: KemBackend = webCryptoKem): Promise<KemEncapsulation> {
-  if (publicKey.length !== KEM_PUBLIC_KEY_BYTES) throw new Error('ML-KEM açık anahtarı 1184 bayt olmalı.');
+  if (publicKey.length !== KEM_PUBLIC_KEY_BYTES) throw new Error('ML-KEM açık anahtarı 1568 bayt olmalı.');
   const result = await backend.encapsulate(publicKey);
   if (result.sharedSecret.length !== SHARED_SECRET_BYTES || result.ciphertext.length !== KEM_CIPHERTEXT_BYTES) {
     throw new Error('ML-KEM kapsülü beklenen boyutta değil.');
@@ -144,7 +146,7 @@ export async function kemEncapsulate(publicKey: Uint8Array, backend: KemBackend 
  * görünen başka bir sır verir (FIPS 203'ün örtük reddi): sonucu ondan türeyen AES-GCM anahtarı doğrular.
  */
 export async function kemDecapsulate(privateKey: KemPrivateKey, ciphertext: Uint8Array): Promise<Uint8Array> {
-  if (ciphertext.length !== KEM_CIPHERTEXT_BYTES) throw new Error('ML-KEM şifreli metni 1088 bayt olmalı.');
+  if (ciphertext.length !== KEM_CIPHERTEXT_BYTES) throw new Error('ML-KEM şifreli metni 1568 bayt olmalı.');
   const secret = await privateKey.decapsulate(ciphertext);
   if (secret.length !== SHARED_SECRET_BYTES) throw new Error('ML-KEM ortak sırrı 32 bayt olmalı.');
   return secret;

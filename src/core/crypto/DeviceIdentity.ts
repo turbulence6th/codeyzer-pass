@@ -64,10 +64,10 @@ interface DsaPart {
  * Cihazın kalıcı kimliği: anahtar anlaşması (ECDH P-256) ve imza (ECDSA P-256) anahtar çiftleri.
  * Özel anahtarlar bellekte dışa aktarılamaz tutulur. create() kalıcı saklama için dışa aktarılmış hali
  * bir kez döndürür; platform katmanı bunu işletim sistemi anahtar deposuyla sararak saklar.
- * Çalışma ortamı destekliyorsa bir de ML-KEM-768 anahtar çifti taşır (withKem, AGENTS.md 3.14): cihaz kimliğine
+ * Çalışma ortamı destekliyorsa bir de ML-KEM-1024 anahtar çifti taşır (withKem, AGENTS.md 3.14): cihaz kimliğine
  * katılmaz (kimlik değişseydi eşleşmeler bozulurdu), cihaz listesinde duyurulur (listedInfo). Anahtarı çalıştıran arka
  * uç (WebCrypto ya da platformunki) da kimlikle taşınır: bu cihazın mühürlerindeki kapsülleme de onunla yapılır.
- * ML-DSA-65 anahtarı da öyle (withDsa): kimliğe katılmaz, duyurulur; varsa cihazın her cihaz listesi işlemi ve zarfı onunla
+ * ML-DSA-87 anahtarı da öyle (withDsa): kimliğe katılmaz, duyurulur; varsa cihazın her cihaz listesi işlemi ve zarfı onunla
  * da imzalanır. ML-DSA anahtarı olan kimlik başkalarının ML-DSA imzalarını da doğrular (canVerifyDsa): çalışma ortamı
  * desteklemiyorsa ikisi de yoktur, cihaz klasik imzayla sürer.
  */
@@ -89,12 +89,12 @@ export class DeviceIdentity {
     return this.publicInfo.deviceId;
   }
 
-  /** ML-KEM-768 açık anahtarı (base64url); çalışma ortamı desteklemiyorsa yok. */
+  /** ML-KEM-1024 açık anahtarı (base64url); çalışma ortamı desteklemiyorsa yok. */
   get kemPublicKey(): string | undefined {
     return this.kem?.publicKey;
   }
 
-  /** ML-DSA-65 açık anahtarı (base64url); çalışma ortamı desteklemiyorsa yok. */
+  /** ML-DSA-87 açık anahtarı (base64url); çalışma ortamı desteklemiyorsa yok. */
   get dsaPublicKey(): string | undefined {
     return this.dsa?.publicKey;
   }
@@ -171,7 +171,7 @@ export class DeviceIdentity {
     );
   }
 
-  /** Aynı kimlik, ML-KEM-768 anahtar çiftiyle; çiftin uyuştuğu bir kapsülleme ile doğrulanır. */
+  /** Aynı kimlik, ML-KEM-1024 anahtar çiftiyle; çiftin uyuştuğu bir kapsülleme ile doğrulanır. */
   async withKem(pair: KemKeyPair, backend: KemBackend = webCryptoKem): Promise<DeviceIdentity> {
     let privateKey: KemPrivateKey;
     try {
@@ -186,7 +186,7 @@ export class DeviceIdentity {
   }
 
   /**
-   * Aynı kimlik, ML-DSA-65 anahtarıyla (32 baytlık tohumdan; VaultApp kasa anahtarından türetir, deriveDsaSeed). Açık
+   * Aynı kimlik, ML-DSA-87 anahtarıyla (32 baytlık tohumdan; VaultApp kasa anahtarından türetir, deriveDsaSeed). Açık
    * anahtar tohumdan çıkar; bir imza atılıp doğrulanarak çalıştığı denenir. Cihaz kimliği değişmez.
    */
   async withDsa(seed: Uint8Array, backend: DsaBackend = webCryptoDsa): Promise<DeviceIdentity> {
@@ -208,14 +208,14 @@ export class DeviceIdentity {
     return sign(this.signingPrivateKey, data);
   }
 
-  /** ML-DSA-65 imzası (3309 bayt); bu cihazın ML-DSA anahtarı yoksa hata. */
+  /** ML-DSA-87 imzası (4627 bayt); bu cihazın ML-DSA anahtarı yoksa hata. */
   async signDsa(message: Uint8Array): Promise<Uint8Array> {
     if (!this.dsa) throw new IdentityError('Bu cihazın ML-DSA anahtarı yok.');
     return dsaSign(this.dsa.privateKey, message);
   }
 
   /**
-   * Başka bir cihazın ML-DSA-65 imzasını bu cihazın arka ucuyla doğrular. Doğrulayamayan cihazda (canVerifyDsa değil),
+   * Başka bir cihazın ML-DSA-87 imzasını bu cihazın arka ucuyla doğrular. Doğrulayamayan cihazda (canVerifyDsa değil),
    * bozuk anahtarda ya da yanlış boyutta hayır.
    */
   async verifyDsa(publicKey: string, signature: Uint8Array, message: Uint8Array): Promise<boolean> {

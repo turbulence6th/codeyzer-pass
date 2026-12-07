@@ -149,7 +149,7 @@ interface CommittedHello {
  * - QR'ı başkası da görmüş olabilir: iki ekranda safetyCode() gösterilip kullanıcıya son onay verdirilmelidir.
  * - Ters yönde (forJoiner) yeni cihaz önce selam verir (createPairingHello): istek ancak ondan sonra, selamın sayısına
  *   bağlı kanıtla kabul edilir; güvenlik kodu o sayıyla hesaplanır (inceleme bulgusu H19).
- * - Kuantuma dayanıklı anahtarlar (ML-KEM-768, ML-DSA-65; AGENTS.md 3.14): QR'ın sahibi destekliyorsa QR anahtarlarının
+ * - Kuantuma dayanıklı anahtarlar (ML-KEM-1024, ML-DSA-87; AGENTS.md 3.14): QR'ın sahibi destekliyorsa QR anahtarlarının
  *   özetini taşır (quantum). Öyleyse iki taraf anahtarlarını eşleşmede verir: QR sahibininki QR'daki özetle, diğerininki
  *   QR'ın sırrıyla (HMAC) doğrulanır. Bugünkü yönde yeni cihaz bunun için de selam verir: cevabı QR sahibinin anahtarlarını
  *   taşır. Eşleşme işlemi doğrulanan anahtarları taşır (SyncEngine.pairWith): ilk tur karma mühürle gider, gönderenin

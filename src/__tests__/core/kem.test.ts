@@ -16,7 +16,7 @@ import {
 import type { DevicePublicInfo } from '@/core/types';
 import { cryptoKitOrnegi, desteksizKem, yerelKem } from './kemTestHelpers';
 
-// ML-KEM-768'in arka uçları (AGENTS.md 3.14): WebCrypto, yoksa platformun yerel kütüphanesi (iPhone'da CryptoKit).
+// ML-KEM-1024'ün arka uçları (AGENTS.md 3.14): WebCrypto, yoksa platformun yerel kütüphanesi (iPhone'da CryptoKit).
 
 const sadece = (izinli: DeviceIdentity) => (iddia: DevicePublicInfo) => (iddia.deviceId === izinli.deviceId ? izinli.publicInfo : undefined);
 
@@ -62,7 +62,7 @@ describe('ML-KEM arka uçları', () => {
   });
 
   it('arka ucun verdiği yanlış boyutlu sonuç kabul edilmemeli', async () => {
-    const kisa = { ...webCryptoKem, generate: async () => ({ seed: new Uint8Array(10), publicKey: new Uint8Array(1184) }) };
+    const kisa = { ...webCryptoKem, generate: async () => ({ seed: new Uint8Array(10), publicKey: new Uint8Array(1568) }) };
     await expect(generateKemKeyPair(kisa)).rejects.toThrow();
     const bozuk = { ...webCryptoKem, encapsulate: async () => ({ sharedSecret: new Uint8Array(32), ciphertext: new Uint8Array(5) }) };
     await expect(kemEncapsulate((await generateKemKeyPair()).publicKey, bozuk)).rejects.toThrow();

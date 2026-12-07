@@ -19,7 +19,7 @@ import { DsaUnavailableError } from '@/core/errors';
 import { testVerisi } from '../testVerisi';
 import { desteksizDsa, yerelDsa } from './dsaTestHelpers';
 
-// ML-DSA-65 (FIPS 204; KARMA_MUHUR.md 3.14): WebCrypto, yoksa platformun yerel kütüphanesi (iPhone'da CryptoKit). Ortak
+// ML-DSA-87 (FIPS 204; KARMA_MUHUR.md 3.14): WebCrypto, yoksa platformun yerel kütüphanesi (iPhone'da CryptoKit). Ortak
 // örnekler test-verileri/ml-dsa/'da (TEST_STRATEJISI.md 9.5): node:crypto'nun ve CryptoKit'in ürettikleri.
 
 interface Ornekler {
@@ -38,7 +38,7 @@ const ornekler = testVerisi<Ornekler>('ml-dsa/ornekler.json');
 const cryptoKit = testVerisi<CryptoKitOrnegi>('ml-dsa/cryptokit.json');
 const bayt = base64UrlToBytes;
 
-describe('ML-DSA-65 arka uçları', () => {
+describe('ML-DSA-87 arka uçları', () => {
   it('seçim: WebCrypto önce; desteklemiyorsa platformunki; ikisi de çalışmıyorsa yok', async () => {
     const yerel = yerelDsa();
     expect(await chooseDsaBackend(yerel)).toBe(webCryptoDsa);

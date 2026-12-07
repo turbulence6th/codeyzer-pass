@@ -22,10 +22,10 @@ export interface LetterFields {
   sg: number;
 }
 
-/** ML-KEM-768 şifreli metni (kem.ts › KEM_CIPHERTEXT_BYTES). */
-export const KCT_BYTES = 1088;
-/** Şifreli ML-DSA-65 imzası: 12 bayt IV, 3309 bayt imza (dsa.ts › DSA_SIGNATURE_BYTES), 16 bayt GCM etiketi. */
-export const SG_BYTES = 12 + 3309 + 16;
+/** ML-KEM-1024 şifreli metni (kem.ts › KEM_CIPHERTEXT_BYTES). */
+export const KCT_BYTES = 1568;
+/** Şifreli ML-DSA-87 imzası: 12 bayt IV, 4627 bayt imza (dsa.ts › DSA_SIGNATURE_BYTES), 16 bayt GCM etiketi. */
+export const SG_BYTES = 12 + 4627 + 16;
 
 /** Sayfada: zarfın iki alanının boyu (içerik okunmaz). */
 const FIELDS = `(e) => ({

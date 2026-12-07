@@ -12,7 +12,7 @@ export interface MlDsaPlugin {
 const MlDsa = registerPlugin<MlDsaPlugin>('MlDsa');
 
 /**
- * iPhone'un yerel ML-DSA-65'i (Apple'ın CryptoKit'i, iOS 26 ve sonrası; AGENTS.md 3.14): WebKit WebCrypto'da ML-DSA'yı
+ * iPhone'un yerel ML-DSA-87'si (Apple'ın CryptoKit'i, iOS 26 ve sonrası; AGENTS.md 3.14): WebKit WebCrypto'da ML-DSA'yı
  * desteklemezken kullanılır, desteklediği gün çekirdek WebCrypto'yu seçer ve bu sınıf kullanılmaz (dsa.ts ›
  * chooseDsaBackend). Daha eski iOS'ta eklenti "desteklenmiyor" der, deneme (dsaSupported) başarısız olur, cihaz klasik
  * imzayla sürer. Tohum (kasa anahtarından türer) kasa açıkken bellekte durur (açık kayıtlar gibi), imzalarken eklentiye

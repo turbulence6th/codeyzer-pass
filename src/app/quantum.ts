@@ -1,8 +1,8 @@
 import type { DevicePublicInfo } from '../core';
 
 /**
- * Bir cihazla kuantuma dayanıklı eşitleme (KARMA_MUHUR.md 3.14 › gösterge): karma mühür (ML-KEM-768) ve karma imza
- * (ML-DSA-65). Bilgi tek yerden gelir, ağ isteği yok: eşte cihaz listesindeki kendi duyurusundan, bu cihazda çalışma
+ * Bir cihazla kuantuma dayanıklı eşitleme (KARMA_MUHUR.md 3.14 › gösterge): karma mühür (ML-KEM-1024) ve karma imza
+ * (ML-DSA-87). Bilgi tek yerden gelir, ağ isteği yok: eşte cihaz listesindeki kendi duyurusundan, bu cihazda çalışma
  * ortamından.
  * - ready: ikisi de var; gösterilecek bir şey yok.
  * - update-app: eş ML-KEM'i duyurmuş, ML-DSA'yı duyurmamış ve ikisi onda aynı yerden gelir: iPhone'da CryptoKit (ikisi de

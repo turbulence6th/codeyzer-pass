@@ -12,7 +12,7 @@ export interface MlKemPlugin {
 const MlKem = registerPlugin<MlKemPlugin>('MlKem');
 
 /**
- * iPhone'un yerel ML-KEM-768'i (Apple'ın CryptoKit'i, iOS 26 ve sonrası; AGENTS.md 3.14): WebKit WebCrypto'da ML-KEM'i
+ * iPhone'un yerel ML-KEM-1024'ü (Apple'ın CryptoKit'i, iOS 26 ve sonrası; AGENTS.md 3.14): WebKit WebCrypto'da ML-KEM'i
  * desteklemezken kullanılır, desteklediği gün çekirdek WebCrypto'yu seçer ve bu sınıf kullanılmaz (kem.ts ›
  * chooseKemBackend). Daha eski iOS'ta eklenti "desteklenmiyor" der, deneme (kemSupported) başarısız olur, cihaz
  * bugünkü mühürle sürer. Özel anahtar içe alınınca tohum oturum boyunca bellekte durur (kasa açıkken açık kayıtlar

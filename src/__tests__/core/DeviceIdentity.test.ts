@@ -71,7 +71,7 @@ describe('DeviceIdentity - Cihaz kimliği', () => {
     );
   });
 
-  describe('ML-KEM-768 anahtarı', () => {
+  describe('ML-KEM-1024 anahtarı', () => {
     it('cihaz kimliğini değiştirmemeli; cihaz listesindeki bilgide olmalı, eşleştirmede ve zarfta giden bilgide olmamalı', async () => {
       const { identity } = await DeviceIdentity.create('iPhone', 'ios');
       const cift = await generateKemKeyPair();
@@ -102,7 +102,7 @@ describe('DeviceIdentity - Cihaz kimliği', () => {
       ]) {
         await expect(identity.withKem(cift)).rejects.toThrow(IdentityError);
       }
-      await expect(identity.decapsulate(new Uint8Array(1088))).rejects.toThrow(IdentityError);
+      await expect(identity.decapsulate(new Uint8Array(1568))).rejects.toThrow(IdentityError);
     });
 
     it('cihaz bilgisindeki ML-KEM anahtarı yanlış boyuttaysa ya da bozuksa bilgi reddedilmeli', async () => {
@@ -112,6 +112,15 @@ describe('DeviceIdentity - Cihaz kimliği', () => {
       for (const kemPublicKey of [anahtar.slice(0, -4), anahtar + 'AAAA', 'bozuk!', 42 as unknown as string]) {
         expect(await DeviceIdentity.verifyPublicInfo({ ...kemli.listedInfo, kemPublicKey })).toBe(false);
       }
+    });
+
+    it('Aralık 2026\'dan önceki boyutlar (ML-KEM-768 1184, ML-DSA-65 1952 bayt) yeni bilgide kabul edilmemeli', async () => {
+      const { identity } = await DeviceIdentity.create('A', 'macos');
+
+      expect(await DeviceIdentity.verifyPublicInfo({ ...identity.publicInfo, kemPublicKey: bytesToBase64Url(new Uint8Array(1184)) })).toBe(false);
+      expect(await DeviceIdentity.verifyPublicInfo({ ...identity.publicInfo, dsaPublicKey: bytesToBase64Url(new Uint8Array(1952)) })).toBe(false);
+      expect(await DeviceIdentity.verifyPublicInfo({ ...identity.publicInfo, kemPublicKey: bytesToBase64Url(new Uint8Array(1568)) })).toBe(true);
+      expect(await DeviceIdentity.verifyPublicInfo({ ...identity.publicInfo, dsaPublicKey: bytesToBase64Url(new Uint8Array(2592)) })).toBe(true);
     });
   });
 

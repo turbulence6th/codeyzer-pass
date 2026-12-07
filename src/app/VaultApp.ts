@@ -313,7 +313,7 @@ interface KnownDevices {
   ids: string[];
 }
 
-/** ML-KEM anahtar çifti: tohum (64 bayt) ve açık anahtar (1184 bayt), base64url. */
+/** ML-KEM anahtar çifti: tohum (64 bayt) ve açık anahtar (1568 bayt), base64url. */
 interface StoredKem {
   v: 1;
   seed: string;
@@ -341,7 +341,7 @@ const ICON_STORE = 'simgeler';
  */
 const APP_LINKS = 'android-baglantilari';
 /**
- * ML-KEM-768 anahtar çifti (karma mühür, AGENTS.md 3.14): kasa anahtarıyla şifreli, cihaza özel. Anahtar deposu
+ * ML-KEM-1024 anahtar çifti (karma mühür, AGENTS.md 3.14): kasa anahtarıyla şifreli, cihaza özel. Anahtar deposu
  * (`anahtarlar`) bunun için yeniden yazılmaz: cihaz anahtarlarını taşıyan öğeye dokunmak gereksiz risk olurdu.
  */
 const KEM_STORE = 'mlkem-anahtari';
@@ -509,11 +509,11 @@ export class VaultApp {
   /** Yedeğin tur sayısı (testte sabit); verilmezse cihazda ölçülür (calibrateBackupIterations). */
   private readonly backupIterations?: () => Promise<number>;
   /**
-   * ML-KEM-768'i çalıştıran arka uç: WebCrypto, değilse platformunki (iPhone'da CryptoKit), hiçbiri yoksa yok (3.14).
+   * ML-KEM-1024'ü çalıştıran arka uç: WebCrypto, değilse platformunki (iPhone'da CryptoKit), hiçbiri yoksa yok (3.14).
    * Her açılışta seçilir: motor desteği gelince kendiliğinden WebCrypto'ya geçilir. Testler desteklemeyen cihazı taklit eder.
    */
   private readonly kemBackend: () => Promise<KemBackend | undefined>;
-  /** ML-DSA-65'i çalıştıran arka uç (3.14): ML-KEM'inki gibi seçilir; yoksa cihaz klasik imzayla sürer. */
+  /** ML-DSA-87'yi çalıştıran arka uç (3.14): ML-KEM'inki gibi seçilir; yoksa cihaz klasik imzayla sürer. */
   private readonly dsaBackend: () => Promise<DsaBackend | undefined>;
 
   constructor(
@@ -1897,7 +1897,7 @@ export class VaultApp {
   }
 
   /**
-   * ML-KEM-768 anahtar çifti: çalışma ortamı destekliyorsa şifreli depodan okunur; yoksa ya da açılamıyorsa yenisi
+   * ML-KEM-1024 anahtar çifti: çalışma ortamı destekliyorsa şifreli depodan okunur; yoksa ya da açılamıyorsa yenisi
    * üretilip yazılır. settled: anahtarın durumu kesin (duyurulabilir). Depo okunamadıysa ya da yeni anahtar
    * yazılamadıysa bu açılışta anahtarsız sürülür ve duyuru yapılmaz: yazılmamış anahtarı duyurmak, eşlerin bir sonraki
    * açılışta açılamayacak mektuplar mühürlemesi olurdu.
@@ -1934,7 +1934,7 @@ export class VaultApp {
   }
 
   /**
-   * ML-DSA-65 anahtarı (3.14): çalışma ortamı destekliyorsa kasa anahtarından türer (deriveDsaSeed; ayrı saklanmaz, hep
+   * ML-DSA-87 anahtarı (3.14): çalışma ortamı destekliyorsa kasa anahtarından türer (deriveDsaSeed; ayrı saklanmaz, hep
    * aynı anahtar çıkar). Desteklemiyorsa ya da arka uç çalışmazsa cihaz klasik imzayla sürer.
    */
   private async withDsa(identity: DeviceIdentity, localKey: string): Promise<DeviceIdentity> {

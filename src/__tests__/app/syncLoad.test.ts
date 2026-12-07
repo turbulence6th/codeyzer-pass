@@ -61,7 +61,7 @@ afterEach(async () => {
 });
 
 /**
- * kuantum: karma mühür (ML-KEM-768) ve ML-DSA-65 imzası açık (KARMA_MUHUR.md 3.14). Varsayılan kapalı: mesaj sayıları
+ * kuantum: karma mühür (ML-KEM-1024) ve ML-DSA-87 imzası açık (KARMA_MUHUR.md 3.14). Varsayılan kapalı: mesaj sayıları
  * ikisinden bağımsızdır, boyut ölçümleri klasik zarfla; kuantuma dayanıklı zarfın boyutu ayrı senaryoda ölçülür.
  */
 function cihaz(ad: string, platform: 'macos' | 'ios', ag: NetworkHub, bulut: MemoryCloud, kuantum = false): Cihaz {
@@ -337,7 +337,7 @@ describe('eşitlemenin yükü (4 cihaz, 50 kayıt)', () => {
     expect(sonra.mektup + sonra.durum + sonra.bulutMektup, 'mektup').toBe(0);
   });
 
-  it('kuantuma dayanıklı eşitleme (ML-KEM ve ML-DSA): mesaj sayısı aynı, zarf başına yaklaşık 5,9 KB fazla', { timeout: 180_000 }, async () => {
+  it('kuantuma dayanıklı eşitleme (ML-KEM ve ML-DSA): mesaj sayısı aynı, zarf başına yaklaşık 8,3 KB fazla', { timeout: 180_000 }, async () => {
     const cihazlar = appleCihazlari(true);
     await kasa(cihazlar);
     // Herkes herkesin anahtarını bildi: zarflar karma mühürlü ve imzalı
@@ -363,10 +363,10 @@ describe('eşitlemenin yükü (4 cihaz, 50 kayıt)', () => {
     const evde = rapor('kuantuma dayanıklı, evde Mac\'te 1 değişiklik + 2 dk', cihazlar);
     expect(evde.tur, 'etkileşimli tur').toBe(0);
     expect(evde.mektup, 'mühürlenen mektup').toBe(3);
-    // Klasik zarfla en çok 8 KB. Zarf ML-KEM payıyla ~1,45, imzasıyla ~4,45 KB büyür; yerel ağda zarf posta çerçevesinin
-    // şifreli içinde bir kez daha base64'lenir: mektup başına ~7,9 KB
-    expect(evde.agKB, 'yerel ağda KB').toBeGreaterThanOrEqual(20);
-    expect(evde.agKB, 'yerel ağda KB').toBeLessThanOrEqual(8 + 3 * 8);
+    // Klasik zarfla en çok 8 KB. Zarf ML-KEM payıyla ~2,1, imzasıyla ~6,2 KB büyür; yerel ağda zarf posta çerçevesinin
+    // şifreli içinde bir kez daha base64'lenir: mektup başına ~11 KB
+    expect(evde.agKB, 'yerel ağda KB').toBeGreaterThanOrEqual(28);
+    expect(evde.agKB, 'yerel ağda KB').toBeLessThanOrEqual(8 + 3 * 11);
 
     // Evden uzakta (yalnız iCloud): güncelleme ve kısa durum mektupları imzalı
     for (const c of cihazlar) await c.app.updateSettings({ autoSync: false });
@@ -380,7 +380,7 @@ describe('eşitlemenin yükü (4 cihaz, 50 kayıt)', () => {
     const uzakta = rapor('kuantuma dayanıklı, evden uzakta: Mac\'te 1 değişiklik + 2 dk', cihazlar);
     expect(uzakta.mektup, 'güncelleme mektubu').toBe(3);
     expect(uzakta.bulutMektup, 'buluta bırakılan').toBeLessThanOrEqual(6);
-    // Klasik zarfla en çok 10 KB; buluta bırakılan her mektup ~5,9 KB büyür
-    expect(uzakta.bulutKB, 'bulut KB').toBeLessThanOrEqual(10 + 6 * 6);
+    // Klasik zarfla en çok 10 KB; buluta bırakılan her mektup ~8,3 KB büyür
+    expect(uzakta.bulutKB, 'bulut KB').toBeLessThanOrEqual(10 + 6 * 9);
   });
 });

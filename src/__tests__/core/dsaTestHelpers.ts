@@ -1,6 +1,6 @@
 import { type DsaBackend, webCryptoDsa } from '../../core/crypto/dsa';
 
-/** Platformun yerel ML-DSA-65'inin (iPhone'da CryptoKit) taklidi: WebCrypto'ya devreder, hangi arka ucun çalıştığı görünsün diye sayar. */
+/** Platformun yerel ML-DSA-87'sinin (iPhone'da CryptoKit) taklidi: WebCrypto'ya devreder, hangi arka ucun çalıştığı görünsün diye sayar. */
 export function yerelDsa(): DsaBackend & { sayac: { acik: number; imza: number; dogrulama: number } } {
   const sayac = { acik: 0, imza: 0, dogrulama: 0 };
   return {

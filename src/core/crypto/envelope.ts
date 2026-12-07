@@ -43,7 +43,7 @@ interface Seal {
 }
 
 /**
- * Karma mühürün ML-KEM payı. Şifreli metin (1088 bayt) ve alıcının ML-KEM açık anahtarı (1184 bayt) bağlamaya
+ * Karma mühürün ML-KEM payı. Şifreli metin (1568 bayt) ve alıcının ML-KEM açık anahtarı (1568 bayt) bağlamaya
  * SHA-256 özetleriyle girer: HKDF'nin bağlam (info) alanı bazı gerçeklemelerde sınırlıdır (Node'da 1024 bayt).
  */
 interface HybridPart {
@@ -63,12 +63,12 @@ interface HybridPart {
  * Sınır: alıcının özel anahtarı ele geçirilirse eski mesajlar açılabilir ve alıcıya başkası adına mesaj
  * gönderilebilir; bu durumda alıcı cihaz zaten ele geçmiş demektir.
  *
- * Karma mühür (AGENTS.md 3.14): alıcı ML-KEM-768 anahtarını duyurduysa ve gönderen de ML-KEM kullanabiliyorsa
+ * Karma mühür (AGENTS.md 3.14): alıcı ML-KEM-1024 anahtarını duyurduysa ve gönderen de ML-KEM kullanabiliyorsa
  * (çalışma ortamı destekliyorsa kendi anahtarı vardır) ayrıca kss = ML-KEM.Encaps(alıcı); kss hem gönderen bilgisinin
  * hem içeriğin anahtarına katılır. Bağlama iki şifreli metin (epk, kct) ve alıcının iki açık anahtarı girer: bugün
  * kopyalanan mektup, ileride ECDH kuantum bilgisayarla kırılsa da ML-KEM kırılmadıkça açılmaz.
  *
- * Gönderenin kuantuma dayanıklı doğrulaması (3.14): gönderenin ML-DSA-65 anahtarı varsa zarf ayrıca onun imzasını taşır
+ * Gönderenin kuantuma dayanıklı doğrulaması (3.14): gönderenin ML-DSA-87 anahtarı varsa zarf ayrıca onun imzasını taşır
  * (sg, içeriğin anahtarıyla şifreli: imza göndereni ele vermesin). İmzalanan metin zarfın açık parçalarını (epk, kct), iki
  * cihazı, alıcının anahtarlarını ve içeriğin SHA-256'sını bağlar (signedTranscript): imza başka zarfa, alıcıya ya da
  * içeriğe taşınamaz. Göndericinin ML-DSA anahtarını bilen ve ML-DSA'yı doğrulayabilen alıcı imzasız ya da geçersiz imzalı

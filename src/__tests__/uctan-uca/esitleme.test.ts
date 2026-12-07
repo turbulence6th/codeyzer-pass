@@ -153,7 +153,7 @@ describe.skipIf(JOINERS.length === 0)(`Cihazlar arası eşitleme (mac + ${JOINER
   }, STEP_TIMEOUT);
 
   /**
-   * Kuantuma karşı (KARMA_MUHUR.md 3.14): Mac ile iPhone arasında her mektup karma mühürlü (kct, 1088 bayt) ve ML-DSA imzalı
+   * Kuantuma karşı (KARMA_MUHUR.md 3.14): Mac ile iPhone arasında her mektup karma mühürlü (kct, 1568 bayt) ve ML-DSA imzalı
    * (sg, şifreli imza 3337 bayt), iki yönde: katılmanın ilk turu (iPhone'un ağ alışverişleri: selam ve istekten sonrası) ve
    * sonraki eşitleme (iki tarafın mühürlediği, alıcısı diğeri olan mektup ve tur zarfları). Yalnız alanların boyu okunur.
    */
