@@ -378,6 +378,53 @@ GOOD TO KNOW
 • What it protects against, and what it doesn’t: pass.codeyzer.com/en/security/
 ```
 
+### 5.4. LinkedIn gönderisi
+Kişisel profilden, duyuru günü (yayın sırası 7, `dokumanlar/BEKLEYEN_ISLER.md`: mağaza onaylarından ve ML-KEM-1024 ile ML-DSA-87'li sürüm yayımlandıktan sonra). 7 Aralık 2026'da kullanıcıyla yazıldı. Örnek, iyi etkileşim alan Codeyzer Screen gönderisi (`codeyzer-screen` › `docs/release/launch-post.md` §1): kişisel bir hikâyeyle açılır, ilk iki satırda merak uyandırır, sade kapanır.
+- Dışarıya ilk sürüm budur: eski sürümleri yalnız geliştirici kullandı (kullanıcı, 7 Aralık 2026: "eski sürümleri sadece ben kullanıyordum, v4 ile birlikte açıyoruz gibi olacak dışarıya"). Gönderi kapatılan bir hizmet ya da önceden herkese açık bir ürün ima etmez.
+- Son paragraflar yumuşak (kullanıcı, 7 Aralık 2026: ilk taslağın sonu "fazla açık sözlü"): sınırlar güvenlik sayfasına bağlanır, bir örnek ve yapılacak bir şey verilir (yedek). "Kasayı da açar", "geri getiremem" gibi sert cümleler ve emir kipi yok; "bizden çalınamaz" yerine "sende dursun".
+- Kuantum paragrafı kararın gerekçesine dayanır (`dokumanlar/BEKLEYEN_ISLER.md` › Kuantum): yeni algoritma kafes problemlerinin bazı türleri için, ML-KEM ve ML-DSA pratikte etkilenmez, CIRG destekleyebilen herkese en yüksek seviyeyi önerir. Başka ürünün sızıntısı malzeme yapılmaz (4.1).
+- "Erken erişim" duyuruda söylenir (yayın sırası 7).
+- Yayın: çarşamba sabah 08.30 civarı; ilk 60–90 dakika yorumlara hızlı cevap, paylaşınca 5–10 ilgili kişiye özelden. Bağlantılar gövdede değil ilk yorumda (LinkedIn gövdedeki bağlantıyı geri plana atar); ilk yorum hemen yazılıp sabitlenir. Görsel önerisi: 10–15 saniyelik dikey video, telefon bilgisayarın gösterdiği QR'ı okutur, iki ekranda aynı 6 haneli güvenlik kodu çıkar (deneme kasasıyla çekilir, gerçek kasayla değil).
+
+```text
+Kendi parola yöneticimi yazdım ve uzun süre yalnızca ben kullandım.
+Herkese açmadan önce ondan bir şeyi tamamen sildim: sunucusunu.
+
+Eski sürümleri bildiğimiz parola yöneticileri gibiydi: bir ana parola ve kasayı tutan bir sunucu. Tek kullanıcısı ben olduğum sürece bu bir sorun değildi.
+
+Herkese açınca iş değişecekti. Kasalar ne kadar iyi şifrelenirse şifrelensin, tek bir yerde toplanıyorsa o yer bir hedeftir. O yerin bekçisi olmak yerine o yerin hiç olmamasını seçtim.
+
+Bu yüzden uygulamayı sunucusuz olarak baştan yazdım.
+Kasan yalnızca kendi cihazlarında duruyor; her cihaz onu kendi anahtarıyla şifreliyor. Ana parola da yok: kasayı Face ID, parmak izi, Windows Hello ya da cihazının parolası açıyor.
+
+En çok uğraştığım soru şuydu: sunucu yoksa telefonla bilgisayar nasıl eşitlenecek?
+Aynı Wi-Fi’dayken cihazlar birbiriyle doğrudan konuşuyor. Evden uzaktayken değişiklik senin kendi iCloud’una ya da Google Drive’ına, yalnızca alıcı cihazın açabileceği mühürlü bir mektup olarak bırakılıyor ve alınınca siliniyor. Apple da Google da ben de içini göremeyiz.
+Kasana yeni bir cihazı da yalnızca sen ekleyebiliyorsun: QR kodunu okutup iki ekranda aynı güvenlik kodunu görünce.
+
+Geçenlerde, kuantuma dayanıklı şifrelemenin dayandığı matematik problemlerinin bazı türleri için kuantum bilgisayarda çalışan yeni bir algoritma yayımlandı. Codeyzer Pass’te güncel cihazlar arasındaki eşitleme, klasik şifrelemenin yanında kuantuma dayanıklı algoritmalarla da korunuyor. Kullandığım standartlar bu çalışmadan pratikte etkilenmiyor; yine de uzmanların önerisine uyup yayından önce seviyeyi NIST’in tanımladığı en yükseğe çıkardım (ML-KEM-1024 ve ML-DSA-87).
+
+Her aracın bir sınırı var; Codeyzer Pass’inkileri saklamadım, güvenlik sayfasında tek tek yazdım. Örneğin kasa yalnızca senin cihazlarında durduğu için ara sıra şifreli bir yedek almak iyi bir alışkanlık.
+Kaynak kodu da açık: nasıl çalıştığını merak eden herkes kendi gözüyle bakabilir. Uygulamada hesap, analitik ya da reklam yok.
+
+Parolaların bende değil, sende dursun diye yazdım.
+
+Bugün Codeyzer Pass’i herkese açıyorum. iPhone, iPad, Android, Mac, Windows, Linux ve Chrome için erken erişimde; bağlantılar ilk yorumda. Deneyip ne düşündüğünü yazarsan çok sevinirim.
+
+Sen parolalarını nasıl saklıyorsun? Merak ediyorum.
+
+#siberguvenlik #gizlilik #indiedev #buildinpublic
+```
+
+İlk yorum:
+
+```text
+Bağlantılar:
+• İndir: pass.codeyzer.com/tr/
+• Neye karşı korur, neye karşı korumaz: pass.codeyzer.com/tr/guvenlik/
+• Kaynak kodu: github.com/turbulence6th/codeyzer-pass
+Erken erişimde olduğu için takıldığın her yeri bana yazarsan çok sevinirim; hepsini tek tek okuyorum.
+```
+
 ## 6. Karar bekleyenler
 1. **Güven vaadi:** bölüm 2.1'deki cümle mi, kısa seçenek mi; sitenin ana başlığına girecek mi (bugün "Parolaların sadece senin cihazlarında.").
 2. **Mağaza önerileri** (bölüm 5.3): tanıtım metni, kısa açıklama ve "Bilmen gerekenler" bölümü kullanıcının onayıyla `magaza/*.md`'ye girer; güvenlik sayfasının adresi site yayına girdikten sonra.
