@@ -4,6 +4,7 @@ import { DeviceIdentity } from '@/core/crypto/DeviceIdentity';
 import { LocalCipher } from '@/core/crypto/LocalCipher';
 import { openEnvelope, sealEnvelope } from '@/core/crypto/envelope';
 import { generateKemKeyPair } from '@/core/crypto/kem';
+import { ML_DSA_87, ML_KEM_1024, entryOf } from '@/core/crypto/algorithms';
 import { randomBytes } from '@/core/crypto/primitives';
 import { bytesToBase64Url, bytesToUtf8, utf8ToBytes } from '@/core/encoding';
 import { SyncEngine, type EngineChange } from '@/core/sync/SyncEngine';
@@ -653,8 +654,8 @@ describe('SyncEngine - Sunucusuz eşitleme motoru', () => {
       await eslestir(mac, iphone);
       await eslestir(mac, tablet);
       // Mac'in ve tabletin çalışma ortamı ML-KEM'i destekliyor, iPhone'unki henüz desteklemiyor
-      await mac.engine.announce(await mac.identity.withKem(await generateKemKeyPair()));
-      await tablet.engine.announce(await tablet.identity.withKem(await generateKemKeyPair()));
+      await mac.engine.announce(await mac.identity.withKem(ML_KEM_1024.id, await generateKemKeyPair(ML_KEM_1024)));
+      await tablet.engine.announce(await tablet.identity.withKem(ML_KEM_1024.id, await generateKemKeyPair(ML_KEM_1024)));
 
       await mac.engine.save(parolaKaydi('GitHub'));
       await senkronize(mac, tablet);
@@ -665,18 +666,18 @@ describe('SyncEngine - Sunucusuz eşitleme motoru', () => {
       for (const cihaz of [mac, iphone, tablet]) {
         expect((await ozet(cihaz)).map((k) => k.servis).sort()).toEqual(['GitHub', 'Gmail']);
       }
-      expect(iphone.engine.registry.getDevice(tablet.identity.deviceId)?.kemPublicKey).toBeDefined();
-      expect((await mac.engine.startSync(tablet.identity.deviceId)).kct).toBeDefined();
-      expect((await tablet.engine.startSync(mac.identity.deviceId)).kct).toBeDefined();
-      expect((await mac.engine.startSync(iphone.identity.deviceId)).kct).toBeUndefined();
-      expect((await iphone.engine.startSync(mac.identity.deviceId)).kct).toBeUndefined();
+      expect(entryOf(iphone.engine.registry.getDevice(tablet.identity.deviceId)?.algKeys, ML_KEM_1024.id)).toBeDefined();
+      expect((await mac.engine.startSync(tablet.identity.deviceId)).kem?.map((kem) => kem.alg)).toEqual([ML_KEM_1024.id]);
+      expect((await tablet.engine.startSync(mac.identity.deviceId)).kem?.map((kem) => kem.alg)).toEqual([ML_KEM_1024.id]);
+      expect((await mac.engine.startSync(iphone.identity.deviceId)).kem).toBeUndefined();
+      expect((await iphone.engine.startSync(mac.identity.deviceId)).kem).toBeUndefined();
     });
   });
 
   describe('ML-DSA-87: kuantuma dayanıklı imza (3.14)', () => {
     /** Çalışma ortamı ML-DSA'yı destekliyor: cihaz anahtarını duyurur (kimliği aynı kalır). */
     const gecir = async (cihaz: Awaited<ReturnType<typeof cihazOlustur>>) => {
-      const kimlik = await cihaz.identity.withDsa(randomBytes(32));
+      const kimlik = await cihaz.identity.withSignature(ML_DSA_87.id, randomBytes(32));
       await cihaz.engine.announce(kimlik);
       return kimlik;
     };
@@ -697,10 +698,10 @@ describe('SyncEngine - Sunucusuz eşitleme motoru', () => {
 
       expect(macPq.deviceId).toBe(mac.identity.deviceId);
       expect(iphone.engine.registry.trustedDevices().map((cihaz) => cihaz.deviceId)).toEqual(onceki);
-      expect(iphone.engine.registry.getDevice(mac.engine.deviceId)?.dsaPublicKey).toBe(macPq.dsaPublicKey);
-      expect(mac.engine.registry.getDevice(iphone.engine.deviceId)?.dsaPublicKey).toBe(iphonePq.dsaPublicKey);
+      expect(entryOf(iphone.engine.registry.getDevice(mac.engine.deviceId)?.algKeys, ML_DSA_87.id)?.key).toBe(macPq.publicKeyOf(ML_DSA_87.id));
+      expect(entryOf(mac.engine.registry.getDevice(iphone.engine.deviceId)?.algKeys, ML_DSA_87.id)?.key).toBe(iphonePq.publicKeyOf(ML_DSA_87.id));
       const duyuru = mac.engine.registry.getOps().find((op) => op.actor.deviceId === mac.engine.deviceId && op.targetId === mac.engine.deviceId);
-      expect(duyuru?.target?.dsaPriorOps).toHaveLength(1);
+      expect(duyuru?.target?.priorOps).toEqual([{ alg: ML_DSA_87.id, ops: [expect.any(String)] }]);
       expect((await mac.engine.sealUpdate(iphone.engine.deviceId, [], [])).sg).toBeDefined();
       expect((await mac.engine.startSync(iphone.engine.deviceId)).sg).toBeDefined();
       expect((await ozet(iphone)).map((k) => k.servis)).toEqual(['GitHub']);
@@ -727,7 +728,7 @@ describe('SyncEngine - Sunucusuz eşitleme motoru', () => {
         HybridLogicalClock.format({ wallMs: BASLANGIC_MS + 1, counter: 0, nodeId: mac.engine.deviceId })
       );
       const iphoneBilgisi = iphone.engine.registry.getDevice(iphone.engine.deviceId)!;
-      const sahteMac = await mac.identity.withDsa(randomBytes(32));
+      const sahteMac = await mac.identity.withSignature(ML_DSA_87.id, randomBytes(32));
       for (const zarf of [
         await sealEnvelope(mac.identity, iphoneBilgisi, guncelleme([], [uydurma])),
         await sealEnvelope(sahteMac, iphoneBilgisi, guncelleme([], [uydurma])),
@@ -786,7 +787,7 @@ describe('SyncEngine - Sunucusuz eşitleme motoru', () => {
       }
       // Mac'in iPad'i eklemesi tabletten (imzayı bilmeyen cihazdan) geçti: iPhone ML-DSA imzasını doğruladı
       expect(iphone.engine.registry.isTrusted(yeni.engine.deviceId)).toBe(true);
-      expect(iphone.engine.registry.getDevice(tablet.engine.deviceId)?.dsaPublicKey).toBeUndefined();
+      expect(iphone.engine.registry.getDevice(tablet.engine.deviceId)?.algKeys).toBeUndefined();
       expect((await tablet.engine.sealUpdate(iphone.engine.deviceId, [], [])).sg).toBeUndefined();
     });
 

@@ -70,8 +70,8 @@ export class UntrustedDeviceError extends CoreError {}
 export class SyncProtocolError extends CoreError {}
 
 /**
- * ML-DSA imzası doğrulanamadı çünkü doğrulayıcı çalışmadı (iPhone'da köprünün hatası gibi; KARMA_MUHUR.md 3.14): imzanın
- * geçersiz olduğu anlamına gelmez. Birleştirme ya da açılış iptal edilir, hiçbir şey silinmez; sonra yeniden denenir.
+ * Kuantuma dayanıklı bir imza (bugün ML-DSA-87) doğrulanamadı çünkü doğrulayıcı çalışmadı (iPhone'da köprünün hatası gibi;
+ * KARMA_MUHUR.md 3.14): imzanın geçersiz olduğu anlamına gelmez. Birleştirme ya da açılış iptal edilir, hiçbir şey silinmez; sonra yeniden denenir.
  */
 const DSA_UNAVAILABLE: MsgId = 'İmzalar şu an doğrulanamadı. Biraz sonra yeniden dene.';
 

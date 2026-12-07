@@ -20,16 +20,18 @@ export type { StoredBlob } from './crypto/LocalCipher';
 export { openEnvelope, sealEnvelope } from './crypto/envelope';
 export { openBox, sealBox } from './crypto/sealedBox';
 export type { BoxRecipient, SealedBox } from './crypto/sealedBox';
+export { ALGORITHMS, ML_DSA_87, ML_KEM_1024, kemSpecs, signatureSpecs, specOf } from './crypto/algorithms';
+export type { AlgorithmSpec, AlgorithmTable, KemSpec, SignatureSpec } from './crypto/algorithms';
 export { chooseKemBackend, generateKemKeyPair, kemSupported, webCryptoKem } from './crypto/kem';
-export type { KemBackend, KemKeyPair } from './crypto/kem';
-export { chooseDsaBackend, deriveDsaSeed, dsaSupported, webCryptoDsa } from './crypto/dsa';
-export type { DsaBackend, DsaPrivateKey } from './crypto/dsa';
+export type { KemBackend, KemBackendSource, KemKeyPair } from './crypto/kem';
+export { chooseDsaBackend, deriveSignatureSeed, dsaSupported, webCryptoDsa } from './crypto/dsa';
+export type { DsaBackend, DsaBackendSource, DsaPrivateKey } from './crypto/dsa';
 export { isSealedEnvelope } from './sync/validation';
 export type { OpenedEnvelope, SenderAuthorizer } from './crypto/envelope';
 export { isNewer, mergeInto, selectNewer } from './sync/merge';
 export type { Versioned } from './sync/merge';
 export { DeviceRegistry } from './sync/DeviceRegistry';
-export type { DsaVerifier, Introduction, KeyConflict, MergeResult, RegistryOptions, RegistryView } from './sync/DeviceRegistry';
+export type { SignatureVerifier, Introduction, KeyConflict, MergeResult, RegistryOptions, RegistryView } from './sync/DeviceRegistry';
 export { SyncEngine } from './sync/SyncEngine';
 export type { EngineChange, LetterStatus, RecordSummarizer, RecordWrite, SyncEngineOptions } from './sync/SyncEngine';
 export { DISCOVERY_EPOCH_MS, DISCOVERY_SERVICE_TYPE, PeerDiscovery, deriveDiscoveryKey } from './discovery';
@@ -59,9 +61,13 @@ export type { PairingHello, PairingInvitation, PairingOptions, PairingParty, Pai
 export { MemoryRecordStore, MemoryRegistryStore } from './memoryStores';
 export type { RecordStore, RegistryStore } from './ports';
 export type {
+  AlgKey,
+  AlgSignature,
   DevicePlatform,
   DevicePublicInfo,
   ExportedDeviceIdentity,
+  KemCiphertext,
+  PriorOps,
   RecordPayload,
   RegistryOp,
   RegistryOpKind,

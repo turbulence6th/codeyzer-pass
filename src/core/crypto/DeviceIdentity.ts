@@ -13,7 +13,16 @@ import {
   verify,
 } from './primitives';
 import {
-  KEM_PUBLIC_KEY_BYTES,
+  ALGORITHMS,
+  AlgorithmTable,
+  KemSpec,
+  SignatureSpec,
+  byAlg,
+  isPriorOpsList,
+  specOf,
+  validAlgKeys,
+} from './algorithms';
+import {
   KemBackend,
   KemEncapsulation,
   KemKeyPair,
@@ -24,98 +33,110 @@ import {
   kemPairMatches,
   webCryptoKem,
 } from './kem';
-import {
-  DSA_PUBLIC_KEY_BYTES,
-  DsaBackend,
-  DsaPrivateKey,
-  dsaPublicKey,
-  dsaSign,
-  dsaVerify,
-  importDsaPrivateKey,
-  webCryptoDsa,
-} from './dsa';
+import { DsaBackend, DsaPrivateKey, dsaPublicKey, dsaSign, dsaVerify, importDsaPrivateKey, webCryptoDsa } from './dsa';
 import { base64UrlToBytes, bytesToBase64Url, canonicalJson, concatBytes, utf8ToBytes } from '../encoding';
 import { IdentityError } from '../errors';
-import type { DevicePlatform, DevicePublicInfo, ExportedDeviceIdentity } from '../types';
+import type { AlgKey, DevicePlatform, DevicePublicInfo, ExportedDeviceIdentity } from '../types';
 
 const DEVICE_ID_BYTES = 16;
 const PUBLIC_KEY_BYTES = 65;
 const PLATFORMS: readonly DevicePlatform[] = ['android', 'ios', 'macos', 'windows', 'linux'];
 const SELF_CHECK_MESSAGE = utf8ToBytes('codeyzer-identity-self-check-v1');
-/** Duyurudaki önceki işlem özeti: SHA-256, base64url (43 karakter). Liste için üst sınır. */
-const PRIOR_OP_PATTERN = /^[A-Za-z0-9_-]{43}$/;
-const MAX_PRIOR_OPS = 4096;
 /** Kuantuma dayanıklı açık anahtarların özetinin bağlamı (eşleştirme QR'ı, güvenlik kodu; AGENTS.md 3.14). */
-const QUANTUM_KEYS_CONTEXT = 'codeyzer-kuantum-anahtarlari-v1';
+const KEYS_DIGEST_CONTEXT = 'codeyzer-algoritma-anahtarlari-v1';
 
 interface KemPart {
+  spec: KemSpec;
   privateKey: KemPrivateKey;
   publicKey: string;
   backend: KemBackend;
 }
 
-interface DsaPart {
+interface SignaturePart {
+  spec: SignatureSpec;
   privateKey: DsaPrivateKey;
   publicKey: string;
   backend: DsaBackend;
+}
+
+/** Kimliğin kuantuma dayanıklı parçaları, algoritma adıyla. */
+interface Parts {
+  kems: ReadonlyMap<string, KemPart>;
+  signers: ReadonlyMap<string, SignaturePart>;
 }
 
 /**
  * Cihazın kalıcı kimliği: anahtar anlaşması (ECDH P-256) ve imza (ECDSA P-256) anahtar çiftleri.
  * Özel anahtarlar bellekte dışa aktarılamaz tutulur. create() kalıcı saklama için dışa aktarılmış hali
  * bir kez döndürür; platform katmanı bunu işletim sistemi anahtar deposuyla sararak saklar.
- * Çalışma ortamı destekliyorsa bir de ML-KEM-1024 anahtar çifti taşır (withKem, AGENTS.md 3.14): cihaz kimliğine
- * katılmaz (kimlik değişseydi eşleşmeler bozulurdu), cihaz listesinde duyurulur (listedInfo). Anahtarı çalıştıran arka
- * uç (WebCrypto ya da platformunki) da kimlikle taşınır: bu cihazın mühürlerindeki kapsülleme de onunla yapılır.
- * ML-DSA-87 anahtarı da öyle (withDsa): kimliğe katılmaz, duyurulur; varsa cihazın her cihaz listesi işlemi ve zarfı onunla
- * da imzalanır. ML-DSA anahtarı olan kimlik başkalarının ML-DSA imzalarını da doğrular (canVerifyDsa): çalışma ortamı
- * desteklemiyorsa ikisi de yoktur, cihaz klasik imzayla sürer.
+ *
+ * Kuantuma dayanıklı anahtarlar algoritma başınadır (AGENTS.md 3.14 › Algoritma çevikliği): çalışma ortamının çalıştırdığı
+ * her KEM algoritması için bir anahtar çifti (withKem) ve her imza algoritması için bir anahtar (withSignature). Cihaz
+ * kimliğine katılmazlar (kimlik değişseydi eşleşmeler bozulurdu), cihaz listesinde duyurulurlar (listedInfo, algKeys).
+ * Anahtarı çalıştıran arka uç (WebCrypto ya da platformunki) da kimlikle taşınır: bu cihazın kapsüllemesi, imzası ve başka
+ * cihazların imzalarının doğrulanması onunla yapılır. Bir imza algoritmasının anahtarı olan kimlik o algoritmanın imzalarını
+ * doğrular (canVerify); olmayan doğrulamaz. Kimlik bildiği algoritmaların tablosunu da taşır (algorithms): cihaz bilgisinin
+ * doğrulanması, cihaz listesi ve zarf bilinen algoritmayı ve boyutlarını ondan sorar.
  */
 export class DeviceIdentity {
+  /** Bu cihazın kuantuma dayanıklı açık anahtarları, algoritma adına göre sıralı; hiç yoksa yok. */
+  readonly algKeys?: AlgKey[];
+
   private constructor(
     readonly publicInfo: DevicePublicInfo,
     private readonly ecdhPrivateKey: CryptoKey,
     private readonly signingPrivateKey: CryptoKey,
-    private readonly kem?: KemPart,
-    private readonly dsa?: DsaPart,
+    /** Bu cihazın (bu sürümün) bildiği algoritmalar. */
+    readonly algorithms: AlgorithmTable,
+    private readonly parts: Parts = { kems: new Map(), signers: new Map() },
     /**
-     * ML-KEM ve ML-DSA açık anahtarlarının özeti (quantumKeysDigest; 32 bayt): eşleştirme QR'ı bunu taşır. Anahtar
-     * eklenirken hesaplanır ki QR'ın içeriği eşzamanlı üretilebilsin. Anahtarı yoksa yok.
+     * Açık anahtarların özeti (keysDigest; 32 bayt): eşleştirme QR'ı bunu taşır. Anahtar eklenirken hesaplanır ki QR'ın
+     * içeriği eşzamanlı üretilebilsin. Anahtarı yoksa yok.
      */
-    readonly quantumKeyDigest?: Uint8Array
-  ) {}
+    readonly keyDigest?: Uint8Array
+  ) {
+    const keys = [...parts.kems.values(), ...parts.signers.values()].map(({ spec, publicKey }) => ({ alg: spec.id, key: publicKey }));
+    if (keys.length > 0) this.algKeys = keys.sort(byAlg);
+  }
 
   get deviceId(): string {
     return this.publicInfo.deviceId;
   }
 
-  /** ML-KEM-1024 açık anahtarı (base64url); çalışma ortamı desteklemiyorsa yok. */
-  get kemPublicKey(): string | undefined {
-    return this.kem?.publicKey;
+  /** Bu cihazın KEM algoritmaları (anahtarı olanlar), adına göre sıralı. */
+  get kemAlgorithms(): string[] {
+    return Array.from(this.parts.kems.keys()).sort();
   }
 
-  /** ML-DSA-87 açık anahtarı (base64url); çalışma ortamı desteklemiyorsa yok. */
-  get dsaPublicKey(): string | undefined {
-    return this.dsa?.publicKey;
+  /** Bu cihazın imza algoritmaları (anahtarı olanlar; doğrulayabildikleri), adına göre sıralı. */
+  get signatureAlgorithms(): string[] {
+    return Array.from(this.parts.signers.keys()).sort();
   }
 
-  /** Bu cihaz ML-DSA imzalarını doğrulayabilir mi (çalışma ortamı destekliyor; kendi anahtarı da vardır). */
-  get canVerifyDsa(): boolean {
-    return this.dsa !== undefined;
+  /** Bu cihazın imza algoritmalarındaki açık anahtarları, adına göre sıralı. */
+  get signatureKeys(): AlgKey[] {
+    return (this.algKeys ?? []).filter((entry) => this.parts.signers.has(entry.alg));
   }
 
-  /** Cihaz listesinde duyurulan bilgi: açık bilgi ve varsa ML-KEM ve ML-DSA açık anahtarları. */
+  /** Bu cihazın bir algoritmadaki açık anahtarı (base64url); yoksa yok. */
+  publicKeyOf(alg: string): string | undefined {
+    return (this.parts.kems.get(alg) ?? this.parts.signers.get(alg))?.publicKey;
+  }
+
+  /** Bu cihaz bu algoritmanın imzalarını doğrulayabilir mi (çalışma ortamı destekliyor; kendi anahtarı da vardır). */
+  canVerify(alg: string): boolean {
+    return this.parts.signers.has(alg);
+  }
+
+  /** Cihaz listesinde duyurulan bilgi: açık bilgi ve varsa kuantuma dayanıklı açık anahtarlar. */
   get listedInfo(): DevicePublicInfo {
-    return {
-      ...this.publicInfo,
-      ...(this.kem && { kemPublicKey: this.kem.publicKey }),
-      ...(this.dsa && { dsaPublicKey: this.dsa.publicKey }),
-    };
+    return this.algKeys ? { ...this.publicInfo, algKeys: this.algKeys } : this.publicInfo;
   }
 
   static async create(
     name: string,
-    platform: DevicePlatform
+    platform: DevicePlatform,
+    algorithms: AlgorithmTable = ALGORITHMS
   ): Promise<{ identity: DeviceIdentity; exported: ExportedDeviceIdentity }> {
     const ecdh = await generateEcdhKeyPair();
     const signing = await generateEcdsaKeyPair();
@@ -128,11 +149,11 @@ export class DeviceIdentity {
       signingPublicKey: bytesToBase64Url(await exportPublicKey(signing.publicKey)),
       signingPrivateKey: await exportPrivateKeyJwk(signing.privateKey),
     };
-    return { identity: await DeviceIdentity.restore(exported), exported };
+    return { identity: await DeviceIdentity.restore(exported, algorithms), exported };
   }
 
   /** Dışa aktarılmış kimliği geri yükler; özel ve açık anahtarların uyuştuğunu doğrular. */
-  static async restore(exported: ExportedDeviceIdentity): Promise<DeviceIdentity> {
+  static async restore(exported: ExportedDeviceIdentity, algorithms: AlgorithmTable = ALGORITHMS): Promise<DeviceIdentity> {
     let identity: DeviceIdentity;
     try {
       const publicInfo: DevicePublicInfo = {
@@ -148,12 +169,13 @@ export class DeviceIdentity {
       identity = new DeviceIdentity(
         publicInfo,
         await importEcdhPrivateKeyJwk(exported.ecdhPrivateKey),
-        await importEcdsaPrivateKeyJwk(exported.signingPrivateKey)
+        await importEcdsaPrivateKeyJwk(exported.signingPrivateKey),
+        algorithms
       );
     } catch {
       throw new IdentityError('Cihaz kimliği geri yüklenemedi.');
     }
-    if (!(await DeviceIdentity.verifyPublicInfo(identity.publicInfo)) || !(await identity.keysMatch())) {
+    if (!(await DeviceIdentity.verifyPublicInfo(identity.publicInfo, algorithms)) || !(await identity.keysMatch())) {
       throw new IdentityError('Cihaz kimliğinin özel ve açık anahtarları uyuşmuyor.');
     }
     return identity;
@@ -165,68 +187,81 @@ export class DeviceIdentity {
       { ...this.publicInfo, name },
       this.ecdhPrivateKey,
       this.signingPrivateKey,
-      this.kem,
-      this.dsa,
-      this.quantumKeyDigest
+      this.algorithms,
+      this.parts,
+      this.keyDigest
     );
   }
 
-  /** Aynı kimlik, ML-KEM-1024 anahtar çiftiyle; çiftin uyuştuğu bir kapsülleme ile doğrulanır. */
-  async withKem(pair: KemKeyPair, backend: KemBackend = webCryptoKem): Promise<DeviceIdentity> {
+  /**
+   * Aynı kimlik, bir KEM algoritmasının anahtar çiftiyle (o algoritmada varsa eskisinin yerine); çiftin uyuştuğu bir
+   * kapsüllemeyle doğrulanır.
+   */
+  async withKem(alg: string, pair: KemKeyPair, backend: KemBackend = webCryptoKem(alg)): Promise<DeviceIdentity> {
+    const spec = specOf(this.algorithms, alg);
+    if (spec?.kind !== 'kem') throw new IdentityError(`${alg} bu cihazın bildiği bir KEM algoritması değil.`);
     let privateKey: KemPrivateKey;
     try {
-      privateKey = await importKemPrivateKey(pair, backend);
-      if (!(await kemPairMatches(privateKey, pair.publicKey, backend))) throw new Error('Uyuşmuyor.');
+      privateKey = await importKemPrivateKey(spec, pair, backend);
+      if (!(await kemPairMatches(spec, privateKey, pair.publicKey, backend))) throw new Error('Uyuşmuyor.');
     } catch {
-      throw new IdentityError('ML-KEM anahtar çifti geçersiz ya da uyuşmuyor.');
+      throw new IdentityError(`${alg} anahtar çifti geçersiz ya da uyuşmuyor.`);
     }
-    const kem: KemPart = { privateKey, publicKey: bytesToBase64Url(pair.publicKey), backend };
-    const digest = await DeviceIdentity.quantumKeysDigest(kem.publicKey, this.dsa?.publicKey);
-    return new DeviceIdentity(this.publicInfo, this.ecdhPrivateKey, this.signingPrivateKey, kem, this.dsa, digest);
+    const kems = new Map(this.parts.kems).set(alg, { spec, privateKey, publicKey: bytesToBase64Url(pair.publicKey), backend });
+    return this.withParts({ kems, signers: this.parts.signers });
   }
 
   /**
-   * Aynı kimlik, ML-DSA-87 anahtarıyla (32 baytlık tohumdan; VaultApp kasa anahtarından türetir, deriveDsaSeed). Açık
-   * anahtar tohumdan çıkar; bir imza atılıp doğrulanarak çalıştığı denenir. Cihaz kimliği değişmez.
+   * Aynı kimlik, bir imza algoritmasının anahtarıyla (tohumdan; VaultApp kasa anahtarından türetir, deriveSignatureSeed).
+   * Açık anahtar tohumdan çıkar; bir imza atılıp doğrulanarak çalıştığı denenir. Cihaz kimliği değişmez.
    */
-  async withDsa(seed: Uint8Array, backend: DsaBackend = webCryptoDsa): Promise<DeviceIdentity> {
-    let dsa: DsaPart;
+  async withSignature(alg: string, seed: Uint8Array, backend: DsaBackend = webCryptoDsa(alg)): Promise<DeviceIdentity> {
+    const spec = specOf(this.algorithms, alg);
+    if (spec?.kind !== 'sig') throw new IdentityError(`${alg} bu cihazın bildiği bir imza algoritması değil.`);
+    let part: SignaturePart;
     try {
-      const publicKey = await dsaPublicKey(seed, backend);
-      const privateKey = await importDsaPrivateKey(seed, publicKey, backend);
-      const signature = await dsaSign(privateKey, SELF_CHECK_MESSAGE);
-      if (!(await dsaVerify(publicKey, signature, SELF_CHECK_MESSAGE, backend))) throw new Error('Uyuşmuyor.');
-      dsa = { privateKey, publicKey: bytesToBase64Url(publicKey), backend };
+      const publicKey = await dsaPublicKey(spec, seed, backend);
+      const privateKey = await importDsaPrivateKey(spec, seed, publicKey, backend);
+      const signature = await dsaSign(spec, privateKey, SELF_CHECK_MESSAGE);
+      if (!(await dsaVerify(spec, publicKey, signature, SELF_CHECK_MESSAGE, backend))) throw new Error('Uyuşmuyor.');
+      part = { spec, privateKey, publicKey: bytesToBase64Url(publicKey), backend };
     } catch {
-      throw new IdentityError('ML-DSA anahtarı geçersiz ya da çalıştırılamıyor.');
+      throw new IdentityError(`${alg} anahtarı geçersiz ya da çalıştırılamıyor.`);
     }
-    const digest = await DeviceIdentity.quantumKeysDigest(this.kem?.publicKey, dsa.publicKey);
-    return new DeviceIdentity(this.publicInfo, this.ecdhPrivateKey, this.signingPrivateKey, this.kem, dsa, digest);
+    return this.withParts({ kems: this.parts.kems, signers: new Map(this.parts.signers).set(alg, part) });
+  }
+
+  private async withParts(parts: Parts): Promise<DeviceIdentity> {
+    const unhashed = new DeviceIdentity(this.publicInfo, this.ecdhPrivateKey, this.signingPrivateKey, this.algorithms, parts);
+    const digest = await DeviceIdentity.keysDigest(unhashed.algKeys);
+    return new DeviceIdentity(this.publicInfo, this.ecdhPrivateKey, this.signingPrivateKey, this.algorithms, parts, digest);
   }
 
   async sign(data: Uint8Array): Promise<Uint8Array> {
     return sign(this.signingPrivateKey, data);
   }
 
-  /** ML-DSA-87 imzası (4627 bayt); bu cihazın ML-DSA anahtarı yoksa hata. */
-  async signDsa(message: Uint8Array): Promise<Uint8Array> {
-    if (!this.dsa) throw new IdentityError('Bu cihazın ML-DSA anahtarı yok.');
-    return dsaSign(this.dsa.privateKey, message);
+  /** Bir imza algoritmasıyla imza; bu cihazın o algoritmada anahtarı yoksa hata. */
+  async signWith(alg: string, message: Uint8Array): Promise<Uint8Array> {
+    const part = this.parts.signers.get(alg);
+    if (!part) throw new IdentityError(`Bu cihazın ${alg} anahtarı yok.`);
+    return dsaSign(part.spec, part.privateKey, message);
   }
 
   /**
-   * Başka bir cihazın ML-DSA-87 imzasını bu cihazın arka ucuyla doğrular. Doğrulayamayan cihazda (canVerifyDsa değil),
-   * bozuk anahtarda ya da yanlış boyutta hayır.
+   * Başka bir cihazın imzasını bu cihazın o algoritmadaki arka ucuyla doğrular. Doğrulayamayan cihazda (canVerify değil),
+   * bozuk anahtarda ya da yanlış boyutta hayır; doğrulayıcının kendi hatası DsaUnavailableError'dır (dsaVerify).
    */
-  async verifyDsa(publicKey: string, signature: Uint8Array, message: Uint8Array): Promise<boolean> {
-    if (!this.dsa) return false;
+  async verifyWith(alg: string, publicKey: string, signature: Uint8Array, message: Uint8Array): Promise<boolean> {
+    const part = this.parts.signers.get(alg);
+    if (!part) return false;
     let key: Uint8Array;
     try {
       key = base64UrlToBytes(publicKey);
     } catch {
       return false;
     }
-    return dsaVerify(key, signature, message, this.dsa.backend);
+    return dsaVerify(part.spec, key, signature, message, part.backend);
   }
 
   async deriveSharedSecret(peerEcdhPublicKey: string): Promise<Uint8Array> {
@@ -234,26 +269,29 @@ export class DeviceIdentity {
     return deriveSharedSecret(this.ecdhPrivateKey, peerKey);
   }
 
-  /** Karma mühürde gönderenin payı: alıcının ML-KEM anahtarına bu cihazın arka ucuyla yeni bir sır kapsüller. */
-  async encapsulateTo(recipientKemPublicKey: Uint8Array): Promise<KemEncapsulation> {
-    if (!this.kem) throw new IdentityError('Bu cihazın ML-KEM anahtarı yok.');
-    return kemEncapsulate(recipientKemPublicKey, this.kem.backend);
+  /** Karma mühürde gönderenin payı: alıcının bu algoritmadaki anahtarına bu cihazın arka ucuyla yeni bir sır kapsüller. */
+  async encapsulateTo(alg: string, recipientPublicKey: Uint8Array): Promise<KemEncapsulation> {
+    const part = this.parts.kems.get(alg);
+    if (!part) throw new IdentityError(`Bu cihazın ${alg} anahtarı yok.`);
+    return kemEncapsulate(part.spec, recipientPublicKey, part.backend);
   }
 
-  /** Karma mühürde alıcının payı: bu cihazın ML-KEM anahtarına kapsüllenmiş sırrı açar. */
-  async decapsulate(ciphertext: Uint8Array): Promise<Uint8Array> {
-    if (!this.kem) throw new IdentityError('Bu cihazın ML-KEM anahtarı yok.');
-    return kemDecapsulate(this.kem.privateKey, ciphertext);
+  /** Karma mühürde alıcının payı: bu cihazın o algoritmadaki anahtarına kapsüllenmiş sırrı açar. */
+  async decapsulate(alg: string, ciphertext: Uint8Array): Promise<Uint8Array> {
+    const part = this.parts.kems.get(alg);
+    if (!part) throw new IdentityError(`Bu cihazın ${alg} anahtarı yok.`);
+    return kemDecapsulate(part.spec, part.privateKey, ciphertext);
   }
 
   /**
-   * ML-KEM ve ML-DSA açık anahtarlarının (base64url) özeti: SHA-256(UTF-8 JSON [bağlam, ML-KEM anahtarı ya da "", ML-DSA
-   * anahtarı ya da ""]), 32 bayt. İkisi de yoksa yok. Eşleştirme QR'ı QR sahibininkini taşır, güvenlik koduna iki tarafınki
-   * girer (AGENTS.md 3.14).
+   * Kuantuma dayanıklı açık anahtarların özeti: SHA-256(UTF-8 JSON ["codeyzer-algoritma-anahtarlari-v1", algKeys]), 32 bayt.
+   * Liste olduğu gibi girer: bilinmeyen algoritmaların öğeleri ve öğelerin bilinmeyen alanları dahil (canonicalJson nesne
+   * anahtarlarını sıralar). Liste yoksa ya da boşsa yok. Eşleştirme QR'ı QR sahibininkini taşır, güvenlik koduna iki
+   * tarafınki girer (AGENTS.md 3.14).
    */
-  static async quantumKeysDigest(kemPublicKey?: string, dsaPublicKey?: string): Promise<Uint8Array | undefined> {
-    if (kemPublicKey === undefined && dsaPublicKey === undefined) return undefined;
-    return sha256(utf8ToBytes(canonicalJson([QUANTUM_KEYS_CONTEXT, kemPublicKey ?? '', dsaPublicKey ?? ''])));
+  static async keysDigest(algKeys: readonly unknown[] | undefined): Promise<Uint8Array | undefined> {
+    if (!Array.isArray(algKeys) || algKeys.length === 0) return undefined;
+    return sha256(utf8ToBytes(canonicalJson([KEYS_DIGEST_CONTEXT, algKeys])));
   }
 
   static async computeDeviceId(ecdhPublicKey: Uint8Array, signingPublicKey: Uint8Array): Promise<string> {
@@ -261,8 +299,13 @@ export class DeviceIdentity {
     return bytesToBase64Url(digest.subarray(0, DEVICE_ID_BYTES));
   }
 
-  /** Bilginin biçimini, anahtarların eğri üzerinde olduğunu ve cihaz kimliğinin anahtarlara bağlılığını doğrular. */
-  static async verifyPublicInfo(info: DevicePublicInfo): Promise<boolean> {
+  /**
+   * Bilginin biçimini, anahtarların eğri üzerinde olduğunu ve cihaz kimliğinin anahtarlara bağlılığını doğrular. Kuantuma
+   * dayanıklı anahtarlar ve önceki işlem listesi algoritma listesi biçiminde olmalı (algorithms.ts); verilen tablonun bildiği
+   * algoritmaların anahtarları tam boyunda (içe alınmaz: kullanılırken alınır), bilinmeyenlerinki serbest. Bilinmeyen alanlar
+   * denetlenmez.
+   */
+  static async verifyPublicInfo(info: DevicePublicInfo, algorithms: AlgorithmTable = ALGORITHMS): Promise<boolean> {
     try {
       if (
         !info ||
@@ -277,28 +320,8 @@ export class DeviceIdentity {
       if (ecdhKey.length !== PUBLIC_KEY_BYTES || signingKey.length !== PUBLIC_KEY_BYTES) {
         return false;
       }
-      // ML-KEM anahtarı sadece boyutundan denetlenir: bu çalışma ortamı ML-KEM'i bilmeyebilir (mühürlerken içe alınır)
-      if (
-        info.kemPublicKey !== undefined &&
-        (typeof info.kemPublicKey !== 'string' || base64UrlToBytes(info.kemPublicKey).length !== KEM_PUBLIC_KEY_BYTES)
-      ) {
-        return false;
-      }
-      // ML-DSA anahtarı da (doğrularken içe alınır) ve duyurunun önceki işlem listesi
-      if (
-        info.dsaPublicKey !== undefined &&
-        (typeof info.dsaPublicKey !== 'string' || base64UrlToBytes(info.dsaPublicKey).length !== DSA_PUBLIC_KEY_BYTES)
-      ) {
-        return false;
-      }
-      if (
-        info.dsaPriorOps !== undefined &&
-        (!Array.isArray(info.dsaPriorOps) ||
-          info.dsaPriorOps.length > MAX_PRIOR_OPS ||
-          !info.dsaPriorOps.every((digest) => typeof digest === 'string' && PRIOR_OP_PATTERN.test(digest)))
-      ) {
-        return false;
-      }
+      if (info.algKeys !== undefined && !validAlgKeys(info.algKeys, algorithms)) return false;
+      if (info.priorOps !== undefined && !isPriorOpsList(info.priorOps)) return false;
       await importEcdhPublicKey(ecdhKey);
       await importEcdsaPublicKey(signingKey);
       return info.deviceId === (await DeviceIdentity.computeDeviceId(ecdhKey, signingKey));

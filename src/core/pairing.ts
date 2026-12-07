@@ -22,7 +22,7 @@ import {
   utf8ToBytes,
 } from './encoding';
 import { PairingError } from './errors';
-import type { DevicePlatform, DevicePublicInfo, SealedEnvelope } from './types';
+import type { AlgKey, DevicePlatform, DevicePublicInfo, SealedEnvelope } from './types';
 
 const CONTEXT = 'codeyzer-pair-v1';
 /** İlk sürümlerin QR biçimi (önek + JSON): artık üretilmez, güncellenmemiş cihazın QR'ı okunsun diye ayrıştırılır. */
@@ -39,7 +39,7 @@ const POINT_BYTES = 33;
  * gibi okunur.
  */
 const KEY_DIGEST_FLAG = 0x80;
-/** QR'daki anahtar özeti: SHA-256'nın tamamı (DeviceIdentity.quantumKeysDigest; gerekçesi AGENTS.md 3.14). */
+/** QR'daki anahtar özeti: SHA-256'nın tamamı (DeviceIdentity.keysDigest; gerekçesi AGENTS.md 3.14). */
 const KEY_DIGEST_BYTES = 32;
 const MAX_QR_DIGITS = 800;
 const SECRET_BYTES = 32;
@@ -66,7 +66,7 @@ export interface PairingInvitation {
   secret: string;
   expiresAt: number;
   /**
-   * QR'daki cihazın (device) ML-KEM ve ML-DSA açık anahtarlarının özeti (DeviceIdentity.quantumKeysDigest, base64url):
+   * QR'daki cihazın (device) kuantuma dayanıklı açık anahtarlarının özeti (DeviceIdentity.keysDigest, base64url):
    * QR'ın sahibi destekliyorsa QR'da durur. Eşleşmede gelen anahtarları bununla doğrulanır, uymayan reddedilir (3.14).
    */
   keyDigest?: string;
@@ -80,10 +80,12 @@ export interface PairingInvitation {
 /** Güvenlik kodunun bir tarafı: cihaz bilgisi; kuantuma dayanıklı anahtarlarıyla, ya da (QR'dan) yalnız onların özetiyle. */
 export type PairingParty = DevicePublicInfo & { keyDigest?: string };
 
-/** Eşleşme iletilerinde taşınan kuantuma dayanıklı açık anahtarlar (base64url). */
+/**
+ * Eşleşme iletilerinde taşınan kuantuma dayanıklı açık anahtarlar: cihaz bilgisindeki gibi algKeys (bilinmeyen algoritmalar
+ * dahil; özete olduğu gibi girer, biçimi ve bilinen boyutlar cihaz bilgisiyle doğrulanır).
+ */
 interface QuantumKeys {
-  kemPublicKey?: string;
-  dsaPublicKey?: string;
+  algKeys?: AlgKey[];
 }
 
 export interface PairingOptions {
@@ -149,11 +151,11 @@ interface CommittedHello {
  * - QR'ı başkası da görmüş olabilir: iki ekranda safetyCode() gösterilip kullanıcıya son onay verdirilmelidir.
  * - Ters yönde (forJoiner) yeni cihaz önce selam verir (createPairingHello): istek ancak ondan sonra, selamın sayısına
  *   bağlı kanıtla kabul edilir; güvenlik kodu o sayıyla hesaplanır (inceleme bulgusu H19).
- * - Kuantuma dayanıklı anahtarlar (ML-KEM-1024, ML-DSA-87; AGENTS.md 3.14): QR'ın sahibi destekliyorsa QR anahtarlarının
+ * - Kuantuma dayanıklı anahtarlar (algKeys; AGENTS.md 3.14): QR'ın sahibinin anahtarı varsa QR anahtarlarının
  *   özetini taşır (quantum). Öyleyse iki taraf anahtarlarını eşleşmede verir: QR sahibininki QR'daki özetle, diğerininki
  *   QR'ın sırrıyla (HMAC) doğrulanır. Bugünkü yönde yeni cihaz bunun için de selam verir: cevabı QR sahibinin anahtarlarını
  *   taşır. Eşleşme işlemi doğrulanan anahtarları taşır (SyncEngine.pairWith): ilk tur karma mühürle gider, gönderenin
- *   ML-DSA imzası denetlenir.
+ *   kuantuma dayanıklı imzaları denetlenir.
  * - Taahhütlü güvenlik kodu (quantum; Bluetooth LE Secure Connections'ın sayısal karşılaştırması gibi): yeni cihaz selamda
  *   anahtarlarını ve rastgele bir değerin taahhüdünü verir; bu cihaz ancak ondan sonra kendi rastgele değerini gönderir;
  *   yeni cihaz değerini sonra açar (ters yönde ayrı iletiyle, bugünkü yönde istekle). Kod iki tarafın anahtarlarına ve iki
@@ -182,7 +184,7 @@ export class PairingSession {
 
   /** Kuantuma dayanıklı anahtarlar değiş tokuş edilir: bugünkü yönde bu cihazın, ters yönde yeni cihazın QR'ı özet taşıyor. */
   private get quantum(): boolean {
-    return this.joiner ? this.joinerKeyDigest !== undefined : this.identity.quantumKeyDigest !== undefined;
+    return this.joiner ? this.joinerKeyDigest !== undefined : this.identity.keyDigest !== undefined;
   }
 
   /** Bu cihazın bu eşleşmedeki bilgisi (güvenlik kodu için): anahtarlar değiş tokuş ediliyorsa onlarla. */
@@ -215,7 +217,7 @@ export class PairingSession {
 
   /** QR'ın içeriği (encodeCode): bu cihazın açık bilgisi, tek kullanımlık sır ve varsa anahtarlarının özeti. */
   get qrPayload(): string {
-    return encodeCode(QR_FORMAT, this.identity.publicInfo, this.secret, this.expiresAt, this.identity.quantumKeyDigest);
+    return encodeCode(QR_FORMAT, this.identity.publicInfo, this.secret, this.expiresAt, this.identity.keyDigest);
   }
 
   /**
@@ -324,7 +326,7 @@ export class PairingSession {
       return { type: 'hello', joiner: current.joiner, nonce, reply: current.reply };
     }
     const random = bytesToBase64Url(randomBytes(COMMIT_RANDOM_BYTES));
-    const data = helloReplyData(this.identity.deviceId, joiner.deviceId, nonce, this.identity.quantumKeyDigest, { commit, random });
+    const data = helloReplyData(this.identity.deviceId, joiner.deviceId, nonce, this.identity.keyDigest, { commit, random });
     const proof = bytesToBase64Url(await hmacSha256(this.secret, data));
     const message = { type: 'pair-hello-reply', nonce, random, ...keysOf(this.identity), proof };
     const reply = await sealEnvelope(this.identity, this.joiner ?? joiner, utf8ToBytes(JSON.stringify(message)));
@@ -401,7 +403,7 @@ export class PairingSession {
       throw new PairingError('Eşleştirme kanıtı geçersiz.');
     }
     const joiner = withKeys(sender, keys);
-    if (!(await DeviceIdentity.verifyPublicInfo(joiner))) {
+    if (!(await DeviceIdentity.verifyPublicInfo(joiner, this.identity.algorithms))) {
       throw new PairingError('Eşleştirme kanıtı geçersiz.');
     }
     return joiner;
@@ -412,7 +414,7 @@ export class PairingSession {
       // Gönderen henüz güvenilir değil; kimliği isteğin içindeki kanıtla doğrulanacak
       return await openEnvelope(
         this.identity,
-        async (claimed) => ((await DeviceIdentity.verifyPublicInfo(claimed)) ? claimed : undefined),
+        async (claimed) => ((await DeviceIdentity.verifyPublicInfo(claimed, this.identity.algorithms)) ? claimed : undefined),
         envelope
       );
     } catch {
@@ -441,12 +443,12 @@ export class JoinerCode {
   }
 
   get qrPayload(): string {
-    return encodeCode(JOINER_QR_FORMAT, this.identity.publicInfo, this.secret, this.expiresAt, this.identity.quantumKeyDigest);
+    return encodeCode(JOINER_QR_FORMAT, this.identity.publicInfo, this.secret, this.expiresAt, this.identity.keyDigest);
   }
 
   /** Bu cihazın bu eşleşmedeki bilgisi (güvenlik kodu için): QR anahtar özeti taşıyorsa anahtarlarıyla. */
   get selfInfo(): DevicePublicInfo {
-    return this.identity.quantumKeyDigest ? this.identity.listedInfo : this.identity.publicInfo;
+    return this.identity.keyDigest ? this.identity.listedInfo : this.identity.publicInfo;
   }
 
   /** İlan bu QR'ı okuyan cihazınsa onun doğrulanmış açık bilgisiyle davetiye (istek bununla gönderilir); değilse yok. */
@@ -456,7 +458,7 @@ export class JoinerCode {
     if (!device || device.deviceId === this.identity.deviceId) return undefined;
     const invitation: PairingInvitation = { v: 1, device, secret: bytesToBase64Url(this.secret), expiresAt: this.expiresAt };
     // QR bu cihazın anahtar özetini taşıyorsa anahtarlar değiş tokuş edilir; teklif sahibininkiler selamın cevabında gelir
-    return this.identity.quantumKeyDigest ? { ...invitation, quantum: true } : invitation;
+    return this.identity.keyDigest ? { ...invitation, quantum: true } : invitation;
   }
 }
 
@@ -516,7 +518,7 @@ export async function createPairingRequest(
 ): Promise<SealedEnvelope> {
   const { keys, digest } = offeredKeys(newDevice, invitation);
   const secret = base64UrlToBytes(invitation.secret);
-  let message: Record<string, string>;
+  let message: Record<string, unknown>;
   if (invitation.quantum) {
     const opened = openedOf(hello, reply);
     const proof = await hmacSha256(secret, requestData(invitation.device.deviceId, newDevice.deviceId, opened, digest));
@@ -620,8 +622,7 @@ export async function openPairingHelloReply(
   reply: SealedEnvelope | null
 ): Promise<PairingReply> {
   const inviter = invitation.device;
-  let message: { type?: unknown; nonce?: unknown; proof?: unknown; random?: unknown; kemPublicKey?: unknown; dsaPublicKey?: unknown } | null =
-    null;
+  let message: { type?: unknown; nonce?: unknown; proof?: unknown; random?: unknown; algKeys?: unknown } | null = null;
   try {
     if (reply) {
       const { plaintext } = await openEnvelope(
@@ -662,7 +663,7 @@ export async function openPairingHelloReply(
     throw new PairingError('Eşleştirme kodundaki cihaz bilgisi doğrulanamadı.');
   }
   const info = withKeys(inviter, keys);
-  if (!(await DeviceIdentity.verifyPublicInfo(info))) {
+  if (!(await DeviceIdentity.verifyPublicInfo(info, newDevice.algorithms))) {
     throw unverified();
   }
   return { inviter: info, random };
@@ -927,34 +928,29 @@ const helloReplyData = (
 };
 
 /** Cihazın kuantuma dayanıklı açık anahtarları (olanlar). */
-const keysOf = (identity: DeviceIdentity): QuantumKeys => ({
-  ...(identity.kemPublicKey !== undefined && { kemPublicKey: identity.kemPublicKey }),
-  ...(identity.dsaPublicKey !== undefined && { dsaPublicKey: identity.dsaPublicKey }),
-});
+const keysOf = (identity: DeviceIdentity): QuantumKeys => (identity.algKeys ? { algKeys: identity.algKeys } : {});
 
 /** Yeni cihazın iletilerinde verdiği anahtarlar: yalnız anahtarlar değiş tokuş ediliyorsa (quantum). */
 const offeredKeys = (identity: DeviceIdentity, invitation: PairingInvitation): { keys: QuantumKeys; digest?: Uint8Array } =>
-  invitation.quantum ? { keys: keysOf(identity), digest: identity.quantumKeyDigest } : { keys: {} };
+  invitation.quantum ? { keys: keysOf(identity), digest: identity.keyDigest } : { keys: {} };
 
-const keysDigest = (keys: QuantumKeys): Promise<Uint8Array | undefined> =>
-  DeviceIdentity.quantumKeysDigest(keys.kemPublicKey, keys.dsaPublicKey);
+const keysDigest = (keys: QuantumKeys): Promise<Uint8Array | undefined> => DeviceIdentity.keysDigest(keys.algKeys);
 
 const withKeys = (device: DevicePublicInfo, keys: QuantumKeys): DevicePublicInfo => ({ ...device, ...keys });
 
 /** Güvenlik koduna giren anahtar özeti: QR'dan gelen özet ya da anahtarların kendisinden; anahtarı yoksa yok. */
 async function partyDigest(party: PairingParty): Promise<string | undefined> {
   if (party.keyDigest !== undefined) return party.keyDigest;
-  const digest = await DeviceIdentity.quantumKeysDigest(party.kemPublicKey, party.dsaPublicKey);
+  const digest = await DeviceIdentity.keysDigest(party.algKeys);
   return digest && bytesToBase64Url(digest);
 }
 
-/** İletideki anahtarlar: yoksa boş; varsa metin olmalı (boyutları cihaz bilgisiyle doğrulanır). */
-function readKeys(message: { kemPublicKey?: unknown; dsaPublicKey?: unknown }): QuantumKeys {
-  const { kemPublicKey, dsaPublicKey } = message;
-  if ((kemPublicKey !== undefined && typeof kemPublicKey !== 'string') || (dsaPublicKey !== undefined && typeof dsaPublicKey !== 'string')) {
-    throw new Error('Geçersiz anahtar.');
-  }
-  return { ...(kemPublicKey !== undefined && { kemPublicKey }), ...(dsaPublicKey !== undefined && { dsaPublicKey }) };
+/** İletideki anahtarlar: yoksa ya da boşsa yok; varsa liste olmalı (biçimi ve boyutları cihaz bilgisiyle doğrulanır). */
+function readKeys(message: { algKeys?: unknown }): QuantumKeys {
+  const { algKeys } = message;
+  if (algKeys === undefined) return {};
+  if (!Array.isArray(algKeys)) throw new Error('Geçersiz anahtar.');
+  return algKeys.length > 0 ? { algKeys: algKeys as AlgKey[] } : {};
 }
 
 /** İletideki taahhüt ya da değer: yoksa yok; varsa 32 baytlık base64url olmalı. */

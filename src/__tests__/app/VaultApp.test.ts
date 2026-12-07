@@ -24,7 +24,8 @@ import {
   SyncEngine,
   UserError,
 } from '../../core';
-import type { DevicePublicInfo, ExportedDeviceIdentity, RecordPayload, RegistryOp } from '../../core';
+import type { AlgorithmTable, DevicePublicInfo, ExportedDeviceIdentity, RecordPayload, RegistryOp } from '../../core';
+import { entryOf } from '../../core/crypto/algorithms';
 import { SecretAccessDeniedError, SecretLostError } from '../../services/secretStore/SecretStore';
 import type { PeerNetworkService } from '../../services/peerNetwork/PeerNetworkService';
 import type { StorageService } from '../../services/storage/StorageService';
@@ -39,16 +40,23 @@ import type { DsaBackend } from '../../core/crypto/dsa';
 import type { MsgId } from '../../i18n';
 
 const acik: VaultApp[] = [];
+const KEM = 'ML-KEM-1024';
+const DSA = 'ML-DSA-87';
+/** Duyurudaki (ya da üye görünümündeki) bir algoritmanın anahtarı. */
+const kemOf = (bilgi?: DevicePublicInfo) => entryOf(bilgi?.algKeys, KEM)?.key;
+const dsaOf = (bilgi?: DevicePublicInfo) => entryOf(bilgi?.algKeys, DSA)?.key;
+/** Hep aynı arka uç (deneme sonucu arka uç başına saklanır). */
+const sabit = <T,>(arka: T) => () => arka;
 
 function uygulama(
   platform: ReturnType<typeof testPlatform>['platform'],
   now?: () => number,
   secenekler: {
-    mlKem?: boolean;
-    mlDsa?: boolean;
+    algorithms?: AlgorithmTable;
+    unsupported?: readonly string[];
     tickMs?: number;
-    webKem?: KemBackend;
-    webDsa?: DsaBackend;
+    webKem?: (alg: string) => KemBackend;
+    webDsa?: (alg: string) => DsaBackend;
     backupIterations?: () => Promise<number>;
     leaveWaitMs?: number;
   } = {}
@@ -140,8 +148,8 @@ describe('VaultApp - kurulum ve kilit', () => {
     await app.start();
     await app.createVault('Mac');
     await waitFor(() => duyurular(test.storage).length === 1);
-    const saklanan = test.storage.items.get('test.mlkem-anahtari') as string;
-    const anahtar = duyurular(test.storage)[0].target?.kemPublicKey;
+    const saklanan = test.storage.items.get('test.kem-anahtarlari') as string;
+    const anahtar = kemOf(duyurular(test.storage)[0].target);
 
     app.lock();
     await app.unlock();
@@ -150,7 +158,7 @@ describe('VaultApp - kurulum ve kilit', () => {
     expect(Object.keys(JSON.parse(saklanan)).sort()).toEqual(['ciphertext', 'iv', 'v']);
     expect(anahtar && base64UrlToBytes(anahtar)).toHaveLength(1568);
     // Kilit açılışında aynı anahtar okunur, yeniden duyurulmaz
-    expect(test.storage.items.get('test.mlkem-anahtari')).toBe(saklanan);
+    expect(test.storage.items.get('test.kem-anahtarlari')).toBe(saklanan);
     expect(duyurular(test.storage)).toHaveLength(1);
     // Cihaz kimliği ML-KEM anahtarına bağlı değildir
     expect(duyurular(test.storage)[0].targetId).toBe(app.getState().self?.deviceId);
@@ -160,12 +168,12 @@ describe('VaultApp - kurulum ve kilit', () => {
     const yerel = yerelKem();
     const test = testPlatform({ platform: 'ios', name: 'iPhone', kem: yerel });
     // Bugünkü iPhone: WebKit'in WebCrypto'sunda ML-KEM yok, CryptoKit'te var
-    const app = uygulama(test.platform, undefined, { webKem: desteksizKem() });
+    const app = uygulama(test.platform, undefined, { webKem: sabit(desteksizKem()) });
     await app.start();
     await app.createVault('iPhone');
     await waitFor(() => duyurular(test.storage).length === 1);
-    const anahtar = duyurular(test.storage)[0].target?.kemPublicKey;
-    const saklanan = test.storage.items.get('test.mlkem-anahtari');
+    const anahtar = kemOf(duyurular(test.storage)[0].target);
+    const saklanan = test.storage.items.get('test.kem-anahtarlari');
     expect(anahtar && base64UrlToBytes(anahtar)).toHaveLength(1568);
     expect(yerel.sayac.uret).toBe(2); // deneme ve kasanın anahtarı
 
@@ -176,7 +184,7 @@ describe('VaultApp - kurulum ve kilit', () => {
     await sonra.unlock();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(yerel.sayac.uret).toBe(2);
-    expect(test.storage.items.get('test.mlkem-anahtari')).toBe(saklanan);
+    expect(test.storage.items.get('test.kem-anahtarlari')).toBe(saklanan);
     expect(duyurular(test.storage)).toHaveLength(1);
   });
 
@@ -186,34 +194,34 @@ describe('VaultApp - kurulum ve kilit', () => {
     await app.start();
     await app.createVault('Mac');
     await waitFor(() => duyurular(test.storage).length === 1);
-    const ilk = duyurular(test.storage)[0].target?.kemPublicKey;
+    const ilk = kemOf(duyurular(test.storage)[0].target);
 
     // Depodaki şifreli anahtar bozuldu: yenisi üretilir ve duyurulur
     app.lock();
-    const saklanan = JSON.parse(test.storage.items.get('test.mlkem-anahtari') as string);
-    test.storage.items.set('test.mlkem-anahtari', JSON.stringify({ ...saklanan, ciphertext: saklanan.ciphertext.slice(4) }));
+    const saklanan = JSON.parse(test.storage.items.get('test.kem-anahtarlari') as string);
+    test.storage.items.set('test.kem-anahtarlari', JSON.stringify({ ...saklanan, ciphertext: saklanan.ciphertext.slice(4) }));
     await app.unlock();
     await waitFor(() => duyurular(test.storage).length === 2);
-    const yeni = duyurular(test.storage).map((op) => op.target?.kemPublicKey);
+    const yeni = duyurular(test.storage).map((op) => kemOf(op.target));
     expect(yeni[1]).toBeDefined();
     expect(yeni[1]).not.toBe(ilk);
 
     // Aynı cihaz ML-KEM'i desteklemeyen bir çalışma ortamında açılırsa anahtar geri çekilir (eşler bugünkü mühüre döner)
     app.lock();
-    const desteksiz = uygulama(test.platform, undefined, { mlKem: false });
+    const desteksiz = uygulama(test.platform, undefined, { unsupported: [KEM] });
     await desteksiz.start();
     await desteksiz.unlock();
     await waitFor(() => duyurular(test.storage).length === 3);
-    expect(duyurular(test.storage)[2].target?.kemPublicKey).toBeUndefined();
+    expect(kemOf(duyurular(test.storage)[2].target)).toBeUndefined();
 
     // Hiç ML-KEM ve ML-DSA anahtarı olmamış cihaz (desteklemeyen çalışma ortamı) bir şey duyurmaz
     const eski = testPlatform();
-    const eskiApp = uygulama(eski.platform, undefined, { mlKem: false, mlDsa: false });
+    const eskiApp = uygulama(eski.platform, undefined, { unsupported: [KEM, DSA] });
     await eskiApp.start();
     await eskiApp.createVault('Windows');
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(duyurular(eski.storage)).toHaveLength(0);
-    expect(eski.storage.items.has('test.mlkem-anahtari')).toBe(false);
+    expect(eski.storage.items.has('test.kem-anahtarlari')).toBe(false);
   });
 
   it('ML-DSA anahtarı kasa anahtarından türemeli, ayrı saklanmamalı; ML-KEM ile aynı duyuruda bir kez, kanıtıyla duyurulmalı', async () => {
@@ -223,7 +231,7 @@ describe('VaultApp - kurulum ve kilit', () => {
     await app.createVault('Mac');
     await waitFor(() => duyurular(test.storage).length === 1);
     const [duyuru] = duyurular(test.storage);
-    const anahtar = duyuru.target?.dsaPublicKey;
+    const anahtar = dsaOf(duyuru.target);
     const kimlik = app.getState().self?.deviceId;
 
     app.lock();
@@ -231,8 +239,8 @@ describe('VaultApp - kurulum ve kilit', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(anahtar && base64UrlToBytes(anahtar)).toHaveLength(2592);
-    expect(duyuru.target?.kemPublicKey).toBeDefined();
-    expect(typeof duyuru.dsaSignature).toBe('string');
+    expect(kemOf(duyuru.target)).toBeDefined();
+    expect(duyuru.algSignatures?.map((imza) => imza.alg)).toEqual([DSA]);
     // Tohum saklanmaz: anahtar deposu ve kasa deposu yalnız eskisi gibi
     expect(Array.from(test.storage.items.keys()).filter((key) => key.includes('dsa'))).toEqual([]);
     expect(Object.keys(JSON.parse((await test.platform.secrets.load('test.anahtarlar', '')) as string)).sort()).toEqual(['identity', 'localKey', 'v']);
@@ -242,17 +250,17 @@ describe('VaultApp - kurulum ve kilit', () => {
     expect(duyuru.targetId).toBe(kimlik);
     await app.renameDevice('MacBook');
     await waitFor(() => duyurular(test.storage).length === 2);
-    expect(duyurular(test.storage)[1].target?.dsaPublicKey).toBe(anahtar);
+    expect(dsaOf(duyurular(test.storage)[1].target)).toBe(anahtar);
   });
 
   it("WebCrypto desteklemezken platformun ML-DSA'sı (iPhone'da CryptoKit) kullanılmalı; destek gelince aynı anahtarla WebCrypto'ya geçilmeli", async () => {
     const yerel = yerelDsa();
     const test = testPlatform({ platform: 'ios', name: 'iPhone', dsa: yerel });
-    const app = uygulama(test.platform, undefined, { webDsa: desteksizDsa() });
+    const app = uygulama(test.platform, undefined, { webDsa: sabit(desteksizDsa()) });
     await app.start();
     await app.createVault('iPhone');
     await waitFor(() => duyurular(test.storage).length === 1);
-    const anahtar = duyurular(test.storage)[0].target?.dsaPublicKey;
+    const anahtar = dsaOf(duyurular(test.storage)[0].target);
     expect(yerel.sayac.imza).toBeGreaterThan(0);
 
     app.lock();
@@ -264,7 +272,7 @@ describe('VaultApp - kurulum ve kilit', () => {
     const imza = yerel.sayac.imza;
     await sonra.renameDevice('Deniz’in iPhone’u');
     await waitFor(() => duyurular(test.storage).length === 2);
-    expect(duyurular(test.storage)[1].target?.dsaPublicKey).toBe(anahtar);
+    expect(dsaOf(duyurular(test.storage)[1].target)).toBe(anahtar);
     expect(yerel.sayac.imza).toBe(imza);
   });
 
@@ -274,11 +282,11 @@ describe('VaultApp - kurulum ve kilit', () => {
     await app.start();
     await app.createVault('Tablet');
     await waitFor(() => duyurular(test.storage).length === 1);
-    const anahtar = duyurular(test.storage)[0].target?.dsaPublicKey;
+    const anahtar = dsaOf(duyurular(test.storage)[0].target);
 
     // Aynı cihaz desteklemeyen bir çalışma ortamında (WebView geri alındı) açılıyor; ML-KEM de yok
     app.lock();
-    const desteksiz = uygulama(test.platform, undefined, { mlKem: false, mlDsa: false });
+    const desteksiz = uygulama(test.platform, undefined, { unsupported: [KEM, DSA] });
     await desteksiz.start();
     await desteksiz.unlock();
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -293,7 +301,7 @@ describe('VaultApp - kurulum ve kilit', () => {
     expect(duyurular(test.storage)).toHaveLength(1);
     await geri.renameDevice('Salon tableti');
     await waitFor(() => duyurular(test.storage).length === 2);
-    expect(duyurular(test.storage)[1].target?.dsaPublicKey).toBe(anahtar);
+    expect(dsaOf(duyurular(test.storage)[1].target)).toBe(anahtar);
   });
 
   it('depoya parola veya kullanıcı adı açık metin olarak yazılmamalı', async () => {
@@ -842,8 +850,8 @@ describe('VaultApp - eşleştirme ve eşitleme', () => {
     }
     expect(onay.code).toBe(bekleyen.code);
     // Yeni cihaz kasası açık cihazın anahtarlarını selamın cevabından (QR'daki özetle) öğrendi; istek onunkileri taşıdı
-    expect(onay.joiner.kemPublicKey).toBeDefined();
-    expect(onay.joiner.dsaPublicKey).toBeDefined();
+    expect(kemOf(onay.joiner)).toBeDefined();
+    expect(dsaOf(onay.joiner)).toBeDefined();
     a.confirmPairing(true);
     await katilim;
 
@@ -851,21 +859,21 @@ describe('VaultApp - eşleştirme ve eşitleme', () => {
     const tur = cevaplar.slice(1);
     expect(tur.length).toBeGreaterThanOrEqual(2);
     for (const zarf of tur) {
-      expect(zarf.kct).toBeDefined();
+      expect((zarf.kem as Array<{ alg: string }> | undefined)?.map((kem) => kem.alg)).toEqual([KEM]);
       expect(zarf.sg).toBeDefined();
     }
     expect(b.getState().records.map((record) => record.kullaniciAdi)).toEqual(['deniz']);
     // Eşleşmede verilen ML-KEM anahtarı yeni cihazda saklandı: kilit açılınca aynısı duyurulur, Mac'in bildiğiyle aynı
-    expect(telefon.storage.items.has('test.mlkem-anahtari')).toBe(true);
+    expect(telefon.storage.items.has('test.kem-anahtarlari')).toBe(true);
     await waitFor(() => a.getState().devices.length === 2);
     const telefonMacta = () => a.getState().devices.find((device) => !device.isSelf)?.info;
-    expect(telefonMacta()?.kemPublicKey).toBe(onay.joiner.kemPublicKey);
-    expect(telefonMacta()?.dsaPublicKey).toBe(onay.joiner.dsaPublicKey);
+    expect(kemOf(telefonMacta())).toBe(kemOf(onay.joiner));
+    expect(dsaOf(telefonMacta())).toBe(dsaOf(onay.joiner));
     b.lock();
     await b.unlock();
     await b.saveRecord(kayit('Slack', 'deniz-is', 's2', 'slack.com'));
     await waitFor(() => a.getState().records.some((record) => record.metadata.serviceName === 'Slack'));
-    expect(telefonMacta()?.kemPublicKey).toBe(onay.joiner.kemPublicKey);
+    expect(kemOf(telefonMacta())).toBe(kemOf(onay.joiner));
   });
 
   it("Aralık 2026'dan önceki kasa (ML-KEM-768, ML-DSA-65): kilit açılınca yeni anahtarlar yazılıp bir kez duyurulmalı; eşler listede kalmalı, eşitleme sürmeli", { timeout: 30_000 }, async () => {
@@ -903,13 +911,15 @@ describe('VaultApp - eşleştirme ve eşitleme', () => {
     ];
     for (const [test, eski, anahtar] of [[mac, macEski, macAnahtar], [telefon, telEski, telAnahtar]] as const) {
       const cipher = await LocalCipher.fromRawKey(base64UrlToBytes(anahtar.localKey));
+      // O sürümde KEM deposu tek anahtarlıydı ve başka adla dururdu; yeni depo yoktu
+      test.storage.items.delete('test.kem-anahtarlari');
       test.storage.items.set('test.mlkem-anahtari', JSON.stringify(await cipher.encryptBlob('mlkem-anahtari', { v: 1, ...eski.kem })));
       test.storage.items.set('test.cihaz-listesi', JSON.stringify(eskiListe));
     }
     const liste = (test: typeof mac) => JSON.parse(test.storage.items.get('test.cihaz-listesi') ?? '[]') as RegistryOp[];
     const boyut = (deger?: string) => (deger === undefined ? 0 : base64UrlToBytes(deger).length);
     const yeniDuyurular = (test: typeof mac, id: string) =>
-      liste(test).filter((op) => op.kind === 'add' && op.actor.deviceId === id && op.targetId === id && boyut(op.target?.dsaPublicKey) === 2592);
+      liste(test).filter((op) => op.kind === 'add' && op.actor.deviceId === id && op.targetId === id && boyut(dsaOf(op.target)) === 2592);
     const eskilerYerinde = (test: typeof mac) => eskiListe.every((eski) => liste(test).some((op) => op.opId === eski.opId));
 
     // Mac yeni sürümle açılır: açılamayan ML-KEM-768 anahtarının yerine ML-KEM-1024 yazılır, ML-DSA-87 anahtarıyla
@@ -921,17 +931,24 @@ describe('VaultApp - eşleştirme ve eşitleme', () => {
     await a.unlock();
     await waitFor(() => yeniDuyurular(mac, macId).length === 1);
     const [duyuru] = yeniDuyurular(mac, macId);
-    expect(boyut(duyuru.target?.kemPublicKey)).toBe(1568);
-    expect(boyut(duyuru.dsaSignature)).toBe(4627);
+    expect(boyut(kemOf(duyuru.target))).toBe(1568);
+    // ML-DSA-87 imzası iv ve etiketle değil, düz: 4627 bayt
+    expect(boyut(entryOf(duyuru.algSignatures, DSA)?.sig)).toBe(4627);
     // Eski işlemleri önceki işlem listesinde: telefon yeni anahtarı sabitleyince onlar geçerli kalır
-    expect(duyuru.target?.dsaPriorOps).toEqual(expect.arrayContaining(await Promise.all(eskiListe.slice(1, 3).map(eskiOzet))));
+    expect(entryOf(duyuru.target?.priorOps, DSA)?.ops).toEqual(expect.arrayContaining(await Promise.all(eskiListe.slice(1, 3).map(eskiOzet))));
+    // Yeni depo yazıldı, eski tek anahtarlı depo okunmadı ve silindi
     const cipher = await LocalCipher.fromRawKey(base64UrlToBytes(macAnahtar.localKey));
-    const saklanan = await cipher.decryptBlob<{ publicKey: string }>('mlkem-anahtari', JSON.parse(mac.storage.items.get('test.mlkem-anahtari') as string));
-    expect(saklanan.publicKey).toBe(duyuru.target?.kemPublicKey);
+    const saklanan = await cipher.decryptBlob<{ v: number; keys: Array<{ alg: string; publicKey: string }> }>(
+      'kem-anahtarlari',
+      JSON.parse(mac.storage.items.get('test.kem-anahtarlari') as string)
+    );
+    expect(saklanan.v).toBe(1);
+    expect(saklanan.keys.map((key) => [key.alg, key.publicKey])).toEqual([[KEM, kemOf(duyuru.target)]]);
+    expect(mac.storage.items.has('test.mlkem-anahtari')).toBe(false);
     expect(eskilerYerinde(mac)).toBe(true);
     // Telefon listede kalır; eski anahtarları yokmuş gibi (anahtarını duyurana kadar klasik), çelişki yok
     const telefonMacta = () => a.getState().devices.find((device) => device.info.deviceId === telId);
-    expect(telefonMacta()?.info.kemPublicKey).toBeUndefined();
+    expect(kemOf(telefonMacta()?.info)).toBeUndefined();
     expect(telefonMacta()?.keyConflict).toBeUndefined();
     expect(a.getState().devices.find((device) => device.isSelf)?.quantum).toBe('ready');
     // Bir kez: sonraki açılışta yeniden duyurulmaz (eski işlemler listede)
@@ -946,7 +963,7 @@ describe('VaultApp - eşleştirme ve eşitleme', () => {
     await waitFor(() => hazir(a) && hazir(b) && yeniDuyurular(mac, telId).length === 1 && yeniDuyurular(telefon, macId).length === 1);
     expect(eskilerYerinde(mac) && eskilerYerinde(telefon)).toBe(true);
     expect([...a.getState().devices, ...b.getState().devices].every((device) => device.keyConflict === undefined)).toBe(true);
-    expect(telefonMacta()?.info.dsaPublicKey).toBe(yeniDuyurular(telefon, telId)[0].target?.dsaPublicKey);
+    expect(dsaOf(telefonMacta()?.info)).toBe(dsaOf(yeniDuyurular(telefon, telId)[0].target));
     // Eşitleme sürer (mektuplar karma mühürlü ve ML-DSA-87 imzalı)
     await b.saveRecord(kayit('Slack', 'deniz-is', 's2', 'slack.com'));
     await waitFor(() => a.getState().records.some((record) => record.metadata.serviceName === 'Slack'));
@@ -966,7 +983,7 @@ describe('VaultApp - eşleştirme ve eşitleme', () => {
     if (davet?.role !== 'inviter' || davet.stage !== 'waiting') throw new Error('Davet açılmadı');
     const cevaplar = cevaplariKaydet(telefonAgi);
 
-    const b = uygulama(telefon.platform, undefined, { mlKem: false, mlDsa: false });
+    const b = uygulama(telefon.platform, undefined, { unsupported: [KEM, DSA] });
     await b.start();
     const katilim = b.joinWithCode('Pixel 8', davet.qr);
     await waitFor(() => a.getState().pairing?.stage === 'confirm');
@@ -976,11 +993,11 @@ describe('VaultApp - eşleştirme ve eşitleme', () => {
       throw new Error('Beklenmeyen aşama');
     }
     expect(onay.code).toBe(bekleyen.code);
-    expect(onay.joiner.kemPublicKey).toBeUndefined();
+    expect(kemOf(onay.joiner)).toBeUndefined();
     a.confirmPairing(true);
     await katilim;
 
-    expect(cevaplar.slice(1).every((zarf) => zarf.kct === undefined)).toBe(true);
+    expect(cevaplar.slice(1).every((zarf) => zarf.kem === undefined)).toBe(true);
     expect(b.getState().records.map((record) => record.kullaniciAdi)).toEqual(['deniz']);
   });
 
@@ -1694,13 +1711,13 @@ describe('VaultApp - ters yön eşleştirme (bilgisayar QR gösterir, telefon ok
     const onay = b.getState().pairing;
     if (onay?.role !== 'joiner' || onay.stage !== 'confirm') throw new Error('Onay istenmedi');
     expect(onay.code).toBe(telefonKodu(a));
-    expect(onay.inviter.dsaPublicKey).toBeDefined();
+    expect(dsaOf(onay.inviter)).toBeDefined();
     b.confirmPairing(true);
     await waitFor(() => a.getState().pairing?.stage === 'confirm');
     const telefonOnayi = a.getState().pairing;
     if (telefonOnayi?.role !== 'inviter' || telefonOnayi.stage !== 'confirm') throw new Error('Telefon onay istemedi');
     expect(telefonOnayi.code).toBe(onay.code);
-    expect(telefonOnayi.joiner.kemPublicKey).toBeDefined();
+    expect(kemOf(telefonOnayi.joiner)).toBeDefined();
     a.confirmPairing(true);
     await katilim;
 
@@ -1708,7 +1725,7 @@ describe('VaultApp - ters yön eşleştirme (bilgisayar QR gösterir, telefon ok
     const tur = cevaplar.slice(2);
     expect(tur.length).toBeGreaterThanOrEqual(2);
     for (const zarf of tur) {
-      expect(zarf.kct).toBeDefined();
+      expect((zarf.kem as Array<{ alg: string }> | undefined)?.map((kem) => kem.alg)).toEqual([KEM]);
       expect(zarf.sg).toBeDefined();
     }
     expect(b.getState().records.map((record) => record.kullaniciAdi)).toEqual(['deniz']);
@@ -1970,7 +1987,7 @@ describe('VaultApp - cihaz eklerken kimlik ve yeni cihaz bildirimi (inceleme bul
 
 describe('VaultApp - kasa kilitliyken eşitleme (posta)', () => {
   /** Eşleşmiş, ikisi de açık Mac ve telefon. */
-  async function eslesmis(telefonSecenekleri: { mlKem?: boolean; mlDsa?: boolean } = {}) {
+  async function eslesmis(telefonSecenekleri: { unsupported?: readonly string[] } = {}) {
     const hub = new NetworkHub();
     const mac = testPlatform({ network: hub.join() });
     const telefon = testPlatform({ network: hub.join() });
@@ -2147,15 +2164,15 @@ describe('VaultApp - kasa kilitliyken eşitleme (posta)', () => {
   });
 
   it('ML-KEM\'i desteklemeyen telefona bugünkü mühürle yazılmalı; telefon desteği alınca mektuplar karma mühürle gitmeli', async () => {
-    const { a, b, telefon } = await eslesmis({ mlKem: false });
-    expect(telefon.storage.items.has('test.mlkem-anahtari')).toBe(false);
+    const { a, b, telefon } = await eslesmis({ unsupported: [KEM] });
+    expect(telefon.storage.items.has('test.kem-anahtarlari')).toBe(false);
     // Telefon kilitli ama ağda: Mac'in mektubu telefonun gelen kutusuna bırakılır
     b.lock();
     await a.saveRecord(kayit('Slack', 'deniz-is', 's2', 'slack.com'));
     await a.syncNow();
     await waitFor(() => (telefon.storage.items.get('test.gelen') ?? '').includes('epk'));
-    // Alanın adı tırnaklarıyla: üç harf base64 verisinde rastgele de geçer (tam takımda kararsız düşüyordu)
-    expect(telefon.storage.items.get('test.gelen')).not.toContain('"kct"');
+    // Alanın adı tırnaklarıyla ve listesiyle: üç harf base64 verisinde rastgele de geçer (tam takımda kararsız düşüyordu)
+    expect(telefon.storage.items.get('test.gelen')).not.toContain('"kem":[');
 
     // Telefonun çalışma ortamı ML-KEM'i desteklemeye başladı (ör. sistem güncellemesi): kilit açılınca anahtarını duyurur
     await b.updateSettings({ autoSync: false });
@@ -2164,20 +2181,20 @@ describe('VaultApp - kasa kilitliyken eşitleme (posta)', () => {
     await yeniTelefon.updateSettings({ autoSync: true });
     await yeniTelefon.unlock();
     expect(siteler(yeniTelefon)).toEqual(['GitHub', 'Slack']);
-    await waitFor(() => a.getState().devices.some((device) => !device.isSelf && device.info.kemPublicKey !== undefined));
+    await waitFor(() => a.getState().devices.some((device) => !device.isSelf && kemOf(device.info) !== undefined));
 
     yeniTelefon.lock();
     await a.saveRecord(kayit('Netflix', 'deniz', 's3', 'netflix.com'));
     await a.syncNow();
-    await waitFor(() => (telefon.storage.items.get('test.gelen') ?? '').includes('"kct"'));
+    await waitFor(() => (telefon.storage.items.get('test.gelen') ?? '').includes('"kem":['));
     await yeniTelefon.unlock();
     expect(siteler(yeniTelefon)).toEqual(['GitHub', 'Netflix', 'Slack']);
   });
 
   it('ML-DSA: eşleşen cihazlar birbirinin anahtarını bilmeli, mektuplar imzalı gitmeli; desteklemeyen telefonla klasik sürmeli', async () => {
-    const { a, b, telefon } = await eslesmis({ mlDsa: false });
-    await waitFor(() => b.getState().devices.some((device) => !device.isSelf && device.info.dsaPublicKey !== undefined));
-    expect(a.getState().devices.find((device) => !device.isSelf)?.info.dsaPublicKey).toBeUndefined();
+    const { a, b, telefon } = await eslesmis({ unsupported: [DSA] });
+    await waitFor(() => b.getState().devices.some((device) => !device.isSelf && dsaOf(device.info) !== undefined));
+    expect(dsaOf(a.getState().devices.find((device) => !device.isSelf)?.info)).toBeUndefined();
     // Mac imzalar (telefon doğrulayamaz, yok sayar); telefon imzalamaz, Mac onu klasik doğrular
     b.lock();
     await a.saveRecord(kayit('Slack', 'deniz-is', 's2', 'slack.com'));
@@ -2195,13 +2212,13 @@ describe('VaultApp - kasa kilitliyken eşitleme (posta)', () => {
     await yeniTelefon.start();
     await yeniTelefon.updateSettings({ autoSync: true });
     await yeniTelefon.unlock();
-    await waitFor(() => a.getState().devices.some((device) => !device.isSelf && device.info.dsaPublicKey !== undefined));
+    await waitFor(() => a.getState().devices.some((device) => !device.isSelf && dsaOf(device.info) !== undefined));
     await yeniTelefon.saveRecord(kayit('Spotify', 'deniz', 's4', 'spotify.com'));
     await waitFor(() => siteler(a).includes('Spotify'));
   });
 
   it('kuantuma dayanıklı eşitleme göstergesi: cihaz başına duyurulardan, bu cihazda çalışma ortamından', async () => {
-    const { a, b } = await eslesmis({ mlKem: false, mlDsa: false });
+    const { a, b } = await eslesmis({ unsupported: [KEM, DSA] });
     const durum = (app: VaultApp) => app.getState().devices.map((device) => [device.isSelf, device.quantum]);
     await waitFor(() => b.getState().devices.some((device) => !device.isSelf && device.quantum === 'ready'));
 

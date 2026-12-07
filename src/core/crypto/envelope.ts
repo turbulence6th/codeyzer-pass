@@ -1,4 +1,5 @@
 import { DeviceIdentity } from './DeviceIdentity';
+import { isEnvelopeKemList, isEnvelopeSignatureList, kemSpecs } from './algorithms';
 import {
   aesGcmDecrypt,
   aesGcmEncrypt,
@@ -12,11 +13,11 @@ import {
 } from './primitives';
 import { base64UrlToBytes, bytesToBase64Url, bytesToUtf8, canonicalJson, concatBytes, utf8ToBytes } from '../encoding';
 import { DsaUnavailableError, EnvelopeError, UntrustedDeviceError } from '../errors';
-import type { DevicePublicInfo, SealedEnvelope } from '../types';
+import type { AlgSignature, DevicePublicInfo, KemCiphertext, SealedEnvelope } from '../types';
 
 const CONTEXT = 'codeyzer-envelope-v1';
 const VERSION = 1;
-/** Zarftaki ML-DSA imzasının adı: imzalanan metnin ve şifreli imzanın AAD'sinin etiketi. */
+/** Zarftaki imzaların adı: imzalanan metnin ve şifreli imzanın AAD'sinin etiketi. */
 const SIGNATURE = 'sg';
 const IV_BYTES = 12;
 const KEY_BYTES = 32;
@@ -39,17 +40,18 @@ export interface OpenedEnvelope {
 interface Seal {
   epk: string;
   es: Uint8Array;
-  kem?: HybridPart;
+  kems: HybridPart[];
 }
 
 /**
- * Karma mühürün ML-KEM payı. Şifreli metin (1568 bayt) ve alıcının ML-KEM açık anahtarı (1568 bayt) bağlamaya
- * SHA-256 özetleriyle girer: HKDF'nin bağlam (info) alanı bazı gerçeklemelerde sınırlıdır (Node'da 1024 bayt).
+ * Karma mühürün bir KEM payı. Şifreli metin ve alıcının o algoritmadaki açık anahtarı bağlamaya SHA-256 özetleriyle girer:
+ * HKDF'nin bağlam (info) alanı bazı gerçeklemelerde sınırlıdır (Node'da 1024 bayt).
  */
 interface HybridPart {
-  /** Zarftaki kct. */
+  alg: string;
+  /** Zarftaki kem öğesinin ct'si. */
   ciphertext: string;
-  /** kss: ML-KEM ortak sırrı. */
+  /** KEM ortak sırrı. */
   secret: Uint8Array;
   ciphertextDigest: string;
   recipientKeyDigest: string;
@@ -63,45 +65,44 @@ interface HybridPart {
  * Sınır: alıcının özel anahtarı ele geçirilirse eski mesajlar açılabilir ve alıcıya başkası adına mesaj
  * gönderilebilir; bu durumda alıcı cihaz zaten ele geçmiş demektir.
  *
- * Karma mühür (AGENTS.md 3.14): alıcı ML-KEM-1024 anahtarını duyurduysa ve gönderen de ML-KEM kullanabiliyorsa
- * (çalışma ortamı destekliyorsa kendi anahtarı vardır) ayrıca kss = ML-KEM.Encaps(alıcı); kss hem gönderen bilgisinin
- * hem içeriğin anahtarına katılır. Bağlama iki şifreli metin (epk, kct) ve alıcının iki açık anahtarı girer: bugün
- * kopyalanan mektup, ileride ECDH kuantum bilgisayarla kırılsa da ML-KEM kırılmadıkça açılmaz.
+ * Karma mühür (AGENTS.md 3.14 › Algoritma çevikliği): alıcının duyurduğu KEM algoritmalarıyla göndericinin anahtarı olan KEM
+ * algoritmalarının kesişiminden en yüksek sıralı tek algoritmayla (eşitse adı alfabede önce gelen) ayrıca alıcının o
+ * anahtarına bir sır kapsüllenir (zarfın kem'i). KEM sırları hem gönderen bilgisinin hem içeriğin anahtarına katılır.
+ * Bağlama geçici anahtar, her KEM'in adı ve şifreli metni, alıcının ECDH anahtarı ve o KEM'deki açık anahtarı girer: bugün
+ * kopyalanan mektup, ileride ECDH kuantum bilgisayarla kırılsa da KEM kırılmadıkça açılmaz. Ortak KEM yoksa klasik mühür.
  *
- * Gönderenin kuantuma dayanıklı doğrulaması (3.14): gönderenin ML-DSA-87 anahtarı varsa zarf ayrıca onun imzasını taşır
- * (sg, içeriğin anahtarıyla şifreli: imza göndereni ele vermesin). İmzalanan metin zarfın açık parçalarını (epk, kct), iki
- * cihazı, alıcının anahtarlarını ve içeriğin SHA-256'sını bağlar (signedTranscript): imza başka zarfa, alıcıya ya da
- * içeriğe taşınamaz. Göndericinin ML-DSA anahtarını bilen ve ML-DSA'yı doğrulayabilen alıcı imzasız ya da geçersiz imzalı
- * zarfı reddeder (silinen imza düşürme sayılır); anahtarı bilmeyen ya da doğrulayamayan alıcı ss'e (klasik) güvenir.
+ * Gönderenin kuantuma dayanıklı doğrulaması (3.14): gönderen anahtarı olan her imza algoritmasıyla imzalar (sg, içeriğin
+ * anahtarıyla şifreli: imza göndereni ele vermesin). İmzalanan metin algoritmanın adını, zarfın açık parçalarını, iki
+ * cihazı, alıcının anahtarlarını ve içeriğin SHA-256'sını bağlar (signedTranscript): imza başka zarfa, alıcıya, içeriğe ya
+ * da algoritmaya taşınamaz. Alıcı, göndericinin listedeki anahtarı bilinen ve kendisinin doğrulayabildiği her imza
+ * algoritması için geçerli imza ister (silinen imza düşürme sayılır); diğer imzaları yok sayar.
  */
 export async function sealEnvelope(
   sender: DeviceIdentity,
   recipient: DevicePublicInfo,
   plaintext: Uint8Array
 ): Promise<SealedEnvelope> {
-  if (!(await DeviceIdentity.verifyPublicInfo(recipient))) {
+  if (!(await DeviceIdentity.verifyPublicInfo(recipient, sender.algorithms))) {
     throw new EnvelopeError('Alıcı cihaz bilgisi doğrulanamadı.');
   }
   const ephemeral = await generateEcdhKeyPair();
   const epk = bytesToBase64Url(await exportPublicKey(ephemeral.publicKey));
   const recipientKey = await importEcdhPublicKey(base64UrlToBytes(recipient.ecdhPublicKey));
   const es = await deriveSharedSecret(ephemeral.privateKey, recipientKey);
-  let seal: Seal = { epk, es };
-  if (recipient.kemPublicKey !== undefined && sender.kemPublicKey !== undefined) {
-    const recipientKem = base64UrlToBytes(recipient.kemPublicKey);
-    const kem = await sender.encapsulateTo(recipientKem).catch(() => {
-      throw new EnvelopeError('Alıcının ML-KEM anahtarına mühürlenemedi.');
+  const seal: Seal = { epk, es, kems: [] };
+  const kem = chooseKem(sender, recipient);
+  if (kem) {
+    const recipientKem = base64UrlToBytes(kem.key);
+    const sealed = await sender.encapsulateTo(kem.alg, recipientKem).catch(() => {
+      throw new EnvelopeError('Alıcının KEM anahtarına mühürlenemedi.');
     });
-    seal = {
-      epk,
-      es,
-      kem: {
-        ciphertext: bytesToBase64Url(kem.ciphertext),
-        secret: kem.sharedSecret,
-        ciphertextDigest: await digest(kem.ciphertext),
-        recipientKeyDigest: await digest(recipientKem),
-      },
-    };
+    seal.kems.push({
+      alg: kem.alg,
+      ciphertext: bytesToBase64Url(sealed.ciphertext),
+      secret: sealed.sharedSecret,
+      ciphertextDigest: await digest(sealed.ciphertext),
+      recipientKeyDigest: await digest(recipientKem),
+    });
   }
 
   const sid = await encrypt(
@@ -112,13 +113,39 @@ export async function sealEnvelope(
   const ss = await sender.deriveSharedSecret(recipient.ecdhPublicKey);
   const payloadKey = await derivePayloadKey(seal, ss, sender.publicInfo, recipient);
   const ct = await encrypt(payloadKey, plaintext, additionalData(seal, sid));
-  const envelope: SealedEnvelope = seal.kem ? { v: VERSION, epk, kct: seal.kem.ciphertext, sid, ct } : { v: VERSION, epk, sid, ct };
-  if (sender.dsaPublicKey === undefined) return envelope;
-  const signature = await sender.signDsa(await signedTranscript(seal, sender.publicInfo, recipient, plaintext));
-  return { ...envelope, sg: await encrypt(payloadKey, signature, additionalData(seal, sid, SIGNATURE)) };
+  const kemList: KemCiphertext[] = seal.kems.map((part) => ({ alg: part.alg, ct: part.ciphertext }));
+  const envelope: SealedEnvelope = { v: VERSION, epk, ...(kemList.length > 0 && { kem: kemList }), sid, ct };
+  const signers = sender.signatureAlgorithms;
+  if (signers.length === 0) return envelope;
+  const sg: AlgSignature[] = [];
+  for (const alg of signers) {
+    const signature = await sender.signWith(alg, await signedTranscript(alg, seal, sender.publicInfo, recipient, plaintext));
+    sg.push({ alg, sig: await encrypt(payloadKey, signature, additionalData(seal, sid, SIGNATURE, alg)) });
+  }
+  return { ...envelope, sg };
 }
 
-/** Zarfı açar; gönderen yetkilendirilmezse UntrustedDeviceError, kriptografik hata durumunda EnvelopeError fırlatır. */
+/**
+ * Mühürlenecek KEM: alıcının duyurduğu, göndericinin bildiği ve anahtarı olan KEM algoritmalarından en yüksek sıralı (eşitse
+ * adı alfabede önce gelen); yoksa yok (klasik mühür).
+ */
+function chooseKem(sender: DeviceIdentity, recipient: DevicePublicInfo): { alg: string; key: string } | undefined {
+  const own = new Set(sender.kemAlgorithms);
+  const candidates = kemSpecs(sender.algorithms)
+    .filter((spec) => own.has(spec.id))
+    .flatMap((spec) => {
+      const entry = recipient.algKeys?.find((key) => key.alg === spec.id);
+      return entry ? [{ rank: spec.rank, alg: spec.id, key: entry.key }] : [];
+    })
+    .sort((a, b) => b.rank - a.rank || (a.alg < b.alg ? -1 : a.alg > b.alg ? 1 : 0));
+  return candidates[0];
+}
+
+/**
+ * Zarfı açar; gönderen yetkilendirilmezse UntrustedDeviceError, biçim ya da kriptografik hata durumunda EnvelopeError
+ * fırlatır. Zarfın her KEM'i için bu cihazın o algoritmada anahtarı olmalı (yoksa açılmaz). Doğrulayıcının kendi hatası
+ * (DsaUnavailableError) yukarı gider: mektup atılmasın, sonra yeniden denensin.
+ */
 export async function openEnvelope(
   recipient: DeviceIdentity,
   authorize: SenderAuthorizer,
@@ -128,10 +155,10 @@ export async function openEnvelope(
     !envelope ||
     envelope.v !== VERSION ||
     typeof envelope.epk !== 'string' ||
-    (envelope.kct !== undefined && typeof envelope.kct !== 'string') ||
+    (envelope.kem !== undefined && !isEnvelopeKemList(envelope.kem)) ||
     typeof envelope.sid !== 'string' ||
     typeof envelope.ct !== 'string' ||
-    (envelope.sg !== undefined && typeof envelope.sg !== 'string')
+    (envelope.sg !== undefined && !isEnvelopeSignatureList(envelope.sg))
   ) {
     throw new EnvelopeError('Geçersiz veya desteklenmeyen zarf.');
   }
@@ -145,13 +172,15 @@ export async function openEnvelope(
     const ss = await recipient.deriveSharedSecret(sender.ecdhPublicKey);
     const payloadKey = await derivePayloadKey(seal, ss, sender, self);
     const plaintext = await decrypt(payloadKey, envelope.ct, additionalData(seal, envelope.sid));
-    // Göndericinin ML-DSA anahtarı biliniyorsa imza şarttır: silinmiş, değiştirilmiş ya da başka anahtarla atılmış imza
-    // düşürme denemesidir. Doğrulayamayan alıcı (desteklemeyen çalışma ortamı) klasik doğrulamayla yetinir.
-    if (sender.dsaPublicKey !== undefined && recipient.canVerifyDsa) {
-      if (envelope.sg === undefined) throw new Error('İmza yok.');
-      const signature = await decrypt(payloadKey, envelope.sg, additionalData(seal, envelope.sid, SIGNATURE));
-      const transcript = await signedTranscript(seal, sender, self, plaintext);
-      if (!(await recipient.verifyDsa(sender.dsaPublicKey, signature, transcript))) throw new Error('İmza tutmuyor.');
+    // Göndericinin anahtarı bilinen ve bu cihazın doğrulayabildiği her algoritmanın imzası şarttır: silinmiş, değiştirilmiş
+    // ya da başka anahtarla atılmış imza düşürme denemesidir. Bilinmeyen ya da doğrulanamayan algoritmaların imzası açılmaz.
+    for (const key of sender.algKeys ?? []) {
+      if (!recipient.canVerify(key.alg)) continue;
+      const entry = envelope.sg?.find((item) => item.alg === key.alg);
+      if (!entry) throw new Error('İmza yok.');
+      const signature = await decrypt(payloadKey, entry.sig, additionalData(seal, envelope.sid, SIGNATURE, key.alg));
+      const transcript = await signedTranscript(key.alg, seal, sender, self, plaintext);
+      if (!(await recipient.verifyWith(key.alg, key.key, signature, transcript))) throw new Error('İmza tutmuyor.');
     }
     return { sender, plaintext };
   } catch (error) {
@@ -168,16 +197,19 @@ async function openSenderSection(
 ): Promise<{ seal: Seal; claimed: DevicePublicInfo }> {
   try {
     const es = await recipient.deriveSharedSecret(envelope.epk);
-    const seal: Seal = { epk: envelope.epk, es };
-    if (envelope.kct !== undefined) {
-      // Karma mühür: bu cihazın ML-KEM anahtarı yoksa (ya da başka anahtara kapsüllenmişse) açılmaz
-      const ciphertext = base64UrlToBytes(envelope.kct);
-      seal.kem = {
-        ciphertext: envelope.kct,
-        secret: await recipient.decapsulate(ciphertext),
+    const seal: Seal = { epk: envelope.epk, es, kems: [] };
+    for (const entry of envelope.kem ?? []) {
+      // Bu cihazın o algoritmada anahtarı yoksa (bilinmeyen KEM, başka adla yazılmış şifreli metin) açılmaz
+      const ownKey = recipient.publicKeyOf(entry.alg);
+      if (ownKey === undefined || !recipient.kemAlgorithms.includes(entry.alg)) throw new Error('KEM anahtarı yok.');
+      const ciphertext = base64UrlToBytes(entry.ct);
+      seal.kems.push({
+        alg: entry.alg,
+        ciphertext: entry.ct,
+        secret: await recipient.decapsulate(entry.alg, ciphertext),
         ciphertextDigest: await digest(ciphertext),
-        recipientKeyDigest: await digest(base64UrlToBytes(self.kemPublicKey ?? '')),
-      };
+        recipientKeyDigest: await digest(base64UrlToBytes(ownKey)),
+      });
     }
     const senderKey = await deriveSenderKey(seal, self);
     const claimed = JSON.parse(bytesToUtf8(await decrypt(senderKey, envelope.sid, additionalData(seal))));
@@ -195,22 +227,28 @@ const sameDevice = (a: DevicePublicInfo, b: DevicePublicInfo): boolean =>
 
 const digest = async (bytes: Uint8Array): Promise<string> => bytesToBase64Url(await sha256(bytes));
 
-/** Mühürün açık parçaları: geçici ECDH anahtarı, karma mühürde ayrıca ML-KEM şifreli metni (özeti). */
-const exchanged = (seal: Seal): string[] => (seal.kem ? [seal.epk, seal.kem.ciphertextDigest] : [seal.epk]);
+/** Mühürün açık parçaları: geçici ECDH anahtarı, karma mühürde her KEM'in adı ve şifreli metninin özeti. */
+const exchanged = (seal: Seal): string[] => [seal.epk, ...seal.kems.flatMap((part) => [part.alg, part.ciphertextDigest])];
 
-/** Karma mühürde alıcının ML-KEM açık anahtarı (özeti) da bağlama girer. */
-const recipientKeys = (seal: Seal, recipient: DevicePublicInfo): string[] =>
-  seal.kem ? [recipient.ecdhPublicKey, seal.kem.recipientKeyDigest] : [recipient.ecdhPublicKey];
+/** Alıcının bağlamaya giren anahtarları: ECDH anahtarı, karma mühürde her KEM'in adı ve alıcının o anahtarının özeti. */
+const recipientKeys = (seal: Seal, recipient: DevicePublicInfo): string[] => [
+  recipient.ecdhPublicKey,
+  ...seal.kems.flatMap((part) => [part.alg, part.recipientKeyDigest]),
+];
+
+/** KEM ortak sırları, listedeki sırayla art arda (klasik mühürde boş). */
+const kemSecrets = (seal: Seal): Uint8Array => concatBytes(...seal.kems.map((part) => part.secret));
 
 const additionalData = (seal: Seal, ...parts: string[]): Uint8Array =>
   utf8ToBytes(canonicalJson([CONTEXT, VERSION, ...exchanged(seal), ...parts]));
 
 /**
- * Gönderenin ML-DSA ile imzaladığı metin: [bağlam, "sg", epk, (kct özeti), gönderen kimliği, alıcı kimliği, alıcının ECDH
- * anahtarı, (alıcının ML-KEM anahtarının özeti), içeriğin SHA-256'sı] (UTF-8 JSON, özetler base64url). Swift'teki karşılığı
+ * Gönderenin bir imza algoritmasıyla imzaladığı metin: [bağlam, "sg", algoritma, ...exchanged, gönderen kimliği, alıcı
+ * kimliği, ...recipientKeys, içeriğin SHA-256'sı] (UTF-8 JSON, özetler base64url). Swift'teki karşılığı
  * apple/Sources/CodeyzerKasa/Posta.swift › Envelope; ortak örnekler test-verileri/ml-dsa/ornekler.json › mektup.
  */
 async function signedTranscript(
+  alg: string,
   seal: Seal,
   sender: DevicePublicInfo,
   recipient: DevicePublicInfo,
@@ -220,6 +258,7 @@ async function signedTranscript(
     canonicalJson([
       CONTEXT,
       SIGNATURE,
+      alg,
       ...exchanged(seal),
       sender.deviceId,
       recipient.deviceId,
@@ -231,8 +270,7 @@ async function signedTranscript(
 
 async function deriveSenderKey(seal: Seal, recipient: DevicePublicInfo): Promise<CryptoKey> {
   const info = utf8ToBytes(canonicalJson([CONTEXT, 'sender', ...exchanged(seal), ...recipientKeys(seal, recipient)]));
-  const ikm = seal.kem ? concatBytes(seal.es, seal.kem.secret) : seal.es;
-  return importAesKey(await hkdfSha256(ikm, EMPTY_SALT, info, KEY_BYTES));
+  return importAesKey(await hkdfSha256(concatBytes(seal.es, kemSecrets(seal)), EMPTY_SALT, info, KEY_BYTES));
 }
 
 async function derivePayloadKey(
@@ -241,7 +279,6 @@ async function derivePayloadKey(
   sender: DevicePublicInfo,
   recipient: DevicePublicInfo
 ): Promise<CryptoKey> {
-  const keys = recipientKeys(seal, recipient);
   const info = utf8ToBytes(
     canonicalJson([
       CONTEXT,
@@ -250,11 +287,10 @@ async function derivePayloadKey(
       sender.deviceId,
       sender.ecdhPublicKey,
       recipient.deviceId,
-      ...keys,
+      ...recipientKeys(seal, recipient),
     ])
   );
-  const ikm = seal.kem ? concatBytes(seal.es, ss, seal.kem.secret) : concatBytes(seal.es, ss);
-  return importAesKey(await hkdfSha256(ikm, EMPTY_SALT, info, KEY_BYTES));
+  return importAesKey(await hkdfSha256(concatBytes(seal.es, ss, kemSecrets(seal)), EMPTY_SALT, info, KEY_BYTES));
 }
 
 async function encrypt(key: CryptoKey, plaintext: Uint8Array, aad: Uint8Array): Promise<string> {

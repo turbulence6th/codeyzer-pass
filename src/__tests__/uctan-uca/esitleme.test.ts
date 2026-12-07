@@ -2,7 +2,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { startIphone } from './iphone';
 import { attachDesktop, createVault, type DesktopApp, type Peer, revealedRecords, startDesktop } from './masaustu';
-import { deviceIdOf, describeLetters, holding, KCT_BYTES, type LetterFields, letterLog, releaseHold, SG_BYTES, tapEngine, tapNetwork, untapNetwork } from './mektup';
+import { deviceIdOf, describeLetters, DSA_SG, holding, KEM_CT, type LetterFields, letterLog, releaseHold, tapEngine, tapNetwork, untapNetwork } from './mektup';
 import { saveShot, waitFor } from './ortam';
 
 /**
@@ -13,8 +13,8 @@ import { saveShot, waitFor } from './ortam';
  * Katılacak cihaz yoksa atlanır. Eşleşme QR'sız: Mac'in davetinin değeri katılan cihaza verilir (joinWithCode, kamera yerine);
  * güvenlik kodu iki tarafta aynı olmalı ve Mac'te onaylanır (AGENTS.md 1.5). iPhone varsa ters yön de denenir: bu Mac'te
  * ikinci bir masaüstü (uctan-uca-mac2) QR gösterir, kasası açık simülatör okutur (bilgisayar kamera kullanmaz).
- * Mektuplar test sayfasından dinlenir (mektup.ts): Mac ile iPhone arasındaki mektuplarda karma mühür (kct) ve ML-DSA imzası
- * (sg) iki yönde denetlenir, yalnız alanların varlığı ve boyu. Katılan iPhone'un ekranı iki anda (QR sahibinin cevabından
+ * Mektuplar test sayfasından dinlenir (mektup.ts): Mac ile iPhone arasındaki mektuplarda karma mühür (kem listesi) ve ML-DSA
+ * imzası (sg listesi) iki yönde denetlenir, yalnız algoritma adları ve boyları. Katılan iPhone'un ekranı iki anda (QR sahibinin cevabından
  * önce ve sonra) ve iPhone'un Cihazlar ekranındaki anahtar çelişkisi notu ekran görüntüsüyle denetlenir (9.3).
  * TEST_STRATEJISI.md 9.6.
  */
@@ -153,16 +153,21 @@ describe.skipIf(JOINERS.length === 0)(`Cihazlar arası eşitleme (mac + ${JOINER
   }, STEP_TIMEOUT);
 
   /**
-   * Kuantuma karşı (KARMA_MUHUR.md 3.14): Mac ile iPhone arasında her mektup karma mühürlü (kct, 1568 bayt) ve ML-DSA imzalı
-   * (sg, şifreli imza 3337 bayt), iki yönde: katılmanın ilk turu (iPhone'un ağ alışverişleri: selam ve istekten sonrası) ve
-   * sonraki eşitleme (iki tarafın mühürlediği, alıcısı diğeri olan mektup ve tur zarfları). Yalnız alanların boyu okunur.
+   * Kuantuma karşı (KARMA_MUHUR.md 3.14): Mac ile iPhone arasında her mektup karma mühürlü (kem = [ML-KEM-1024, 1568 bayt]) ve
+   * ML-DSA imzalı (sg'de ML-DSA-87, şifreli imza 4655 bayt), iki yönde: katılmanın ilk turu (iPhone'un ağ alışverişleri: selam ve istekten sonrası) ve
+   * sonraki eşitleme (iki tarafın mühürlediği, alıcısı diğeri olan mektup ve tur zarfları). Yalnız algoritma adları ve boyları
+   * okunur.
    */
   it.runIf(Boolean(IPHONE_APP))('Mac ile iPhone arasındaki mektuplar iki yönde karma mühürlü ve ML-DSA imzalı', async (context) => {
     if (!joinedAll) context.skip();
     const phone = peers.find((peer) => peer.name === 'iph')!;
     const [macId, phoneId] = [await deviceIdOf(mac), await deviceIdOf(phone)];
     const [macLog, phoneLog] = [await letterLog(mac), await letterLog(phone)];
-    const quantum = (entry: LetterFields) => entry.kct === KCT_BYTES && entry.sg === SG_BYTES;
+    const quantum = (entry: LetterFields) =>
+      entry.kem.length === 1 &&
+      entry.kem[0].alg === KEM_CT.alg &&
+      entry.kem[0].bytes === KEM_CT.bytes &&
+      entry.sg.some((sg) => sg.alg === DSA_SG.alg && sg.bytes === DSA_SG.bytes);
     const toPhone = macLog.filter((entry) => entry.alici === phoneId);
     const toMac = phoneLog.filter((entry) => entry.alici === macId);
     const fromMac = phoneLog.filter((entry) => entry.gonderen === macId);
@@ -176,13 +181,13 @@ describe.skipIf(JOINERS.length === 0)(`Cihazlar arası eşitleme (mac + ${JOINER
     );
     expect(toPhone.length, 'Mac\'in iPhone\'a mühürlediği').toBeGreaterThan(0);
     expect(toMac.length, 'iPhone\'un Mac\'e mühürlediği').toBeGreaterThan(0);
-    expect(toPhone.filter((entry) => !quantum(entry)), 'Mac → iPhone: kct ve sg').toEqual([]);
-    expect(toMac.filter((entry) => !quantum(entry)), 'iPhone → Mac: kct ve sg').toEqual([]);
+    expect(toPhone.filter((entry) => !quantum(entry)), 'Mac → iPhone: kem ve sg').toEqual([]);
+    expect(toMac.filter((entry) => !quantum(entry)), 'iPhone → Mac: kem ve sg').toEqual([]);
     expect(fromMac.filter((entry) => !quantum(entry)), 'iPhone\'un aldığı mektuplar').toEqual([]);
     expect(fromPhone.filter((entry) => !quantum(entry)), 'Mac\'in aldığı mektuplar').toEqual([]);
     expect(firstRoundIn.length, 'ilk turda Mac\'ten gelen').toBeGreaterThan(0);
     expect(firstRoundOut.length, 'ilk turda iPhone\'dan giden').toBeGreaterThan(0);
-    expect([...firstRoundIn, ...firstRoundOut].filter((entry) => !quantum(entry)), 'ilk tur: kct ve sg').toEqual([]);
+    expect([...firstRoundIn, ...firstRoundOut].filter((entry) => !quantum(entry)), 'ilk tur: kem ve sg').toEqual([]);
   });
 
   /**
@@ -276,14 +281,15 @@ describe.skipIf(JOINERS.length === 0)(`Cihazlar arası eşitleme (mac + ${JOINER
     const phone = peers.find((peer) => peer.name === 'iph')!;
     const target = await deviceIdOf(laptop!);
     // Anahtarlar sayfada karşılaştırılır: değerleri teste, günlüğe ve hata iletisine girmez
-    const keyOf = `app.session.engine.registry.getDevice(${JSON.stringify(target)})?.dsaPublicKey`;
+    const keyOf = `app.session.engine.registry.getDevice(${JSON.stringify(target)})?.algKeys?.find((k) => k.alg === 'ML-DSA-87')?.key`;
     expect(await phone.vault<boolean>(`(window.__uuSabit = ${keyOf}, typeof window.__uuSabit === 'string')`), 'bilgisayarın sabit ML-DSA anahtarı').toBe(true);
     const pinnedOnPhone = () => phone.vault<boolean>(`${keyOf} === window.__uuSabit`);
     const opId = await mac.vault<string>(`(async () => {
       const { identity, engine } = app.session;
-      const { dsaPriorOps: _prior, ...info } = engine.registry.getDevice(${JSON.stringify(target)});
-      const other = await identity.withDsa(crypto.getRandomValues(new Uint8Array(32)));
-      const op = await engine.pairWith({ ...info, dsaPublicKey: other.dsaPublicKey });
+      const info = engine.registry.getDevice(${JSON.stringify(target)});
+      const other = await identity.withSignature('ML-DSA-87', crypto.getRandomValues(new Uint8Array(32)));
+      const algKeys = (info.algKeys || []).map((k) => (k.alg === 'ML-DSA-87' ? { alg: k.alg, key: other.publicKeyOf('ML-DSA-87') } : k));
+      const op = await engine.pairWith({ ...info, algKeys });
       // Uygulamanın kendi liste değişiklikleri gibi hemen eşitlenir (motor doğrudan çağrıldı: coordinator.changed yok)
       await app.syncNow();
       return op.opId;
@@ -296,7 +302,7 @@ describe.skipIf(JOINERS.length === 0)(`Cihazlar arası eşitleme (mac + ${JOINER
     });
     expect(reporters).toEqual(['Mac']);
     expect(await pinnedOnPhone(), 'iPhone\'da sabitleme değişmez').toBe(true);
-    // Bildirenin görünümü kendi işlemini izler: cihazın kendi eşleşme işlemi önce sabitler (DeviceRegistry.dsaAssess), bilgisayarın
+    // Bildirenin görünümü kendi işlemini izler: cihazın kendi eşleşme işlemi önce sabitler (DeviceRegistry.assessSignatures), bilgisayarın
     // kendi duyurusu ve iPhone'un kefaleti orada çelişki olarak görünür
     expect([...((await conflictOf(mac)) ?? [])].sort(), 'Mac\'in görünümü').toEqual(['Yeni Mac', 'iph']);
     await phone.run(`(location.hash = '#/cihazlar', true)`);

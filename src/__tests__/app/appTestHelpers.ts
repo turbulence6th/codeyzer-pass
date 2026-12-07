@@ -447,9 +447,9 @@ export function testPlatform(
     drive?: DriveTransport;
     platform?: DevicePlatform;
     name?: string;
-    /** Platformun yerel ML-KEM'i (iPhone'da CryptoKit'in taklidi). */
+    /** Platformun yerel ML-KEM-1024'ü (iPhone'da CryptoKit'in taklidi); başka algoritmada yok. */
     kem?: KemBackend;
-    /** Platformun yerel ML-DSA'sı (iPhone'da CryptoKit'in taklidi). */
+    /** Platformun yerel ML-DSA-87'si (iPhone'da CryptoKit'in taklidi); başka algoritmada yok. */
     dsa?: DsaBackend;
     /** Otomatik doldurma parolayı kaydetmeyi önerir (Android; AutofillService.saveLogins). */
     autofillSaves?: boolean;
@@ -472,8 +472,8 @@ export function testPlatform(
     cloudPost: options.cloud ?? new NoCloudPostService(),
     drive: options.drive ?? new NoDriveTransport(),
     screenCapture,
-    kem: options.kem,
-    dsa: options.dsa,
+    ...(options.kem && { kem: (alg: string) => (alg === 'ML-KEM-1024' ? options.kem : undefined) }),
+    ...(options.dsa && { dsa: (alg: string) => (alg === 'ML-DSA-87' ? options.dsa : undefined) }),
     ...(options.autofillSaves !== undefined && {
       autofill: {
         saveLogins: options.autofillSaves,

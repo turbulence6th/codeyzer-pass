@@ -1,16 +1,17 @@
 import {
+  ALGORITHMS,
   base64UrlToBytes,
   bytesToBase64Url,
   bytesToUtf8,
+  canonicalJson,
   chooseDsaBackend,
   chooseKemBackend,
-  deriveDsaSeed,
+  deriveSignatureSeed,
   DeviceIdentity,
-  DsaBackend,
   generateKemKeyPair,
   HybridLogicalClock,
   JoinerCode,
-  KemBackend,
+  kemSpecs,
   LocalCipher,
   LocalFingerprint,
   MemoryRecordStore,
@@ -23,11 +24,14 @@ import {
   sealBackup,
   calibrateBackupIterations,
   storedKnowledge,
+  signatureSpecs,
+  specOf,
   SyncEngine,
   UserError,
   parseOtpAuth,
   totp,
 } from '../core';
+import type { AlgorithmTable, DsaBackend, KemBackend, KemSpec, SignatureSpec } from '../core';
 import type { BackupContents, DevicePublicInfo, ExportedDeviceIdentity, Knowledge, MigrationBatch, RecordPayload, RecordWrite, StoredBlob, StoredRecord, VaultRecord } from '../core';
 import type { AppPlatform } from '../services/appPlatform';
 import type { UpdateService } from '../services/update/UpdateService';
@@ -291,8 +295,8 @@ interface JoiningDevice {
   records: MemoryRecordStore;
   registryStore: MemoryRegistryStore;
   cipher: LocalCipher;
-  /** Eşleşmeden önce üretilen ML-KEM anahtarı (ilk tur karma mühürle gelsin, 3.14): eşleşme bitince yazılır. */
-  kem?: StoredKem;
+  /** Eşleşmeden önce üretilen KEM anahtarları (ilk tur karma mühürle gelsin, 3.14): eşleşme bitince yazılır. */
+  kem?: StoredKemKeys;
 }
 
 interface DeviceKeys {
@@ -313,9 +317,17 @@ interface KnownDevices {
   ids: string[];
 }
 
-/** ML-KEM anahtar çifti: tohum (64 bayt) ve açık anahtar (1568 bayt), base64url. */
-interface StoredKem {
+/**
+ * KEM anahtarlarının deposu (KEM_STORE): algoritma başına tohum ve açık anahtar (base64url), algoritma adına göre sıralı. Bu
+ * sürümün bilmediği ya da çalışma ortamının desteklemediği algoritmaların öğeleri depo yeniden yazılırken korunur.
+ */
+interface StoredKemKeys {
   v: 1;
+  keys: StoredKemKey[];
+}
+
+interface StoredKemKey {
+  alg: string;
   seed: string;
   publicKey: string;
 }
@@ -341,10 +353,14 @@ const ICON_STORE = 'simgeler';
  */
 const APP_LINKS = 'android-baglantilari';
 /**
- * ML-KEM-1024 anahtar çifti (karma mühür, AGENTS.md 3.14): kasa anahtarıyla şifreli, cihaza özel. Anahtar deposu
- * (`anahtarlar`) bunun için yeniden yazılmaz: cihaz anahtarlarını taşıyan öğeye dokunmak gereksiz risk olurdu.
+ * KEM anahtar çiftleri (karma mühür, AGENTS.md 3.14; StoredKemKeys): kasa anahtarıyla şifreli, cihaza özel. Anahtar deposu
+ * (`anahtarlar`) bunun için yeniden yazılmaz: cihaz anahtarlarını taşıyan öğeye dokunmak gereksiz risk olurdu. Biçimi
+ * iPhone'un otomatik doldurma uzantısı da okur (apple/Sources/CodeyzerKasa); ortak örnek test-verileri/ml-dsa/ornekler.json ›
+ * mektup.alici.kemAnahtarlari.
  */
-const KEM_STORE = 'mlkem-anahtari';
+const KEM_STORE = 'kem-anahtarlari';
+/** Aralık 2026'dan önceki tek ML-KEM anahtarının deposu: okunmaz, yeni depo ilk kez yazılınca silinir. */
+const OLD_KEM_STORE = 'mlkem-anahtari';
 /**
  * iPhone'un otomatik doldurma uzantısının oluşturduğu, henüz kayda yazılmamış geçiş anahtarları: kasa anahtarıyla şifreli
  * (apple/Sources/CodeyzerKasa/Passkey.swift › PendingPasskeys). Uzantı kasaya yazmaz; uygulama kilit açılınca kayda yazar.
@@ -413,6 +429,7 @@ const STORAGE_NAMES = [
   ICON_STORE,
   APP_LINKS,
   KEM_STORE,
+  OLD_KEM_STORE,
   IOS_PASSKEYS,
   BROWSER_APPROVALS,
   PENDING_LOGINS,
@@ -508,23 +525,23 @@ export class VaultApp {
   private readonly leaveWaitMs: number;
   /** Yedeğin tur sayısı (testte sabit); verilmezse cihazda ölçülür (calibrateBackupIterations). */
   private readonly backupIterations?: () => Promise<number>;
-  /**
-   * ML-KEM-1024'ü çalıştıran arka uç: WebCrypto, değilse platformunki (iPhone'da CryptoKit), hiçbiri yoksa yok (3.14).
-   * Her açılışta seçilir: motor desteği gelince kendiliğinden WebCrypto'ya geçilir. Testler desteklemeyen cihazı taklit eder.
-   */
-  private readonly kemBackend: () => Promise<KemBackend | undefined>;
-  /** ML-DSA-87'yi çalıştıran arka uç (3.14): ML-KEM'inki gibi seçilir; yoksa cihaz klasik imzayla sürer. */
-  private readonly dsaBackend: () => Promise<DsaBackend | undefined>;
+  /** Bu sürümün bildiği algoritmalar (algorithms.ts); testler sahte bir algoritmayla genişletip yeni sürümü kurar. */
+  private readonly algorithms: AlgorithmTable;
+  /** Çalışma ortamının desteklemediği sayılan algoritmalar: testler desteklemeyen cihazı taklit eder. */
+  private readonly unsupported: ReadonlySet<string>;
+  /** WebCrypto arka uçlarının yerine geçenler: testler desteklemeyen WebCrypto'yu taklit eder. */
+  private readonly webKem?: (alg: string) => KemBackend;
+  private readonly webDsa?: (alg: string) => DsaBackend;
 
   constructor(
     private readonly platform: VaultPlatform,
     options: {
       now?: () => number;
-      mlKem?: boolean;
-      mlDsa?: boolean;
+      algorithms?: AlgorithmTable;
+      unsupported?: readonly string[];
       tickMs?: number;
-      webKem?: KemBackend;
-      webDsa?: DsaBackend;
+      webKem?: (alg: string) => KemBackend;
+      webDsa?: (alg: string) => DsaBackend;
       backupIterations?: () => Promise<number>;
       leaveWaitMs?: number;
     } = {}
@@ -533,9 +550,10 @@ export class VaultApp {
     this.tickMs = options.tickMs;
     this.leaveWaitMs = options.leaveWaitMs ?? LEAVE_WAIT_MS;
     this.backupIterations = options.backupIterations;
-    const { mlKem, mlDsa } = options;
-    this.kemBackend = mlKem === false ? async () => undefined : () => chooseKemBackend(platform.kem, options.webKem);
-    this.dsaBackend = mlDsa === false ? async () => undefined : () => chooseDsaBackend(platform.dsa, options.webDsa);
+    this.algorithms = options.algorithms ?? ALGORITHMS;
+    this.unsupported = new Set(options.unsupported ?? []);
+    this.webKem = options.webKem;
+    this.webDsa = options.webDsa;
     this.lastActivity = this.now();
     this.records = new StorageRecordStore(platform.storage, this.key('kayitlar'));
     this.registry = new StorageRegistryStore(platform.storage, this.key('cihaz-listesi'));
@@ -1471,7 +1489,7 @@ export class VaultApp {
   // --- İç işler ---
 
   private async openSession(keys: DeviceKeys): Promise<void> {
-    const restored = await DeviceIdentity.restore(keys.identity);
+    const restored = await DeviceIdentity.restore(keys.identity, this.algorithms);
     // Ad sonradan değişebilir: güncel ad cihaz profilinde, anahtar deposundaki ad kurulumdaki addır
     const profile = await this.readJson<DeviceProfile>('cihaz');
     const named = profile?.self.deviceId === restored.deviceId ? restored.withName(profile.self.name) : restored;
@@ -1480,10 +1498,10 @@ export class VaultApp {
     // Parolanın yerel izi (tekrar eden parolalar): anahtarı kasa anahtarından türer, dışa aktarılamaz, kilitte bırakılır
     const fingerprint = await LocalFingerprint.fromVaultKey(vaultKey, PASSWORD_FINGERPRINT);
     vaultKey.fill(0);
-    // Mektupları açabilsin diye ML-KEM anahtarı motordan önce yüklenir (gelen kutusunda karma mühürlü mektup olabilir);
-    // ML-DSA anahtarı da (imzaları doğrulamak ve işlemleri imzalamak için)
-    const { identity: kemmed, settled } = await this.withKem(named, cipher);
-    const identity = await this.withDsa(kemmed, keys.localKey);
+    // Mektupları açabilsin diye KEM anahtarları motordan önce yüklenir (gelen kutusunda karma mühürlü mektup olabilir); imza
+    // anahtarları da (imzaları doğrulamak ve işlemleri imzalamak için)
+    const { identity: kemmed, settled } = await this.withKems(named, cipher);
+    const identity = await this.withSignatures(kemmed, keys.localKey);
     // Kasa açılınca yalnız kayıtların özetleri (liste bilgisi) çözülür; gizli alanlar kullanılacakları an
     const engine = await SyncEngine.open<RecordPayload, RecordInfo>({
       identity,
@@ -1637,10 +1655,7 @@ export class VaultApp {
     this.pruneSyncInfo((deviceId) => engine.registry.isRemoved(deviceId));
     const meta = this.syncMeta ?? {};
 
-    const selfStatus = selfQuantum(
-      { kem: identity.kemPublicKey !== undefined, dsa: identity.dsaPublicKey !== undefined },
-      engine.registry.announcedSelf()
-    );
+    const selfStatus = selfQuantum(identity.algKeys?.map((entry) => entry.alg) ?? [], engine.registry.announcedSelf(), this.algorithms);
     const conflicts = new Map(engine.registry.keyConflicts().map((conflict) => [conflict.deviceId, conflict.reportedBy]));
     const devices: DeviceView[] = trusted.map((info) => {
       const isSelf = info.deviceId === identity.deviceId;
@@ -1665,7 +1680,7 @@ export class VaultApp {
         syncing: coordinator.isSyncing(info.deviceId),
         dependents: engine.registry.dependentsOf(info.deviceId),
         ...introductionOf(engine, info.deviceId),
-        quantum: isSelf ? selfStatus : peerQuantum(info),
+        quantum: isSelf ? selfStatus : peerQuantum(info, this.algorithms),
         ...keyConflictOf(engine, conflicts.get(info.deviceId)),
       };
     });
@@ -1707,30 +1722,31 @@ export class VaultApp {
   }
 
   /**
-   * Yeni cihaz için anahtarlar ve bellek içi kasa: eşleşme bitene kadar diske bir şey yazılmaz. ML-KEM anahtarı da şimdi
+   * Yeni cihaz için anahtarlar ve bellek içi kasa: eşleşme bitene kadar diske bir şey yazılmaz. KEM anahtarları da şimdi
    * üretilir: eşleşmede verilir, kasası açık cihaz ilk turu (kasanın tamamı) karma mühürle yazar (3.14).
    */
   private async newDevice(name: string): Promise<JoiningDevice> {
     const keys = await createKeys(cleanName(name), this.platform.device.platform());
-    const restored = await DeviceIdentity.restore(keys.identity);
-    let withKem = restored;
-    let kem: StoredKem | undefined;
-    try {
-      const backend = await this.kemBackend();
-      if (backend) {
-        const pair = await generateKemKeyPair(backend);
-        withKem = await restored.withKem(pair, backend);
-        kem = { v: 1, seed: bytesToBase64Url(pair.seed), publicKey: bytesToBase64Url(pair.publicKey) };
+    let identity = await DeviceIdentity.restore(keys.identity, this.algorithms);
+    const kemKeys: StoredKemKey[] = [];
+    for (const spec of kemSpecs(this.algorithms)) {
+      try {
+        const backend = await this.kemBackend(spec);
+        if (!backend) continue;
+        const pair = await generateKemKeyPair(spec, backend);
+        identity = await identity.withKem(spec.id, pair, backend);
+        kemKeys.push({ alg: spec.id, seed: bytesToBase64Url(pair.seed), publicKey: bytesToBase64Url(pair.publicKey) });
+      } catch {
+        // O algoritma olmadan eşleşilir; kilit açılınca üretilip duyurulur
       }
-    } catch {
-      // Anahtarsız eşleşilir; kilit açılınca üretilip duyurulur
     }
-    // Yeni cihaz eşleşmedeki işlemlerini de ML-DSA ile imzalar (anahtarı kasa anahtarından türer, 3.14)
-    const identity = await this.withDsa(withKem, keys.localKey);
+    // Yeni cihaz eşleşmedeki işlemlerini de imza algoritmalarıyla imzalar (anahtarları kasa anahtarından türer, 3.14)
+    identity = await this.withSignatures(identity, keys.localKey);
     const cipher = await LocalCipher.fromRawKey(base64UrlToBytes(keys.localKey));
     const records = new MemoryRecordStore();
     const registryStore = new MemoryRegistryStore();
     const engine = await SyncEngine.open({ identity, cipher, records, registryStore, now: this.now });
+    const kem: StoredKemKeys | undefined = kemKeys.length > 0 ? { v: 1, keys: kemKeys.sort(byAlgName) } : undefined;
     return { keys, identity, engine, records, registryStore, cipher, ...(kem && { kem }) };
   }
 
@@ -1746,11 +1762,8 @@ export class VaultApp {
       }
       await this.records.putMany(await device.records.getAll());
       await this.registry.putMany(await device.registryStore.getAll());
-      // Eşleşmede verilen ML-KEM anahtarı: yazılamazsa kilit açılışı yenisini üretip duyurur
-      if (device.kem) {
-        const kem = device.kem;
-        await this.writeJson(KEM_STORE, await device.cipher.encryptBlob(KEM_STORE, kem)).catch(() => undefined);
-      }
+      // Eşleşmede verilen KEM anahtarları: yazılamazsa kilit açılışı yenisini üretip duyurur
+      if (device.kem) await this.writeKemKeys(device.cipher, device.kem).catch(() => undefined);
       await this.saveKeys(device.keys);
       await this.openSession(device.keys);
       this.setState({ pairing: { role: 'joiner', stage: 'done', inviter } });
@@ -1896,71 +1909,120 @@ export class VaultApp {
     await this.writeJson('cihaz', { v: 1, self: identity.publicInfo } satisfies DeviceProfile);
   }
 
+  /** Algoritmanın arka ucu: WebCrypto, değilse platformunki (iPhone'da CryptoKit), hiçbiri yoksa yok (3.14). */
+  private kemBackend(spec: KemSpec): Promise<KemBackend | undefined> {
+    if (this.unsupported.has(spec.id)) return Promise.resolve(undefined);
+    return chooseKemBackend(spec, this.platform.kem?.(spec.id), this.webKem?.(spec.id));
+  }
+
+  private dsaBackend(spec: SignatureSpec): Promise<DsaBackend | undefined> {
+    if (this.unsupported.has(spec.id)) return Promise.resolve(undefined);
+    return chooseDsaBackend(spec, this.platform.dsa?.(spec.id), this.webDsa?.(spec.id));
+  }
+
   /**
-   * ML-KEM-1024 anahtar çifti: çalışma ortamı destekliyorsa şifreli depodan okunur; yoksa ya da açılamıyorsa yenisi
-   * üretilip yazılır. settled: anahtarın durumu kesin (duyurulabilir). Depo okunamadıysa ya da yeni anahtar
-   * yazılamadıysa bu açılışta anahtarsız sürülür ve duyuru yapılmaz: yazılmamış anahtarı duyurmak, eşlerin bir sonraki
-   * açılışta açılamayacak mektuplar mühürlemesi olurdu.
+   * KEM anahtar çiftleri, tablodaki ve çalışma ortamının çalıştırdığı her KEM algoritması için (arka uç her açılışta seçilir:
+   * motor desteği gelince kendiliğinden WebCrypto'ya geçilir): şifreli depodan okunur; o algoritmanın öğesi yoksa ya da
+   * açılamıyorsa yenisi üretilip depo yeniden yazılır (bu sürümün bilmediği ya da desteklemediği öğeler korunur). settled:
+   * anahtarların durumu kesin (duyurulabilir). Depo okunamadıysa ya da yeni anahtar yazılamadıysa bu açılışta yalnız okunan
+   * anahtarlarla sürülür ve duyuru yapılmaz: yazılmamış anahtarı duyurmak, eşlerin bir sonraki açılışta açılamayacak
+   * mektuplar mühürlemesi olurdu.
    */
-  private async withKem(identity: DeviceIdentity, cipher: LocalCipher): Promise<{ identity: DeviceIdentity; settled: boolean }> {
-    const backend = await this.kemBackend();
-    if (!backend) return { identity, settled: true };
+  private async withKems(identity: DeviceIdentity, cipher: LocalCipher): Promise<{ identity: DeviceIdentity; settled: boolean }> {
+    const supported: Array<{ spec: KemSpec; backend: KemBackend }> = [];
+    for (const spec of kemSpecs(this.algorithms)) {
+      const backend = await this.kemBackend(spec);
+      if (backend) supported.push({ spec, backend });
+    }
+    if (supported.length === 0) return { identity, settled: true };
     let stored: StoredBlob | undefined;
     try {
       stored = await this.readJson<StoredBlob>(KEM_STORE);
     } catch {
       return { identity, settled: false };
     }
+    let entries: StoredKemKey[] = [];
     if (stored) {
       try {
-        const kem = await cipher.decryptBlob<StoredKem>(KEM_STORE, stored);
-        if (kem.v === 1) {
-          const pair = { seed: base64UrlToBytes(kem.seed), publicKey: base64UrlToBytes(kem.publicKey) };
-          return { identity: await identity.withKem(pair, backend), settled: true };
-        }
+        const store = await cipher.decryptBlob<StoredKemKeys>(KEM_STORE, stored);
+        if (store.v === 1 && Array.isArray(store.keys)) entries = store.keys.filter(isStoredKemKey);
       } catch {
-        // Açılamayan anahtar yenisiyle değişir; duyurulunca eşler yenisine mühürler
+        // Açılamayan depo yenisiyle değişir; duyurulunca eşler yeni anahtarlara mühürler
       }
     }
+    let loaded = identity;
+    const fresh: Array<{ entry: StoredKemKey; backend: KemBackend }> = [];
+    for (const { spec, backend } of supported) {
+      const entry = entries.find((key) => key.alg === spec.id);
+      if (entry) {
+        try {
+          loaded = await loaded.withKem(spec.id, pairOf(entry), backend);
+          continue;
+        } catch {
+          // Açılamayan anahtar yenisiyle değişir
+        }
+      }
+      try {
+        const pair = await generateKemKeyPair(spec, backend);
+        fresh.push({ entry: { alg: spec.id, seed: bytesToBase64Url(pair.seed), publicKey: bytesToBase64Url(pair.publicKey) }, backend });
+      } catch {
+        return { identity: loaded, settled: false };
+      }
+    }
+    if (fresh.length === 0) return { identity: loaded, settled: true };
     try {
-      const pair = await generateKemKeyPair(backend);
-      const next = await identity.withKem(pair, backend);
-      const kem: StoredKem = { v: 1, seed: bytesToBase64Url(pair.seed), publicKey: bytesToBase64Url(pair.publicKey) };
-      await this.writeJson(KEM_STORE, await cipher.encryptBlob(KEM_STORE, kem));
+      let next = loaded;
+      for (const { entry, backend } of fresh) next = await next.withKem(entry.alg, pairOf(entry), backend);
+      const renewed = new Set(fresh.map(({ entry }) => entry.alg));
+      const keys = [...entries.filter((entry) => !renewed.has(entry.alg)), ...fresh.map(({ entry }) => entry)].sort(byAlgName);
+      await this.writeKemKeys(cipher, { v: 1, keys });
       return { identity: next, settled: true };
     } catch {
-      return { identity, settled: false };
+      return { identity: loaded, settled: false };
     }
   }
 
+  /** KEM deposunu yazar; Aralık 2026'dan önceki tek anahtarlı depo artık okunmaz, silinir (hata yok sayılır). */
+  private async writeKemKeys(cipher: LocalCipher, store: StoredKemKeys): Promise<void> {
+    await this.writeJson(KEM_STORE, await cipher.encryptBlob(KEM_STORE, store));
+    await this.platform.storage.removeItem(this.key(OLD_KEM_STORE)).catch(() => undefined);
+  }
+
   /**
-   * ML-DSA-87 anahtarı (3.14): çalışma ortamı destekliyorsa kasa anahtarından türer (deriveDsaSeed; ayrı saklanmaz, hep
-   * aynı anahtar çıkar). Desteklemiyorsa ya da arka uç çalışmazsa cihaz klasik imzayla sürer.
+   * İmza anahtarları (3.14), tablodaki ve çalışma ortamının çalıştırdığı her imza algoritması için: kasa anahtarından türer
+   * (deriveSignatureSeed; ayrı saklanmaz, hep aynı anahtar çıkar). Desteklemeyen ya da çalışmayan algoritma atlanır.
    */
-  private async withDsa(identity: DeviceIdentity, localKey: string): Promise<DeviceIdentity> {
-    try {
-      const backend = await this.dsaBackend();
-      if (!backend) return identity;
-      return await identity.withDsa(await deriveDsaSeed(base64UrlToBytes(localKey), identity.deviceId), backend);
-    } catch {
-      return identity;
+  private async withSignatures(identity: DeviceIdentity, localKey: string): Promise<DeviceIdentity> {
+    let next = identity;
+    for (const spec of signatureSpecs(this.algorithms)) {
+      try {
+        const backend = await this.dsaBackend(spec);
+        if (!backend) continue;
+        next = await next.withSignature(spec.id, await deriveSignatureSeed(base64UrlToBytes(localKey), spec, identity.deviceId), backend);
+      } catch {
+        // O algoritma olmadan sürülür
+      }
     }
+    return next;
   }
 
   /**
-   * ML-KEM ya da ML-DSA açık anahtarı cihaz listesinde duyurulandan farklıysa (ilk kez geldi, ML-KEM'inki yenilendi ya da
-   * çalışma ortamı ML-KEM'i artık desteklemiyor) ya da ML-DSA'sız imzalanıp hiçbir duyuruda listelenmemiş kendi işlemi
-   * varsa kendine imzalı ekleme işlemiyle duyurulur; eşler bundan sonra bu cihaza karma mühürle (ya da yine ECDH ile)
-   * mühürler, işlemlerini ve mektuplarını ML-DSA imzasıyla kabul eder. ML-DSA anahtarı geri çekilmez: anahtarını duyurmuş
-   * cihazın çalışma ortamı ML-DSA'yı artık çalıştıramıyorsa hiçbir şey duyurulmaz (eşler ML-DSA imzasız işlemi reddeder).
+   * Kuantuma dayanıklı açık anahtarlar cihaz listesinde duyurulandan farklıysa (ilk kez geldi, bir KEM anahtarı yenilendi ya
+   * da çalışma ortamı bir KEM'i artık desteklemiyor) ya da bir imza algoritmasının imzası olmadan imzalanıp o algoritmanın
+   * hiçbir duyurusunda listelenmemiş kendi işlemi varsa kendine imzalı ekleme işlemiyle duyurulur; eşler bundan sonra bu
+   * cihaza karma mühürle (ya da yine ECDH ile) mühürler, işlemlerini ve mektuplarını o imzalarla kabul eder. İmza anahtarı
+   * geri çekilmez: duyurduğu bilinen bir imza algoritmasını çalışma ortamı artık çalıştıramıyorsa hiçbir şey duyurulmaz
+   * (eşler o imzası olmayan işlemi reddeder). Yalnız bu sürümün bildiği algoritmalar karşılaştırılır.
    */
   private async announceKeys(): Promise<void> {
     const session = this.session;
     if (!session) return;
     const { identity, engine } = session;
-    const announced = engine.registry.announcedSelf();
-    if (announced?.dsaPublicKey !== undefined && identity.dsaPublicKey === undefined) return;
-    const differs = identity.kemPublicKey !== announced?.kemPublicKey || identity.dsaPublicKey !== announced?.dsaPublicKey;
+    const announced = (engine.registry.announcedSelf()?.algKeys ?? [])
+      .filter((entry) => specOf(this.algorithms, entry.alg) !== undefined)
+      .map(({ alg, key }) => ({ alg, key }));
+    if (announced.some((entry) => specOf(this.algorithms, entry.alg)?.kind === 'sig' && !identity.canVerify(entry.alg))) return;
+    const differs = canonicalJson(announced) !== canonicalJson(identity.algKeys ?? []);
     try {
       if (!differs && !(await engine.hasUnlistedPriorOps(identity))) return;
       await engine.announce(identity);
@@ -2354,6 +2416,16 @@ function keyConflictOf(engine: SyncEngine, reportedBy: string[] | undefined): Pi
 async function listRecords(engine: SyncEngine): Promise<VaultRecord[]> {
   return (await engine.list()).map((record) => ({ ...record, payload: normalizeParolaPayload(record.payload) }));
 }
+
+/** Depodaki KEM öğesi okunabilir mi (bilinmeyen alanları serbest). */
+function isStoredKemKey(value: unknown): value is StoredKemKey {
+  const entry = value as StoredKemKey;
+  return !!entry && typeof entry.alg === 'string' && typeof entry.seed === 'string' && typeof entry.publicKey === 'string';
+}
+
+const pairOf = (entry: StoredKemKey) => ({ seed: base64UrlToBytes(entry.seed), publicKey: base64UrlToBytes(entry.publicKey) });
+
+const byAlgName = (a: { alg: string }, b: { alg: string }): number => (a.alg < b.alg ? -1 : a.alg > b.alg ? 1 : 0);
 
 async function createKeys(name: string, platform: DevicePublicInfo['platform']): Promise<DeviceKeys> {
   const { exported } = await DeviceIdentity.create(name, platform);

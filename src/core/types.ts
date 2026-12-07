@@ -3,6 +3,30 @@ import type { ParolaData, ParolaMetadata } from '../types/Parola';
 /** Çekirdeği kullanan platformlar. Chrome eklentisi masaüstü uygulamasına native messaging ile bağlanır. */
 export type DevicePlatform = 'android' | 'ios' | 'macos' | 'windows' | 'linux';
 
+/** Bir algoritmadaki açık anahtar (ham, base64url). */
+export interface AlgKey {
+  alg: string;
+  key: string;
+}
+
+/** Duyurunun bir algoritma için önceki işlem listesi. */
+export interface PriorOps {
+  alg: string;
+  ops: string[];
+}
+
+/** Bir algoritmadaki imza (cihaz listesi işleminde imzanın kendisi; zarfta içeriğin anahtarıyla şifreli imza), base64url. */
+export interface AlgSignature {
+  alg: string;
+  sig: string;
+}
+
+/** Zarfta alıcının bir KEM anahtarına kapsüllenmiş sır: şifreli metin, base64url. */
+export interface KemCiphertext {
+  alg: string;
+  ct: string;
+}
+
 /** Bir cihazın paylaşılabilir (gizli olmayan) kimlik bilgisi. QR ile ve imzalı işlemlerle dağıtılır. */
 export interface DevicePublicInfo {
   /** Açık anahtarların SHA-256 özetinden türetilir; anahtarlar değişmeden değiştirilemez. */
@@ -14,25 +38,19 @@ export interface DevicePublicInfo {
   /** ECDSA P-256 açık anahtarı (ham, base64url). */
   signingPublicKey: string;
   /**
-   * ML-KEM-1024 açık anahtarı (ham, 1568 bayt, base64url; AGENTS.md 3.14): varsa mektuplar karma mühürle gider.
-   * Cihaz kendi imzaladığı ekleme işlemiyle duyurur; cihaz kimliğine katılmaz, eşleştirmede ve zarfın gönderen
-   * bilgisinde yoktur.
+   * Cihazın kuantuma dayanıklı açık anahtarları (KEM ve imza; AGENTS.md 3.14 › Algoritma çevikliği), algoritma adına göre
+   * sıralı, bu sürümün bilmediği algoritmalarınkiler dahil (yok sayılır ve korunur). Cihaz kendi imzaladığı duyuruda verir,
+   * imza anahtarları duyuruda o anahtarla da imzalıdır (sahip olduğunun kanıtı); eşleşmede de doğrulanıp eşleşme işlemine
+   * girer. Cihaz kimliğine katılmaz, zarfın gönderen bilgisinde yoktur. Cihaz listesinin üye görünümünde yalnız bilinen
+   * algoritmaların etkin anahtarları (DeviceRegistry).
    */
-  kemPublicKey?: string;
+  algKeys?: AlgKey[];
   /**
-   * ML-DSA-87 açık anahtarı (ham, 2592 bayt, base64url; AGENTS.md 3.14): biliniyorsa cihazın her cihaz listesi işlemi ve
-   * mektubu bu anahtarla da imzalı olmalı. Cihaz kendi duyurusunda verir, duyuru bu anahtarla da imzalıdır (sahip olduğunun
-   * kanıtı); cihaz kimliğine katılmaz, eşleştirmede ve zarfın gönderen bilgisinde yoktur. Doğrulayan cihazda listede ilk
-   * kanıtlı duyurudaki anahtardır: kaldırılamaz, değiştirilemez. Aralık 2026'dan önceki cihaz listesi işlemlerinde iki
-   * anahtar da eski boyuttadır (ML-KEM-768, ML-DSA-65): liste onları yokmuş gibi okur (DeviceRegistry › LEGACY_*).
+   * Yalnız cihazın kendi duyurusunda anlamlı: algoritma başına, o algoritmanın imzası olmadan imzaladığı kendi cihaz listesi
+   * işlemlerinin özetleri (imzalanan gövdenin SHA-256'sı, base64url). Anahtarı sabitlenmiş cihazın o algoritmanın imzası
+   * olmayan işlemi ancak bu listedeyse geçerlidir: duyurudan önceye tarihlenen uydurma işlem listede yoktur.
    */
-  dsaPublicKey?: string;
-  /**
-   * Sadece cihazın kendi duyurusunda: ML-DSA'dan önce yalnız klasik anahtarla imzaladığı cihaz listesi işlemlerinin
-   * özetleri (imzalanan gövdenin SHA-256'sı, base64url). Anahtarı bilinen cihazın ML-DSA imzası olmayan işlemi ancak bu
-   * listedeyse geçerlidir: duyurudan önceye tarihlenen uydurma işlem listede yoktur.
-   */
-  dsaPriorOps?: string[];
+  priorOps?: PriorOps[];
 }
 
 /**
@@ -101,26 +119,27 @@ export interface RegistryOp {
   /** ECDSA P-256 imzası (imzalanan gövde: v, kind, actor, target, targetId, hlc). */
   signature: string;
   /**
-   * ML-DSA-87 imzası (base64url, AGENTS.md 3.14): aynı gövdenin, bağlamıyla. İşlemi yapan cihazın ML-DSA anahtarı varsa
-   * hep vardır; işlem kimliğine ve klasik imzaya girmez (önceki sürüm onları doğrulayabilsin, alanı korur). Aralık 2026'dan
-   * önceki işlemlerde ML-DSA-65 imzasıdır: liste onu yokmuş gibi okur (DeviceRegistry › LEGACY_*).
+   * Kuantuma dayanıklı imzalar (AGENTS.md 3.14), algoritma adına göre sıralı: yapan cihazın sahip olduğu her imza
+   * algoritmasıyla aynı gövdenin imzası (imzalanan metin ["codeyzer-cihaz-listesi-imza-v1", algoritma, gövde]). İşlem
+   * kimliğine ve klasik imzaya girmez: önceki sürüm işlemi doğrular, bilmediği algoritmanın imzasını saklayıp aktarır.
    */
-  dsaSignature?: string;
+  algSignatures?: AlgSignature[];
 }
 
 /**
  * Alıcı cihazın açık anahtarına mühürlenmiş mesaj. Üzerinde cihaz kimliği veya kalıcı tanımlayıcı yoktur.
  * - epk: tek kullanımlık geçici ECDH açık anahtarı
- * - kct: karma mühürde (alıcı ML-KEM anahtarını duyurduysa) alıcının ML-KEM anahtarına kapsüllenmiş sır (1568 bayt)
+ * - kem: karma mühürde alıcının KEM anahtarlarına kapsüllenmiş sırlar (bugün iki tarafın ortak, en yüksek sıralı tek KEM'i)
  * - sid: şifrelenmiş gönderen bilgisi (iv + şifreli metin)
  * - ct: şifrelenmiş içerik (iv + şifreli metin)
- * - sg: gönderenin ML-DSA anahtarı varsa onun imzası, içeriğin anahtarıyla şifreli (iv + şifreli metin; AGENTS.md 3.14)
+ * - sg: gönderenin her imza algoritmasıyla imzası, içeriğin anahtarıyla şifreli (iv + şifreli metin; AGENTS.md 3.14)
+ * Listeler algoritma adına göre sıralıdır (algorithms.ts); biçim ve baytlar test-verileri/ml-dsa/uret.mjs › seal.
  */
 export interface SealedEnvelope {
   v: 1;
   epk: string;
-  kct?: string;
+  kem?: KemCiphertext[];
   sid: string;
   ct: string;
-  sg?: string;
+  sg?: AlgSignature[];
 }

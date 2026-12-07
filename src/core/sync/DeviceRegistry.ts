@@ -1,46 +1,37 @@
 import { DeviceIdentity } from '../crypto/DeviceIdentity';
+import { ALGORITHMS, AlgorithmTable, byAlg, entryOf, isAlgSignatureList, signatureSpecs } from '../crypto/algorithms';
 import { sha256 } from '../crypto/primitives';
 import { base64UrlToBytes, bytesToBase64Url, canonicalJson, utf8ToBytes } from '../encoding';
 import { IdentityError } from '../errors';
 import { HybridLogicalClock } from '../hlc';
-import type { DevicePublicInfo, RegistryOp } from '../types';
+import type { AlgKey, AlgSignature, DevicePublicInfo, RegistryOp } from '../types';
 
 const OP_ID_BYTES = 16;
 /** Çıkarmalar değişmeyene kadar değerlendirme turu sınırı (saldırı yokken bir ya da iki tur). */
 const MAX_ASSESS_ROUNDS = 4;
-/** ML-DSA imzasının bağlamı: imzalanan metin [bağlam, gövde] (UTF-8 JSON); zarfın imzasıyla karışmaz. */
-const DSA_CONTEXT = 'codeyzer-cihaz-listesi-mldsa-v1';
-/**
- * Yalnız Aralık 2026'dan önceki cihaz listesi işlemlerini tanımak için: o dönemin ML-KEM-768 ve ML-DSA-65 açık anahtarlarının
- * ve ML-DSA-65 imzasının boyutları (KARMA_MUHUR.md 3.14). Anahtarlar ML-KEM-1024'e ve ML-DSA-87'ye doğrudan geçti (yan yana
- * anahtar, çift imza yok); o dönemin işlemleri (duyurular, kuantum anahtarlı eşleşmeler, eski imzalılar) silinemez, işlem
- * kimliği ve klasik imzaları onları taşır. Bu yüzden klasik imzalarıyla geçerli sayılır (verifyOp), ama eski anahtar ve imza
- * yokmuş gibi okunur (readable): çelişki, geçersiz işlem ya da "anahtarı kaldıran duyuru" doğurmaz, üyelere geçmez. Cihaz
- * yeni anahtarlarını duyururken eski imzalı işlemlerini önceki işlem listesine koyar (priorOpsOf). Yeni veri katıdır:
- * işlem üretmek, eşleştirme ve zarf yalnız bugünkü boyutları kabul eder (DeviceIdentity.verifyPublicInfo).
- */
-const LEGACY_KEM_PUBLIC_KEY_BYTES = 1184;
-const LEGACY_DSA_PUBLIC_KEY_BYTES = 1952;
-const LEGACY_DSA_SIGNATURE_BYTES = 3309;
+/** Kuantuma dayanıklı imzanın bağlamı: imzalanan metin [bağlam, algoritma, gövde] (UTF-8 JSON); zarfın imzasıyla karışmaz. */
+const SIGNATURE_CONTEXT = 'codeyzer-cihaz-listesi-imza-v1';
 
-type UnsignedOp = Omit<RegistryOp, 'opId' | 'signature' | 'dsaSignature'>;
+type UnsignedOp = Omit<RegistryOp, 'opId' | 'signature' | 'algSignatures'>;
 
-/** ML-DSA-87 imzasını doğrulayan işlev (DeviceIdentity.verifyDsa). */
-export type DsaVerifier = (publicKey: string, signature: Uint8Array, message: Uint8Array) => Promise<boolean>;
+/** Bir imza algoritmasının imzasını doğrulayan işlev (DeviceIdentity.verifyWith). */
+export type SignatureVerifier = (alg: string, publicKey: string, signature: Uint8Array, message: Uint8Array) => Promise<boolean>;
 
 export interface RegistryOptions {
+  /** Bu cihazın bildiği algoritmalar (cihaz bilgisinin doğrulanması ve üye görünümü); verilmezse ALGORITHMS. */
+  algorithms?: AlgorithmTable;
   /**
-   * Bu cihaz ML-DSA'yı doğrulayabiliyorsa (AGENTS.md 3.14): anahtarını kanıtlı duyurmuş cihazın her işlemi ML-DSA ile de
-   * imzalı olmalı. Verilmezse liste klasik kurallarla (ECDSA) değerlendirilir: desteklemeyen çalışma ortamı.
+   * Bu cihazın imza algoritmalarındaki kendi açık anahtarları (AGENTS.md 3.14): cihaz bu algoritmaların imzalarını doğrular
+   * (desteklenenler; verify de verilmeli), başkasından gelen, bu cihaz adına işlemi de ancak bunların hepsiyle imzalıysa
+   * alır. Boşsa ya da verilmezse liste klasik kurallarla (ECDSA) değerlendirilir: desteklemeyen çalışma ortamı.
    */
-  verifyDsa?: DsaVerifier;
-  /** Bu cihazın ML-DSA açık anahtarı: başkasından gelen, bu cihaz adına işlem ancak bununla imzalıysa alınır. */
-  selfDsaPublicKey?: string;
+  signatureKeys?: readonly AlgKey[];
+  verify?: SignatureVerifier;
 }
 
 /**
  * merge'ün sonucu: kabul edilen (saklanacak) yeni işlemler, ve daha önce kabul edilmişken artık geçersiz kalıp atılanlar
- * (opId). accepted, sakladığı imzasız kopyanın yerini alan ML-DSA imzalı kopyayı da içerir (aynı opId).
+ * (opId). accepted, sakladığı kopyanın yerini alan daha iyi kopyayı da içerir (aynı opId, imzaları kesin üst küme).
  */
 export interface MergeResult {
   accepted: RegistryOp[];
@@ -48,9 +39,9 @@ export interface MergeResult {
 }
 
 /**
- * Bir cihaz için sabitlenenden başka bir ML-DSA anahtarı bildirildi (AGENTS.md 3.14): başka anahtarlı kefalet ya da
- * kanıtlı duyuru. Sabitleme değişmez; durum arayüzde görünür. Saldırı yokken olmaz: bir cihaz ele geçmiş ya da kuantum
- * bilgisayarlı biri bir cihaz adına duyuru uydurmuş olabilir.
+ * Bir cihaz için bir imza algoritmasında sabitlenenden başka bir anahtar bildirildi (AGENTS.md 3.14): başka anahtarlı
+ * kefalet ya da kanıtlı duyuru. Sabitleme değişmez; durum arayüzde görünür. Saldırı yokken olmaz: bir cihaz ele geçmiş ya
+ * da kuantum bilgisayarlı biri bir cihaz adına duyuru uydurmuş olabilir.
  */
 export interface KeyConflict {
   deviceId: string;
@@ -95,9 +86,12 @@ interface Membership {
   depth: number;
 }
 
-interface DsaAssessment {
-  pins: Map<string, string>;
-  /** Anahtarı eşleşme işlemiyle (bu cihazınki ya da kefil) sabitlenen cihaz → o işlem (ML-KEM anahtarının kaynağı). */
+/** Cihaz → algoritma → sabitlenmiş açık anahtar. */
+type Pins = Map<string, Map<string, string>>;
+
+interface SignatureAssessment {
+  pins: Pins;
+  /** Cihazın eşleşmede doğrulanan anahtarlarının kaynağı (bu cihazın ya da bir kefilin eşleşme işlemi; KEM anahtarları). */
   sources: Map<string, RegistryOp>;
   invalid: Set<string>;
   /** Saklanan ama sayılmayan işlemler: sabitlenenden başka anahtarı kanıtlı duyuran. */
@@ -108,8 +102,7 @@ interface DsaAssessment {
 interface Assessment {
   evaluation: Evaluation;
   invalid: Set<string>;
-  pins: Map<string, string>;
-  pairedKem: Map<string, string>;
+  pins: Pins;
   conflicts: Map<string, Set<string>>;
 }
 
@@ -119,6 +112,14 @@ export interface Introduction {
   by: DevicePublicInfo;
   /** Eklemenin HLC zaman damgası (ekleyenin saatiyle). */
   hlc: string;
+}
+
+/** Üye görünümünü kurmak için: bu cihazın bildiği algoritmalar, desteklediği imza algoritmaları ve kaynaklardan anahtarlar. */
+interface KeyView {
+  algorithms: AlgorithmTable;
+  supported: ReadonlySet<string>;
+  pins: Pins;
+  sources: Map<string, RegistryOp>;
 }
 
 /**
@@ -131,11 +132,12 @@ export interface Introduction {
  * - Çıkarma kalıcıdır ve çıkarma anından (HLC) itibaren geçerlidir: çıkarılan cihazın o andan sonraki
  *   işlemleri geçersizdir, öncekiler geçerli kalır. Çıkarılan cihaz yeniden eklenemez; yeni kimlikle eşleşmelidir.
  * - Kendini çıkarma (kasasını silen cihaz, KASA_VE_ANAHTARLAR.md 3.16) olağan çıkarmadır: yapan ve hedef aynı cihaz,
- *   çıkarılma anı işlemin kendi anı (o andaki başka işlemi de geçersiz). Ayrı kural yoktur; imza ve ML-DSA kuralları aynı.
- * - Bir cihazın bilgisi onu ekleyen en son işlemden gelir (ad değişikliğini cihaz kendine ekleme işlemiyle duyurur).
- *   ML-KEM açık anahtarı ise cihazın kendi imzaladığı en son işlemden alınır: sonraki bir ekleme onu silemez, başka bir
- *   cihaz da ona anahtar uyduramaz. Cihaz henüz duyurmadıysa eşleşmede doğrulanan anahtarı geçerlidir: bu cihazın kendi
- *   eşleşme işlemindeki, ya da (doğrulayan cihazda) ML-DSA anahtarını sabitleyen kefilin işlemindeki (3.14).
+ *   çıkarılma anı işlemin kendi anı (o andaki başka işlemi de geçersiz). Ayrı kural yoktur; imza kuralları aynı.
+ * - Bir cihazın bilgisi onu ekleyen en son işlemden gelir (ad değişikliğini cihaz kendine ekleme işlemiyle duyurur). Üye
+ *   görünümü yalnız beş temel alanı ve bilinen algoritmaların etkin anahtarlarını (algKeys) taşır. KEM anahtarları cihazın
+ *   kendi imzaladığı en son duyurudan alınır (anahtarsız duyuru geri çeker): sonraki bir ekleme onları silemez, başka bir
+ *   cihaz da uyduramaz. Cihaz henüz duyurmadıysa eşleşmede doğrulanan anahtarları geçerlidir: bu cihazın kendi eşleşme
+ *   işlemindeki, ya da (doğrulayan cihazda) kefilin imzalı işlemindeki (3.14).
  *
  * Bilinen sınır: zaman damgaları imzalayan cihazın beyanıdır. Ele geçirilmiş ama henüz çıkarılmamış bir cihaz
  * geriye tarihli işlem imzalayabilir; imza anahtarı elde kaldıkça çıkarıldıktan sonra da, çıkarılma anından eski
@@ -143,30 +145,33 @@ export interface Introduction {
  * dependentsOf() ile yalnız onun üzerinden tanınan cihazları gösterip birlikte çıkarılmalarını önerir (çıkarma anında
  * bilinenler). Kesin çözüm işlemleri nedensel (hash zinciri) bağlamaktır.
  *
- * ML-DSA-87 (AGENTS.md 3.14; yalnız bu cihaz doğrulayabiliyorsa, RegistryOptions.verifyDsa): bir cihazın anahtarı ilk
- * kaynağından sabitlenir (dsaAssess): bu cihazın kendi eşleşme işlemi, ya da kabul sırasıyla, listede ve anahtarı
- * sabitlenmiş, çıkarılmamış bir kefilin o anahtarla imzalı eşleşme işlemi ya da cihazın kendi imzaladığı ve anahtarla da
- * imzalı (sahip olduğunun kanıtı) duyurusu. Listede olmayan cihazın işlemi sabitlemeye girmez; sonraki kaynak var olan
- * sabitlemeyi değiştirmez, çelişki olarak görünür (keyConflicts). Anahtarı sabitlenen cihazın her işlemi o anahtarla da
- * imzalı olmalı; değilse ancak cihazın duyurularındaki önceki işlem listesindeyse (dsaPriorOps: ML-DSA'dan önce
- * imzaladıkları) geçerlidir. Anahtarı kaldıran duyuru, imzası silinmiş ya da başka anahtarla imzalı işlem, kanıtsız duyuru
- * geçersizdir. Anahtar gelince geçersiz kalan, önceden kabul edilmiş işlem atılır (merge › removed; motor depodan da siler):
- * geçiş anında uydurulan klasik işlem duyuru gelince düşer. Başkasından gelen, bu cihaz adına işlem ancak bu cihazın ML-DSA
- * imzasıyla alınır. Listede olmayan cihazın işlemi saklanır ve aktarılır ama etkisizdir: işlem kümesi her cihazda aynı
- * kalır (aynı küme, aynı sonuç), sırasız gelen mektup yeniden istenmez; cihaz üye olunca işlemi o anda gelmiş sayılır.
+ * Kuantuma dayanıklı imzalar (AGENTS.md 3.14 › Algoritma çevikliği), bu cihazın desteklediği her imza algoritması için ayrı
+ * ayrı (RegistryOptions.signatureKeys; desteklemediği ya da bilmediği algoritmalar hiçbir şey istemez, hiçbir şey
+ * sabitlemez, imzaları ve anahtarları işlemde aynen kalır): bir cihazın o algoritmadaki anahtarı ilk kaynağından
+ * sabitlenir (assessSignatures): bu cihazın kendi eşleşme işlemi, ya da kabul sırasıyla, listede ve anahtarı sabitlenmiş,
+ * çıkarılmamış bir kefilin, kefilin sabitlenmiş bütün anahtarlarıyla imzalı eşleşme işlemi, ya da cihazın kendi imzaladığı
+ * ve o algoritmanın anahtarıyla da imzalı (sahip olduğunun kanıtı) duyurusu. Listede olmayan cihazın işlemi sabitlemeye
+ * girmez; sonraki kaynak var olan sabitlemeyi değiştirmez, çelişki olarak görünür (keyConflicts). Anahtarı sabitlenen
+ * cihazın her işlemi o anahtarla da imzalı olmalı; değilse ancak cihazın duyurularındaki o algoritmanın önceki işlem
+ * listesindeyse (priorOps: algoritmayı almadan önce imzaladıkları) geçerlidir. Anahtarı kaldıran duyuru, imzası silinmiş ya
+ * da başka anahtarla imzalı işlem, kanıtsız duyuru geçersizdir. Anahtar gelince geçersiz kalan, önceden kabul edilmiş işlem
+ * atılır (merge › removed; motor depodan da siler): geçiş anında uydurulan klasik işlem duyuru gelince düşer. Başkasından
+ * gelen, bu cihaz adına işlem ancak bu cihazın bütün imza algoritmalarıyla imzalıysa alınır. Listede olmayan cihazın işlemi
+ * saklanır ve aktarılır ama etkisizdir: işlem kümesi her cihazda aynı kalır (aynı küme, aynı sonuç), sırasız gelen mektup
+ * yeniden istenmez; cihaz üye olunca işlemi o anda gelmiş sayılır. Bilinmeyen alanlar hiçbir şey sabitlemez: işlem klasik
+ * imzasıyla ve bilinen algoritmaların kurallarıyla değerlendirilir.
  */
 export class DeviceRegistry {
   private ops = new Map<string, RegistryOp>();
   private evaluation: Evaluation;
-  /** Doğrulayan cihazda: anahtarı sabitlenmiş cihazlar ve ML-DSA açık anahtarları. */
-  private dsaPins = new Map<string, string>();
-  /**
-   * Henüz duyurusu gelmemiş cihazın ML-KEM anahtarı, eşleşmede öğrenilen: bu cihazın kendi eşleşme işleminden ya da
-   * (doğrulayan cihazda) ML-DSA anahtarını sabitleyen kefilden. Eşleşmenin ilk turu böylece karma mühürle gider.
-   */
-  private pairedKem = new Map<string, string>();
+  /** Doğrulayan cihazda: cihaz → desteklenen algoritmalardaki sabitlenmiş açık anahtarları. */
+  private pins: Pins = new Map();
   /** Doğrulayan cihazda: anahtar çelişkisi olan cihaz → başka anahtarı bildirenler (keyConflicts). */
   private conflicts = new Map<string, Set<string>>();
+  /** Bu cihazın bildiği algoritmalar. */
+  private readonly algorithms: AlgorithmTable;
+  /** Bu cihazın desteklediği (doğrulayabildiği) imza algoritmalarındaki kendi açık anahtarları; klasik kurallarda boş. */
+  private readonly ownKeys: ReadonlyMap<string, string>;
   /** Açılışta depodan okunup artık geçersiz olduğu için atılan işlemler (motor depodan da siler). */
   removedOnLoad: string[] = [];
 
@@ -174,7 +179,12 @@ export class DeviceRegistry {
     private readonly self: DevicePublicInfo,
     private readonly options: RegistryOptions
   ) {
-    this.evaluation = evaluate(self, []);
+    this.algorithms = options.algorithms ?? ALGORITHMS;
+    const known = new Set(signatureSpecs(this.algorithms).map((spec) => spec.id));
+    this.ownKeys = new Map(
+      options.verify ? (options.signatureKeys ?? []).filter((entry) => known.has(entry.alg)).map((entry) => [entry.alg, entry.key]) : []
+    );
+    this.evaluation = evaluate(self, [], this.keyView(new Map(), new Map()));
   }
 
   /** Depodaki işlemler: bu cihazın kendi işlemleri güvenilir sayılır (depo cihazın kendisidir). */
@@ -184,8 +194,17 @@ export class DeviceRegistry {
     return registry;
   }
 
+  /** Kimliğin gözüyle seçenekler: tablosu, imza algoritmalarındaki anahtarları ve doğrulayıcısı. */
+  static optionsFor(identity: DeviceIdentity): RegistryOptions {
+    return {
+      algorithms: identity.algorithms,
+      signatureKeys: identity.signatureKeys,
+      verify: (alg, publicKey, signature, message) => identity.verifyWith(alg, publicKey, signature, message),
+    };
+  }
+
   static async createAddOp(actor: DeviceIdentity, target: DevicePublicInfo, hlc: string): Promise<RegistryOp> {
-    if (!(await DeviceIdentity.verifyPublicInfo(target))) {
+    if (!(await DeviceIdentity.verifyPublicInfo(target, actor.algorithms))) {
       throw new IdentityError('Eklenecek cihazın bilgileri doğrulanamadı.');
     }
     return signOp(actor, { v: 1, kind: 'add', actor: actor.publicInfo, target, targetId: target.deviceId, hlc });
@@ -196,30 +215,31 @@ export class DeviceRegistry {
   }
 
   /**
-   * Cihazın bugünkü ML-DSA imzası olmadan imzaladığı işlemlerinin özetleri (imzalanan gövdenin SHA-256'sı): ML-DSA
-   * duyurusunun önceki işlem listesi (dsaPriorOps). ML-DSA-65 imzalı eski işlemleri de içerir (LEGACY_*): yeni anahtarı
+   * Cihazın bu algoritmanın imzası olmadan imzaladığı işlemlerinin özetleri (imzalanan gövdenin SHA-256'sı): duyurunun o
+   * algoritma için önceki işlem listesi (priorOps). Aralık 2026'dan önceki, eski alanlı işlemleri de içerir: yeni anahtarı
    * duyuran cihazın o işlemleri eşlerde geçerli kalır.
    */
-  static async priorOpsOf(deviceId: string, ops: readonly RegistryOp[]): Promise<string[]> {
-    const own = ops.filter((op) => op.actor.deviceId === deviceId && readable(op).dsaSignature === undefined);
+  static async priorOpsOf(deviceId: string, alg: string, ops: readonly RegistryOp[]): Promise<string[]> {
+    const own = ops.filter((op) => op.actor.deviceId === deviceId && entryOf(op.algSignatures, alg) === undefined);
     return Promise.all(own.map(bodyDigest));
   }
 
   /**
-   * İmzayı, işlem kimliğini ve içindeki cihaz bilgilerinin anahtarlara bağlılığını doğrular (ML-DSA imzası hariç). Hedefin
-   * eski boyutlu kuantum anahtarları (Aralık 2026'dan önceki işlem, LEGACY_*) geçerli sayılır; liste onları yokmuş gibi okur.
+   * İmzayı, işlem kimliğini, imza listesinin biçimini ve içindeki cihaz bilgilerinin anahtarlara bağlılığını doğrular
+   * (kuantuma dayanıklı imzaların kendisi değerlendirmede denetlenir). Bilinen algoritmaların anahtar boyutları verilen
+   * tablodan.
    */
-  static async verifyOp(op: RegistryOp): Promise<boolean> {
+  static async verifyOp(op: RegistryOp, algorithms: AlgorithmTable = ALGORITHMS): Promise<boolean> {
     try {
       if (!op || op.v !== 1 || (op.kind !== 'add' && op.kind !== 'remove')) return false;
       if (typeof op.targetId !== 'string' || op.targetId.length === 0 || !HybridLogicalClock.isValid(op.hlc)) {
         return false;
       }
-      if (op.dsaSignature !== undefined && typeof op.dsaSignature !== 'string') return false;
-      if (!(await DeviceIdentity.verifyPublicInfo(op.actor))) return false;
+      if (op.algSignatures !== undefined && !isAlgSignatureList(op.algSignatures)) return false;
+      if (!(await DeviceIdentity.verifyPublicInfo(op.actor, algorithms))) return false;
       if (op.kind === 'add') {
         if (!op.target || op.target.deviceId !== op.targetId) return false;
-        if (!(await DeviceIdentity.verifyPublicInfo(readable(op).target as DevicePublicInfo))) return false;
+        if (!(await DeviceIdentity.verifyPublicInfo(op.target, algorithms))) return false;
       } else if (op.target !== undefined) {
         return false;
       }
@@ -238,17 +258,18 @@ export class DeviceRegistry {
 
   /**
    * Doğrulanan yeni işlemleri ekler ve güven listesini yeniden hesaplar. remote: işlemler başka cihazdan geldi; bu cihaz
-   * adına olup elinde olmayan işlem ancak bu cihazın ML-DSA imzasıyla alınır (cihaz kendi işlemlerini bilir: başkasından
-   * gelen, kendi adına uydurulmuş işlemi almaz). removed: anahtarı yeni sabitlenen cihazın artık geçersiz kalan işlemleri.
+   * adına olup elinde olmayan işlem ancak bu cihazın bütün imza algoritmalarıyla imzalıysa alınır (cihaz kendi işlemlerini
+   * bilir: başkasından gelen, kendi adına uydurulmuş işlemi almaz). removed: anahtarı yeni sabitlenen cihazın artık geçersiz
+   * kalan işlemleri.
    */
   async merge(ops: readonly RegistryOp[], { remote = false }: { remote?: boolean } = {}): Promise<MergeResult> {
     const { accepted, removed } = await this.mergeOps(ops, remote);
     return { accepted, removed };
   }
 
-  /** Doğrulayan cihazda bu cihazın sabitlediği ML-DSA anahtarı; yoksa ya da doğrulayamayan cihazda yok. */
-  dsaKeyOf(deviceId: string): string | undefined {
-    return this.dsaPins.get(deviceId);
+  /** Doğrulayan cihazda bu cihazın bir cihaz için o algoritmada sabitlediği anahtar; yoksa ya da desteklenmeyen algoritmada yok. */
+  pinnedKey(deviceId: string, alg: string): string | undefined {
+    return this.pins.get(deviceId)?.get(alg);
   }
 
   private async mergeOps(
@@ -261,12 +282,14 @@ export class DeviceRegistry {
       if (!op || typeof op.opId !== 'string' || candidates.has(op.opId) || replacements.has(op.opId)) continue;
       const stored = this.ops.get(op.opId);
       if (stored) {
-        // Aynı işlemin ML-DSA imzalı kopyası imzasızın yerini alır: imzası silinmiş kopya önce gelse de işlem imzalı yayılır
-        if (isBetterCopy(stored, op, this.self.deviceId) && (await DeviceRegistry.verifyOp(op))) replacements.set(op.opId, op);
+        // Aynı işlemin daha çok imzalı kopyası azının yerini alır: imzası silinmiş kopya önce gelse de işlem imzalı yayılır
+        if (isBetterCopy(stored, op, this.self.deviceId) && (await DeviceRegistry.verifyOp(op, this.algorithms))) {
+          replacements.set(op.opId, op);
+        }
         continue;
       }
-      if (!(await DeviceRegistry.verifyOp(op))) continue;
-      if (remote && op.actor.deviceId === this.self.deviceId && !(await this.ownSignature(op))) continue;
+      if (!(await DeviceRegistry.verifyOp(op, this.algorithms))) continue;
+      if (remote && op.actor.deviceId === this.self.deviceId && !(await this.ownSignatures(op))) continue;
       candidates.set(op.opId, op);
     }
     if (candidates.size === 0 && replacements.size === 0) return { accepted: [], removed: [], rejected: [] };
@@ -284,69 +307,81 @@ export class DeviceRegistry {
     }
     this.ops = next;
     this.evaluation = assessment.evaluation;
-    this.dsaPins = assessment.pins;
-    this.pairedKem = assessment.pairedKem;
+    this.pins = assessment.pins;
     this.conflicts = assessment.conflicts;
     const accepted = [...candidates.values(), ...replacements.values()].filter((op) => !assessment.invalid.has(op.opId));
     return { accepted, removed, rejected };
   }
 
-  /** Bu cihaz adına işlem, bu cihazın ML-DSA anahtarıyla imzalı mı (yalnız bu cihaz imzalayabilir). */
-  private async ownSignature(op: RegistryOp): Promise<boolean> {
-    const key = this.options.selfDsaPublicKey;
-    return key !== undefined && this.options.verifyDsa !== undefined && (await this.dsaSigned(op, key));
+  /**
+   * Bu cihaz adına işlem, bu cihazın bütün imza algoritmalarıyla kendi anahtarlarına karşı imzalı mı (yalnız bu cihaz
+   * imzalayabilir). İmza algoritması olmayan cihaz başkasından gelen kendi adına işlemi hiç almaz.
+   */
+  private async ownSignatures(op: RegistryOp): Promise<boolean> {
+    if (this.ownKeys.size === 0) return false;
+    for (const [alg, key] of this.ownKeys) {
+      if (!(await this.signed(op, alg, key))) return false;
+    }
+    return true;
+  }
+
+  private keyView(pins: Pins, sources: Map<string, RegistryOp>): KeyView {
+    return { algorithms: this.algorithms, supported: new Set(this.ownKeys.keys()), pins, sources };
   }
 
   /**
-   * İşlem kümesinin değerlendirmesi. Doğrulayamayan cihazda klasik kurallar. Doğrulayanda geçerlilik ML-DSA sabitlemelerine,
+   * İşlem kümesinin değerlendirmesi. Desteklenen imza algoritması yoksa klasik kurallar. Varsa geçerlilik sabitlemelere,
    * sabitlemeler üyeliğe ve çıkarmalara, onlar da geçerli işlemlere bağlıdır: geçersizler çıkarılarak, çıkarmalar
    * değişmeyene kadar yinelenir (saldırı yokken bir ya da iki tur). Her tur işlem sayısıyla doğrusal (sıralama hariç);
-   * ML-DSA doğrulamaları işlem ve anahtar başına bir kez yapılır, yalnız üyelerin işlemleri için.
+   * imza doğrulamaları işlem, algoritma ve anahtar başına bir kez yapılır, yalnız üyelerin işlemleri için.
    */
   private async assess(all: RegistryOp[]): Promise<Assessment> {
-    if (!this.options.verifyDsa) {
-      const pairedKem = kemOfSources(ownPairings(this.self.deviceId, all));
-      return { invalid: new Set(), pins: new Map(), pairedKem, conflicts: new Map(), evaluation: evaluate(this.self, all, undefined, pairedKem) };
+    if (this.ownKeys.size === 0) {
+      const view = this.keyView(new Map(), ownPairings(this.self.deviceId, all));
+      return { invalid: new Set(), pins: new Map(), conflicts: new Map(), evaluation: evaluate(this.self, all, view) };
     }
     let removedAt = new Map<string, string>();
     for (let round = 0; ; round++) {
       const excluded = new Set<string>();
-      let dsa = await this.dsaAssess(all, removedAt);
-      while (dsa.invalid.size > 0) {
-        dsa.invalid.forEach((opId) => excluded.add(opId));
-        dsa = await this.dsaAssess(
+      let result = await this.assessSignatures(all, removedAt);
+      while (result.invalid.size > 0) {
+        result.invalid.forEach((opId) => excluded.add(opId));
+        result = await this.assessSignatures(
           all.filter((op) => !excluded.has(op.opId)),
           removedAt
         );
       }
-      const pairedKem = kemOfSources(dsa.sources);
-      const disputed = dsa.disputed;
+      const disputed = result.disputed;
       const counted = all.filter((op) => !excluded.has(op.opId) && !disputed.has(op.opId));
-      const evaluation = evaluate(this.self, counted, dsa.pins, pairedKem);
+      const evaluation = evaluate(this.self, counted, this.keyView(result.pins, result.sources));
       if (sameEntries(evaluation.removedAt, removedAt) || round >= MAX_ASSESS_ROUNDS) {
-        return { invalid: excluded, pins: dsa.pins, pairedKem, conflicts: dsa.conflicts, evaluation };
+        return { invalid: excluded, pins: result.pins, conflicts: result.conflicts, evaluation };
       }
       removedAt = evaluation.removedAt;
     }
   }
 
   /**
-   * ML-DSA kuralları (AGENTS.md 3.14), verilen çıkarmalarla:
+   * İmza kuralları (AGENTS.md 3.14), verilen çıkarmalarla, desteklenen her imza algoritması için ayrı:
    * 1. Üyelik anı: her cihazın, bu cihazdan başlayan geçerli eklemelerle kabul sırasında hangi işlemle üye olduğu
    *    (membershipOrder). Üye olmayanın işlemi hiçbir şeye girmez: saklanır ama etkisizdir; cihazı üye olunca o anda gelmiş
    *    sayılır (etkin sıra). Böylece listede olmayan bir "kefil" ya da duyuru sabitlemeye karışamaz, sonradan üye olan
    *    cihazın önceden gelmiş işlemi de daha erken sayılmaz.
-   * 2. Sabitleme, etkin sırayla ilk kaynaktan: önce bu cihazın kendi eşleşme işlemi; sonra anahtarı sabitlenmiş, çıkarılmamış
-   *    bir üyenin o anahtarla imzalı eşleşme işlemi (kefil; kefilin anahtarı sonra sabitlenirse o an sayılır) ya da cihazın
-   *    kendi kanıtlı duyurusu, hangisi önce geldiyse. Sonraki kaynak var olan sabitlemeyi değiştirmez: başka anahtar
+   * 2. Sabitleme, etkin sırayla ilk kaynaktan: önce bu cihazın kendi eşleşme işlemi (hedefin desteklenen anahtarları; işlem
+   *    hedefin kaynağıdır); sonra bir üyenin eşleşme işlemi (kefil: çıkarılmamış, sabitlenmiş her anahtarıyla imzalı; kefilin
+   *    hiç sabitlemesi yoksa ilk sabitlemesine kadar bekler, o an sayılır) ya da cihazın kendi duyurusundaki, o anahtarla da
+   *    imzalı (kanıtlı) anahtar, hangisi önce geldiyse. Sonraki kaynak var olan sabitlemeyi değiştirmez: başka anahtar
    *    bildiren kefil ya da kanıtlı duyuru çelişki olarak kaydedilir (keyConflicts, arayüzde görünür). Çelişen kanıtlı duyuru
    *    silinmez ama sayılmaz (disputed): kefil sonradan çıkarılırsa sabitleme kalan kaynaklardan yeniden hesaplanır.
-   * 3. Geçerlilik: anahtarı sabitlenen üyenin her işlemi o anahtarla imzalı ya da duyurusunun önceki işlem listesinde
-   *    olmalı; anahtar iddia edip kanıtı tutmayan duyuru geçersizdir.
+   * 3. Önceki işlemler: cihazın o anahtarla kanıtlı duyurularındaki o algoritmanın priorOps listeleri (birleşim).
+   * 4. Geçerlilik: anahtarı sabitlenen üyenin her işlemi o anahtarla imzalı ya da önceki işlem listesinde olmalı; anahtarı
+   *    kaldıran duyuru ancak listedeyse geçerli; anahtar iddia edip kanıtı tutmayan duyuru geçersizdir. Bir algoritma
+   *    geçersiz diyorsa işlem geçersizdir; değilse biri tartışmalı diyorsa tartışmalıdır.
    * Bu cihazın kendi işlemleri denetlenmez: depodan ya da kendisinden gelir.
    */
-  private async dsaAssess(ops: readonly RegistryOp[], removedAt: Map<string, string>): Promise<DsaAssessment> {
+  private async assessSignatures(ops: readonly RegistryOp[], removedAt: Map<string, string>): Promise<SignatureAssessment> {
     const selfId = this.self.deviceId;
+    const supported = Array.from(this.ownKeys.keys());
     const since = membershipOrder(selfId, ops, removedAt);
     const ordered: RegistryOp[] = [];
     const keys: Array<{ at: number; depth: number; position: number }> = [];
@@ -360,113 +395,144 @@ export class DeviceRegistry {
     order.sort((a, b) => keys[a].at - keys[b].at || keys[a].depth - keys[b].depth || keys[a].position - keys[b].position);
     const effective = order.map((index) => ordered[index]);
 
-    const pins = new Map<string, string>();
+    const pins: Pins = new Map();
     const sources = new Map<string, RegistryOp>();
     const conflicts = new Map<string, Set<string>>();
+    /** Desteklenen algoritmalarda hedefin bildirdiği anahtarlar. */
+    const claims = (op: RegistryOp): Array<[string, string]> =>
+      supported.flatMap((alg) => {
+        const key = claimOf(op, alg);
+        return key === undefined ? [] : [[alg, key] as [string, string]];
+      });
     for (const op of ops) {
-      const key = readable(op).target?.dsaPublicKey;
-      if (op.actor.deviceId !== selfId || !isPairing(op) || op.targetId === selfId || key === undefined || pins.has(op.targetId)) continue;
-      pins.set(op.targetId, key);
+      if (op.actor.deviceId !== selfId || !isPairing(op) || op.targetId === selfId || sources.has(op.targetId)) continue;
       sources.set(op.targetId, op);
+      const found = claims(op);
+      if (found.length > 0) pins.set(op.targetId, new Map(found));
     }
-    // Anahtarı henüz sabitlenmemiş kefillerin eşleşme işlemleri: kefil sabitlenince o anda değerlendirilir
+    // Hiç sabitlemesi olmayan kefillerin eşleşme işlemleri: kefil sabitlenince o anda değerlendirilir
     const waiting = new Map<string, RegistryOp[]>();
-    const pin = async (deviceId: string, key: string, op: RegistryOp): Promise<void> => {
-      const pinned = pins.get(deviceId);
-      if (pinned === undefined) {
-        pins.set(deviceId, key);
-        if (isPairing(op)) sources.set(deviceId, op);
-        const queued = waiting.get(deviceId) ?? [];
-        waiting.delete(deviceId);
-        for (const vouch of queued) await consider(vouch);
-      } else if (pinned !== key) {
-        conflicts.set(deviceId, (conflicts.get(deviceId) ?? new Set<string>()).add(op.actor.deviceId));
+    const pin = async (deviceId: string, found: Array<[string, string]>, op: RegistryOp): Promise<void> => {
+      const current = pins.get(deviceId) ?? new Map<string, string>();
+      const first = current.size === 0;
+      for (const [alg, key] of found) {
+        const pinned = current.get(alg);
+        if (pinned === undefined) {
+          current.set(alg, key);
+        } else if (pinned !== key) {
+          conflicts.set(deviceId, (conflicts.get(deviceId) ?? new Set<string>()).add(op.actor.deviceId));
+        }
       }
+      if (current.size === 0) return;
+      pins.set(deviceId, current);
+      if (!first) return;
+      const queued = waiting.get(deviceId) ?? [];
+      waiting.delete(deviceId);
+      for (const vouch of queued) await consider(vouch);
     };
     const consider = async (op: RegistryOp): Promise<void> => {
       const actor = op.actor.deviceId;
-      const key = readable(op).target?.dsaPublicKey;
-      if (actor === selfId || key === undefined) return;
+      if (actor === selfId) return;
       if (isPairing(op)) {
-        // Kefil: listede, çıkarılmamış ve anahtarı sabitlenmiş; işlem o anahtarla imzalı
+        // Kefil: listede, çıkarılmamış ve anahtarları sabitlenmiş; işlem sabitlenmiş her anahtarıyla imzalı
         if (op.targetId === selfId || removedAt.has(actor)) return;
         const voucher = pins.get(actor);
-        if (voucher === undefined) {
+        if (!voucher) {
           waiting.set(actor, [...(waiting.get(actor) ?? []), op]);
-        } else if (await this.dsaSigned(op, voucher)) {
-          await pin(op.targetId, key, op);
+          return;
         }
-      } else if (isAnnouncement(op) && (await this.dsaSigned(op, key))) {
-        await pin(actor, key, op);
+        for (const [alg, key] of voucher) {
+          if (!(await this.signed(op, alg, key))) return;
+        }
+        if (!sources.has(op.targetId)) sources.set(op.targetId, op);
+        await pin(op.targetId, claims(op), op);
+      } else if (isAnnouncement(op)) {
+        const proven: Array<[string, string]> = [];
+        for (const [alg, key] of claims(op)) {
+          if (await this.signed(op, alg, key)) proven.push([alg, key]);
+        }
+        await pin(actor, proven, op);
       }
     };
     for (const op of effective) await consider(op);
 
-    const prior = new Map<string, Set<string>>();
+    const prior = new Map<string, Map<string, Set<string>>>();
     for (const op of effective) {
       const actor = op.actor.deviceId;
-      const key = pins.get(actor);
-      const target = readable(op).target;
-      if (actor === selfId || key === undefined || !isAnnouncement(op) || target?.dsaPublicKey !== key || !(await this.dsaSigned(op, key))) {
-        continue;
+      const pinned = pins.get(actor);
+      if (actor === selfId || !pinned || !isAnnouncement(op)) continue;
+      for (const [alg, key] of pinned) {
+        if (claimOf(op, alg) !== key || !(await this.signed(op, alg, key))) continue;
+        const byAlgorithm = prior.get(actor) ?? new Map<string, Set<string>>();
+        const set = byAlgorithm.get(alg) ?? new Set<string>();
+        (entryOf(op.target?.priorOps, alg)?.ops ?? []).forEach((digest) => set.add(digest));
+        prior.set(actor, byAlgorithm.set(alg, set));
       }
-      const set = prior.get(actor) ?? new Set<string>();
-      (target.dsaPriorOps ?? []).forEach((digest) => set.add(digest));
-      prior.set(actor, set);
     }
     const invalid = new Set<string>();
     const disputed = new Set<string>();
     for (const op of effective) {
       const actor = op.actor.deviceId;
       if (actor === selfId) continue;
-      const key = pins.get(actor);
-      const claimed = isAnnouncement(op) ? readable(op).target?.dsaPublicKey : undefined;
-      if (key === undefined) {
-        // Anahtar iddia eden ama kanıtı tutmayan duyuru (tutsaydı anahtar sabitlenirdi)
-        if (claimed !== undefined) invalid.add(op.opId);
-        continue;
-      }
-      const vouched = prior.get(actor)?.has(await bodyDigest(op)) ?? false;
-      if (isAnnouncement(op) && claimed !== key) {
-        if (claimed === undefined) {
-          // Anahtarı kaldıran duyuru; ML-DSA'dan önceki (anahtarsız, onaylı) duyurular hariç
-          if (!vouched) invalid.add(op.opId);
-        } else if (await this.dsaSigned(op, claimed)) {
-          // Başka anahtarı kanıtlı duyuran işlem: sayılmaz, çelişki olarak kalır
-          disputed.add(op.opId);
-        } else {
-          invalid.add(op.opId);
+      let verdict: 'valid' | 'disputed' | 'invalid' = 'valid';
+      for (const alg of supported) {
+        const result = await this.judge(op, alg, pins.get(actor)?.get(alg), prior.get(actor)?.get(alg));
+        if (result === 'invalid') {
+          verdict = 'invalid';
+          break;
         }
-        continue;
+        if (result === 'disputed') verdict = 'disputed';
       }
-      if (!vouched && !(await this.dsaSigned(op, key))) invalid.add(op.opId);
+      if (verdict === 'invalid') invalid.add(op.opId);
+      if (verdict === 'disputed') disputed.add(op.opId);
     }
     return { pins, sources, invalid, disputed, conflicts };
   }
 
+  /** Bir üye işleminin bir algoritmadaki durumu: o algoritmanın sabitlenmiş anahtarına (key) ve önceki işlemlere göre. */
+  private async judge(
+    op: RegistryOp,
+    alg: string,
+    key: string | undefined,
+    prior: Set<string> | undefined
+  ): Promise<'valid' | 'disputed' | 'invalid'> {
+    const claimed = isAnnouncement(op) ? claimOf(op, alg) : undefined;
+    // Anahtar iddia eden ama kanıtı tutmayan duyuru (tutsaydı anahtar sabitlenirdi)
+    if (key === undefined) return claimed === undefined ? 'valid' : 'invalid';
+    const vouched = prior?.has(await bodyDigest(op)) ?? false;
+    if (isAnnouncement(op) && claimed !== key) {
+      // Anahtarı kaldıran duyuru; algoritmayı almadan önceki (anahtarsız, onaylı) duyurular hariç
+      if (claimed === undefined) return vouched ? 'valid' : 'invalid';
+      // Başka anahtarı kanıtlı duyuran işlem: sayılmaz, çelişki olarak kalır
+      return (await this.signed(op, alg, claimed)) ? 'disputed' : 'invalid';
+    }
+    return vouched || (await this.signed(op, alg, key)) ? 'valid' : 'invalid';
+  }
+
   /**
-   * İşlemin ML-DSA imzası bu anahtarla mı; sonuç işlem nesnesi ve anahtar başına saklanır. Doğrulayıcı çalışmazsa
-   * (DsaUnavailableError) sonuç saklanmaz, hata yukarı gider: geçersiz imza sayılmaz, birleştirme iptal olur.
+   * İşlemin bu algoritmadaki imzası bu anahtarla mı; sonuç işlem nesnesi, algoritma ve anahtar başına saklanır. Doğrulayıcı
+   * çalışmazsa (DsaUnavailableError) sonuç saklanmaz, hata yukarı gider: geçersiz imza sayılmaz, birleştirme iptal olur.
    */
-  private async dsaSigned(op: RegistryOp, key: string): Promise<boolean> {
-    const verify = this.options.verifyDsa;
-    const dsaSignature = readable(op).dsaSignature;
-    if (!verify || typeof dsaSignature !== 'string') return false;
-    let byKey = dsaResults.get(op);
+  private async signed(op: RegistryOp, alg: string, key: string): Promise<boolean> {
+    const verify = this.options.verify;
+    const entry = entryOf(op.algSignatures, alg);
+    if (!verify || !entry) return false;
+    let byKey = signatureResults.get(op);
     if (!byKey) {
       byKey = new Map();
-      dsaResults.set(op, byKey);
+      signatureResults.set(op, byKey);
     }
-    let result = byKey.get(key);
+    const cacheKey = `${alg}\n${key}`;
+    let result = byKey.get(cacheKey);
     if (result === undefined) {
       let signature: Uint8Array;
       try {
-        signature = base64UrlToBytes(dsaSignature);
+        signature = base64UrlToBytes(entry.sig);
       } catch {
         signature = new Uint8Array(0);
       }
-      result = await verify(key, signature, dsaMessage(unsignedBody(op)));
-      byKey.set(key, result);
+      result = await verify(alg, key, signature, signatureMessage(alg, unsignedBody(op)));
+      byKey.set(cacheKey, result);
     }
     return result;
   }
@@ -531,8 +597,8 @@ export class DeviceRegistry {
   }
 
   /**
-   * Bu cihazın kendine imzalayıp duyurduğu en son bilgi (ad, ML-KEM açık anahtarı); hiç duyurmadıysa yok. Eski boyutlu
-   * anahtarlar yokmuş gibi (LEGACY_*): yeni anahtarları olan cihaz onları duyurmamış sayılır, ilk açılışta duyurur.
+   * Bu cihazın kendine imzalayıp duyurduğu en son bilgi (ad, algKeys, priorOps; işlemdeki hedef olduğu gibi); hiç
+   * duyurmadıysa yok. Aralık 2026'dan önceki duyuruda algKeys yoktur: cihaz yeni anahtarlarını duyurmamış sayılır.
    */
   announcedSelf(): DevicePublicInfo | undefined {
     let latest: RegistryOp | undefined;
@@ -540,7 +606,7 @@ export class DeviceRegistry {
       if (op.kind !== 'add' || op.actor.deviceId !== this.self.deviceId || op.targetId !== this.self.deviceId) continue;
       if (!latest || compareOps(op, latest) > 0) latest = op;
     }
-    return latest && readable(latest).target;
+    return latest?.target;
   }
 
   /**
@@ -576,16 +642,21 @@ export class DeviceRegistry {
 }
 
 /**
- * İşlem, yapan cihazın ECDSA imzasıyla; ML-DSA anahtarı varsa aynı gövdenin ML-DSA imzasıyla da. ML-DSA imzası işlem
- * kimliğine ve ECDSA'nın gövdesine girmez: önceki sürüm işlemi bugünkü gibi doğrular, bilmediği alanı saklayıp aktarır.
+ * İşlem, yapan cihazın ECDSA imzasıyla; sahip olduğu her imza algoritmasıyla da aynı gövdenin imzası (algSignatures). Bu
+ * imzalar işlem kimliğine ve ECDSA'nın gövdesine girmez: önceki sürüm işlemi bugünkü gibi doğrular, bilmediği algoritmanın
+ * imzasını saklayıp aktarır.
  */
 async function signOp(actor: DeviceIdentity, body: UnsignedOp): Promise<RegistryOp> {
   const bytes = utf8ToBytes(canonicalJson(body));
+  const algSignatures: AlgSignature[] = [];
+  for (const alg of actor.signatureAlgorithms) {
+    algSignatures.push({ alg, sig: bytesToBase64Url(await actor.signWith(alg, signatureMessage(alg, body))) });
+  }
   return {
     ...body,
     opId: await computeOpId(bytes),
     signature: bytesToBase64Url(await actor.sign(bytes)),
-    ...(actor.dsaPublicKey !== undefined && { dsaSignature: bytesToBase64Url(await actor.signDsa(dsaMessage(body))) }),
+    ...(algSignatures.length > 0 && { algSignatures: algSignatures.sort(byAlg) }),
   };
 }
 
@@ -599,70 +670,28 @@ const unsignedBody = (op: RegistryOp): UnsignedOp => ({
   hlc: op.hlc,
 });
 
-/** ML-DSA ile imzalanan metin: [bağlam, gövde] (UTF-8 JSON); gövde ECDSA'nın imzaladığının aynısı. */
-const dsaMessage = (body: UnsignedOp): Uint8Array => utf8ToBytes(canonicalJson([DSA_CONTEXT, body]));
+/** Bir imza algoritmasıyla imzalanan metin: [bağlam, algoritma, gövde] (UTF-8 JSON); gövde ECDSA'nın imzaladığının aynısı. */
+const signatureMessage = (alg: string, body: UnsignedOp): Uint8Array => utf8ToBytes(canonicalJson([SIGNATURE_CONTEXT, alg, body]));
 
-/** Cihazın kendini eklemesi: duyuru (ad, ML-KEM ve ML-DSA anahtarları). */
+/** Cihazın kendini eklemesi: duyuru (ad ve kuantuma dayanıklı anahtarlar). */
 const isAnnouncement = (op: RegistryOp): boolean => op.kind === 'add' && op.actor.deviceId === op.targetId;
 
 /** Başka bir cihazı ekleme (eşleşme): hedefin bilgisinde eşleşmede doğrulanan anahtarları olabilir (3.14). */
 const isPairing = (op: RegistryOp): boolean => op.kind === 'add' && op.actor.deviceId !== op.targetId;
 
-/** İşlemin listenin okuduğu hali: hedefin bilgisi ve ML-DSA imzası, eski boyutlu anahtarlar ve imza çıkarılmış. */
-interface Readable {
-  target?: DevicePublicInfo;
-  dsaSignature?: string;
-}
-
-const readables = new WeakMap<RegistryOp, Readable>();
+/** İşlemin hedefinin bu algoritmadaki anahtarı (claims); yoksa yok. */
+const claimOf = (op: RegistryOp, alg: string): string | undefined => entryOf(op.target?.algKeys, alg)?.key;
 
 /**
- * İşlemin hedefi ve ML-DSA imzası, Aralık 2026'dan önceki boyutlar (LEGACY_*) yokmuş gibi; işlem nesnesi başına bir kez
- * hesaplanır. Listenin bütün hesapları (sabitleme, kefil, duyuru, önceki işlem listesi, üyeler, eşleşmede öğrenilen ML-KEM
- * anahtarı) bununla okur; işlem kimliği, klasik imza ve önceki işlem özeti (bodyDigest) işlemin kendisinden hesaplanır.
- */
-function readable(op: RegistryOp): Readable {
-  let result = readables.get(op);
-  if (!result) {
-    result = {
-      target: op.target && withoutLegacyKeys(op.target),
-      dsaSignature: hasBytes(op.dsaSignature, LEGACY_DSA_SIGNATURE_BYTES) ? undefined : op.dsaSignature,
-    };
-    readables.set(op, result);
-  }
-  return result;
-}
-
-/** Cihaz bilgisi, eski boyutlu ML-KEM ve ML-DSA açık anahtarı çıkarılmış; ikisi de yoksa aynı nesne. */
-function withoutLegacyKeys(info: DevicePublicInfo): DevicePublicInfo {
-  const legacyKem = hasBytes(info.kemPublicKey, LEGACY_KEM_PUBLIC_KEY_BYTES);
-  const legacyDsa = hasBytes(info.dsaPublicKey, LEGACY_DSA_PUBLIC_KEY_BYTES);
-  if (!legacyKem && !legacyDsa) return info;
-  const { kemPublicKey, dsaPublicKey, ...rest } = info;
-  return {
-    ...rest,
-    ...(!legacyKem && kemPublicKey !== undefined && { kemPublicKey }),
-    ...(!legacyDsa && dsaPublicKey !== undefined && { dsaPublicKey }),
-  };
-}
-
-/** Değer, base64url'den çözülünce tam bu kadar bayt mı. */
-function hasBytes(value: unknown, bytes: number): boolean {
-  if (typeof value !== 'string') return false;
-  try {
-    return base64UrlToBytes(value).length === bytes;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Aynı işlemin (aynı opId: gövde ve klasik imza aynı) daha iyi kopyası: saklanan ML-DSA imzasızken gelen imzalı. İmza işlem
- * kimliğine girmez; imzası silinmiş kopya önce gelseydi işlem bir daha imzalı yayılamazdı (doğrulamayan aktarıcı). Bu
- * cihazın kendi işlemleri değişmez.
+ * Aynı işlemin (aynı opId: gövde ve klasik imza aynı) daha iyi kopyası: gelen kopya saklananın her imzasını aynen taşıyor ve
+ * en az bir imzası fazla (kesin üst küme). İmzalar işlem kimliğine girmez; imzası silinmiş kopya önce gelseydi işlem bir
+ * daha imzalı yayılamazdı (doğrulamayan aktarıcı). Bu cihazın kendi işlemleri değişmez.
  */
 function isBetterCopy(stored: RegistryOp, incoming: RegistryOp, selfId: string): boolean {
-  return stored.actor.deviceId !== selfId && readable(stored).dsaSignature === undefined && typeof readable(incoming).dsaSignature === 'string';
+  if (stored.actor.deviceId === selfId || !Array.isArray(incoming.algSignatures)) return false;
+  const have = stored.algSignatures ?? [];
+  const carried = have.every((entry) => incoming.algSignatures?.some((other) => other.alg === entry.alg && other.sig === entry.sig));
+  return carried && incoming.algSignatures.length > have.length;
 }
 
 /**
@@ -695,7 +724,8 @@ function membershipOrder(selfId: string, ops: readonly RegistryOp[], removedAt: 
   return since;
 }
 
-/** Bu cihazın kendi eşleşme işlemleri, hedef başına ilki (doğrulayamayan cihazda ML-KEM anahtarının kaynağı). */
+
+/** Bu cihazın kendi eşleşme işlemleri, hedef başına ilki (doğrulamayan cihazda eşleşmede öğrenilen KEM anahtarlarının kaynağı). */
 function ownPairings(selfId: string, ops: Iterable<RegistryOp>): Map<string, RegistryOp> {
   const sources = new Map<string, RegistryOp>();
   for (const op of ops) {
@@ -704,18 +734,8 @@ function ownPairings(selfId: string, ops: Iterable<RegistryOp>): Map<string, Reg
   return sources;
 }
 
-/** Eşleşmede öğrenilen ML-KEM anahtarları: kaynak işlemin hedef bilgisinden. */
-function kemOfSources(sources: Map<string, RegistryOp>): Map<string, string> {
-  const keys = new Map<string, string>();
-  sources.forEach((op, deviceId) => {
-    const key = readable(op).target?.kemPublicKey;
-    if (key !== undefined) keys.set(deviceId, key);
-  });
-  return keys;
-}
-
-/** ML-DSA doğrulamalarının sonucu, işlem nesnesi ve anahtar başına (açılışta ve her eklemede yeniden sorulmasın). */
-const dsaResults = new WeakMap<RegistryOp, Map<string, boolean>>();
+/** İmza doğrulamalarının sonucu, işlem nesnesi, algoritma ve anahtar başına (açılışta ve her eklemede yeniden sorulmasın). */
+const signatureResults = new WeakMap<RegistryOp, Map<string, boolean>>();
 const digests = new WeakMap<RegistryOp, Promise<string>>();
 
 /** İmzalanan gövdenin SHA-256'sı (base64url): duyurunun önceki işlem listesindeki özet. */
@@ -745,24 +765,19 @@ const isBefore = (hlc: string, cutoff: string | undefined): boolean =>
  * Çıkarmaların geçerliliği üyeliğe, üyelik de çıkarmalara bağlıdır; sonuç değişmeyene kadar yinelenir.
  * Yakınsamazsa (çelişkili işlemler) en kısıtlayıcı sonuç seçilir.
  */
-function evaluate(
-  self: DevicePublicInfo,
-  ops: RegistryOp[],
-  dsaPins?: Map<string, string>,
-  pairedKem: Map<string, string> = new Map()
-): Evaluation {
+function evaluate(self: DevicePublicInfo, ops: RegistryOp[], view: KeyView): Evaluation {
   const sorted = [...ops].sort(compareOps);
   const adds = sorted.filter((op) => op.kind === 'add');
   const removes = sorted.filter((op) => op.kind === 'remove');
 
   let removedAt = new Map<string, string>();
-  let membership = computeMembers(self, adds, removedAt, dsaPins, pairedKem);
+  let membership = computeMembers(self, adds, removedAt, view);
   for (let iteration = 0; iteration <= ops.length; iteration++) {
     const isMember = (id: string) => id === self.deviceId || membership.members.has(id);
     const next = computeRemovals(removes, isMember);
     if (sameEntries(next, removedAt)) break;
     removedAt = iteration === ops.length ? earliestOf(removedAt, next) : next;
-    membership = computeMembers(self, adds, removedAt, dsaPins, pairedKem);
+    membership = computeMembers(self, adds, removedAt, view);
   }
   return {
     members: membership.members,
@@ -774,34 +789,26 @@ function evaluate(
 }
 
 /**
- * dsaPins: doğrulayan cihazda sabitlenmiş ML-DSA anahtarları (listedeki anahtar budur). Doğrulayamayan cihazda yok: anahtar
- * cihazın kendi en son duyurusundan, yalnız gösterim için alınır (kanıtı denetlenemez, güvenlik kararına girmez).
+ * Üyeler, üye görünümüyle: beş temel alan ve bilinen algoritmaların etkin anahtarları (memberKeys). Bilinmeyen üst alanlar
+ * ve priorOps görünüme taşınmaz (işlemde kalırlar).
  */
-function computeMembers(
-  self: DevicePublicInfo,
-  adds: RegistryOp[],
-  removedAt: Map<string, string>,
-  dsaPins: Map<string, string> | undefined,
-  pairedKem: Map<string, string>
-) {
+function computeMembers(self: DevicePublicInfo, adds: RegistryOp[], removedAt: Map<string, string>, view: KeyView) {
   const validAdds = adds.filter((op) => isBefore(op.hlc, removedAt.get(op.actor.deviceId)));
   // Kendinden başlayarak geçerli eklemeler üzerinden ulaşılabilen cihazlar üyedir
   const reachable = reachableFrom(self.deviceId, validAdds);
 
   // Bilgiler zaman sırasıyla doldurulur ki her cihaz aynı (en son) bilgiyi görsün
   const members = new Map<string, DevicePublicInfo>();
-  const kemKeys = new Map<string, string | undefined>();
-  const dsaKeys = new Map<string, string | undefined>();
+  const announced = new Map<string, DevicePublicInfo>();
   const addedBy = new Map<string, Set<string>>();
   for (const op of validAdds) {
-    const target = readable(op).target;
+    const target = op.target;
     if (!reachable.has(op.actor.deviceId) || op.targetId === self.deviceId || !target) continue;
-    const { kemPublicKey, dsaPublicKey, dsaPriorOps: _prior, ...info } = target;
-    members.set(op.targetId, info);
+    const { deviceId, name, platform, ecdhPublicKey, signingPublicKey } = target;
+    members.set(op.targetId, { deviceId, name, platform, ecdhPublicKey, signingPublicKey });
     if (op.actor.deviceId === op.targetId) {
-      // Cihazın kendi duyurusu (ad, ML-KEM ve ML-DSA anahtarı): eklediği cihazlardan sayılmaz
-      kemKeys.set(op.targetId, kemPublicKey);
-      dsaKeys.set(op.targetId, dsaPublicKey);
+      // Cihazın kendi duyurusu (ad ve anahtarlar): eklediği cihazlardan sayılmaz
+      announced.set(op.targetId, target);
       continue;
     }
     const added = addedBy.get(op.actor.deviceId) ?? new Set<string>();
@@ -809,16 +816,32 @@ function computeMembers(
     addedBy.set(op.actor.deviceId, added);
   }
   for (const [deviceId, info] of members) {
-    // Duyurusu varsa ML-KEM anahtarı ondan (anahtarsız duyuru geri çeker); yoksa eşleşmede öğrenilen
-    const kemPublicKey = kemKeys.has(deviceId) ? kemKeys.get(deviceId) : pairedKem.get(deviceId);
-    const dsaPublicKey = dsaPins ? dsaPins.get(deviceId) : dsaKeys.get(deviceId);
-    members.set(deviceId, {
-      ...info,
-      ...(kemPublicKey !== undefined && { kemPublicKey }),
-      ...(dsaPublicKey !== undefined && { dsaPublicKey }),
-    });
+    const algKeys = memberKeys(deviceId, announced.get(deviceId), view);
+    if (algKeys.length > 0) members.set(deviceId, { ...info, algKeys });
   }
   return { members, addedBy, validAdds, reachable };
+}
+
+/**
+ * Bir üyenin etkin anahtarları, bu cihazın bildiği her algoritma için:
+ * - desteklenen imza algoritmasında sabitlenmiş anahtar (listedeki anahtar budur);
+ * - desteklenmeyen (bu çalışma ortamının doğrulayamadığı) imza algoritmasında cihazın en son duyurusundaki: yalnız gösterim
+ *   (kanıtı denetlenemez, güvenlik kararına girmez);
+ * - KEM'de cihaz duyurduysa en son duyurusundaki (anahtarsız duyuru geri çeker), duyurmadıysa eşleşmede öğrenilen (kaynak
+ *   işlemin hedefindeki).
+ */
+function memberKeys(deviceId: string, announced: DevicePublicInfo | undefined, view: KeyView): AlgKey[] {
+  const keys: AlgKey[] = [];
+  for (const spec of view.algorithms) {
+    let key: string | undefined;
+    if (spec.kind === 'sig') {
+      key = view.supported.has(spec.id) ? view.pins.get(deviceId)?.get(spec.id) : entryOf(announced?.algKeys, spec.id)?.key;
+    } else {
+      key = entryOf((announced ?? view.sources.get(deviceId)?.target)?.algKeys, spec.id)?.key;
+    }
+    if (key !== undefined) keys.push({ alg: spec.id, key });
+  }
+  return keys.sort(byAlg);
 }
 
 /**

@@ -2,50 +2,63 @@
 import { describe, expect, it } from 'vitest';
 import { CapacitorDsaBackend, type MlDsaPlugin } from '@/services/dsa/CapacitorDsaBackend';
 import { base64UrlToBytes, bytesToBase64Url, utf8ToBytes } from '@/core/encoding';
+import { ML_DSA_87 } from '@/core/crypto/algorithms';
 import { dsaPublicKey, dsaSupported, dsaVerify, importDsaPrivateKey, webCryptoDsa } from '@/core/crypto/dsa';
 import { randomBytes } from '@/core/crypto/primitives';
 import { DsaUnavailableError } from '@/core/errors';
 
-/** Eklentinin (MlDsaPlugin.swift, CryptoKit) taklidi: köprüdeki gibi base64url; WebCrypto'ya devreder, istekleri kaydeder. */
-function eklenti() {
-  const imzalar: Array<{ seed: string; publicKey: string; message: string }> = [];
+const DSA = ML_DSA_87;
+
+/**
+ * Eklentinin (MlDsaPlugin.swift, CryptoKit) taklidi: köprüdeki gibi base64url; istenen algoritmanın WebCrypto'suna devreder,
+ * bilmediği algoritmayı reddeder, istekleri kaydeder.
+ */
+function eklenti(bilinen: readonly string[] = [DSA.id]) {
+  const imzalar: Array<{ alg: string; seed: string; publicKey: string; message: string }> = [];
+  const algoritmalar: string[] = [];
+  const arka = (alg: string) => {
+    algoritmalar.push(alg);
+    if (!bilinen.includes(alg)) throw Object.assign(new Error(`${alg} desteklenmiyor.`), { code: 'desteklenmiyor' });
+    return webCryptoDsa(alg);
+  };
   const plugin: MlDsaPlugin = {
-    async publicKey({ seed }) {
-      return { publicKey: bytesToBase64Url(await webCryptoDsa.publicKey(base64UrlToBytes(seed))) };
+    async publicKey({ alg, seed }) {
+      return { publicKey: bytesToBase64Url(await arka(alg).publicKey(base64UrlToBytes(seed))) };
     },
     async sign(istek) {
       imzalar.push(istek);
-      const key = await webCryptoDsa.importPrivateKey(base64UrlToBytes(istek.seed), base64UrlToBytes(istek.publicKey));
+      const key = await arka(istek.alg).importPrivateKey(base64UrlToBytes(istek.seed), base64UrlToBytes(istek.publicKey));
       return { signature: bytesToBase64Url(await key.sign(base64UrlToBytes(istek.message))) };
     },
-    async verify({ publicKey, signature, message }) {
-      return { valid: await webCryptoDsa.verify(base64UrlToBytes(publicKey), base64UrlToBytes(signature), base64UrlToBytes(message)) };
+    async verify({ alg, publicKey, signature, message }) {
+      return { valid: await arka(alg).verify(base64UrlToBytes(publicKey), base64UrlToBytes(signature), base64UrlToBytes(message)) };
     },
   };
-  return { plugin, imzalar };
+  return { plugin, imzalar, algoritmalar };
 }
 
-describe("iPhone'un yerel ML-DSA'sı (Capacitor eklentisi)", () => {
-  it('baytları base64url olarak geçirmeli; imzalarken tohumu ve açık anahtarı vermeli; WebCrypto ile aynı anahtar', async () => {
-    const { plugin, imzalar } = eklenti();
-    const arkaUc = new CapacitorDsaBackend(plugin);
-    expect(await dsaSupported(arkaUc)).toBe(true);
+describe("iPhone'un yerel imza algoritması (Capacitor eklentisi)", () => {
+  it('baytları base64url olarak geçirmeli; her çağrıda algoritmanın adını vermeli; WebCrypto ile aynı anahtar', async () => {
+    const { plugin, imzalar, algoritmalar } = eklenti();
+    const arkaUc = new CapacitorDsaBackend(DSA.id, plugin);
+    expect(await dsaSupported(DSA, arkaUc)).toBe(true);
 
     const seed = randomBytes(32);
-    const acik = await dsaPublicKey(seed, arkaUc);
-    expect(acik).toEqual(await dsaPublicKey(seed));
+    const acik = await dsaPublicKey(DSA, seed, arkaUc);
+    expect(acik).toEqual(await dsaPublicKey(DSA, seed));
     const mesaj = utf8ToBytes('mektup');
-    const imza = await (await importDsaPrivateKey(seed, acik, arkaUc)).sign(mesaj);
-    expect(imzalar.at(-1)).toEqual({ seed: bytesToBase64Url(seed), publicKey: bytesToBase64Url(acik), message: bytesToBase64Url(mesaj) });
-    expect(await dsaVerify(acik, imza, mesaj)).toBe(true);
-    expect(await dsaVerify(acik, imza, mesaj, arkaUc)).toBe(true);
-    expect(await dsaVerify(acik, imza, utf8ToBytes('başka'), arkaUc)).toBe(false);
+    const imza = await (await importDsaPrivateKey(DSA, seed, acik, arkaUc)).sign(mesaj);
+    expect(imzalar.at(-1)).toEqual({ alg: DSA.id, seed: bytesToBase64Url(seed), publicKey: bytesToBase64Url(acik), message: bytesToBase64Url(mesaj) });
+    expect(await dsaVerify(DSA, acik, imza, mesaj)).toBe(true);
+    expect(await dsaVerify(DSA, acik, imza, mesaj, arkaUc)).toBe(true);
+    expect(await dsaVerify(DSA, acik, imza, utf8ToBytes('başka'), arkaUc)).toBe(false);
+    expect(new Set(algoritmalar)).toEqual(new Set([DSA.id]));
   });
 
   it('köprünün hatası geçersiz imza sayılmamalı: dsaVerify ayrı hata vermeli (inceleme, Kasım 2026)', async () => {
     const { plugin } = eklenti();
     let bozuk = false;
-    const arkaUc = new CapacitorDsaBackend({
+    const arkaUc = new CapacitorDsaBackend(DSA.id, {
       ...plugin,
       verify: async (istek) => {
         if (bozuk) throw new Error('Köprü cevap vermedi.');
@@ -53,20 +66,21 @@ describe("iPhone'un yerel ML-DSA'sı (Capacitor eklentisi)", () => {
       },
     });
     const seed = randomBytes(32);
-    const acik = await dsaPublicKey(seed, arkaUc);
+    const acik = await dsaPublicKey(DSA, seed, arkaUc);
     const mesaj = utf8ToBytes('mektup');
-    const imza = await (await importDsaPrivateKey(seed, acik, arkaUc)).sign(mesaj);
+    const imza = await (await importDsaPrivateKey(DSA, seed, acik, arkaUc)).sign(mesaj);
 
     bozuk = true;
-    await expect(dsaVerify(acik, imza, mesaj, arkaUc)).rejects.toThrow(DsaUnavailableError);
+    await expect(dsaVerify(DSA, acik, imza, mesaj, arkaUc)).rejects.toThrow(DsaUnavailableError);
     bozuk = false;
-    expect(await dsaVerify(acik, imza, mesaj, arkaUc)).toBe(true);
+    expect(await dsaVerify(DSA, acik, imza, mesaj, arkaUc)).toBe(true);
   });
 
-  it("iOS 26'dan eskide eklenti desteklemiyor: deneme başarısız, cihaz klasik imzayla sürer", async () => {
+  it("eklentinin bilmediği algoritma ya da iOS 26'dan eski sistem: deneme başarısız, cihaz o algoritma olmadan sürer", async () => {
     const yok = async (): Promise<never> => {
       throw Object.assign(new Error('ML-DSA bu iOS sürümünde yok.'), { code: 'desteklenmiyor' });
     };
-    expect(await dsaSupported(new CapacitorDsaBackend({ publicKey: yok, sign: yok, verify: yok }))).toBe(false);
+    expect(await dsaSupported(DSA, new CapacitorDsaBackend(DSA.id, { publicKey: yok, sign: yok, verify: yok }))).toBe(false);
+    expect(await dsaSupported(DSA, new CapacitorDsaBackend(DSA.id, eklenti([]).plugin))).toBe(false);
   });
 });

@@ -4,8 +4,8 @@ import type { Peer } from './masaustu';
  * Mektuplardaki kuantum alanları, uçtan uca (KARMA_MUHUR.md 3.14; TEST_STRATEJISI.md 9.6): test sayfasından var olan
  * nesneler sarılır, ürüne kanca eklenmez. Kasası açık cihazda eşitleme motorunun mühürleyen ve açan yöntemleri
  * (`seal`, `sealUpdate`, `sealStatus`, `receive`, `receiveLetter`), katılan cihazda eşleşme bitene kadar ağ katmanının
- * `exchange`'i. Zarftan yalnız `kct`'nin ve `sg`'nin varlığı ve bayt boyu yazılır: içerik, anahtar ve imza sayfadan
- * çıkmaz, günlüğe girmez. Mühürleyen yöntemlerde alıcının cihaz kimliği de tutulur (yön denetimi için; yazdırılmaz).
+ * `exchange`'i. Zarfın `kem` listesinden algoritma adları ve şifreli metinlerin bayt boyları, `sg` listesinden algoritma
+ * adları ve şifreli imzaların bayt boyları yazılır: içerik, anahtar ve imza sayfadan çıkmaz, günlüğe girmez. Mühürleyen yöntemlerde alıcının cihaz kimliği de tutulur (yön denetimi için; yazdırılmaz).
  */
 export interface LetterFields {
   /** tur (etkileşimli tur), mektup (güncelleme mektubu), durum; gelen-tur, gelen-mektup; ag-giden, ag-gelen (eşleşme). */
@@ -17,22 +17,33 @@ export interface LetterFields {
   sira?: number;
   /** Zarf mı (posta çerçevesi ya da cevapsızlık değil). */
   zarf: boolean;
-  /** Alanın bayt boyu (base64url'den); yoksa 0. */
-  kct: number;
-  sg: number;
+  /** KEM şifreli metinleri: algoritma adı ve bayt boyu (base64url'den), zarftaki sırayla; yoksa boş. */
+  kem: AlgSize[];
+  /** Şifreli imzalar: algoritma adı ve bayt boyu, zarftaki sırayla; yoksa boş. */
+  sg: AlgSize[];
 }
 
-/** ML-KEM-1024 şifreli metni (kem.ts › KEM_CIPHERTEXT_BYTES). */
-export const KCT_BYTES = 1568;
-/** Şifreli ML-DSA-87 imzası: 12 bayt IV, 4627 bayt imza (dsa.ts › DSA_SIGNATURE_BYTES), 16 bayt GCM etiketi. */
-export const SG_BYTES = 12 + 4627 + 16;
+export interface AlgSize {
+  alg: string;
+  bytes: number;
+}
 
-/** Sayfada: zarfın iki alanının boyu (içerik okunmaz). */
-const FIELDS = `(e) => ({
-  zarf: Boolean(e && typeof e.epk === 'string'),
-  kct: e && typeof e.kct === 'string' ? Math.floor((e.kct.length * 3) / 4) : 0,
-  sg: e && typeof e.sg === 'string' ? Math.floor((e.sg.length * 3) / 4) : 0,
-})`;
+/** ML-KEM-1024 şifreli metni (algorithms.ts › ML_KEM_1024.ciphertextBytes). */
+export const KEM_CT: AlgSize = { alg: 'ML-KEM-1024', bytes: 1568 };
+/** Şifreli ML-DSA-87 imzası: 12 bayt IV, 4627 bayt imza (algorithms.ts › ML_DSA_87.signatureBytes), 16 bayt GCM etiketi. */
+export const DSA_SG: AlgSize = { alg: 'ML-DSA-87', bytes: 12 + 4627 + 16 };
+
+/** Sayfada: zarfın iki listesinin algoritma adları ve boyları (içerik okunmaz). */
+const FIELDS = `(e) => {
+  const sizes = (list, field) =>
+    Array.isArray(list)
+      ? list.map((item) => ({
+          alg: item && typeof item.alg === 'string' ? item.alg : '?',
+          bytes: item && typeof item[field] === 'string' ? Math.floor((item[field].length * 3) / 4) : 0,
+        }))
+      : [];
+  return { zarf: Boolean(e && typeof e.epk === 'string'), kem: sizes(e && e.kem, 'ct'), sg: sizes(e && e.sg, 'sig') };
+}`;
 
 /**
  * Kasası açık cihazın eşitleme motorunu dinler (bir kez; kasa açık kaldıkça motor aynıdır). Sarmalayıcı sonucu ve hatayı
@@ -113,7 +124,8 @@ export const deviceIdOf = (peer: Pick<Peer, 'run'>) => peer.run<string>(`__uu.ap
 export function describeLetters(entries: readonly LetterFields[]): string {
   const counts = new Map<string, number>();
   for (const entry of entries) {
-    const key = `${entry.yol}${entry.sira === undefined ? '' : `#${entry.sira}`} kct=${entry.kct} sg=${entry.sg}${entry.zarf ? '' : ' (zarf değil)'}`;
+    const list = (items: readonly AlgSize[]) => items.map((item) => `${item.alg}:${item.bytes}`).join(',') || '-';
+    const key = `${entry.yol}${entry.sira === undefined ? '' : `#${entry.sira}`} kem=${list(entry.kem)} sg=${list(entry.sg)}${entry.zarf ? '' : ' (zarf değil)'}`;
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return [...counts].map(([key, count]) => `${key} ×${count}`).join('; ');

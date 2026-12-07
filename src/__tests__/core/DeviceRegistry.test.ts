@@ -3,13 +3,23 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { DeviceIdentity } from '@/core/crypto/DeviceIdentity';
 import { DeviceRegistry } from '@/core/sync/DeviceRegistry';
 import { generateKemKeyPair } from '@/core/crypto/kem';
+import { ML_DSA_87, ML_KEM_1024, entryOf } from '@/core/crypto/algorithms';
 import { randomBytes } from '@/core/crypto/primitives';
 import { base64UrlToBytes, bytesToBase64Url } from '@/core/encoding';
 import { HybridLogicalClock } from '@/core/hlc';
 import type { DevicePublicInfo, RegistryOp } from '@/core/types';
 import { DsaUnavailableError } from '@/core/errors';
 import { flipByte } from './coreTestHelpers';
-import { type EskiCihaz, eskiCihaz, eskiIslem, eskiOzet } from './eskiKuantumTestHelpers';
+import { type EskiBilgi, type EskiCihaz, type EskiIslemTipi, eskiCihaz, eskiIslem, eskiOzet } from './eskiKuantumTestHelpers';
+
+const KEM = ML_KEM_1024;
+const DSA = ML_DSA_87;
+/** Üye görünümündeki (ya da duyurudaki) bir algoritmanın anahtarı. */
+const kemOf = (bilgi?: DevicePublicInfo) => entryOf(bilgi?.algKeys, KEM.id)?.key;
+const dsaOf = (bilgi?: DevicePublicInfo) => entryOf(bilgi?.algKeys, DSA.id)?.key;
+const oncekiListe = async (deviceId: string, islemler: RegistryOp[]) => [
+  { alg: DSA.id, ops: await DeviceRegistry.priorOpsOf(deviceId, DSA.id, islemler) },
+];
 
 describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
   let a: DeviceIdentity;
@@ -406,7 +416,7 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
     let bKemli: DeviceIdentity;
 
     beforeAll(async () => {
-      bKemli = await b.withKem(await generateKemKeyPair());
+      bKemli = await b.withKem(KEM.id, await generateKemKeyPair(KEM));
     });
 
     const duyur = (cihaz: DeviceIdentity, zaman: number) => DeviceRegistry.createAddOp(cihaz, cihaz.listedInfo, ts(zaman, cihaz));
@@ -420,18 +430,18 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
       const kendi = await yukle(a, [...islemler, sonraki]);
 
       for (const gorunum of [registry, kendi]) {
-        expect(gorunum.getDevice(b.deviceId)?.kemPublicKey).toBe(bKemli.kemPublicKey);
+        expect(kemOf(gorunum.getDevice(b.deviceId))).toBe(bKemli.publicKeyOf(KEM.id));
       }
     });
 
     it('başka bir cihaz bir cihaza ML-KEM anahtarı uyduramamalı', async () => {
-      const sahteAnahtar = bytesToBase64Url((await generateKemKeyPair()).publicKey);
-      const sahte = await DeviceRegistry.createAddOp(a, { ...b.publicInfo, kemPublicKey: sahteAnahtar }, ts(5, a));
+      const sahteAnahtar = bytesToBase64Url((await generateKemKeyPair(KEM)).publicKey);
+      const sahte = await DeviceRegistry.createAddOp(a, { ...b.publicInfo, algKeys: [{ alg: KEM.id, key: sahteAnahtar }] }, ts(5, a));
 
       const registry = await yukle(c, [await ekle(c, a, 0), sahte]);
 
       expect(registry.isTrusted(b.deviceId)).toBe(true);
-      expect(registry.getDevice(b.deviceId)?.kemPublicKey).toBeUndefined();
+      expect(kemOf(registry.getDevice(b.deviceId))).toBeUndefined();
     });
 
     it('cihazın ML-KEM anahtarı olmayan son duyurusu anahtarı geri çekmeli', async () => {
@@ -439,7 +449,7 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
 
       const registry = await yukle(a, islemler);
 
-      expect(registry.getDevice(b.deviceId)?.kemPublicKey).toBeUndefined();
+      expect(kemOf(registry.getDevice(b.deviceId))).toBeUndefined();
     });
 
     it('cihaz kendi en son duyurusunu bilmeli; kendini eklemesi eklediği cihazlardan sayılmamalı', async () => {
@@ -449,7 +459,7 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
       const yeni = await yukle(b, [...islemler, await duyur(bKemli.withName('Deniz’in iPhone’u'), 4)]);
 
       expect((await yukle(b, [])).announcedSelf()).toBeUndefined();
-      expect(bGorunumu.announcedSelf()?.kemPublicKey).toBe(bKemli.kemPublicKey);
+      expect(kemOf(bGorunumu.announcedSelf())).toBe(bKemli.publicKeyOf(KEM.id));
       expect(yeni.announcedSelf()?.name).toBe('Deniz’in iPhone’u');
       expect(bGorunumu.addedBy(b.deviceId)).toEqual([a.deviceId]);
     });
@@ -465,22 +475,22 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
     let bSahte: DeviceIdentity;
 
     beforeAll(async () => {
-      aPq = await a.withDsa(randomBytes(32));
-      bPq = await b.withDsa(randomBytes(32));
-      bSahte = await b.withDsa(randomBytes(32));
+      aPq = await a.withSignature(DSA.id, randomBytes(32));
+      bPq = await b.withSignature(DSA.id, randomBytes(32));
+      bSahte = await b.withSignature(DSA.id, randomBytes(32));
     });
 
     /** ML-DSA'yı doğrulayabilen cihazın görünümü (çalışma ortamı destekliyor). */
     const dogrulayan = (kendi: DeviceIdentity, islemler: RegistryOp[]) =>
-      DeviceRegistry.load(kendi.publicInfo, islemler, { verifyDsa: (anahtar, imza, mesaj) => aPq.verifyDsa(anahtar, imza, mesaj) });
+      DeviceRegistry.load(kendi.publicInfo, islemler, DeviceRegistry.optionsFor(aPq));
     /** Cihazın kendi duyurusu; ilk ML-DSA duyurusunda anahtarsız imzaladığı önceki işlemleri de onaylar. */
     const duyur = async (cihaz: DeviceIdentity, zaman: number, onceki: RegistryOp[] = []) =>
       DeviceRegistry.createAddOp(
         cihaz,
-        { ...cihaz.listedInfo, ...(onceki.length > 0 && { dsaPriorOps: await DeviceRegistry.priorOpsOf(cihaz.deviceId, onceki) }) },
+        { ...cihaz.listedInfo, ...(onceki.length > 0 && { priorOps: await oncekiListe(cihaz.deviceId, onceki) }) },
         ts(zaman, cihaz)
       );
-    const imzasiz = ({ dsaSignature: _imza, ...islem }: RegistryOp): RegistryOp => islem;
+    const imzasiz = ({ algSignatures: _imza, ...islem }: RegistryOp): RegistryOp => islem;
     /** Mac ile iPhone eşleşmiş, iPhone anahtarını duyurmuş (eşleşmedeki klasik işlemini onaylayarak). */
     const duyurulmus = async () => {
       const eslesme = [await ekle(a, b, 1), await ekle(b, a, 1)];
@@ -493,12 +503,12 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
       const registry = await dogrulayan(a, islemler);
 
       expect(typeof duyuru.signature).toBe('string');
-      expect(typeof duyuru.dsaSignature).toBe('string');
+      expect(duyuru.algSignatures?.map((imza) => imza.alg)).toEqual([DSA.id]);
       expect(bPq.deviceId).toBe(b.deviceId);
       expect(registry.getDevice(b.deviceId)?.deviceId).toBe(b.deviceId);
-      expect(registry.getDevice(b.deviceId)?.dsaPublicKey).toBe(bPq.dsaPublicKey);
+      expect(dsaOf(registry.getDevice(b.deviceId))).toBe(bPq.publicKeyOf(DSA.id));
       // Onay listesi cihaz bilgisine taşınmaz
-      expect(registry.getDevice(b.deviceId)?.dsaPriorOps).toBeUndefined();
+      expect(registry.getDevice(b.deviceId)?.priorOps).toBeUndefined();
       // Klasik imzası bozuk duyuru ML-DSA imzası tutsa da geçersiz
       expect(await (await dogrulayan(a, islemler.slice(0, 2))).addOps([{ ...duyuru, signature: flipByte(duyuru.signature) }])).toEqual([]);
     });
@@ -524,7 +534,7 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
     it('kendini çıkarma (3.16): anahtarı bilinen cihazın ayrılışı ML-DSA ile de imzalı olmalı; klasik uydurması reddedilmeli', async () => {
       const islemler = await duyurulmus();
       const ayrilis = await cikar(bPq, b, 10);
-      expect(ayrilis.dsaSignature).toBeDefined();
+      expect(entryOf(ayrilis.algSignatures, DSA.id)).toBeDefined();
 
       // Kuantum bilgisayarlı saldırgan iPhone'un klasik anahtarıyla "iPhone ayrıldı" uyduramaz
       const registry = await dogrulayan(a, islemler);
@@ -541,9 +551,9 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
       const klasik = await duyur(b, 5);
       const anahtarsiz = await DeviceRegistry.createAddOp(bPq, b.publicInfo, ts(6, b));
 
-      expect(anahtarsiz.dsaSignature).toBeDefined();
+      expect(entryOf(anahtarsiz.algSignatures, DSA.id)).toBeDefined();
       expect(await registry.addOps([klasik, anahtarsiz])).toEqual([]);
-      expect(registry.getDevice(b.deviceId)?.dsaPublicKey).toBe(bPq.dsaPublicKey);
+      expect(dsaOf(registry.getDevice(b.deviceId))).toBe(bPq.publicKeyOf(DSA.id));
     });
 
     it('anahtar sessizce değiştirilememeli: başka anahtarı duyuran işlem (kendi anahtarıyla kanıtlı) sayılmamalı, çelişki görünmeli', async () => {
@@ -552,11 +562,11 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
 
       // Saklanır (çelişkinin kanıtı) ama sayılmaz: anahtar ilk duyurudaki kalır
       await registry.addOps([degisim]);
-      expect(registry.getDevice(b.deviceId)?.dsaPublicKey).toBe(bPq.dsaPublicKey);
+      expect(dsaOf(registry.getDevice(b.deviceId))).toBe(bPq.publicKeyOf(DSA.id));
       expect(registry.keyConflicts()).toEqual([{ deviceId: b.deviceId, reportedBy: [b.deviceId] }]);
       // Sırası ne olursa olsun: ilk duyuru geçerli kalır, sonradan gelen değişim sayılmaz
       const yeniden = await dogrulayan(c, [await ekle(c, a, 0), ...(await duyurulmus()), degisim]);
-      expect(yeniden.getDevice(b.deviceId)?.dsaPublicKey).toBe(bPq.dsaPublicKey);
+      expect(dsaOf(yeniden.getDevice(b.deviceId))).toBe(bPq.publicKeyOf(DSA.id));
       expect(yeniden.keyConflicts().map((celiski) => celiski.deviceId)).toEqual([b.deviceId]);
       // Değişimle gelen adın da sayılmadığı: cihaz bilgisi ilk duyurudaki gibi
       expect(yeniden.getDevice(b.deviceId)?.name).toBe(bPq.publicInfo.name);
@@ -564,13 +574,13 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
 
     it('ML-DSA kanıtı olmayan duyuru (anahtar var ama imzası yok ya da tutmuyor) kabul edilmemeli, anahtar sabitlenmemeli', async () => {
       const eslesme = [await ekle(a, b, 1), await ekle(b, a, 1)];
-      const kanitsiz = await DeviceRegistry.createAddOp(b, { ...b.publicInfo, dsaPublicKey: bPq.dsaPublicKey }, ts(2, b));
+      const kanitsiz = await DeviceRegistry.createAddOp(b, { ...b.publicInfo, algKeys: [{ alg: DSA.id, key: bPq.publicKeyOf(DSA.id) as string }] }, ts(2, b));
       const gercek = await duyur(bPq, 2, eslesme);
       const registry = await dogrulayan(a, eslesme);
 
-      expect(kanitsiz.dsaSignature).toBeUndefined();
-      expect(await registry.addOps([kanitsiz, imzasiz(gercek), { ...gercek, dsaSignature: flipByte(gercek.dsaSignature as string) }])).toEqual([]);
-      expect(registry.getDevice(b.deviceId)?.dsaPublicKey).toBeUndefined();
+      expect(kanitsiz.algSignatures).toBeUndefined();
+      expect(await registry.addOps([kanitsiz, imzasiz(gercek), { ...gercek, algSignatures: [{ alg: DSA.id, sig: flipByte(gercek.algSignatures?.[0].sig as string) }] }])).toEqual([]);
+      expect(dsaOf(registry.getDevice(b.deviceId))).toBeUndefined();
       // Anahtar sabitlenmediği için iPhone'un klasik işlemleri hâlâ geçer (henüz duyurmamış cihaz gibi)
       expect(await registry.addOps([await ekle(b, c, 3)])).toHaveLength(1);
     });
@@ -627,7 +637,7 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
 
       for (const gorunum of [sirali, ters, tekTek]) {
         expect(guvenilenler(gorunum)).toEqual(guvenilenler(sirali));
-        expect(gorunum.getDevice(b.deviceId)?.dsaPublicKey).toBe(bPq.dsaPublicKey);
+        expect(dsaOf(gorunum.getDevice(b.deviceId))).toBe(bPq.publicKeyOf(DSA.id));
         expect(gorunum.getDevice(b.deviceId)?.name).toBe('Deniz’in iPhone’u');
         expect(gorunum.getOps()).toHaveLength(tum.length);
       }
@@ -635,10 +645,7 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
 
     it('başkasından gelen, cihazın kendi adına ama kendi ML-DSA imzası olmayan işlem kabul edilmemeli', async () => {
       const islemler = await duyurulmus();
-      const kendi = await DeviceRegistry.load(bPq.publicInfo, islemler, {
-        verifyDsa: (anahtar, imza, mesaj) => bPq.verifyDsa(anahtar, imza, mesaj),
-        selfDsaPublicKey: bPq.dsaPublicKey,
-      });
+      const kendi = await DeviceRegistry.load(bPq.publicInfo, islemler, DeviceRegistry.optionsFor(bPq));
       // Saldırgan iPhone'un klasik anahtarıyla, ya da kendi ML-DSA anahtarıyla imzalar
       const uydurmalar = [await ekle(b, d, 3), await ekle(bSahte, d, 4)];
 
@@ -654,13 +661,11 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
 
     it('kendi işlemleri her zaman geçerli: cihaz kendi deposundaki işlemleri düşürmemeli', async () => {
       const once = [await ekle(a, b, 1), await ekle(b, a, 1), await ekle(b, c, 2)];
-      const registry = await DeviceRegistry.load(bPq.publicInfo, [...once, await duyur(bPq, 5)], {
-        verifyDsa: (anahtar, imza, mesaj) => bPq.verifyDsa(anahtar, imza, mesaj),
-      });
+      const registry = await DeviceRegistry.load(bPq.publicInfo, [...once, await duyur(bPq, 5)], DeviceRegistry.optionsFor(bPq));
 
       expect(registry.getOps()).toHaveLength(4);
       expect(registry.removedOnLoad).toEqual([]);
-      expect(registry.announcedSelf()?.dsaPublicKey).toBe(bPq.dsaPublicKey);
+      expect(dsaOf(registry.announcedSelf())).toBe(bPq.publicKeyOf(DSA.id));
     });
 
     it('geri düşme: doğrulayamayan cihaz klasik kurallarla kabul etmeli; anahtar yalnız gösterim için listede', async () => {
@@ -670,7 +675,7 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
       // Desteklemeyen cihaz ML-DSA imzasını denetleyemez: silinmiş imzalı ya da başka anahtarla imzalı işlem de geçer
       expect(await registry.addOps([imzasiz(await ekle(bPq, d, 3))])).toHaveLength(1);
       expect(registry.isTrusted(d.deviceId)).toBe(true);
-      expect(registry.getDevice(b.deviceId)?.dsaPublicKey).toBe(bPq.dsaPublicKey);
+      expect(dsaOf(registry.getDevice(b.deviceId))).toBe(bPq.publicKeyOf(DSA.id));
     });
 
     it('eski veri ve önceki sürüm: ML-DSA alanı olmayan işlemler okunmalı; JSON\'dan geçen imzalı işlem aynı kalmalı', async () => {
@@ -680,7 +685,7 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
       const aktarilan: RegistryOp[] = JSON.parse(JSON.stringify(imzali));
 
       expect(guvenilenler(await dogrulayan(a, klasik))).toEqual(guvenilenler(await yukle(a, klasik)));
-      expect((await dogrulayan(c, [await ekle(c, a, 0), ...aktarilan])).getDevice(b.deviceId)?.dsaPublicKey).toBe(bPq.dsaPublicKey);
+      expect(dsaOf((await dogrulayan(c, [await ekle(c, a, 0), ...aktarilan])).getDevice(b.deviceId))).toBe(bPq.publicKeyOf(DSA.id));
       for (const islem of imzali) expect(await DeviceRegistry.verifyOp(islem)).toBe(true);
     });
 
@@ -689,24 +694,21 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
       let bSahteTam: DeviceIdentity;
 
       beforeAll(async () => {
-        bTam = await (await b.withKem(await generateKemKeyPair())).withDsa(randomBytes(32));
-        bSahteTam = await (await b.withKem(await generateKemKeyPair())).withDsa(randomBytes(32));
+        bTam = await (await b.withKem(KEM.id, await generateKemKeyPair(KEM))).withSignature(DSA.id, randomBytes(32));
+        bSahteTam = await (await b.withKem(KEM.id, await generateKemKeyPair(KEM))).withSignature(DSA.id, randomBytes(32));
       });
 
       /** Mac, eşleşmede iPhone'un anahtarlarını doğruladı (QR'daki özet ya da QR'ın sırrı): eşleşme işlemi onları taşır. */
       const eslesmeIslemi = (yapan: DeviceIdentity, hedef: DeviceIdentity, zaman: number) =>
         DeviceRegistry.createAddOp(yapan, hedef.listedInfo, ts(zaman, yapan));
       const macGorunumu = (islemler: RegistryOp[]) =>
-        DeviceRegistry.load(aPq.publicInfo, islemler, {
-          verifyDsa: (anahtar, imza, mesaj) => aPq.verifyDsa(anahtar, imza, mesaj),
-          selfDsaPublicKey: aPq.dsaPublicKey,
-        });
+        DeviceRegistry.load(aPq.publicInfo, islemler, DeviceRegistry.optionsFor(aPq));
 
       it('kendi eşleşme işlemindeki anahtarlar duyurudan önce geçerli olmalı: ML-KEM ilk turda, ML-DSA sabit', async () => {
         const registry = await macGorunumu([await eslesmeIslemi(aPq, bTam, 1)]);
 
-        expect(registry.getDevice(b.deviceId)?.kemPublicKey).toBe(bTam.kemPublicKey);
-        expect(registry.getDevice(b.deviceId)?.dsaPublicKey).toBe(bTam.dsaPublicKey);
+        expect(kemOf(registry.getDevice(b.deviceId))).toBe(bTam.publicKeyOf(KEM.id));
+        expect(dsaOf(registry.getDevice(b.deviceId))).toBe(bTam.publicKeyOf(DSA.id));
         // iPhone'un ML-DSA imzası olmayan ya da başka anahtarla imzalı işlemi geçmez; kendi anahtarıyla imzalısı geçer
         expect(await registry.addOps([await ekle(b, c, 2), await ekle(bSahteTam, c, 2)])).toEqual([]);
         expect(await registry.addOps([await ekle(bTam, c, 3)])).toHaveLength(1);
@@ -717,20 +719,20 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
 
         await registry.addOps([await DeviceRegistry.createAddOp(bSahteTam, bSahteTam.listedInfo, ts(2, b))]);
         expect(registry.keyConflicts()).toEqual([{ deviceId: b.deviceId, reportedBy: [b.deviceId] }]);
-        expect(registry.getDevice(b.deviceId)?.dsaPublicKey).toBe(bTam.dsaPublicKey);
-        expect(registry.getDevice(b.deviceId)?.kemPublicKey).toBe(bTam.kemPublicKey);
+        expect(dsaOf(registry.getDevice(b.deviceId))).toBe(bTam.publicKeyOf(DSA.id));
+        expect(kemOf(registry.getDevice(b.deviceId))).toBe(bTam.publicKeyOf(KEM.id));
         expect(await registry.addOps([await DeviceRegistry.createAddOp(bTam, bTam.listedInfo, ts(3, b))])).toHaveLength(1);
       });
 
       it('duyurudaki ML-KEM anahtarı eşleşmedekinin yerine geçmeli (yenilenen anahtar)', async () => {
-        const yenilenmis = await (await b.withKem(await generateKemKeyPair())).withDsa(randomBytes(32));
-        const ayniDsa = await bTam.withKem(await generateKemKeyPair());
+        const yenilenmis = await (await b.withKem(KEM.id, await generateKemKeyPair(KEM))).withSignature(DSA.id, randomBytes(32));
+        const ayniDsa = await bTam.withKem(KEM.id, await generateKemKeyPair(KEM));
         const registry = await macGorunumu([await eslesmeIslemi(aPq, bTam, 1)]);
 
         await registry.addOps([await DeviceRegistry.createAddOp(ayniDsa, ayniDsa.listedInfo, ts(2, b))]);
 
-        expect(registry.getDevice(b.deviceId)?.kemPublicKey).toBe(ayniDsa.kemPublicKey);
-        expect(registry.getDevice(b.deviceId)?.kemPublicKey).not.toBe(yenilenmis.kemPublicKey);
+        expect(kemOf(registry.getDevice(b.deviceId))).toBe(ayniDsa.publicKeyOf(KEM.id));
+        expect(kemOf(registry.getDevice(b.deviceId))).not.toBe(yenilenmis.publicKeyOf(KEM.id));
       });
 
       it('kasadaki üçüncü cihaz yeni cihazın anahtarını onu ekleyenin ML-DSA imzalı eşleşme işleminden öğrenmeli; sahte duyuru düşmeli', async () => {
@@ -739,16 +741,16 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
         const kefil = await eslesmeIslemi(aPq, bTam, 2);
         // Kuantum bilgisayarlı saldırgan iPhone'un klasik anahtarıyla, kendi ML-DSA anahtarını duyurur
         const sahte = await DeviceRegistry.createAddOp(bSahteTam, bSahteTam.listedInfo, ts(3, b));
-        const cPq = await c.withDsa(randomBytes(32));
+        const cPq = await c.withSignature(DSA.id, randomBytes(32));
         const android = (islemler: RegistryOp[]) =>
-          DeviceRegistry.load(cPq.publicInfo, islemler, { verifyDsa: (anahtar, imza, mesaj) => cPq.verifyDsa(anahtar, imza, mesaj) });
+          DeviceRegistry.load(cPq.publicInfo, islemler, DeviceRegistry.optionsFor(cPq));
         const baslangic = [await ekle(cPq, a, 0), macDuyurusu];
 
         // Sahte duyuru kefaletten önce gelse de: iPhone o an listede değil, duyurusu onu ekleyen kefaletle birlikte sayılır
         for (const islemler of [[...baslangic, kefil, sahte], [...baslangic, kefil], [...baslangic, sahte, kefil]]) {
           const registry = await android(islemler);
-          expect(registry.getDevice(b.deviceId)?.dsaPublicKey).toBe(bTam.dsaPublicKey);
-          expect(registry.getDevice(b.deviceId)?.kemPublicKey).toBe(bTam.kemPublicKey);
+          expect(dsaOf(registry.getDevice(b.deviceId))).toBe(bTam.publicKeyOf(DSA.id));
+          expect(kemOf(registry.getDevice(b.deviceId))).toBe(bTam.publicKeyOf(KEM.id));
           // Saklanır ama sayılmaz; varsa çelişki olarak görünür
           expect(registry.keyConflicts()).toEqual(islemler.includes(sahte) ? [{ deviceId: b.deviceId, reportedBy: [b.deviceId] }] : []);
         }
@@ -762,13 +764,13 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
         const registry = await dogrulayan(c, [await ekle(c, a, 0), await DeviceRegistry.createAddOp(a, bTam.listedInfo, ts(2, a))]);
 
         expect(registry.isTrusted(b.deviceId)).toBe(true);
-        expect(registry.getDevice(b.deviceId)?.kemPublicKey).toBeUndefined();
-        expect(registry.getDevice(b.deviceId)?.dsaPublicKey).toBeUndefined();
+        expect(kemOf(registry.getDevice(b.deviceId))).toBeUndefined();
+        expect(dsaOf(registry.getDevice(b.deviceId))).toBeUndefined();
         // Doğrulayamayan cihaz da yalnız kendi eşleşme işlemine güvenir
         const klasik = await yukle(c, [await ekle(c, a, 0), await eslesmeIslemi(aPq, bTam, 2)]);
-        expect(klasik.getDevice(b.deviceId)?.kemPublicKey).toBeUndefined();
+        expect(kemOf(klasik.getDevice(b.deviceId))).toBeUndefined();
         const kendi = await yukle(c, [await eslesmeIslemi(c, bTam, 2)]);
-        expect(kendi.getDevice(b.deviceId)?.kemPublicKey).toBe(bTam.kemPublicKey);
+        expect(kemOf(kendi.getDevice(b.deviceId))).toBe(bTam.publicKeyOf(KEM.id));
       });
     });
 
@@ -783,14 +785,14 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
       let jSahte: DeviceIdentity;
 
       beforeAll(async () => {
-        bTam = await (await b.withKem(await generateKemKeyPair())).withDsa(randomBytes(32));
-        bSahteTam = await (await b.withKem(await generateKemKeyPair())).withDsa(randomBytes(32));
-        cPq = await c.withDsa(randomBytes(32));
-        x = await (await DeviceIdentity.create('x', 'android')).identity.withDsa(randomBytes(32));
+        bTam = await (await b.withKem(KEM.id, await generateKemKeyPair(KEM))).withSignature(DSA.id, randomBytes(32));
+        bSahteTam = await (await b.withKem(KEM.id, await generateKemKeyPair(KEM))).withSignature(DSA.id, randomBytes(32));
+        cPq = await c.withSignature(DSA.id, randomBytes(32));
+        x = await (await DeviceIdentity.create('x', 'android')).identity.withSignature(DSA.id, randomBytes(32));
         y = (await DeviceIdentity.create('y', 'android')).identity;
         const jKlasik = (await DeviceIdentity.create('Yeni', 'ios')).identity;
-        j = await (await jKlasik.withKem(await generateKemKeyPair())).withDsa(randomBytes(32));
-        jSahte = await (await jKlasik.withKem(await generateKemKeyPair())).withDsa(randomBytes(32));
+        j = await (await jKlasik.withKem(KEM.id, await generateKemKeyPair(KEM))).withSignature(DSA.id, randomBytes(32));
+        jSahte = await (await jKlasik.withKem(KEM.id, await generateKemKeyPair(KEM))).withSignature(DSA.id, randomBytes(32));
       });
 
       const anahtarli = (yapan: DeviceIdentity, hedef: DeviceIdentity, zaman: number) =>
@@ -798,11 +800,11 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
       /** Mac'in (doğrulayan, kendisi) görünümü; verify sayılır. */
       const mac = (islemler: RegistryOp[], sayac = { dogrulama: 0 }) =>
         DeviceRegistry.load(aPq.publicInfo, islemler, {
-          verifyDsa: (anahtar, imza, mesaj) => {
+          ...DeviceRegistry.optionsFor(aPq),
+          verify: (alg, anahtar, imza, mesaj) => {
             sayac.dogrulama++;
-            return aPq.verifyDsa(anahtar, imza, mesaj);
+            return aPq.verifyWith(alg, anahtar, imza, mesaj);
           },
-          selfDsaPublicKey: aPq.dsaPublicKey,
         });
       /**
        * Kasa: Mac ve iPhone eşleşmiş, iPhone anahtarını duyurmuş ve bir cihaz eklemiş (Tablet); Mac, ML-DSA'yı desteklemeyen
@@ -810,7 +812,7 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
        */
       const kasa = async () => {
         const eslesme = [await ekle(aPq, b, 1), await ekle(b, a, 1)];
-        const duyuru = await DeviceRegistry.createAddOp(bTam, { ...bTam.listedInfo, dsaPriorOps: await DeviceRegistry.priorOpsOf(b.deviceId, eslesme) }, ts(2, b));
+        const duyuru = await DeviceRegistry.createAddOp(bTam, { ...bTam.listedInfo, priorOps: await oncekiListe(b.deviceId, eslesme) }, ts(2, b));
         const tablet = await ekle(bTam, d, 3);
         return { iphoneIslemleri: [eslesme[1], duyuru, tablet], islemler: [...eslesme, duyuru, tablet, await ekle(aPq, c, 4), await ekle(c, a, 4)] };
       };
@@ -826,8 +828,8 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
         const sonuc = await registry.merge(saldiri, { remote: true });
 
         expect(sonuc.removed).toEqual([]);
-        expect(registry.dsaKeyOf(b.deviceId)).toBe(bTam.dsaPublicKey);
-        expect(registry.getDevice(b.deviceId)?.dsaPublicKey).toBe(bTam.dsaPublicKey);
+        expect(registry.pinnedKey(b.deviceId, DSA.id)).toBe(bTam.publicKeyOf(DSA.id));
+        expect(dsaOf(registry.getDevice(b.deviceId))).toBe(bTam.publicKeyOf(DSA.id));
         for (const islem of iphoneIslemleri) expect(registry.hasOp(islem.opId)).toBe(true);
         expect(registry.isTrusted(d.deviceId)).toBe(true);
         expect(registry.isTrusted(y.deviceId)).toBe(false);
@@ -836,7 +838,7 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
         expect(registry.keyConflicts()).toEqual([]);
         // Açılışta da aynı (işlemler depodan aynı sırayla)
         const yeniden = await mac(registry.getOps());
-        expect(yeniden.dsaKeyOf(b.deviceId)).toBe(bTam.dsaPublicKey);
+        expect(yeniden.pinnedKey(b.deviceId, DSA.id)).toBe(bTam.publicKeyOf(DSA.id));
         expect(yeniden.isTrusted(y.deviceId)).toBe(false);
         expect(yeniden.removedOnLoad).toEqual([]);
       });
@@ -851,7 +853,7 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
 
         expect(registry.isTrusted(x.deviceId)).toBe(true);
         expect(sonuc.removed).toEqual([]);
-        expect(registry.dsaKeyOf(b.deviceId)).toBe(bTam.dsaPublicKey);
+        expect(registry.pinnedKey(b.deviceId, DSA.id)).toBe(bTam.publicKeyOf(DSA.id));
         for (const islem of iphoneIslemleri) expect(registry.hasOp(islem.opId)).toBe(true);
         expect(registry.isTrusted(y.deviceId)).toBe(false);
         expect(registry.keyConflicts()).toEqual([{ deviceId: b.deviceId, reportedBy: [x.deviceId] }]);
@@ -860,14 +862,14 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
       it('kuantumsuz zehirleme: ele geçmiş eşleşmiş cihazın başka anahtarlı kefaleti iPhone\'u kilitleyememeli', async () => {
         const { islemler, iphoneIslemleri } = await kasa();
         // Tablet ML-DSA'yı destekliyor, anahtarını duyurmuş; sonra ele geçiyor (anahtarları saldırganda)
-        const tabletPq = await d.withDsa(randomBytes(32));
+        const tabletPq = await d.withSignature(DSA.id, randomBytes(32));
         const registry = await mac([...islemler, await duyur(tabletPq, 5)]);
-        expect(registry.dsaKeyOf(d.deviceId)).toBe(tabletPq.dsaPublicKey);
+        expect(registry.pinnedKey(d.deviceId, DSA.id)).toBe(tabletPq.publicKeyOf(DSA.id));
 
         const sonuc = await registry.merge([await anahtarli(tabletPq, bSahteTam, 6), await ekle(bSahteTam, y, 7)], { remote: true });
 
         expect(sonuc.removed).toEqual([]);
-        expect(registry.dsaKeyOf(b.deviceId)).toBe(bTam.dsaPublicKey);
+        expect(registry.pinnedKey(b.deviceId, DSA.id)).toBe(bTam.publicKeyOf(DSA.id));
         for (const islem of iphoneIslemleri) expect(registry.hasOp(islem.opId)).toBe(true);
         expect(registry.isTrusted(y.deviceId)).toBe(false);
         expect(registry.keyConflicts()).toEqual([{ deviceId: b.deviceId, reportedBy: [d.deviceId] }]);
@@ -879,7 +881,7 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
         const { islemler } = await kasa();
         // iPhone yeni cihaz j'yi anahtarlarıyla ekledi (kefil), j anahtarını duyurdu; sonra iPhone kasasını silip ayrıldı
         const registry = await mac([...islemler, await anahtarli(bTam, j, 5), await ekle(j, b, 5), await duyur(j, 6)]);
-        expect(registry.dsaKeyOf(j.deviceId)).toBe(j.dsaPublicKey);
+        expect(registry.pinnedKey(j.deviceId, DSA.id)).toBe(j.publicKeyOf(DSA.id));
 
         const sonuc = await registry.merge([await cikar(bTam, b, 10)], { remote: true });
 
@@ -887,7 +889,7 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
         expect(registry.isTrusted(b.deviceId)).toBe(false);
         expect(registry.isTrusted(j.deviceId)).toBe(true);
         expect(registry.isTrusted(d.deviceId)).toBe(true);
-        expect(registry.dsaKeyOf(j.deviceId)).toBe(j.dsaPublicKey);
+        expect(registry.pinnedKey(j.deviceId, DSA.id)).toBe(j.publicKeyOf(DSA.id));
         expect(registry.keyConflicts()).toEqual([]);
         // j'nin klasik uydurması geçmez, kendi imzalısı geçer
         expect(await registry.addOps([await ekle(jSahte, y, 11)])).toEqual([]);
@@ -897,10 +899,10 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
       it('henüz duyurmamış cihaza kefalet: ele geçen kefil çıkarılınca cihazın kendi duyurusu geçerli olmalı', async () => {
         // Mac ve Tablet (anahtarı duyurulmuş) kasada; Tablet ele geçmiş, yeni cihaz j'yi saldırganın anahtarıyla "kefil olarak"
         // ekler, j'nin gerçek ekleyeni (Mac) anahtarsız (klasik) eklemiş
-        const tabletPq = await d.withDsa(randomBytes(32));
+        const tabletPq = await d.withSignature(DSA.id, randomBytes(32));
         const temel = [await ekle(aPq, d, 1), await ekle(d, a, 1), await duyur(tabletPq, 2), await ekle(aPq, j, 3)];
         const registry = await mac([...temel, await anahtarli(tabletPq, jSahte, 4)]);
-        expect(registry.dsaKeyOf(j.deviceId)).toBe(jSahte.dsaPublicKey);
+        expect(registry.pinnedKey(j.deviceId, DSA.id)).toBe(jSahte.publicKeyOf(DSA.id));
         const jDuyurusu = await duyur(j, 5);
         // j'nin gerçek duyurusu çelişir: sayılmaz ama saklanır, çelişki görünür
         await registry.addOps([jDuyurusu]);
@@ -910,7 +912,7 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
         // Kullanıcı Tablet'i çıkarır: çıkarılmış kefilin kefaleti sayılmaz, j'nin duyurusu anahtarını sabitler
         await registry.addOps([await cikar(aPq, d, 6)]);
 
-        expect(registry.dsaKeyOf(j.deviceId)).toBe(j.dsaPublicKey);
+        expect(registry.pinnedKey(j.deviceId, DSA.id)).toBe(j.publicKeyOf(DSA.id));
         expect(registry.keyConflicts()).toEqual([]);
         expect(await registry.addOps([await ekle(j, c, 7)])).toHaveLength(1);
         expect(registry.isTrusted(c.deviceId)).toBe(true);
@@ -921,13 +923,13 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
         // Çıkarılmadan önceye tarihli kefalet: ekleme geçerli kalır (G3'ün sınırı) ama anahtar onunla sabitlenmez
         const geriyeTarihli = await mac([...temel, await anahtarli(cPq, jSahte, 4)]);
         expect(geriyeTarihli.isTrusted(j.deviceId)).toBe(true);
-        expect(geriyeTarihli.dsaKeyOf(j.deviceId)).toBeUndefined();
+        expect(geriyeTarihli.pinnedKey(j.deviceId, DSA.id)).toBeUndefined();
         expect(await geriyeTarihli.addOps([await duyur(j, 6)])).toHaveLength(1);
-        expect(geriyeTarihli.dsaKeyOf(j.deviceId)).toBe(j.dsaPublicKey);
+        expect(geriyeTarihli.pinnedKey(j.deviceId, DSA.id)).toBe(j.publicKeyOf(DSA.id));
         // Çıkarıldıktan sonraki kefalet: ekleme de geçersiz
         const sonra = await mac([...temel, await anahtarli(cPq, jSahte, 6)]);
         expect(sonra.isTrusted(j.deviceId)).toBe(false);
-        expect(sonra.dsaKeyOf(j.deviceId)).toBeUndefined();
+        expect(sonra.pinnedKey(j.deviceId, DSA.id)).toBeUndefined();
       });
 
       it('iki kefil farklı anahtar derse: önce gelen sabitlenmeli, diğeri çelişki olarak görünmeli', async () => {
@@ -937,34 +939,34 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
         const sahte = await anahtarli(cPq, jSahte, 3);
 
         const once = await mac([...temel, gercek, sahte]);
-        expect(once.dsaKeyOf(j.deviceId)).toBe(j.dsaPublicKey);
+        expect(once.pinnedKey(j.deviceId, DSA.id)).toBe(j.publicKeyOf(DSA.id));
         expect(once.keyConflicts()).toEqual([{ deviceId: j.deviceId, reportedBy: [c.deviceId] }]);
         const ters = await mac([...temel, sahte, gercek]);
-        expect(ters.dsaKeyOf(j.deviceId)).toBe(jSahte.dsaPublicKey);
+        expect(ters.pinnedKey(j.deviceId, DSA.id)).toBe(jSahte.publicKeyOf(DSA.id));
         expect(ters.keyConflicts()).toEqual([{ deviceId: j.deviceId, reportedBy: [b.deviceId] }]);
       });
 
       it('kefil yalnız kendi anahtarıyla imzaladığında sayılmalı; anahtarı sonradan sabitlenen kefilin kefaleti o an sayılmalı', async () => {
         // Android Mac'i, Mac iPhone'u (anahtarlarıyla) ekler; Android'e Mac'in duyurusu kefaletten sonra gelir
         const android = (islemler: RegistryOp[]) =>
-          DeviceRegistry.load(cPq.publicInfo, islemler, { verifyDsa: (anahtar, imza, mesaj) => cPq.verifyDsa(anahtar, imza, mesaj) });
+          DeviceRegistry.load(cPq.publicInfo, islemler, DeviceRegistry.optionsFor(cPq));
         const macDuyurusu = await DeviceRegistry.createAddOp(aPq, aPq.listedInfo, ts(1, a));
         const kefil = await anahtarli(aPq, bTam, 2);
 
         const registry = await android([await ekle(cPq, a, 0), kefil, macDuyurusu]);
-        expect(registry.dsaKeyOf(b.deviceId)).toBe(bTam.dsaPublicKey);
-        expect(registry.getDevice(b.deviceId)?.kemPublicKey).toBe(bTam.kemPublicKey);
+        expect(registry.pinnedKey(b.deviceId, DSA.id)).toBe(bTam.publicKeyOf(DSA.id));
+        expect(kemOf(registry.getDevice(b.deviceId))).toBe(bTam.publicKeyOf(KEM.id));
         // Kefilin anahtarıyla imzalı olmayan kefalet sayılmaz: üyelik klasik kalır, anahtar sabitlenmez
         const imzasizKefil = await android([await ekle(cPq, a, 0), macDuyurusu, imzasiz(kefil)]);
         expect(imzasizKefil.hasOp(kefil.opId)).toBe(false);
-        expect(imzasizKefil.dsaKeyOf(b.deviceId)).toBeUndefined();
+        expect(imzasizKefil.pinnedKey(b.deviceId, DSA.id)).toBeUndefined();
       });
 
       it('üye olmayanın çok sayıda kanıtlı duyurusu ML-DSA doğrulaması yaptırmamalı, açılış hızlı kalmalı', async () => {
         const { islemler } = await kasa();
         const yabancilar = await Promise.all(
           Array.from({ length: 150 }, async (_, sira) => {
-            const kimlik = await (await DeviceIdentity.create(`yabancı-${sira}`, 'android')).identity.withDsa(randomBytes(32));
+            const kimlik = await (await DeviceIdentity.create(`yabancı-${sira}`, 'android')).identity.withSignature(DSA.id, randomBytes(32));
             return duyur(kimlik, 20 + sira);
           })
         );
@@ -996,11 +998,11 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
         const sonuc = await aktarici.merge([islem], { remote: true });
 
         expect(sonuc.accepted).toEqual([islem]);
-        expect(aktarici.getOps().find((op) => op.opId === islem.opId)?.dsaSignature).toBe(islem.dsaSignature);
+        expect(aktarici.getOps().find((op) => op.opId === islem.opId)?.algSignatures).toEqual(islem.algSignatures);
         // Sıra değişmez; imzasız kopya imzalının yerini almaz
         expect(aktarici.getOps().map((op) => op.opId)).toEqual([...(await yukle(c, [await ekle(c, a, 0), ...islemler])).getOps().map((op) => op.opId), islem.opId]);
         expect((await aktarici.merge([imzasiz(islem)], { remote: true })).accepted).toEqual([]);
-        expect(aktarici.getOps().find((op) => op.opId === islem.opId)?.dsaSignature).toBe(islem.dsaSignature);
+        expect(aktarici.getOps().find((op) => op.opId === islem.opId)?.algSignatures).toEqual(islem.algSignatures);
       });
 
       it('doğrulayan cihazda imzalı kopya kazanmalı: duyuru gelince işlem geçerli kalmalı', async () => {
@@ -1025,9 +1027,10 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
         const duyuru = await duyur(bPq, 5, once);
         let bozuk = true;
         const secenekler = {
-          verifyDsa: async (anahtar: string, imza: Uint8Array, mesaj: Uint8Array) => {
+          ...DeviceRegistry.optionsFor(aPq),
+          verify: async (alg: string, anahtar: string, imza: Uint8Array, mesaj: Uint8Array) => {
             if (bozuk) throw new DsaUnavailableError();
-            return aPq.verifyDsa(anahtar, imza, mesaj);
+            return aPq.verifyWith(alg, anahtar, imza, mesaj);
           },
         };
         const registry = await DeviceRegistry.load(a.publicInfo, [...once, uydurma], secenekler);
@@ -1044,7 +1047,7 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
         const sonuc = await registry.merge([duyuru], { remote: true });
         expect(sonuc.accepted).toEqual([duyuru]);
         expect(sonuc.removed).toEqual([uydurma.opId]);
-        expect(registry.dsaKeyOf(b.deviceId)).toBe(bPq.dsaPublicKey);
+        expect(registry.pinnedKey(b.deviceId, DSA.id)).toBe(bPq.publicKeyOf(DSA.id));
       });
     });
   });
@@ -1058,24 +1061,24 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
     let bYeni: DeviceIdentity;
     let dogrulayici: DeviceIdentity;
     /** Geliştiricinin kasası gibi: klasik eşleşme, ML-KEM-768 duyurusu, ML-DSA-65 duyurusu, kuantum eşleşmesi, çıkarma. */
-    let tum: RegistryOp[];
+    let tum: EskiIslemTipi[];
 
     const dogrulayan = (kendi: DeviceIdentity, islemler: RegistryOp[]) =>
-      DeviceRegistry.load(kendi.publicInfo, islemler, { verifyDsa: (anahtar, imza, mesaj) => dogrulayici.verifyDsa(anahtar, imza, mesaj) });
-    const eskiEkle = (yapan: EskiCihaz, hedef: DevicePublicInfo, zaman: number, dsa = true) =>
+      DeviceRegistry.load(kendi.publicInfo, islemler, DeviceRegistry.optionsFor(dogrulayici));
+    const eskiEkle = (yapan: EskiCihaz, hedef: EskiBilgi, zaman: number, dsa = true) =>
       eskiIslem(yapan, { kind: 'add', target: hedef, targetId: hedef.deviceId, hlc: ts(zaman, yapan.kimlik) }, { dsa });
     const yeniDuyuru = async (islemler: RegistryOp[], zaman: number) =>
       DeviceRegistry.createAddOp(
         bYeni,
-        { ...bYeni.listedInfo, dsaPriorOps: await DeviceRegistry.priorOpsOf(b.deviceId, islemler) },
+        { ...bYeni.listedInfo, priorOps: await oncekiListe(b.deviceId, islemler) },
         ts(zaman, bYeni)
       );
     const kimlikler = (islemler: RegistryOp[]) => islemler.map((op) => op.opId).sort();
 
     beforeAll(async () => {
       [aE, bE, cE, dE] = await Promise.all([a, b, c, d].map(eskiCihaz));
-      bYeni = await (await b.withKem(await generateKemKeyPair())).withDsa(randomBytes(32));
-      dogrulayici = await a.withDsa(randomBytes(32));
+      bYeni = await (await b.withKem(KEM.id, await generateKemKeyPair(KEM))).withSignature(DSA.id, randomBytes(32));
+      dogrulayici = await a.withSignature(DSA.id, randomBytes(32));
       // Ekim: klasik eşleşme ve ML-KEM-768 duyuruları (ML-DSA yok)
       const klasik = [await eskiEkle(aE, b.publicInfo, 1, false), await eskiEkle(bE, a.publicInfo, 1, false)];
       const kemDuyurusu = [
@@ -1118,13 +1121,13 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
           expect(registry.keyConflicts()).toEqual([]);
           // Üyeler eski anahtar taşımaz: mektuplar onlara klasik mühürle gider, imzaları beklenmez
           for (const uye of registry.trustedPeers()) {
-            expect(uye.kemPublicKey).toBeUndefined();
-            expect(uye.dsaPublicKey).toBeUndefined();
-            expect(registry.dsaKeyOf(uye.deviceId)).toBeUndefined();
+            expect(uye.algKeys).toBeUndefined();
+            expect(Object.keys(uye).sort()).toEqual(['deviceId', 'ecdhPublicKey', 'name', 'platform', 'signingPublicKey']);
+            expect(registry.pinnedKey(uye.deviceId, DSA.id)).toBeUndefined();
           }
           // Kendi eski duyurusu anahtarsız okunur: yeni anahtarlarını duyurmamış sayılır
-          expect(registry.announcedSelf()?.kemPublicKey).toBeUndefined();
-          expect(registry.announcedSelf()?.dsaPublicKey).toBeUndefined();
+          expect(kemOf(registry.announcedSelf())).toBeUndefined();
+          expect(dsaOf(registry.announcedSelf())).toBeUndefined();
         }
       }
       // Eşten gelen eski işlemler de alınır
@@ -1138,7 +1141,7 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
     it('yeni anahtarlarını duyuran cihaz eşlerde sabitlenmeli; eski işlemlerinin hiçbiri geçersiz olmamalı ve silinmemeli', async () => {
       // Önceki işlem listesi ML-DSA-65 imzalıları da içerir
       const bEskileri = tum.filter((op) => op.actor.deviceId === b.deviceId);
-      expect(await DeviceRegistry.priorOpsOf(b.deviceId, tum)).toEqual(await Promise.all(bEskileri.map(eskiOzet)));
+      expect(await DeviceRegistry.priorOpsOf(b.deviceId, DSA.id, tum)).toEqual(await Promise.all(bEskileri.map(eskiOzet)));
       const duyuru = await yeniDuyuru(tum, 10);
 
       for (const kendi of [a, c]) {
@@ -1146,16 +1149,16 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
         const sonuc = await registry.merge([duyuru], { remote: true });
         expect(sonuc.accepted).toEqual([duyuru]);
         expect(sonuc.removed).toEqual([]);
-        expect(registry.dsaKeyOf(b.deviceId)).toBe(bYeni.dsaPublicKey);
-        expect(registry.getDevice(b.deviceId)?.dsaPublicKey).toBe(bYeni.dsaPublicKey);
-        expect(registry.getDevice(b.deviceId)?.kemPublicKey).toBe(bYeni.kemPublicKey);
+        expect(registry.pinnedKey(b.deviceId, DSA.id)).toBe(bYeni.publicKeyOf(DSA.id));
+        expect(dsaOf(registry.getDevice(b.deviceId))).toBe(bYeni.publicKeyOf(DSA.id));
+        expect(kemOf(registry.getDevice(b.deviceId))).toBe(bYeni.publicKeyOf(KEM.id));
         expect(kimlikler(registry.getOps())).toEqual(kimlikler([...tum, duyuru]));
         expect(guvenilenler(registry)).toEqual([a.deviceId, b.deviceId, c.deviceId].sort());
         expect(registry.keyConflicts()).toEqual([]);
         // Açılışta da, işlemler hangi sırayla gelirse gelsin
         const yeniden = await dogrulayan(kendi, [duyuru, ...tum].reverse());
         expect(yeniden.removedOnLoad).toEqual([]);
-        expect(yeniden.dsaKeyOf(b.deviceId)).toBe(bYeni.dsaPublicKey);
+        expect(yeniden.pinnedKey(b.deviceId, DSA.id)).toBe(bYeni.publicKeyOf(DSA.id));
       }
     });
 
@@ -1167,14 +1170,19 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
       const klasik = await eskiEkle(bE, { ...b.publicInfo, kemPublicKey: bE.kem.publicKey }, 13, false);
 
       expect((await registry.merge([uydurma, eskiAnahtarlar, klasik], { remote: true })).accepted).toEqual([]);
-      expect(registry.dsaKeyOf(b.deviceId)).toBe(bYeni.dsaPublicKey);
-      expect(registry.getDevice(b.deviceId)?.kemPublicKey).toBe(bYeni.kemPublicKey);
+      expect(registry.pinnedKey(b.deviceId, DSA.id)).toBe(bYeni.publicKeyOf(DSA.id));
+      expect(kemOf(registry.getDevice(b.deviceId))).toBe(bYeni.publicKeyOf(KEM.id));
       expect(registry.isRemoved(d.deviceId)).toBe(true);
     });
 
-    it('yeni veri katı: eski boyutlu anahtarlı cihaz eklenememeli', async () => {
-      await expect(DeviceRegistry.createAddOp(a, cE.listedInfo, ts(20, a))).rejects.toThrow();
-      await expect(DeviceRegistry.createAddOp(a, { ...c.publicInfo, kemPublicKey: cE.kem.publicKey }, ts(20, a))).rejects.toThrow();
+    it('yeni veri katı: eski boyutlu anahtar algKeys\'te bilinen algoritmanın adıyla eklenemez; eski alanlar yalnız taşınır', async () => {
+      const eskiBoy = { ...c.publicInfo, algKeys: [{ alg: KEM.id, key: cE.kem.publicKey }] };
+      await expect(DeviceRegistry.createAddOp(a, eskiBoy, ts(20, a))).rejects.toThrow();
+      // Eski alanlar bilinmeyen alandır: işlem gövdesinde kalır, üye görünümüne girmez
+      const tasiyan = await DeviceRegistry.createAddOp(a, cE.listedInfo, ts(20, a));
+      expect((tasiyan.target as EskiBilgi).kemPublicKey).toBe(cE.kem.publicKey);
+      const registry = await yukle(a, [tasiyan]);
+      expect(registry.getDevice(c.deviceId)).toEqual(c.publicInfo);
     });
   });
 });

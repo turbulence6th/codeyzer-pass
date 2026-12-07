@@ -1,4 +1,5 @@
 import { DeviceIdentity } from '../crypto/DeviceIdentity';
+import { entryOf } from '../crypto/algorithms';
 import { LocalCipher } from '../crypto/LocalCipher';
 import { openEnvelope, sealEnvelope } from '../crypto/envelope';
 import { randomBytes } from '../crypto/primitives';
@@ -6,7 +7,7 @@ import { bytesToBase64Url, bytesToUtf8, utf8ToBytes } from '../encoding';
 import { IdentityError, SyncProtocolError, UntrustedDeviceError } from '../errors';
 import { HybridLogicalClock } from '../hlc';
 import type { RecordStore, RegistryStore } from '../ports';
-import type { DevicePublicInfo, RecordPayload, RegistryOp, SealedEnvelope, StoredRecord, VaultRecord } from '../types';
+import type { DevicePublicInfo, PriorOps, RecordPayload, RegistryOp, SealedEnvelope, StoredRecord, VaultRecord } from '../types';
 import { DeviceRegistry, RegistryView } from './DeviceRegistry';
 import { isDigest, knowledgeDigest } from './knowledge';
 import type { Knowledge } from './knowledge';
@@ -456,41 +457,49 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
   }
 
   /**
-   * Bu cihazın listedeki bilgisi değişti (ad, ML-KEM ya da ML-DSA açık anahtarı): yeni bilgi kendine imzalı bir ekleme
+   * Bu cihazın listedeki bilgisi değişti (ad ya da kuantuma dayanıklı anahtarları): yeni bilgi kendine imzalı bir ekleme
    * işlemiyle diğer cihazlara yayılır (listede aynı cihazın en son eklenen bilgisi geçerlidir; anahtarlar sadece cihazın
-   * kendi işleminden alınır). Cihaz kimliği aynı kalır. ML-DSA anahtarı olan cihazın duyurusu o anahtarla da imzalıdır
-   * (sahip olduğunun kanıtı) ve ML-DSA'sız imzaladığı kendi işlemlerini listeler (dsaPriorOps): anahtarı bilen cihaz
-   * bunlar dışında ML-DSA imzasız işlemini kabul etmez (AGENTS.md 3.14).
+   * kendi işleminden alınır). Cihaz kimliği aynı kalır. Duyuru cihazın her imza algoritmasıyla da imzalıdır (sahip
+   * olduğunun kanıtı) ve her imza algoritması için o algoritmanın imzası olmadan imzaladığı kendi işlemlerini listeler
+   * (priorOps): anahtarı bilen cihaz bunlar dışında o algoritmanın imzası olmayan işlemini kabul etmez (AGENTS.md 3.14).
    */
   announce(identity: DeviceIdentity): Promise<RegistryOp> {
     return this.exclusive(async () => {
       if (identity.deviceId !== this.state.identity.deviceId) {
         throw new IdentityError('Başka bir cihazın kimliğiyle duyuru yapılamaz.');
       }
-      const prior = identity.dsaPublicKey === undefined ? [] : await DeviceRegistry.priorOpsOf(identity.deviceId, this.state.registry.getOps());
-      const target = prior.length > 0 ? { ...identity.listedInfo, dsaPriorOps: prior } : identity.listedInfo;
+      const ops = this.state.registry.getOps();
+      const priorOps: PriorOps[] = [];
+      for (const alg of identity.signatureAlgorithms) {
+        const digests = await DeviceRegistry.priorOpsOf(identity.deviceId, alg, ops);
+        if (digests.length > 0) priorOps.push({ alg, ops: digests });
+      }
+      const target = priorOps.length > 0 ? { ...identity.listedInfo, priorOps } : identity.listedInfo;
       const op = await DeviceRegistry.createAddOp(identity, target, this.state.clock.now());
       this.state.identity = identity;
-      this.state.registry = await loadRegistry(identity, this.state.registry.getOps(), this.state.registryStore);
+      this.state.registry = await loadRegistry(identity, ops, this.state.registryStore);
       await this.applyOps([op]);
       return op;
     });
   }
 
   /**
-   * Bu cihazın ML-DSA'sız imzaladığı ve hiçbir ML-DSA duyurusunda listelenmemiş kendi işlemi var mı: varsa cihaz
-   * duyurmalı (ML-DSA anahtarı ilk kez geldi, ya da çalışma ortamı bir süre desteklemedi). Anahtarı olmayan cihazda hayır.
+   * Bu cihazın, bir imza algoritmasının imzası olmadan imzaladığı ve o algoritmanın bugünkü anahtarıyla yaptığı hiçbir
+   * duyuruda listelenmemiş kendi işlemi var mı: varsa cihaz duyurmalı (algoritma ilk kez geldi, ya da çalışma ortamı bir süre
+   * desteklemedi). İmza algoritması olmayan cihazda hayır.
    */
   async hasUnlistedPriorOps(identity: DeviceIdentity): Promise<boolean> {
-    if (identity.dsaPublicKey === undefined) return false;
     const ops = this.state.registry.getOps();
-    const listed = new Set(
-      ops
-        .filter((op) => op.kind === 'add' && op.actor.deviceId === identity.deviceId && op.targetId === identity.deviceId)
-        .filter((op) => op.target?.dsaPublicKey === identity.dsaPublicKey && op.dsaSignature !== undefined)
-        .flatMap((op) => op.target?.dsaPriorOps ?? [])
-    );
-    return (await DeviceRegistry.priorOpsOf(identity.deviceId, ops)).some((digest) => !listed.has(digest));
+    const announcements = ops.filter((op) => op.kind === 'add' && op.actor.deviceId === identity.deviceId && op.targetId === identity.deviceId);
+    for (const { alg, key } of identity.signatureKeys) {
+      const listed = new Set(
+        announcements
+          .filter((op) => entryOf(op.target?.algKeys, alg)?.key === key && entryOf(op.algSignatures, alg) !== undefined)
+          .flatMap((op) => entryOf(op.target?.priorOps, alg)?.ops ?? [])
+      );
+      if ((await DeviceRegistry.priorOpsOf(identity.deviceId, alg, ops)).some((digest) => !listed.has(digest))) return true;
+    }
+    return false;
   }
 
   async removeDevice(deviceId: string): Promise<RegistryOp> {
@@ -901,21 +910,12 @@ async function summarizeSafely<P, S>(summarizer: RecordSummarizer<P, S>, payload
 }
 
 /**
- * Cihaz listesi bu cihazın gözüyle: kimliği ML-DSA'yı doğrulayabiliyorsa ML-DSA kurallarıyla (AGENTS.md 3.14). Depodan
- * okunup artık geçersiz kalan işlem (çalışma ortamı destek kazandı, anahtarı bilinen cihazın onaysız klasik işlemi)
- * depodan silinir.
+ * Cihaz listesi bu cihazın gözüyle: kimliğin tablosu ve doğrulayabildiği imza algoritmalarıyla (AGENTS.md 3.14). Depodan
+ * okunup artık geçersiz kalan işlem (çalışma ortamı destek kazandı, anahtarı bilinen cihazın onaysız klasik işlemi) depodan
+ * silinir.
  */
 async function loadRegistry(identity: DeviceIdentity, ops: RegistryOp[], store: RegistryStore): Promise<DeviceRegistry> {
-  const registry = await DeviceRegistry.load(
-    identity.publicInfo,
-    ops,
-    identity.canVerifyDsa
-      ? {
-          verifyDsa: (publicKey, signature, message) => identity.verifyDsa(publicKey, signature, message),
-          selfDsaPublicKey: identity.dsaPublicKey,
-        }
-      : {}
-  );
+  const registry = await DeviceRegistry.load(identity.publicInfo, ops, DeviceRegistry.optionsFor(identity));
   if (registry.removedOnLoad.length > 0) await store.removeMany(registry.removedOnLoad);
   return registry;
 }
@@ -935,12 +935,15 @@ function latest(hlcs: string[]): string | undefined {
   );
 }
 
+/** Zarfın boyu: açık parçaların ve listelerin (KEM şifreli metinleri, şifreli imzalar) metin uzunlukları. */
 function envelopeLength(envelope: SealedEnvelope): number {
   if (!envelope || typeof envelope !== 'object') return 0;
-  return [envelope.epk, envelope.kct, envelope.sid, envelope.ct, envelope.sg].reduce(
-    (total, part) => total + (typeof part === 'string' ? part.length : 0),
-    0
-  );
+  const text = (value: unknown): number => (typeof value === 'string' ? value.length : 0);
+  const list = (value: unknown, field: string): number =>
+    Array.isArray(value)
+      ? value.reduce<number>((total, entry) => total + (isObject(entry) ? text(entry.alg) + text(entry[field]) : 0), 0)
+      : 0;
+  return text(envelope.epk) + text(envelope.sid) + text(envelope.ct) + list(envelope.kem, 'ct') + list(envelope.sg, 'sig');
 }
 
 const isNonce = (value: unknown): value is string => typeof value === 'string' && NONCE_PATTERN.test(value);

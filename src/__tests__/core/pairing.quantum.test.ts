@@ -5,6 +5,7 @@ import { DeviceIdentity } from '@/core/crypto/DeviceIdentity';
 import { LocalCipher } from '@/core/crypto/LocalCipher';
 import { openEnvelope, sealEnvelope } from '@/core/crypto/envelope';
 import { generateKemKeyPair } from '@/core/crypto/kem';
+import { ML_DSA_87, ML_KEM_1024, entryOf } from '@/core/crypto/algorithms';
 import { hmacSha256, randomBytes } from '@/core/crypto/primitives';
 import { base64UrlToBytes, bytesToBase64Url, bytesToUtf8, canonicalJson, utf8ToBytes } from '@/core/encoding';
 import { PairingError } from '@/core/errors';
@@ -28,13 +29,18 @@ import {
   type PairingReply,
 } from '@/core/pairing';
 import { SyncEngine } from '@/core/sync/SyncEngine';
-import type { DevicePlatform, SealedEnvelope } from '@/core/types';
+import type { AlgKey, DevicePlatform, SealedEnvelope } from '@/core/types';
 import { BASLANGIC_MS, cihazOlustur, ozet, parolaKaydi, type TestCihazi } from './coreTestHelpers';
 
 /**
  * Eşleşmede kuantuma dayanıklı anahtarlar (AGENTS.md 3.14): QR'ın sahibi anahtarlarının özetini QR'da taşır; iki taraf
  * anahtarlarını eşleşme iletilerinde verir, ilk tur (kasanın tamamı) karma mühürle gider.
  */
+const KEM = ML_KEM_1024;
+const DSA = ML_DSA_87;
+/** Bir kimliğin tek algoritmadaki anahtarı, algKeys öğesi olarak. */
+const yalniz = (kimlik: DeviceIdentity, alg: string): AlgKey[] => [{ alg, key: kimlik.publicKeyOf(alg) as string }];
+
 describe('Eşleşmede kuantuma dayanıklı anahtarlar (3.14)', () => {
   let mac: DeviceIdentity;
   let iphone: DeviceIdentity;
@@ -49,7 +55,8 @@ describe('Eşleşmede kuantuma dayanıklı anahtarlar (3.14)', () => {
   let simdi: number;
   const saat = { now: () => simdi };
 
-  const tam = async (kimlik: DeviceIdentity) => (await kimlik.withKem(await generateKemKeyPair())).withDsa(randomBytes(32));
+  const tam = async (kimlik: DeviceIdentity) =>
+    (await kimlik.withKem(KEM.id, await generateKemKeyPair(KEM))).withSignature(DSA.id, randomBytes(32));
 
   beforeAll(async () => {
     macKlasik = (await DeviceIdentity.create('MacBook-Deniz', 'macos')).identity;
@@ -67,7 +74,7 @@ describe('Eşleşmede kuantuma dayanıklı anahtarlar (3.14)', () => {
   });
 
   const ozetOf = async (kimlik: DeviceIdentity) =>
-    bytesToBase64Url((await DeviceIdentity.quantumKeysDigest(kimlik.kemPublicKey, kimlik.dsaPublicKey)) as Uint8Array);
+    bytesToBase64Url((await DeviceIdentity.keysDigest(kimlik.algKeys)) as Uint8Array);
 
   /**
    * Selamın cevabı, QR'ı gören (sırrı bilen) saldırganın elinden: istediği anahtarlarla ve rastgele değerle, geçerli kanıtla.
@@ -78,14 +85,14 @@ describe('Eşleşmede kuantuma dayanıklı anahtarlar (3.14)', () => {
     alici: DeviceIdentity,
     davet: PairingInvitation,
     selam: PairingHello,
-    anahtarlar: { kemPublicKey?: string; dsaPublicKey?: string },
+    anahtarlar: AlgKey[],
     { kanitli = true, random = bytesToBase64Url(randomBytes(32)) }: { kanitli?: boolean; random?: string | null } = {}
   ): Promise<SealedEnvelope> {
-    const ozet = await DeviceIdentity.quantumKeysDigest(anahtarlar.kemPublicKey, anahtarlar.dsaPublicKey);
+    const ozet = await DeviceIdentity.keysDigest(anahtarlar);
     const temel = ['codeyzer-pair-v1', 'hello-reply', gonderen.deviceId, alici.deviceId, selam.nonce, ozet ? bytesToBase64Url(ozet) : ''];
     const veri = canonicalJson(random === null ? temel : [...temel, 'commit', selam.commitment?.commit, random]);
     const kanit = bytesToBase64Url(await hmacSha256(base64UrlToBytes(davet.secret), utf8ToBytes(veri)));
-    const ileti = { type: 'pair-hello-reply', nonce: selam.nonce, ...(random !== null && { random }), ...anahtarlar, ...(kanitli && { proof: kanit }) };
+    const ileti = { type: 'pair-hello-reply', nonce: selam.nonce, ...(random !== null && { random }), ...(anahtarlar.length > 0 && { algKeys: anahtarlar }), ...(kanitli && { proof: kanit }) };
     return sealEnvelope(gonderen, alici.publicInfo, utf8ToBytes(JSON.stringify(ileti)));
   }
 
@@ -195,10 +202,10 @@ describe('Eşleşmede kuantuma dayanıklı anahtarlar (3.14)', () => {
       const selam = await createPairingHello(iphone, davet);
 
       // QR'ı gören, Mac'in klasik anahtarını kırmış saldırgan: kendi anahtarlarıyla, anahtarsız (düşürme), kanıtsız
-      const baskaAnahtar = await sahteCevap(macSahte, iphone, davet, selam, { kemPublicKey: macSahte.kemPublicKey, dsaPublicKey: macSahte.dsaPublicKey });
-      const anahtarsiz = await sahteCevap(macSahte, iphone, davet, selam, {});
-      const yalnizKem = await sahteCevap(macSahte, iphone, davet, selam, { kemPublicKey: mac.kemPublicKey });
-      const gercekAnahtarlar = { kemPublicKey: mac.kemPublicKey, dsaPublicKey: mac.dsaPublicKey };
+      const baskaAnahtar = await sahteCevap(macSahte, iphone, davet, selam, macSahte.algKeys as AlgKey[]);
+      const anahtarsiz = await sahteCevap(macSahte, iphone, davet, selam, []);
+      const yalnizKem = await sahteCevap(macSahte, iphone, davet, selam, yalniz(mac, KEM.id));
+      const gercekAnahtarlar = mac.algKeys as AlgKey[];
       const kanitsiz = await sahteCevap(mac, iphone, davet, selam, gercekAnahtarlar, { kanitli: false });
       // Taahhütsüz (rastgele değersiz) cevap: kod öğütülebilir kalırdı
       const degersiz = await sahteCevap(mac, iphone, davet, selam, gercekAnahtarlar, { random: null });
@@ -228,9 +235,9 @@ describe('Eşleşmede kuantuma dayanıklı anahtarlar (3.14)', () => {
       const ileti = JSON.parse(bytesToUtf8(plaintext));
       const yeniden = (degisik: object) => sealEnvelope(iphone, mac.publicInfo, utf8ToBytes(JSON.stringify(degisik)));
 
-      const { kemPublicKey: _kem, dsaPublicKey: _dsa, ...anahtarsiz } = ileti;
+      const { algKeys: _anahtarlar, ...anahtarsiz } = ileti;
       const { reveal: _acma, ...acmasiz } = ileti;
-      for (const bozuk of [{ ...ileti, dsaPublicKey: windows.dsaPublicKey }, anahtarsiz, { ...ileti, kemPublicKey: 5 }, acmasiz]) {
+      for (const bozuk of [{ ...ileti, algKeys: windows.algKeys }, { ...ileti, algKeys: yalniz(iphone, DSA.id) }, anahtarsiz, { ...ileti, algKeys: [] }, { ...ileti, algKeys: 5 }, acmasiz]) {
         await expect(oturum.receive(await yeniden(bozuk))).rejects.toThrow(PairingError);
       }
       // Reddedilen istek oturumu tüketmez
@@ -241,8 +248,8 @@ describe('Eşleşmede kuantuma dayanıklı anahtarlar (3.14)', () => {
       const oturum = PairingSession.create(mac, saat);
       const davet = await parseInvitation(oturum.qrPayload, saat);
       const sir = base64UrlToBytes(davet.secret);
-      const ozet = bytesToBase64Url((await DeviceIdentity.quantumKeysDigest(iphone.kemPublicKey, iphone.dsaPublicKey)) as Uint8Array);
-      const anahtarlar = { kemPublicKey: iphone.kemPublicKey, dsaPublicKey: iphone.dsaPublicKey };
+      const ozet = bytesToBase64Url(iphone.keyDigest as Uint8Array);
+      const anahtarlar = { algKeys: iphone.algKeys };
       // Taahhüdü olmayan selam (bugüne kadarki biçim), QR'ı görmüş biri gibi geçerli kanıtla
       const sayi = bytesToBase64Url(randomBytes(16));
       const selamKaniti = await hmacSha256(sir, utf8ToBytes(canonicalJson(['codeyzer-pair-v1', 'hello', mac.deviceId, iphone.deviceId, sayi, 'keys', ozet])));
@@ -328,17 +335,17 @@ describe('Eşleşmede kuantuma dayanıklı anahtarlar (3.14)', () => {
       const { davet } = await tersYon();
       const selam = await createPairingHello(windows, davet);
       const bugunku = await sealEnvelope(iphone, windows.publicInfo, utf8ToBytes(JSON.stringify({ type: 'pair-hello-reply', nonce: selam.nonce })));
-      const kanitsiz = await sahteCevap(iphone, windows, davet, selam, { dsaPublicKey: iphone.dsaPublicKey }, { kanitli: false });
+      const kanitsiz = await sahteCevap(iphone, windows, davet, selam, yalniz(iphone, DSA.id), { kanitli: false });
       const baskaSir = { ...davet, secret: bytesToBase64Url(randomBytes(32)) };
-      const yanlisKanit = await sahteCevap(iphone, windows, baskaSir, selam, { dsaPublicKey: iphone.dsaPublicKey });
-      const degersiz = await sahteCevap(iphone, windows, davet, selam, { dsaPublicKey: iphone.dsaPublicKey }, { random: null });
+      const yanlisKanit = await sahteCevap(iphone, windows, baskaSir, selam, yalniz(iphone, DSA.id));
+      const degersiz = await sahteCevap(iphone, windows, davet, selam, yalniz(iphone, DSA.id), { random: null });
 
       for (const cevap of [bugunku, kanitsiz, yanlisKanit, degersiz]) {
         await expect(openPairingHelloReply(windows, davet, selam, cevap)).rejects.toThrow(/Kodu okutan cihaz doğrulanamadı/);
       }
       // Desteklemeyen okutan cihaz anahtarsız ama kanıtlı cevap verir: kabul edilir, kod onun anahtarsızlığıyla hesaplanır
       const random = bytesToBase64Url(randomBytes(32));
-      expect(await openPairingHelloReply(windows, davet, selam, await sahteCevap(iphone, windows, davet, selam, {}, { random }))).toEqual({
+      expect(await openPairingHelloReply(windows, davet, selam, await sahteCevap(iphone, windows, davet, selam, [], { random }))).toEqual({
         inviter: iphone.publicInfo,
         random,
       });
@@ -540,13 +547,13 @@ describe('Eşleşmede kuantuma dayanıklı anahtarlar (3.14)', () => {
 
       expect(zarflar.length).toBeGreaterThanOrEqual(3);
       for (const { zarf } of zarflar) {
-        expect(zarf.kct).toBeDefined();
+        expect(zarf.kem?.map((kem) => kem.alg)).toEqual([KEM.id]);
         expect(zarf.sg).toBeDefined();
       }
       expect((await ozet(iphoneCihazi)).map((k) => k.servis)).toEqual(['GitHub']);
-      expect(iphoneCihazi.engine.registry.getDevice(macCihazi.identity.deviceId)?.dsaPublicKey).toBe(macCihazi.identity.dsaPublicKey);
-      expect(macCihazi.engine.registry.getDevice(iphoneCihazi.identity.deviceId)?.dsaPublicKey).toBe(iphoneCihazi.identity.dsaPublicKey);
-      expect(macCihazi.engine.registry.getDevice(iphoneCihazi.identity.deviceId)?.kemPublicKey).toBe(iphoneCihazi.identity.kemPublicKey);
+      expect(entryOf(iphoneCihazi.engine.registry.getDevice(macCihazi.identity.deviceId)?.algKeys, DSA.id)?.key).toBe(macCihazi.identity.publicKeyOf(DSA.id));
+      expect(entryOf(macCihazi.engine.registry.getDevice(iphoneCihazi.identity.deviceId)?.algKeys, DSA.id)?.key).toBe(iphoneCihazi.identity.publicKeyOf(DSA.id));
+      expect(entryOf(macCihazi.engine.registry.getDevice(iphoneCihazi.identity.deviceId)?.algKeys, KEM.id)?.key).toBe(iphoneCihazi.identity.publicKeyOf(KEM.id));
     });
 
     it('ters yön: ilk turun bütün zarfları karma mühürlü ve imzalı', async () => {
@@ -562,7 +569,7 @@ describe('Eşleşmede kuantuma dayanıklı anahtarlar (3.14)', () => {
       const zarflar = await tur(iphoneCihazi, windowsCihazi);
 
       for (const { zarf } of zarflar) {
-        expect(zarf.kct).toBeDefined();
+        expect(zarf.kem?.map((kem) => kem.alg)).toEqual([KEM.id]);
         expect(zarf.sg).toBeDefined();
       }
       expect((await ozet(windowsCihazi)).map((k) => k.servis)).toEqual(['GitHub']);
@@ -574,7 +581,7 @@ describe('Eşleşmede kuantuma dayanıklı anahtarlar (3.14)', () => {
       await macCihazi.engine.save(parolaKaydi('GitHub'));
       const { ilk } = await bugunkuYon(macCihazi, eskiTelefon);
       const zarflar = await tur(macCihazi, eskiTelefon, ilk);
-      expect(zarflar.every(({ zarf }) => zarf.kct === undefined)).toBe(true);
+      expect(zarflar.every(({ zarf }) => zarf.kem === undefined)).toBe(true);
       expect((await ozet(eskiTelefon)).map((k) => k.servis)).toEqual(['GitHub']);
 
       // Desteklemeyen Mac'in özetsiz QR'ı: destekleyen yeni cihaz klasik yoldan katılır
@@ -583,7 +590,7 @@ describe('Eşleşmede kuantuma dayanıklı anahtarlar (3.14)', () => {
       await eskiMac.engine.save(parolaKaydi('Netflix'));
       const ikinci = await bugunkuYon(eskiMac, yeniTelefon);
       const zarflar2 = await tur(eskiMac, yeniTelefon, ikinci.ilk);
-      expect(zarflar2.every(({ zarf }) => zarf.kct === undefined)).toBe(true);
+      expect(zarflar2.every(({ zarf }) => zarf.kem === undefined)).toBe(true);
       expect((await ozet(yeniTelefon)).map((k) => k.servis)).toEqual(['Netflix']);
     });
   });

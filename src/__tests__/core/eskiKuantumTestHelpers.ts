@@ -4,16 +4,22 @@ import { bytesToBase64Url, canonicalJson, utf8ToBytes } from '../../core/encodin
 import type { DevicePublicInfo, RegistryOp } from '../../core/types';
 
 /**
- * Aralık 2026'dan önceki sürümün cihazı (ML-KEM-768 ve ML-DSA-65; KARMA_MUHUR.md 3.14): cihaz listesi işlemlerini o sürüm
- * nasıl imzaladıysa öyle üretir, Node'un WebCrypto'suyla. Bugünkü kod bu boyutları üretmez; geliştiricinin gerçek kasasındaki
- * eski işlemler böyledir (DeviceRegistry › LEGACY_*).
+ * Aralık 2026'dan önceki sürümün cihazı (ML-KEM-768 ve ML-DSA-65, tek alanlı biçim; KARMA_MUHUR.md 3.14): cihaz listesi
+ * işlemlerini o sürüm nasıl imzaladıysa öyle üretir, Node'un WebCrypto'suyla. Bugünkü kod o alanları (kemPublicKey,
+ * dsaPublicKey, dsaPriorOps, dsaSignature) ne yazar ne okur: bilinmeyen alandır. Geliştiricinin gerçek kasasındaki eski
+ * işlemler böyledir; testler onların klasik imzayla geçerli kaldığını, hiçbir şey sabitlemediğini denetler.
  */
+/** O sürümün cihaz bilgisi: bugünkü tipte olmayan alanlarıyla. */
+export type EskiBilgi = DevicePublicInfo & { kemPublicKey?: string; dsaPublicKey?: string; dsaPriorOps?: string[] };
+/** O sürümün işlemi: ML-DSA-65 imzası ayrı alanda. */
+export type EskiIslemTipi = RegistryOp & { dsaSignature?: string };
+
 export interface EskiCihaz {
   kimlik: DeviceIdentity;
   /** ML-KEM-768 anahtar çifti: tohum (64 bayt) ve açık anahtar (1184 bayt), base64url (VaultApp'in saklama biçimi). */
   kem: { seed: string; publicKey: string };
   /** O sürümün duyurduğu bilgi: 1184 baytlık ML-KEM ve 1952 baytlık ML-DSA açık anahtarıyla. */
-  listedInfo: DevicePublicInfo;
+  listedInfo: EskiBilgi;
   /** ML-DSA-65 imzası (3309 bayt). */
   imzala(mesaj: Uint8Array): Promise<Uint8Array>;
 }
@@ -52,9 +58,9 @@ export async function eskiCihaz(kimlik: DeviceIdentity): Promise<EskiCihaz> {
  */
 export async function eskiIslem(
   yapan: EskiCihaz,
-  islem: { kind: 'add' | 'remove'; target?: DevicePublicInfo; targetId: string; hlc: string },
+  islem: { kind: 'add' | 'remove'; target?: EskiBilgi; targetId: string; hlc: string },
   { dsa = true }: { dsa?: boolean } = {}
-): Promise<RegistryOp> {
+): Promise<EskiIslemTipi> {
   const govde = {
     v: 1 as const,
     kind: islem.kind,

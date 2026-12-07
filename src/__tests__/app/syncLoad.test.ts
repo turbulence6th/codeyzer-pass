@@ -98,7 +98,7 @@ function cihaz(ad: string, platform: 'macos' | 'ios', ag: NetworkHub, bulut: Mem
     return removeItem(key);
   };
   c.depo = storage.items;
-  c.app = new VaultApp(test.platform, { now, mlKem: kuantum, mlDsa: kuantum });
+  c.app = new VaultApp(test.platform, { now, ...(!kuantum && { unsupported: ['ML-KEM-1024', 'ML-DSA-87'] }) });
   c.app.subscribe(() => c.sayac.bildirim++);
   acik.push(c);
   return c;
@@ -342,7 +342,7 @@ describe('eşitlemenin yükü (4 cihaz, 50 kayıt)', () => {
     await kasa(cihazlar);
     // Herkes herkesin anahtarını bildi: zarflar karma mühürlü ve imzalı
     for (const c of cihazlar) {
-      expect(c.app.getState().devices.filter((d) => !d.isSelf).every((d) => d.info.kemPublicKey && d.info.dsaPublicKey)).toBe(true);
+      expect(c.app.getState().devices.filter((d) => !d.isSelf).every((d) => d.info.algKeys?.map((k) => k.alg).join() === 'ML-DSA-87,ML-KEM-1024')).toBe(true);
     }
 
     // Boşta: posta çerçeveleri simetrik anahtarla, boyutları değişmez

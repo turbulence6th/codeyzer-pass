@@ -23,14 +23,14 @@ export function isVaultRecord(value: unknown): boolean {
 }
 
 /**
- * Zarf biçiminde mi (içeriği açılırken doğrulanır); karma mühürde ML-KEM şifreli metni, ML-DSA anahtarı olan gönderenin
- * zarfında imzası da vardır.
+ * Zarf biçiminde mi (içeriği ve listelerin biçimi açılırken doğrulanır); karma mühürde KEM şifreli metinleri, imza
+ * algoritması olan gönderenin zarfında imzaları da vardır (listeler).
  */
 export const isSealedEnvelope = (value: unknown): value is SealedEnvelope =>
   isObject(value) &&
   value.v === 1 &&
   isString(value.epk) &&
-  (value.kct === undefined || isString(value.kct)) &&
+  (value.kem === undefined || Array.isArray(value.kem)) &&
   isString(value.sid) &&
   isString(value.ct) &&
-  (value.sg === undefined || isString(value.sg));
+  (value.sg === undefined || Array.isArray(value.sg));

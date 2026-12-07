@@ -12,17 +12,19 @@ export const cryptoKitOrnegi = {
   sharedSecret: 'w4Qw8VfoS7u3ptjP_VSSjCDcTmigDyUu-GXq_zIYMCs',
 };
 
-/** Platformun yerel ML-KEM'inin (iPhone'da CryptoKit) taklidi: WebCrypto'ya devreder, hangi arka ucun çalıştığı görünsün diye sayar. */
-export function yerelKem(): KemBackend & { sayac: { uret: number; kapsulle: number; ac: number } } {
+
+/** Platformun yerel KEM'inin (iPhone'da CryptoKit) taklidi: WebCrypto'ya devreder, hangi arka ucun çalıştığı görünsün diye sayar. */
+export function yerelKem(alg = 'ML-KEM-1024'): KemBackend & { sayac: { uret: number; kapsulle: number; ac: number } } {
   const sayac = { uret: 0, kapsulle: 0, ac: 0 };
+  const web = webCryptoKem(alg);
   return {
     sayac,
     async generate() {
       sayac.uret++;
-      return webCryptoKem.generate();
+      return web.generate();
     },
     async importPrivateKey(pair) {
-      const key = await webCryptoKem.importPrivateKey(pair);
+      const key = await web.importPrivateKey(pair);
       return {
         async decapsulate(ciphertext) {
           sayac.ac++;
@@ -32,15 +34,15 @@ export function yerelKem(): KemBackend & { sayac: { uret: number; kapsulle: numb
     },
     async encapsulate(publicKey) {
       sayac.kapsulle++;
-      return webCryptoKem.encapsulate(publicKey);
+      return web.encapsulate(publicKey);
     },
   };
 }
 
-/** ML-KEM'i desteklemeyen arka uç (WebKit'in WebCrypto'su, iOS 26'dan eski iPhone'un eklentisi). */
+/** KEM'i desteklemeyen arka uç (WebKit'in WebCrypto'su, iOS 26'dan eski iPhone'un eklentisi). */
 export function desteksizKem(): KemBackend {
   const yok = async (): Promise<never> => {
-    throw new Error('ML-KEM desteklenmiyor.');
+    throw new Error('KEM desteklenmiyor.');
   };
   return { generate: yok, importPrivateKey: yok, encapsulate: yok };
 }

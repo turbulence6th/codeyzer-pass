@@ -36,10 +36,10 @@ import { getFileService } from './files/fileServiceFactory';
 import { getPermissionService } from './permissions/permissionServiceFactory';
 import type { ScreenCaptureService } from './screenCapture/ScreenCaptureService';
 import { getScreenCaptureService } from './screenCapture/screenCaptureServiceFactory';
-import type { KemBackend } from '../core/crypto/kem';
-import { getPlatformKemBackend } from './kem/kemBackendFactory';
-import type { DsaBackend } from '../core/crypto/dsa';
-import { getPlatformDsaBackend } from './dsa/dsaBackendFactory';
+import type { KemBackendSource } from '../core/crypto/kem';
+import { getPlatformKemBackends } from './kem/kemBackendFactory';
+import type { DsaBackendSource } from '../core/crypto/dsa';
+import { getPlatformDsaBackends } from './dsa/dsaBackendFactory';
 import { getUiPlatform, UiPlatform } from './uiPlatform';
 import { devProfileSuffix } from './devProfile';
 
@@ -84,15 +84,15 @@ export interface AppPlatform {
   /** Uygulamanın ekranının ekran görüntüsüne ve kaydına kapatılması (Android; Ayarlar › Güvenlik). */
   screenCapture: ScreenCaptureService;
   /**
-   * Platformun kendi ML-KEM-1024'ü: tarayıcı motoru WebCrypto'da desteklemezken (iPhone'da CryptoKit, iOS 26 ve sonrası);
-   * yoksa yok. Çekirdek önce WebCrypto'yu dener (kem.ts › chooseKemBackend).
+   * Platformun kendi KEM'leri, algoritma başına: tarayıcı motoru WebCrypto'da desteklemezken (iPhone'da CryptoKit, iOS 26 ve
+   * sonrası); yoksa yok. Çekirdek her algoritmada önce WebCrypto'yu dener (kem.ts › chooseKemBackend).
    */
-  kem?: KemBackend;
+  kem?: KemBackendSource;
   /**
-   * Platformun kendi ML-DSA-87'si: tarayıcı motoru WebCrypto'da desteklemezken (iPhone'da CryptoKit, iOS 26 ve sonrası);
-   * yoksa yok. Çekirdek önce WebCrypto'yu dener (dsa.ts › chooseDsaBackend).
+   * Platformun kendi imza algoritmaları, algoritma başına: tarayıcı motoru WebCrypto'da desteklemezken (iPhone'da CryptoKit,
+   * iOS 26 ve sonrası); yoksa yok. Çekirdek her algoritmada önce WebCrypto'yu dener (dsa.ts › chooseDsaBackend).
    */
-  dsa?: DsaBackend;
+  dsa?: DsaBackendSource;
 }
 
 export function createAppPlatform(): AppPlatform {
@@ -118,7 +118,7 @@ export function createAppPlatform(): AppPlatform {
     permissions: getPermissionService(),
     files: getFileService(),
     screenCapture: getScreenCaptureService(),
-    kem: getPlatformKemBackend(),
-    dsa: getPlatformDsaBackend(),
+    kem: getPlatformKemBackends(),
+    dsa: getPlatformDsaBackends(),
   };
 }

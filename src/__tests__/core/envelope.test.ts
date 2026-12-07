@@ -1,15 +1,27 @@
 // @vitest-environment node
 import { describe, it, expect, beforeAll } from 'vitest';
 import { DeviceIdentity } from '@/core/crypto/DeviceIdentity';
+import { LocalCipher, type StoredBlob } from '@/core/crypto/LocalCipher';
+import { ML_DSA_87, ML_KEM_1024 } from '@/core/crypto/algorithms';
 import { openEnvelope, sealEnvelope } from '@/core/crypto/envelope';
-import { generateKemKeyPair, KEM_CIPHERTEXT_BYTES } from '@/core/crypto/kem';
+import { generateKemKeyPair } from '@/core/crypto/kem';
 import { base64UrlToBytes, bytesToBase64Url, bytesToUtf8, utf8ToBytes } from '@/core/encoding';
 import { DsaUnavailableError, EnvelopeError, UntrustedDeviceError } from '@/core/errors';
 import { webCryptoDsa, type DsaBackend } from '@/core/crypto/dsa';
 import { randomBytes } from '@/core/crypto/primitives';
-import type { DevicePublicInfo, SealedEnvelope } from '@/core/types';
+import type { AlgKey, DevicePublicInfo, SealedEnvelope } from '@/core/types';
 import { testVerisi } from '../testVerisi';
 import { flipByte } from './coreTestHelpers';
+
+const KEM = ML_KEM_1024;
+const DSA = ML_DSA_87;
+const kemli = async (kimlik: DeviceIdentity) => kimlik.withKem(KEM.id, await generateKemKeyPair(KEM));
+const imzali = (kimlik: DeviceIdentity, tohum: Uint8Array = randomBytes(DSA.seedBytes), arka?: DsaBackend) =>
+  kimlik.withSignature(DSA.id, tohum, arka);
+const anahtariOlan = (bilgi: DevicePublicInfo, alg: string, key: string): DevicePublicInfo => ({
+  ...bilgi,
+  algKeys: [...(bilgi.algKeys ?? []).filter((entry) => entry.alg !== alg), { alg, key }].sort((a, b) => (a.alg < b.alg ? -1 : 1)),
+});
 
 describe('envelope - Alıcının açık anahtarına mühürlü mesaj', () => {
   let mac: DeviceIdentity;
@@ -35,6 +47,8 @@ describe('envelope - Alıcının açık anahtarına mühürlü mesaj', () => {
     // Assert
     expect(acilan.plaintext).toEqual(mesaj);
     expect(acilan.sender).toEqual(mac.publicInfo);
+    expect(zarf.kem).toBeUndefined();
+    expect(zarf.sg).toBeUndefined();
   });
 
   it('JSON üzerinden taşındıktan sonra da açılabilmeli', async () => {
@@ -115,9 +129,12 @@ describe('envelope - Alıcının açık anahtarına mühürlü mesaj', () => {
     expect(a.sid).not.toBe(b.sid);
   });
 
-  it('alıcı bilgisi doğrulanamıyorsa mühürlemeyi reddetmeli', async () => {
+  it('alıcı bilgisi doğrulanamıyorsa mühürlemeyi reddetmeli (bilinen algoritmanın yanlış boyutlu anahtarı dahil)', async () => {
     await expect(
       sealEnvelope(mac, { ...iphone.publicInfo, deviceId: android.deviceId }, mesaj)
+    ).rejects.toThrow(EnvelopeError);
+    await expect(
+      sealEnvelope(mac, anahtariOlan(iphone.publicInfo, KEM.id, bytesToBase64Url(randomBytes(1184))), mesaj)
     ).rejects.toThrow(EnvelopeError);
   });
 });
@@ -125,7 +142,7 @@ describe('envelope - Alıcının açık anahtarına mühürlü mesaj', () => {
 describe('envelope - Karma mühür (ECDH P-256 ve ML-KEM-1024)', () => {
   let mac: DeviceIdentity;
   let iphone: DeviceIdentity;
-  /** Aynı iPhone, ML-KEM anahtarı olmadan (çalışma ortamı desteklemiyor). */
+  /** Aynı iPhone, KEM anahtarı olmadan (çalışma ortamı desteklemiyor). */
   let iphoneKemsiz: DeviceIdentity;
   let macKemsiz: DeviceIdentity;
   const mesaj = utf8ToBytes('{"type":"update","records":[]}');
@@ -135,75 +152,89 @@ describe('envelope - Karma mühür (ECDH P-256 ve ML-KEM-1024)', () => {
   beforeAll(async () => {
     macKemsiz = (await DeviceIdentity.create('MacBook', 'macos')).identity;
     iphoneKemsiz = (await DeviceIdentity.create('iPhone', 'ios')).identity;
-    mac = await macKemsiz.withKem(await generateKemKeyPair());
-    iphone = await iphoneKemsiz.withKem(await generateKemKeyPair());
+    mac = await kemli(macKemsiz);
+    iphone = await kemli(iphoneKemsiz);
   });
 
-  it('iki cihazın da ML-KEM anahtarı varsa karma mühürle mühürlenmeli ve açılmalı', async () => {
+  it('iki cihazın da KEM anahtarı varsa karma mühürle mühürlenmeli ve açılmalı', async () => {
     const zarf = await sealEnvelope(mac, iphone.listedInfo, mesaj);
     const kablodan: SealedEnvelope = JSON.parse(JSON.stringify(zarf));
     const acilan = await openEnvelope(iphone, sadece(mac), kablodan);
 
     expect(zarf.v).toBe(1);
-    expect(base64UrlToBytes(zarf.kct as string)).toHaveLength(KEM_CIPHERTEXT_BYTES);
+    expect(zarf.kem?.map((kem) => kem.alg)).toEqual([KEM.id]);
+    expect(base64UrlToBytes(zarf.kem?.[0].ct as string)).toHaveLength(KEM.ciphertextBytes);
     expect(acilan.plaintext).toEqual(mesaj);
     expect(acilan.sender.deviceId).toBe(mac.deviceId);
   });
 
-  it('alıcı ML-KEM anahtarını duyurmadıysa ya da gönderenin çalışma ortamı desteklemiyorsa bugünkü mühür kullanılmalı', async () => {
+  it('alıcı KEM anahtarını duyurmadıysa ya da gönderenin çalışma ortamı desteklemiyorsa klasik mühür kullanılmalı', async () => {
     const duyurmamis = await sealEnvelope(mac, iphone.publicInfo, mesaj);
     const desteklemeyen = await sealEnvelope(macKemsiz, iphone.listedInfo, mesaj);
 
-    expect(duyurmamis.kct).toBeUndefined();
-    expect(desteklemeyen.kct).toBeUndefined();
-    // ML-KEM anahtarı olan alıcı bugünkü mühürü de açar
+    expect(duyurmamis.kem).toBeUndefined();
+    expect(desteklemeyen.kem).toBeUndefined();
+    // KEM anahtarı olan alıcı klasik mühürü de açar
     expect((await openEnvelope(iphone, sadece(mac), duyurmamis)).plaintext).toEqual(mesaj);
     expect((await openEnvelope(iphone, sadece(macKemsiz), desteklemeyen)).plaintext).toEqual(mesaj);
   });
 
-  it('ML-KEM anahtarı olmayan alıcı karma mühürü açamamalı: ECDH tek başına yetmez', async () => {
+  it('alıcının yalnız bilinmeyen algoritmanın anahtarı varsa klasik mühür; bilinmeyen anahtar boyutundan bağımsız kabul edilir', async () => {
+    const bilinmeyen = anahtariOlan(iphoneKemsiz.publicInfo, 'ZZ-YENI-KEM', bytesToBase64Url(randomBytes(77)));
+    const zarf = await sealEnvelope(mac, bilinmeyen, mesaj);
+    expect(zarf.kem).toBeUndefined();
+    expect((await openEnvelope(iphoneKemsiz, sadece(mac), zarf)).plaintext).toEqual(mesaj);
+  });
+
+  it('KEM anahtarı olmayan alıcı karma mühürü açamamalı: ECDH tek başına yetmez', async () => {
     const zarf = await sealEnvelope(mac, iphone.listedInfo, mesaj);
-    const baskaAnahtar = bytesToBase64Url((await generateKemKeyPair()).publicKey);
-    const baskasina = await sealEnvelope(mac, { ...iphone.listedInfo, kemPublicKey: baskaAnahtar }, mesaj);
+    const baskaAnahtar = bytesToBase64Url((await generateKemKeyPair(KEM)).publicKey);
+    const baskasina = await sealEnvelope(mac, anahtariOlan(iphone.listedInfo, KEM.id, baskaAnahtar), mesaj);
 
     await expect(openEnvelope(iphoneKemsiz, sadece(mac), zarf)).rejects.toThrow(EnvelopeError);
-    // ECDH anahtarı doğru ama ML-KEM payı başka anahtara kapsüllenmiş
+    // ECDH anahtarı doğru ama KEM payı başka anahtara kapsüllenmiş
     await expect(openEnvelope(iphone, sadece(mac), baskasina)).rejects.toThrow(EnvelopeError);
   });
 
-  it('ML-KEM şifreli metni değiştirilir, çıkarılır ya da başka zarfınkiyle değiştirilirse reddetmeli', async () => {
+  it('KEM listesi değiştirilir, çıkarılır, başka zarfınkiyle değiştirilir ya da biçimi bozulursa reddetmeli', async () => {
     const zarf = await sealEnvelope(mac, iphone.listedInfo, mesaj);
     const baska = await sealEnvelope(mac, iphone.listedInfo, mesaj);
-    const { kct: _kct, ...kctsiz } = zarf;
-    const bozuklar: SealedEnvelope[] = [
-      { ...zarf, kct: flipByte(zarf.kct as string) },
-      kctsiz,
-      { ...zarf, kct: baska.kct },
-      { ...zarf, kct: 'bozuk' },
-      { ...zarf, kct: 5 as unknown as string },
-    ];
+    const { kem: _kem, ...kemsiz } = zarf;
+    const oge = zarf.kem?.[0] as { alg: string; ct: string };
+    const bozuklar = [
+      { ...zarf, kem: [{ ...oge, ct: flipByte(oge.ct) }] },
+      kemsiz,
+      { ...zarf, kem: baska.kem },
+      { ...zarf, kem: [{ ...oge, ct: 'bozuk' }] },
+      { ...zarf, kem: [{ ...oge, alg: 'ZZ-YENI-KEM' }] },
+      { ...zarf, kem: [] },
+      { ...zarf, kem: [oge, oge] },
+      { ...zarf, kem: oge.ct },
+      { ...zarf, kem: 5 },
+    ] as unknown as SealedEnvelope[];
 
     for (const bozuk of bozuklar) {
       await expect(openEnvelope(iphone, sadece(mac), bozuk)).rejects.toThrow(EnvelopeError);
     }
   });
 
-  it('karma mühürde de zarf cihaz kimliği, adı ya da anahtar içermemeli; ML-KEM payı zarfı yaklaşık 2,1 KB büyütmeli', async () => {
+  it('karma mühürde de zarf cihaz kimliği, adı ya da anahtar içermemeli; KEM payı zarfı yaklaşık 2,1 KB büyütmeli', async () => {
     const karma = JSON.stringify(await sealEnvelope(mac, iphone.listedInfo, mesaj));
     const bugunku = JSON.stringify(await sealEnvelope(macKemsiz, iphone.listedInfo, mesaj));
 
-    for (const parca of [mac.deviceId, iphone.deviceId, 'MacBook', 'iPhone', mac.kemPublicKey, iphone.kemPublicKey]) {
+    for (const parca of [mac.deviceId, iphone.deviceId, 'MacBook', 'iPhone', mac.publicKeyOf(KEM.id), iphone.publicKeyOf(KEM.id)]) {
       expect(karma).not.toContain(parca);
     }
-    expect(karma.length - bugunku.length).toBeGreaterThan(2050);
-    expect(karma.length - bugunku.length).toBeLessThan(2150);
+    // 1568 bayt base64url: 2091 karakter, öğenin adı ve JSON'u ile
+    expect(karma.length - bugunku.length).toBeGreaterThan(2100);
+    expect(karma.length - bugunku.length).toBeLessThan(2160);
   });
 });
 
 describe('envelope - ML-DSA-87 imzası (gönderenin kuantuma dayanıklı doğrulaması, 3.14)', () => {
   let mac: DeviceIdentity;
   let iphone: DeviceIdentity;
-  /** ML-DSA'yı desteklemeyen cihaz (iOS 26'dan eski iPhone, eski WebView, eski sürüm): imzalamaz, doğrulayamaz. */
+  /** İmza algoritmasını desteklemeyen cihaz (iOS 26'dan eski iPhone, eski WebView): imzalamaz, doğrulayamaz. */
   let android: DeviceIdentity;
   /**
    * Kuantum bilgisayarı olan saldırgan: Mac'in klasik anahtarlarını (ECDH, ECDSA) Shor'la bulmuş, ML-DSA anahtarını
@@ -216,21 +247,21 @@ describe('envelope - ML-DSA-87 imzası (gönderenin kuantuma dayanıklı doğrul
 
   beforeAll(async () => {
     const macKlasik = (await DeviceIdentity.create('MacBook', 'macos')).identity;
-    mac = await macKlasik.withDsa(randomBytes(32));
-    sahteMac = await macKlasik.withDsa(randomBytes(32));
-    iphone = await (await DeviceIdentity.create('iPhone', 'ios')).identity.withDsa(randomBytes(32));
+    mac = await imzali(macKlasik);
+    sahteMac = await imzali(macKlasik);
+    iphone = await imzali((await DeviceIdentity.create('iPhone', 'ios')).identity);
     android = (await DeviceIdentity.create('Tablet', 'android')).identity;
   });
 
-  it('ML-DSA anahtarı olan gönderen her zarfı imzalamalı; anahtarını bilen alıcı imzayı doğrulayıp açmalı', async () => {
+  it('imza anahtarı olan gönderen her zarfı imzalamalı; anahtarını bilen alıcı imzayı doğrulayıp açmalı', async () => {
     const zarf = await sealEnvelope(mac, iphone.listedInfo, mesaj);
     const kablodan: SealedEnvelope = JSON.parse(JSON.stringify(zarf));
 
-    expect(typeof zarf.sg).toBe('string');
+    expect(zarf.sg?.map((sg) => sg.alg)).toEqual([DSA.id]);
     const acilan = await openEnvelope(iphone, sadece(mac), kablodan);
     expect(acilan.plaintext).toEqual(mesaj);
-    expect(acilan.sender.dsaPublicKey).toBe(mac.dsaPublicKey);
-    // Desteklemeyen alıcıya da imzalı gider: o yok sayar (bilmediği alan)
+    expect(acilan.sender.algKeys).toEqual(mac.algKeys);
+    // Desteklemeyen alıcıya da imzalı gider: o yok sayar
     expect((await sealEnvelope(mac, android.publicInfo, mesaj)).sg).toBeDefined();
   });
 
@@ -238,15 +269,19 @@ describe('envelope - ML-DSA-87 imzası (gönderenin kuantuma dayanıklı doğrul
     const zarf = await sealEnvelope(mac, iphone.listedInfo, mesaj);
     const baska = await sealEnvelope(mac, iphone.listedInfo, utf8ToBytes('{"type":"update","records":[],"ops":[],"sentAt":2}'));
     const { sg: _sg, ...imzasiz } = zarf;
-    const bozuklar: SealedEnvelope[] = [
+    const oge = zarf.sg?.[0] as { alg: string; sig: string };
+    const bozuklar = [
       imzasiz,
-      { ...zarf, sg: flipByte(zarf.sg as string) },
+      { ...zarf, sg: [] },
+      { ...zarf, sg: [{ ...oge, sig: flipByte(oge.sig) }] },
       { ...zarf, sg: baska.sg },
-      { ...zarf, sg: 'bozuk' },
-      { ...zarf, sg: 7 as unknown as string },
+      { ...zarf, sg: [{ ...oge, sig: 'bozuk' }] },
+      { ...zarf, sg: [{ ...oge, alg: 'ZZ-YENI-IMZA' }] },
+      { ...zarf, sg: oge.sig },
+      { ...zarf, sg: 7 },
       // Klasik anahtarları kırılmış Mac adına, saldırganın ML-DSA anahtarıyla
       await sealEnvelope(sahteMac, iphone.listedInfo, mesaj),
-    ];
+    ] as unknown as SealedEnvelope[];
 
     for (const bozuk of bozuklar) {
       await expect(openEnvelope(iphone, sadece(mac), bozuk)).rejects.toThrow(EnvelopeError);
@@ -255,14 +290,15 @@ describe('envelope - ML-DSA-87 imzası (gönderenin kuantuma dayanıklı doğrul
 
   it('doğrulayıcının geçici hatası geçersiz imza sayılmamalı: mektup atılmasın diye ayrı hata (inceleme, Kasım 2026)', async () => {
     let bozuk = false;
+    const web = webCryptoDsa(DSA.id);
     const koprulu: DsaBackend = {
-      ...webCryptoDsa,
+      ...web,
       verify: async (anahtar, imza, ileti) => {
         if (bozuk) throw new Error('Köprü cevap vermedi.');
-        return webCryptoDsa.verify(anahtar, imza, ileti);
+        return web.verify(anahtar, imza, ileti);
       },
     };
-    const alici = await (await DeviceIdentity.create('iPhone', 'ios')).identity.withDsa(randomBytes(32), koprulu);
+    const alici = await imzali((await DeviceIdentity.create('iPhone', 'ios')).identity, randomBytes(32), koprulu);
     const zarf = await sealEnvelope(mac, alici.listedInfo, mesaj);
 
     bozuk = true;
@@ -273,7 +309,7 @@ describe('envelope - ML-DSA-87 imzası (gönderenin kuantuma dayanıklı doğrul
     await expect(openEnvelope(alici, sadece(mac), await sealEnvelope(sahteMac, alici.listedInfo, mesaj))).rejects.toThrow(EnvelopeError);
   });
 
-  it('imzasız zarf, göndericinin ML-DSA anahtarı bilinmiyorsa açılmalı: duyurmamış ya da desteklemeyen cihaz (klasik)', async () => {
+  it('imzasız zarf, göndericinin imza anahtarı bilinmiyorsa açılmalı: duyurmamış ya da desteklemeyen cihaz (klasik)', async () => {
     const androiddan = await sealEnvelope(android, iphone.listedInfo, mesaj);
     expect(androiddan.sg).toBeUndefined();
     expect((await openEnvelope(iphone, sadece(android), androiddan)).plaintext).toEqual(mesaj);
@@ -283,7 +319,7 @@ describe('envelope - ML-DSA-87 imzası (gönderenin kuantuma dayanıklı doğrul
     expect((await openEnvelope(iphone, sadece(mac, mac.publicInfo), duyurmamis)).plaintext).toEqual(mesaj);
   });
 
-  it('ML-DSA doğrulayamayan alıcı (desteklemeyen çalışma ortamı) imzayı yok saymalı: klasik doğrulamayla açmalı', async () => {
+  it('imzayı doğrulayamayan alıcı (desteklemeyen çalışma ortamı) imzayı yok saymalı: klasik doğrulamayla açmalı', async () => {
     const zarf = await sealEnvelope(mac, android.publicInfo, mesaj);
     const { sg: _sg, ...imzasiz } = zarf;
 
@@ -293,27 +329,32 @@ describe('envelope - ML-DSA-87 imzası (gönderenin kuantuma dayanıklı doğrul
   });
 
   it('karma mühürde de imzalamalı; zarfta cihaz kimliği, adı ya da anahtar yok; imza zarfı yaklaşık 6,2 KB büyütmeli', async () => {
-    const macKemli = await mac.withKem(await generateKemKeyPair());
-    const iphoneKemli = await iphone.withKem(await generateKemKeyPair());
+    const macKemli = await kemli(mac);
+    const iphoneKemli = await kemli(iphone);
     const karma = await sealEnvelope(macKemli, iphoneKemli.listedInfo, mesaj);
     const { sg: _sg, ...imzasiz } = karma;
 
-    expect(karma.kct).toBeDefined();
+    expect(karma.kem).toBeDefined();
     expect((await openEnvelope(iphoneKemli, sadece(macKemli), karma)).plaintext).toEqual(mesaj);
     await expect(openEnvelope(iphoneKemli, sadece(macKemli), imzasiz)).rejects.toThrow(EnvelopeError);
     const metin = JSON.stringify(karma);
-    for (const parca of [mac.deviceId, iphone.deviceId, 'MacBook', mac.dsaPublicKey as string, mac.kemPublicKey as string]) {
+    for (const parca of [mac.deviceId, iphone.deviceId, 'MacBook', mac.publicKeyOf(DSA.id) as string, macKemli.publicKeyOf(KEM.id) as string]) {
       expect(metin).not.toContain(parca);
     }
-    // 4627 baytlık imza, iv ve etiketiyle base64url: 6207 karakter
-    expect(metin.length - JSON.stringify(imzasiz).length).toBeGreaterThan(6150);
-    expect(metin.length - JSON.stringify(imzasiz).length).toBeLessThan(6250);
+    // 4627 baytlık imza, iv ve etiketiyle base64url: 6207 karakter; öğenin adı ve JSON'u ile
+    expect(metin.length - JSON.stringify(imzasiz).length).toBeGreaterThan(6200);
+    expect(metin.length - JSON.stringify(imzasiz).length).toBeLessThan(6260);
   });
 
   describe('ortak örnekler (test-verileri/ml-dsa; node:crypto ile, çekirdekten bağımsız)', () => {
     interface Mektup {
-      alici: { deviceId: string; anahtarlar: string; kem: { seed: string; publicKey: string } };
+      alici: {
+        deviceId: string;
+        anahtarlar: string;
+        kemAnahtarlari: { blob: StoredBlob; acik: { v: 1; keys: Array<{ alg: string; seed: string; publicKey: string }> } };
+      };
       gonderen: DevicePublicInfo;
+      gonderenGelecek: { name: string; info: DevicePublicInfo };
       duzMetin: string;
       gecerli: Array<{ name: string; envelope: SealedEnvelope }>;
       imzasiz: { name: string; envelope: SealedEnvelope };
@@ -322,30 +363,54 @@ describe('envelope - ML-DSA-87 imzası (gönderenin kuantuma dayanıklı doğrul
     const mektup = testVerisi<{ mektup: Mektup }>('ml-dsa/ornekler.json').mektup;
     let alici: DeviceIdentity;
     const gonderen = (bilgi: DevicePublicInfo) => (iddia: DevicePublicInfo) => (iddia.deviceId === bilgi.deviceId ? bilgi : undefined);
-    const { dsaPublicKey: _anahtar, ...klasikGonderen } = mektup.gonderen;
+    const algKeysOlmadan = (bilgi: DevicePublicInfo, alg: string): DevicePublicInfo => ({
+      ...bilgi,
+      algKeys: (bilgi.algKeys as AlgKey[]).filter((entry) => entry.alg !== alg),
+    });
 
     beforeAll(async () => {
       const kimlik = await DeviceIdentity.restore(JSON.parse(mektup.alici.anahtarlar).identity);
-      const kem = { seed: base64UrlToBytes(mektup.alici.kem.seed), publicKey: base64UrlToBytes(mektup.alici.kem.publicKey) };
-      alici = await (await kimlik.withKem(kem)).withDsa(randomBytes(32));
+      let kemliKimlik = kimlik;
+      for (const { alg, seed, publicKey } of mektup.alici.kemAnahtarlari.acik.keys) {
+        kemliKimlik = await kemliKimlik.withKem(alg, { seed: base64UrlToBytes(seed), publicKey: base64UrlToBytes(publicKey) });
+      }
+      alici = await imzali(kemliKimlik);
     });
 
-    it('imzalı mektuplar (klasik ve karma mühür) açılmalı ve imza doğrulanmalı', async () => {
+    it('KEM deposu: blob kasa anahtarıyla açılmalı ve açık haline eşit olmalı', async () => {
+      const { localKey } = JSON.parse(mektup.alici.anahtarlar) as { localKey: string };
+      const cipher = await LocalCipher.fromRawKey(base64UrlToBytes(localKey));
+      expect(await cipher.decryptBlob('kem-anahtarlari', mektup.alici.kemAnahtarlari.blob)).toEqual(mektup.alici.kemAnahtarlari.acik);
+      // Başka adla açılmaz (bağlam depo adını taşır)
+      await expect(cipher.decryptBlob('mlkem-anahtari', mektup.alici.kemAnahtarlari.blob)).rejects.toThrow();
+    });
+
+    it('imzalı mektuplar (klasik ve karma mühür) açılmalı ve imza doğrulanmalı: bugünkü gönderenle de, bilinmeyen anahtarı olanla da', async () => {
       expect(alici.deviceId).toBe(mektup.alici.deviceId);
-      for (const { envelope } of mektup.gecerli) {
-        const acilan = await openEnvelope(alici, gonderen(mektup.gonderen), envelope);
-        expect(bytesToUtf8(acilan.plaintext)).toBe(mektup.duzMetin);
+      for (const bilgi of [mektup.gonderen, mektup.gonderenGelecek.info]) {
+        expect(await DeviceIdentity.verifyPublicInfo(bilgi)).toBe(true);
+        for (const { envelope } of mektup.gecerli) {
+          const acilan = await openEnvelope(alici, gonderen(bilgi), envelope);
+          expect(bytesToUtf8(acilan.plaintext)).toBe(mektup.duzMetin);
+        }
       }
     });
 
     it.each(mektup.gecersiz.map((ornek) => [ornek.name, ornek.envelope] as const))('reddetmeli: %s', async (_ad, envelope) => {
       await expect(openEnvelope(alici, gonderen(mektup.gonderen), envelope)).rejects.toThrow(EnvelopeError);
+      await expect(openEnvelope(alici, gonderen(mektup.gonderenGelecek.info), envelope)).rejects.toThrow(EnvelopeError);
     });
 
-    it('imzasız mektup: göndericinin anahtarı biliniyorsa reddedilmeli, bilinmiyorsa (klasik gönderen) açılmalı', async () => {
+    it('imzasız mektup: göndericinin ML-DSA-87 anahtarı biliniyorsa reddedilmeli, bilinmiyorsa açılmalı', async () => {
       const { envelope } = mektup.imzasiz;
       await expect(openEnvelope(alici, gonderen(mektup.gonderen), envelope)).rejects.toThrow(EnvelopeError);
-      expect(bytesToUtf8((await openEnvelope(alici, gonderen(klasikGonderen), envelope)).plaintext)).toBe(mektup.duzMetin);
+      await expect(openEnvelope(alici, gonderen(mektup.gonderenGelecek.info), envelope)).rejects.toThrow(EnvelopeError);
+      expect(bytesToUtf8((await openEnvelope(alici, gonderen(algKeysOlmadan(mektup.gonderen, DSA.id)), envelope)).plaintext)).toBe(
+        mektup.duzMetin
+      );
+      expect(
+        bytesToUtf8((await openEnvelope(alici, gonderen(algKeysOlmadan(mektup.gonderenGelecek.info, DSA.id)), envelope)).plaintext)
+      ).toBe(mektup.duzMetin);
     });
   });
 });

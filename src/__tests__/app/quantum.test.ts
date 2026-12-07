@@ -1,56 +1,73 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { peerQuantum, selfQuantum } from '../../app/quantum';
-import type { DevicePublicInfo } from '../../core';
+import type { AlgKey, DevicePublicInfo } from '../../core';
+import { YENI_TABLO } from '../core/sahteAlgoritmalar';
 
 // Kuantuma dayanıklı eşitleme bir cihazla (KARMA_MUHUR.md 3.14 › gösterge): bilgi tek yerden, cihaz listesindeki
-// duyurulardan (eş) ve çalışma ortamından (bu cihaz); ağ isteği yok.
+// anahtarlardan (eş) ve çalışma ortamından (bu cihaz); ağ isteği yok. Durum tablodaki algoritmalara göredir.
 
-const cihaz = (anahtarlar: { kem?: boolean; dsa?: boolean } = {}, platform: DevicePublicInfo['platform'] = 'android'): DevicePublicInfo => ({
-  deviceId: 'AAAAAAAAAAAAAAAAAAAAAA',
-  name: 'Tablet',
-  platform,
-  ecdhPublicKey: 'e',
-  signingPublicKey: 's',
-  ...(anahtarlar.kem && { kemPublicKey: 'k' }),
-  ...(anahtarlar.dsa && { dsaPublicKey: 'd' }),
-});
+const KEM = 'ML-KEM-1024';
+const DSA = 'ML-DSA-87';
+
+const cihaz = (algoritmalar: string[] = [], platform: DevicePublicInfo['platform'] = 'android'): DevicePublicInfo => {
+  const algKeys: AlgKey[] = algoritmalar.sort().map((alg) => ({ alg, key: 'k' }));
+  return {
+    deviceId: 'AAAAAAAAAAAAAAAAAAAAAA',
+    name: 'Tablet',
+    platform,
+    ecdhPublicKey: 'e',
+    signingPublicKey: 's',
+    ...(algKeys.length > 0 && { algKeys }),
+  };
+};
 
 describe('eşin kuantuma dayanıklı eşitlemesi (duyurularından)', () => {
-  it('ML-KEM ve ML-DSA anahtarını duyurmuş eş hazır', () => {
-    expect(peerQuantum(cihaz({ kem: true, dsa: true }))).toBe('ready');
+  it('tablodaki bütün algoritmaların anahtarını duyurmuş eş hazır; bilinmeyen algoritmaların anahtarı durumu değiştirmez', () => {
+    expect(peerQuantum(cihaz([KEM, DSA]))).toBe('ready');
+    expect(peerQuantum(cihaz([KEM, DSA, 'ZZ-YENI']))).toBe('ready');
   });
 
-  it("ML-KEM'i duyurup ML-DSA'yı duyurmamış iPhone ya da bilgisayarda ikisi aynı yerden gelir: yalnız uygulama eski", () => {
-    expect(peerQuantum(cihaz({ kem: true }, 'ios'))).toBe('update-app');
-    expect(peerQuantum(cihaz({ kem: true }, 'macos'))).toBe('update-app');
-    expect(peerQuantum(cihaz({ kem: true }, 'windows'))).toBe('update-app');
-    expect(peerQuantum(cihaz({ kem: true }, 'linux'))).toBe('update-app');
+  it("bazılarını duyurmuş iPhone ya da bilgisayarda hepsi aynı yerden gelir: yalnız uygulama eski", () => {
+    expect(peerQuantum(cihaz([KEM], 'ios'))).toBe('update-app');
+    expect(peerQuantum(cihaz([KEM], 'macos'))).toBe('update-app');
+    expect(peerQuantum(cihaz([KEM], 'windows'))).toBe('update-app');
+    expect(peerQuantum(cihaz([KEM], 'linux'))).toBe('update-app');
   });
 
-  it("Android'de yalnız ML-KEM'i duyurmuş eşte WebView mi uygulama mı eski ayırt edilemez", () => {
-    expect(peerQuantum(cihaz({ kem: true }, 'android'))).toBe('update-device');
+  it("Android'de bazılarını duyurmuş eşte WebView mi uygulama mı eski ayırt edilemez", () => {
+    expect(peerQuantum(cihaz([KEM], 'android'))).toBe('update-device');
   });
 
   it('hiç duyurmamış eşte sebep ayırt edilemez: işletim sistemi (ya da WebView) ya da uygulama', () => {
     expect(peerQuantum(cihaz())).toBe('update-device');
-    expect(peerQuantum(cihaz({ dsa: true }))).toBe('update-device');
+    expect(peerQuantum(cihaz(['ZZ-YENI']))).toBe('update-device');
+  });
+
+  it('yeni sürümün tablosuyla: yeni algoritmayı duyurmamış eş artık hazır değil', () => {
+    expect(peerQuantum(cihaz([KEM, DSA], 'macos'), YENI_TABLO)).toBe('update-app');
+    expect(peerQuantum(cihaz([KEM, DSA, 'Ed25519-TEST', 'X25519-TEST'], 'macos'), YENI_TABLO)).toBe('ready');
   });
 });
 
 describe('bu cihazın kuantuma dayanıklı eşitlemesi (çalışma ortamından)', () => {
-  it('çalışma ortamı ikisini de çalıştırıyorsa hazır (duyuru henüz yapılmamış olsa da)', () => {
-    expect(selfQuantum({ kem: true, dsa: true })).toBe('ready');
-    expect(selfQuantum({ kem: true, dsa: true }, cihaz())).toBe('ready');
+  it('çalışma ortamı tablodakilerin hepsini çalıştırıyorsa hazır (duyuru henüz yapılmamış olsa da)', () => {
+    expect(selfQuantum([KEM, DSA])).toBe('ready');
+    expect(selfQuantum([DSA, KEM], cihaz())).toBe('ready');
   });
 
   it('çalışma ortamı desteklemiyor: uygulama güncel, sebep işletim sistemi ya da WebView', () => {
-    expect(selfQuantum({ kem: false, dsa: false })).toBe('update-system');
-    expect(selfQuantum({ kem: true, dsa: false }, cihaz({ kem: true }))).toBe('update-system');
+    expect(selfQuantum([])).toBe('update-system');
+    expect(selfQuantum([KEM], cihaz([KEM]))).toBe('update-system');
+    // KEM'i kaybetmek lost değildir: anahtarsız duyuru KEM'i geri çeker
+    expect(selfQuantum([DSA], cihaz([KEM, DSA]))).toBe('update-system');
   });
 
-  it('ML-DSA anahtarını duyurmuş cihaz onu artık çalıştıramıyor: eşler değişikliklerini almaz', () => {
-    expect(selfQuantum({ kem: false, dsa: false }, cihaz({ kem: true, dsa: true }))).toBe('lost');
-    expect(selfQuantum({ kem: true, dsa: false }, cihaz({ dsa: true }))).toBe('lost');
+  it('bir imza algoritmasının anahtarını duyurmuş cihaz onu artık çalıştıramıyor: eşler değişikliklerini almaz', () => {
+    expect(selfQuantum([], cihaz([KEM, DSA]))).toBe('lost');
+    expect(selfQuantum([KEM], cihaz([DSA]))).toBe('lost');
+    expect(selfQuantum([KEM, DSA], cihaz([KEM, DSA, 'Ed25519-TEST']), YENI_TABLO)).toBe('lost');
+    // Bu sürümün bilmediği algoritma lost saydırmaz
+    expect(selfQuantum([KEM], cihaz([KEM, 'ZZ-YENI-IMZA']))).toBe('update-system');
   });
 });
