@@ -357,6 +357,16 @@ describe('AppGallery Connect', () => {
     expect(files.map((f) => [f.lang, f.fileType, f.files.length])).toEqual([['tr-TR', 2, 3]]);
   });
 
+  it('dağıtım ülkelerinde Çin ana karası varsa uyarır, yoksa susar', async () => {
+    makeRoot();
+    const fake = new FakeAgc();
+    fake.appInfo.publishCountry = 'TR,DE,CN,HK';
+    expect((await run(fake)).join('\n')).toMatch(/⚠ Dağıtım ülkelerinde Çin ana karası \(CN\) var/);
+    fake.appInfo.publishCountry = 'TR,DE,HK,TW';
+    expect((await run(fake)).join('\n')).not.toMatch(/Çin ana karası/);
+    expect(fake.writes()).toEqual([]);
+  });
+
   it('paket adı yoksa uygulama kimliğinin nereye yazılacağını söyler', async () => {
     makeRoot();
     await expect(run(new FakeAgc({ exists: false }))).rejects.toThrow(/paket adı henüz atanmamıştır .*Uygulama kimliği: `…`.*Uygulama bilgileri/);

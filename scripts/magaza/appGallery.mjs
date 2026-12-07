@@ -319,6 +319,10 @@ export async function syncAppGallery({ api, listing, assets = {}, commit = false
   if (app.onShelfVersionNumber) rep.push('uygulama yayında: yazılanlar yayınlanmamış sürüm bilgisine gider, gönderilince incelenir');
   else rep.push('uygulama henüz yayında değil: yazılanlar taslakta kalır, inceleme gönderilince');
   if (app.defaultLang && app.defaultLang !== s.defaultLanguage) rep.push(`⚠ AppGallery’nin varsayılan dili ${app.defaultLang}, belgede ${s.defaultLanguage} (varsayılan dil AppGallery Connect’te değişir)`);
+  // Çin ana karası dağıtımda olmaz: Çince gizlilik politikası, MIIT kaydı ve yazılım telif belgesi ister (4.0.0 "bütün ülkeler"
+  // seçiliyken bu yüzden de reddedildi, 7 Aralık 2026; magaza/appgallery.md › Elle yapılanlar)
+  if (String(app.publishCountry ?? '').split(',').includes('CN'))
+    rep.push('⚠ Dağıtım ülkelerinde Çin ana karası (CN) var: AppGallery Connect › Version information › Country/Region for release’ten çıkarılır (Çince gizlilik politikası, MIIT kaydı ve yazılım telif belgesi ister)');
   const ops = [];
 
   if (s.privacyPolicy !== undefined) {
