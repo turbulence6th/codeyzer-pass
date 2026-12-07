@@ -1,5 +1,5 @@
 import { DeviceIdentity } from '../crypto/DeviceIdentity';
-import { ALGORITHMS, AlgorithmTable, byAlg, entryOf, isAlgSignatureList, signatureSpecs } from '../crypto/algorithms';
+import { ALGORITHMS, AlgorithmTable, byAlg, entryOf, isAlgSignatureList, signatureSpecs, specOf } from '../crypto/algorithms';
 import { sha256 } from '../crypto/primitives';
 import { base64UrlToBytes, bytesToBase64Url, canonicalJson, utf8ToBytes } from '../encoding';
 import { IdentityError } from '../errors';
@@ -65,6 +65,7 @@ export type RegistryView = Pick<
   | 'getOps'
   | 'hasOp'
   | 'keyConflicts'
+  | 'newerPeers'
 >;
 
 interface Evaluation {
@@ -77,6 +78,8 @@ interface Evaluation {
   validAdds: RegistryOp[];
   /** Cihaz → onu kasaya ekleyen işlem (introducer). */
   introductions: Map<string, Introduction>;
+  /** En son duyurusunda bu sürümün bilmediği bir algoritmanın anahtarını veren cihazlar (newerPeers). */
+  ahead: Set<string>;
 }
 
 /** Bir cihazın, bu cihazın gözüyle kasaya hangi işlemle girdiği: kabul sırasındaki yeri ve bu cihazdan uzaklığı. */
@@ -537,6 +540,17 @@ export class DeviceRegistry {
     return result;
   }
 
+  /**
+   * Listedeki eşlerden, en son duyurusunda bu sürümün bilmediği bir algoritmanın anahtarını verenler (kimliğe göre sıralı):
+   * o cihazdaki Codeyzer Pass bu cihazınkinden yeni, bu cihaz o algoritmayı güncelleyince kullanır (KARMA_MUHUR.md 3.14 ›
+   * gösterge). Yalnız "güncelle" notu içindir: güvenlik kararına girmez, yeni algoritmanın kanıtı denetlenmez.
+   */
+  newerPeers(): string[] {
+    return Array.from(this.evaluation.ahead)
+      .filter((deviceId) => this.isTrusted(deviceId))
+      .sort();
+  }
+
   /** Listedeki cihazların anahtar çelişkileri (yalnız doğrulayan cihazda; KeyConflict), cihaz kimliğine göre sıralı. */
   keyConflicts(): KeyConflict[] {
     return Array.from(this.conflicts)
@@ -785,6 +799,7 @@ function evaluate(self: DevicePublicInfo, ops: RegistryOp[], view: KeyView): Eva
     addedBy: membership.addedBy,
     validAdds: membership.validAdds,
     introductions: computeIntroductions(membership.validAdds.filter((op) => membership.reachable.has(op.actor.deviceId))),
+    ahead: membership.ahead,
   };
 }
 
@@ -815,11 +830,14 @@ function computeMembers(self: DevicePublicInfo, adds: RegistryOp[], removedAt: M
     added.add(op.targetId);
     addedBy.set(op.actor.deviceId, added);
   }
+  // En son duyurusunda bu sürümün bilmediği algoritma: cihazdaki Codeyzer Pass bundan yeni (newerPeers)
+  const ahead = new Set<string>();
   for (const [deviceId, info] of members) {
     const algKeys = memberKeys(deviceId, announced.get(deviceId), view);
     if (algKeys.length > 0) members.set(deviceId, { ...info, algKeys });
+    if (announced.get(deviceId)?.algKeys?.some((entry) => specOf(view.algorithms, entry.alg) === undefined)) ahead.add(deviceId);
   }
-  return { members, addedBy, validAdds, reachable };
+  return { members, addedBy, validAdds, reachable, ahead };
 }
 
 /**

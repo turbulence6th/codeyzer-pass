@@ -137,6 +137,15 @@ describe('algoritma geçişi: eski sürüm (bugünkü tablo) ile yeni sürüm (s
     expect(iphoneDuyurusu.algSignatures?.map((imza) => imza.alg)).toEqual([YENI_IMZA, ML_DSA_87.id]);
   });
 
+  it('eski sürüm, eşlerinin bilmediği bir algoritmayı duyurduğunu görür ("bu cihazı güncelle" notu); yeni sürüm görmez', async () => {
+    const yeniler = [iphone.deviceId, ipad.deviceId].sort();
+    expect((await gorunum(mac, kasa)).newerPeers()).toEqual(yeniler);
+    expect((await gorunum(iphone, kasa)).newerPeers()).toEqual([]);
+    // Listede olmayan cihazın duyurusu sayılmaz
+    const yabanci = await yeniSurum(await cihaz('Yabancı', 'linux'));
+    expect((await gorunum(mac, [...kasa, await duyur(yabanci, 4)])).newerPeers()).toEqual(yeniler);
+  });
+
   describe('eşleşme', () => {
     const saat = { now: () => BASLANGIC_MS };
 

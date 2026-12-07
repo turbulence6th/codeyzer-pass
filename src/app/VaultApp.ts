@@ -1655,7 +1655,13 @@ export class VaultApp {
     this.pruneSyncInfo((deviceId) => engine.registry.isRemoved(deviceId));
     const meta = this.syncMeta ?? {};
 
-    const selfStatus = selfQuantum(identity.algKeys?.map((entry) => entry.alg) ?? [], engine.registry.announcedSelf(), this.algorithms);
+    // Eşlerinden biri bu sürümün bilmediği bir algoritmayı duyurduysa bu cihazdaki uygulama eski (outdated, 3.14 › gösterge)
+    const selfStatus = selfQuantum(
+      identity.algKeys?.map((entry) => entry.alg) ?? [],
+      engine.registry.announcedSelf(),
+      this.algorithms,
+      engine.registry.newerPeers().length > 0
+    );
     const conflicts = new Map(engine.registry.keyConflicts().map((conflict) => [conflict.deviceId, conflict.reportedBy]));
     const devices: DeviceView[] = trusted.map((info) => {
       const isSelf = info.deviceId === identity.deviceId;

@@ -19,6 +19,7 @@ import { ED25519_TEST, X25519_TEST, YENI_TABLO, surumCihazi, yeniWebDsa, yeniWeb
  *   (priorOps) eski sürümle imzaladığı işlemler; bir kez (sonraki açılışta yeniden duyurmaz);
  * - KEM deposuna yeni algoritmanın öğesi eklenir, eskisi aynen kalır;
  * - eski sürümdeki eş bu duyuruyu ve sonraki işlemleri kabul eder (bilmediği algoritmayı yok sayar), eşitleme iki yönde sürer;
+ *   kendini eski görür (outdated: Ayarlar "Codeyzer Pass'i güncelle" der);
  * - eş de yükseltilince yeni algoritma iki tarafta sabitlenir ve şart olur: o imzası silinmiş işlem reddedilir.
  */
 
@@ -57,6 +58,7 @@ async function yukselt(eski: VaultApp, test: Platform): Promise<VaultApp> {
 
 const siteler = (app: VaultApp) => app.getState().records.map((record) => record.metadata.serviceName).sort();
 const es = (app: VaultApp) => app.getState().devices.find((device) => !device.isSelf);
+const kendi = (app: VaultApp) => app.getState().devices.find((device) => device.isSelf);
 const algoritmalar = (bilgi?: DevicePublicInfo) => bilgi?.algKeys?.map((entry) => entry.alg) ?? [];
 const liste = (test: Platform) => JSON.parse(test.storage.items.get('test.cihaz-listesi') ?? '[]') as RegistryOp[];
 const anahtarlar = async (test: Platform) =>
@@ -149,15 +151,19 @@ describe.each([
     expect(es(ikinci)?.keyConflict).toBeUndefined();
     await ikinci.saveRecord(kayit('Netflix', 'deniz', 's3', 'netflix.com'));
     await waitFor(() => siteler(birinci).includes('Netflix'), 15_000);
-    // Yeni sürüm eski eşi hazır saymaz (yeni algoritmaları yok); eski eş yeni sürümü hazır sayar
+    // Yeni sürüm eski eşi hazır saymaz (yeni algoritmaları yok); eski eş yeni sürümü hazır sayar ama kendini eski görür:
+    // eşi bilmediği bir algoritmayı duyurdu, Ayarlar "Codeyzer Pass'i güncelle" der
     expect(es(birinci)?.quantum).toBe(ikinciTest.platform.device.platform() === 'android' ? 'update-device' : 'update-app');
     expect(es(ikinci)?.quantum).toBe('ready');
+    expect(kendi(ikinci)?.quantum).toBe('outdated');
+    expect(kendi(birinci)?.quantum).toBe('ready');
 
     // 3. İkinci cihaz da yükselir: iki taraf birbirinin yeni anahtarlarını sabitler
     const ikinciYeni = await yukselt(ikinci, ikinciTest);
     const hazir = (app: VaultApp) => algoritmalar(es(app)?.info).includes(ED25519_TEST.id) && es(app)?.quantum === 'ready';
     await waitFor(() => hazir(birinci) && hazir(ikinciYeni), 15_000);
     expect(siteler(ikinciYeni)).toEqual(['GitHub', 'Netflix', 'Slack']);
+    expect([kendi(birinci)?.quantum, kendi(ikinciYeni)?.quantum]).toEqual(['ready', 'ready']);
     await ikinciYeni.saveRecord(kayit('Spotify', 'deniz', 's4', 'spotify.com'));
     await waitFor(() => siteler(birinci).includes('Spotify'), 15_000);
     expect([birinci, ikinciYeni].every((app) => es(app)?.keyConflict === undefined)).toBe(true);

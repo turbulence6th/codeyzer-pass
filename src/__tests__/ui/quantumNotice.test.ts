@@ -14,12 +14,11 @@ describe('kuantuma dayanıklı eşitleme notu', () => {
     expect(quantumNotice('ready', 'macos')).toBeUndefined();
   });
 
-  it('desteklemeyen eş: ne olduğu ve türe göre çözüm; sebep ayırt edilemezse ikisi birden', () => {
+  it('desteklemeyen eş: güncel değil, ne olduğu ve türe göre çözüm; sebep ayırt edilemezse ikisi birden', () => {
     const iphone = quantumNotice('update-device', 'ios');
-    expect(iphone?.title).toBe('Bu cihazla eşitleme kuantuma karşı korunmuyor');
-    expect(iphone?.detail).toBe(
-      'Bu cihazla giden değişiklikler klasik şifrelemeyle korunur; ileride çıkacak kuantum bilgisayarlara karşı dayanıklı değildir.'
-    );
+    expect(iphone?.title).toBe('Bu cihaz güncel değil');
+    // Uygulaması algoritma çevikliğinden önceki sürümse eşitleme hiç yapılmaz: açıklama bunu da söyler
+    expect(iphone?.detail).toBe("Güncelleyene kadar bu cihazla eşitleme kuantuma karşı tam korunmaz; Codeyzer Pass'i çok eskiyse eşitleme durur.");
     expect(iphone?.fix).toBe("iOS 26'ya (iPad'de iPadOS 26'ya) ve Codeyzer Pass'in son sürümüne güncelle.");
     expect(quantumNotice('update-device', 'android')?.fix).toBe("Android System WebView'i ve Codeyzer Pass'i güncelle.");
     for (const bilgisayar of ['macos', 'windows', 'linux'] as const) {
@@ -28,8 +27,19 @@ describe('kuantuma dayanıklı eşitleme notu', () => {
   });
 
   it('işletim sistemi destekliyor, uygulama eski: yalnız uygulamayı güncelle', () => {
+    expect(quantumNotice('update-app', 'ios')?.title).toBe('Bu cihazdaki Codeyzer Pass eski');
+    expect(quantumNotice('update-app', 'ios')?.detail).toBe(quantumNotice('update-device', 'ios')?.detail);
     expect(quantumNotice('update-app', 'ios')?.fix).toBe("Codeyzer Pass'i güncelle.");
     expect(quantumNotice('update-app', 'android')?.fix).toBe("Codeyzer Pass'i güncelle.");
+  });
+
+  it('bu cihaz eşlerinden eski (outdated): uygulamayı güncelle, eşitleme sürer', () => {
+    for (const platform of ['ios', 'android', 'macos', 'windows', 'linux'] as const) {
+      const notice = quantumNotice('outdated', platform);
+      expect(notice?.title).toBe('Bu cihazdaki Codeyzer Pass eski');
+      expect(notice?.detail).toBe('Diğer cihazların daha yeni bir koruma kullanıyor; bu cihaz onu güncelleyince kullanır.');
+      expect(notice?.fix).toBe("Codeyzer Pass'i güncelle.");
+    }
   });
 
   it('bu cihaz desteklemiyor: uygulama güncel, işletim sistemini ya da WebView\'i güncelle', () => {
@@ -64,7 +74,12 @@ describe('kuantuma dayanıklı eşitleme notu', () => {
   it('İngilizce', () => {
     setLanguage('en');
     const notice = quantumNotice('update-device', 'android');
-    expect(notice?.title).toBe('Sync with this device isn’t protected against quantum computers');
+    expect(notice?.title).toBe('This device is out of date');
+    expect(notice?.detail).toBe(
+      'Until you update it, sync with this device isn’t fully protected against quantum computers; if its Codeyzer Pass is very old, sync stops.'
+    );
     expect(notice?.fix).toBe('Update Android System WebView and Codeyzer Pass.');
+    expect(quantumNotice('outdated', 'macos')?.title).toBe('Codeyzer Pass on this device is out of date');
+    expect(quantumNotice('update-system', 'ios')?.title).toBe('Sync with this device isn’t protected against quantum computers');
   });
 });

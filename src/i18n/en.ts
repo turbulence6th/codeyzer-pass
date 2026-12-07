@@ -844,13 +844,19 @@ export const en = {
   'Cihaz çıkarılsın mı?': 'Remove device?',
   'Birlikte çıkarılacak cihazlar': 'Devices to remove along with it',
 
-  // --- Uygulama: kuantuma dayanıklı eşitlemeyi desteklemeyen cihaz (src/ui/quantumNotice.ts; Cihazlar ve Ayarlar) ---
+  // --- Uygulama: kuantuma dayanıklı eşitlemenin notu, güncel olmayan cihaz (src/ui/quantumNotice.ts; Cihazlar ve Ayarlar) ---
   'Bu cihazla eşitleme kuantuma karşı korunmuyor': 'Sync with this device isn’t protected against quantum computers',
   'Bu cihazla giden değişiklikler klasik şifrelemeyle korunur; ileride çıkacak kuantum bilgisayarlara karşı dayanıklı değildir.':
     'Changes exchanged with this device are protected with classic encryption, which isn’t built to withstand future quantum computers.',
   'Bu cihaz kuantuma dayanıklı imzayı artık kullanamıyor': 'This device can no longer use quantum-resistant signatures',
   'Diğer cihazlar bu cihazdaki değişiklikleri şimdilik almıyor; güncelleyince eşitleme kendiliğinden sürer.':
     'Your other devices aren’t receiving this device’s changes for now; once you update, sync carries on by itself.',
+  'Bu cihazdaki Codeyzer Pass eski': 'Codeyzer Pass on this device is out of date',
+  'Diğer cihazların daha yeni bir koruma kullanıyor; bu cihaz onu güncelleyince kullanır.':
+    'Your other devices use newer protection; this device will use it once you update.',
+  'Bu cihaz güncel değil': 'This device is out of date',
+  "Güncelleyene kadar bu cihazla eşitleme kuantuma karşı tam korunmaz; Codeyzer Pass'i çok eskiyse eşitleme durur.":
+    'Until you update it, sync with this device isn’t fully protected against quantum computers; if its Codeyzer Pass is very old, sync stops.',
   "Codeyzer Pass'i güncelle.": 'Update Codeyzer Pass.',
   "iOS 26'ya (iPad'de iPadOS 26'ya) ve Codeyzer Pass'in son sürümüne güncelle.": 'Update to iOS 26 (iPadOS 26 on an iPad) and the latest version of Codeyzer Pass.',
   "Android System WebView'i ve Codeyzer Pass'i güncelle.": 'Update Android System WebView and Codeyzer Pass.',

@@ -12,24 +12,49 @@ export interface QuantumNotice {
 }
 
 /**
- * Kuantuma dayanıklı eşitlemeyi desteklemeyen cihazın notu (KARMA_MUHUR.md 3.14 › gösterge): hazır cihazda hiçbir şey
- * (korumalar normal kullanımda görünmez, ARAYUZ_KURALLARI.md 5.11). Değilse sade dille ne olduğu ve cihazın türüne göre
- * ne yapılacağı; sebep ayırt edilemiyorsa (eski uygulama mı eski işletim sistemi mi) ikisi birden.
+ * Kuantuma dayanıklı eşitlemenin notu (KARMA_MUHUR.md 3.14 › gösterge): hazır cihazda hiçbir şey (korumalar normal
+ * kullanımda görünmez, ARAYUZ_KURALLARI.md 5.11). Değilse sade dille ne olduğu ve cihazın türüne göre ne yapılacağı; sebep
+ * ayırt edilemiyorsa (eski uygulama mı eski işletim sistemi mi) ikisi birden. Eskiyen cihazda başlık "güncel değil" der:
+ * kart başlıkla ne yapılacağını gösterir (DevicesScreen), ayrıntı ve Ayarlar açıklamayı da.
+ * - Eş (update-app, update-device): anahtarlarının bir kısmını ya da hiçbirini duyurmamış. Uygulaması algoritma
+ *   çevikliğinden (Aralık 2026) önceki sürümse eşitleme hiç yapılmaz: açıklama bunu da söyler.
+ * - Bu cihaz: eşlerinden eski (outdated), çalışma ortamı desteklemiyor (update-system) ya da imzayı kaybetti (lost).
  */
 export function quantumNotice(status: QuantumStatus, platform: DevicePlatform): QuantumNotice | undefined {
-  if (status === 'ready') return undefined;
-  if (status === 'lost') {
-    return {
-      title: t('Bu cihaz kuantuma dayanıklı imzayı artık kullanamıyor'),
-      detail: t('Diğer cihazlar bu cihazdaki değişiklikleri şimdilik almıyor; güncelleyince eşitleme kendiliğinden sürer.'),
-      fix: systemFix(platform),
-    };
+  switch (status) {
+    case 'ready':
+      return undefined;
+    case 'lost':
+      return {
+        title: t('Bu cihaz kuantuma dayanıklı imzayı artık kullanamıyor'),
+        detail: t('Diğer cihazlar bu cihazdaki değişiklikleri şimdilik almıyor; güncelleyince eşitleme kendiliğinden sürer.'),
+        fix: systemFix(platform),
+      };
+    case 'outdated':
+      return {
+        title: t('Bu cihazdaki Codeyzer Pass eski'),
+        detail: t('Diğer cihazların daha yeni bir koruma kullanıyor; bu cihaz onu güncelleyince kullanır.'),
+        fix: t("Codeyzer Pass'i güncelle."),
+      };
+    case 'update-system':
+      return {
+        title: t('Bu cihazla eşitleme kuantuma karşı korunmuyor'),
+        detail: t('Bu cihazla giden değişiklikler klasik şifrelemeyle korunur; ileride çıkacak kuantum bilgisayarlara karşı dayanıklı değildir.'),
+        fix: systemFix(platform),
+      };
+    case 'update-app':
+      return {
+        title: t('Bu cihazdaki Codeyzer Pass eski'),
+        detail: t("Güncelleyene kadar bu cihazla eşitleme kuantuma karşı tam korunmaz; Codeyzer Pass'i çok eskiyse eşitleme durur."),
+        fix: t("Codeyzer Pass'i güncelle."),
+      };
+    case 'update-device':
+      return {
+        title: t('Bu cihaz güncel değil'),
+        detail: t("Güncelleyene kadar bu cihazla eşitleme kuantuma karşı tam korunmaz; Codeyzer Pass'i çok eskiyse eşitleme durur."),
+        fix: deviceFix(platform),
+      };
   }
-  return {
-    title: t('Bu cihazla eşitleme kuantuma karşı korunmuyor'),
-    detail: t('Bu cihazla giden değişiklikler klasik şifrelemeyle korunur; ileride çıkacak kuantum bilgisayarlara karşı dayanıklı değildir.'),
-    fix: status === 'update-app' ? t("Codeyzer Pass'i güncelle.") : status === 'update-system' ? systemFix(platform) : deviceFix(platform),
-  };
 }
 
 /**

@@ -70,4 +70,14 @@ describe('bu cihazın kuantuma dayanıklı eşitlemesi (çalışma ortamından)'
     // Bu sürümün bilmediği algoritma lost saydırmaz
     expect(selfQuantum([KEM], cihaz([KEM, 'ZZ-YENI-IMZA']))).toBe('update-system');
   });
+
+  it('eşlerinden biri bu sürümün bilmediği bir algoritmayı duyurdu: bu cihazdaki uygulama eski (outdated)', () => {
+    expect(selfQuantum([KEM, DSA], cihaz([KEM, DSA]), undefined, true)).toBe('outdated');
+    // Çalışma ortamı desteklemese de önce uygulama: güncelleyince yeni algoritma da gelebilir
+    expect(selfQuantum([], undefined, undefined, true)).toBe('outdated');
+    // İmzasını kaybeden cihazın değişikliklerini eşler almıyor: önce o söylenir
+    expect(selfQuantum([KEM], cihaz([KEM, DSA]), undefined, true)).toBe('lost');
+    // Yeni sürüme geçince yeni algoritma tabloda: eşi artık yeni değil
+    expect(selfQuantum([KEM, DSA, 'Ed25519-TEST', 'X25519-TEST'], undefined, YENI_TABLO, false)).toBe('ready');
+  });
 });

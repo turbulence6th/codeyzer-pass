@@ -12,10 +12,13 @@ import type { AlgorithmTable, DevicePublicInfo } from '../core';
  *   uygulama mı eski, ayırt edilemez. Android'de bazıları olan eş de: WebView'in algoritmaları aynı sürümde getirdiği
  *   denenmedi (ML-KEM ve ML-DSA 156'da var, 152'de ML-KEM yok), sebep yine ayırt edilemez.
  * - update-system: bu cihazın çalışma ortamı tablodaki bir algoritmayı desteklemiyor; uygulama zaten güncel.
+ * - outdated: bu cihazdaki uygulama eşlerinden eski: bir eş en son duyurusunda bu sürümün bilmediği bir algoritmanın
+ *   anahtarını verdi (DeviceRegistry.newerPeers). Eşitleme sürer, bu cihaz yeni algoritmayı güncelleyince kullanır.
  * - lost: bu cihaz bir imza algoritmasının anahtarını duyurmuş ama artık çalıştıramıyor (WebView geri alındı): eşler bu
  *   cihazın o imzası olmayan değişikliklerini reddeder.
+ * Eşin durumu ready, update-app ya da update-device; bu cihazınki ready, update-system, outdated ya da lost.
  */
-export type QuantumStatus = 'ready' | 'update-app' | 'update-device' | 'update-system' | 'lost';
+export type QuantumStatus = 'ready' | 'update-app' | 'update-device' | 'update-system' | 'outdated' | 'lost';
 
 /** Eşin durumu, cihaz listesinin üye görünümündeki anahtarlarından. */
 export function peerQuantum(info: DevicePublicInfo, algorithms: AlgorithmTable = ALGORITHMS): QuantumStatus {
@@ -25,11 +28,19 @@ export function peerQuantum(info: DevicePublicInfo, algorithms: AlgorithmTable =
 }
 
 /**
- * Bu cihazın durumu: anahtarı olan algoritmalar (çalışma ortamının çalıştırdıkları) ve listede en son duyurduğu bilgi. En
- * son duyurusunda olan bilinen bir imza algoritmasına artık sahip değilse lost.
+ * Bu cihazın durumu: anahtarı olan algoritmalar (çalışma ortamının çalıştırdıkları), listede en son duyurduğu bilgi ve
+ * eşlerinden biri bu sürümün bilmediği bir algoritmayı duyurdu mu (newer). Sıra: en son duyurusunda olan bilinen bir imza
+ * algoritmasına artık sahip değilse lost (eşler değişikliklerini almıyor); değilse eşi daha yeniyse outdated; değilse
+ * çalışma ortamına göre ready ya da update-system.
  */
-export function selfQuantum(owned: readonly string[], announced?: DevicePublicInfo, algorithms: AlgorithmTable = ALGORITHMS): QuantumStatus {
-  if (algorithms.every((spec) => owned.includes(spec.id))) return 'ready';
+export function selfQuantum(
+  owned: readonly string[],
+  announced?: DevicePublicInfo,
+  algorithms: AlgorithmTable = ALGORITHMS,
+  newer = false
+): QuantumStatus {
   const lost = (announced?.algKeys ?? []).some((entry) => specOf(algorithms, entry.alg)?.kind === 'sig' && !owned.includes(entry.alg));
-  return lost ? 'lost' : 'update-system';
+  if (lost) return 'lost';
+  if (newer) return 'outdated';
+  return algorithms.every((spec) => owned.includes(spec.id)) ? 'ready' : 'update-system';
 }
