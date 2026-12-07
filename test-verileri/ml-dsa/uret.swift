@@ -1,4 +1,4 @@
-// CryptoKit'in ML-DSA-65 örneğini üretir: swift test-verileri/ml-dsa/uret.swift (macOS 26 ve sonrası)
+// CryptoKit'in ML-DSA-87 örneğini üretir: swift test-verileri/ml-dsa/uret.swift (macOS 26 ve sonrası)
 //
 // Apple'ın CryptoKit'i (iPhone'un yerel arka ucu, KARMA_MUHUR.md 3.14) bir anahtar üretir ve bir mesajı imzalar; çekirdeğin
 // WebCrypto arka ucu (src/__tests__/core/dsa.test.ts) bu tohumdan aynı açık anahtarı çıkarmalı ve imzayı doğrulamalı.
@@ -15,18 +15,18 @@ func b64url(_ data: Data) -> String {
 }
 
 guard #available(macOS 26.0, *) else {
-    print("CryptoKit'in ML-DSA-65'i macOS 26 ister.")
+    print("CryptoKit'in ML-DSA-87'i macOS 26 ister.")
     exit(1)
 }
-let key = try MLDSA65.PrivateKey()
+let key = try MLDSA87.PrivateKey()
 let message = "Codeyzer Pass: CryptoKit'in imzası (ğüşıöç)"
 let signature = try key.signature(for: Data(message.utf8))
 guard key.publicKey.isValidSignature(signature, for: Data(message.utf8)) else { exit(1) }
 let file: [String: Any] = [
     "description": [
-        "CryptoKit'in (macOS 26 ve sonrası) ürettiği ML-DSA-65 anahtarı ve imzası. Üreteç: test-verileri/ml-dsa/uret.swift.",
-        "seed: CryptoKit'in seedRepresentation'ı (32 bayt), WebCrypto'nun 'raw-seed' biçimiyle aynı; publicKey: 1952 bayt;",
-        "signature: mesajın (UTF-8) imzası, 3309 bayt, bağlam boş.",
+        "CryptoKit'in (macOS 26 ve sonrası) ürettiği ML-DSA-87 anahtarı ve imzası. Üreteç: test-verileri/ml-dsa/uret.swift.",
+        "seed: CryptoKit'in seedRepresentation'ı (32 bayt), WebCrypto'nun 'raw-seed' biçimiyle aynı; publicKey: 2592 bayt;",
+        "signature: mesajın (UTF-8) imzası, 4627 bayt, bağlam boş.",
     ],
     "seed": b64url(key.seedRepresentation),
     "publicKey": b64url(key.publicKey.rawRepresentation),

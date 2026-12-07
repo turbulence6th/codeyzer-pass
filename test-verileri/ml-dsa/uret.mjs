@@ -1,4 +1,4 @@
-// ML-DSA-65 imzasının ve imzalı mektubun örneklerini üretir: node test-verileri/ml-dsa/uret.mjs (Node 24.7 ve sonrası)
+// ML-DSA-87 imzasının ve imzalı mektubun örneklerini üretir: node test-verileri/ml-dsa/uret.mjs (Node 24.7 ve sonrası)
 //
 // Örnekler uygulamanın kodundan bağımsız hesaplanır (node:crypto ve Node'un WebCrypto'su): çekirdek (src/core/crypto/dsa.ts,
 // envelope.ts) ve iPhone'un otomatik doldurma uzantısı (apple/Sources/CodeyzerKasa/Posta.swift, MlDsa.swift) bu dosyaya
@@ -28,27 +28,27 @@ function p256() {
 const deviceId = (ecdh, signing) =>
   b64url(sha256(Buffer.concat([Buffer.from(ecdh.raw, 'base64url'), Buffer.from(signing.raw, 'base64url')])).subarray(0, 16));
 
-/** ML-DSA-65: tohumdan (FIPS 204'ün ξ'si, 32 bayt) açık anahtar ve imza; WebCrypto'nun 'raw-seed' biçimi. */
+/** ML-DSA-87: tohumdan (FIPS 204'ün ξ'si, 32 bayt) açık anahtar ve imza; WebCrypto'nun 'raw-seed' biçimi. */
 async function dsa(seed) {
-  const key = await subtle.importKey('raw-seed', seed, { name: 'ML-DSA-65' }, true, ['sign']);
+  const key = await subtle.importKey('raw-seed', seed, { name: 'ML-DSA-87' }, true, ['sign']);
   const publicKey = Buffer.from((await subtle.exportKey('jwk', key)).pub, 'base64url');
   return {
     seed: b64url(seed),
     publicKey: b64url(publicKey),
-    sign: async (message) => Buffer.from(await subtle.sign({ name: 'ML-DSA-65' }, key, message)),
+    sign: async (message) => Buffer.from(await subtle.sign({ name: 'ML-DSA-87' }, key, message)),
   };
 }
 
-/** ML-KEM-768 (karma mühür, 3.14): tohum (64 bayt) ve açık anahtar; kapsülleme WebCrypto'yla. */
+/** ML-KEM-1024 (karma mühür, 3.14): tohum (64 bayt) ve açık anahtar; kapsülleme WebCrypto'yla. */
 async function kem() {
-  const pair = await subtle.generateKey({ name: 'ML-KEM-768' }, true, ['encapsulateBits', 'decapsulateBits']);
+  const pair = await subtle.generateKey({ name: 'ML-KEM-1024' }, true, ['encapsulateBits', 'decapsulateBits']);
   const publicKey = Buffer.from(await subtle.exportKey('raw-public', pair.publicKey));
   return {
     seed: b64url(Buffer.from(await subtle.exportKey('raw-seed', pair.privateKey))),
     publicKey: b64url(publicKey),
     async encapsulate() {
-      const key = await subtle.importKey('raw-public', publicKey, { name: 'ML-KEM-768' }, true, ['encapsulateBits']);
-      const { sharedKey, ciphertext } = await subtle.encapsulateBits({ name: 'ML-KEM-768' }, key);
+      const key = await subtle.importKey('raw-public', publicKey, { name: 'ML-KEM-1024' }, true, ['encapsulateBits']);
+      const { sharedKey, ciphertext } = await subtle.encapsulateBits({ name: 'ML-KEM-1024' }, key);
       return { secret: Buffer.from(sharedKey), ciphertext: Buffer.from(ciphertext) };
     },
   };
@@ -64,7 +64,7 @@ const hkdf = (ikm, info) => Buffer.from(hkdfSync('sha256', ikm, Buffer.alloc(0),
 
 /**
  * Zarf (src/core/crypto/envelope.ts): sid gönderen bilgisini, ct içeriği taşır; karma mühürde kct. İmzalı zarfta ayrıca sg:
- * gönderenin ML-DSA-65 imzası, içeriğin anahtarıyla şifreli. İmzalanan metin:
+ * gönderenin ML-DSA-87 imzası, içeriğin anahtarıyla şifreli. İmzalanan metin:
  *   UTF-8 JSON ["codeyzer-envelope-v1", "sg", epk, (kct özeti), gönderen kimliği, alıcı kimliği, alıcının ECDH anahtarı,
  *   (alıcının ML-KEM anahtarının özeti), SHA-256(düz metin)]; özetler base64url.
  * sg = base64url(iv ‖ AES-256-GCM(içerik anahtarı, imza, aad = JSON ["codeyzer-envelope-v1", 1, epk, (kct özeti), sid, "sg"])).
@@ -173,11 +173,11 @@ const recipientKeys = {
 
 const file = {
   description: [
-    'ML-DSA-65 (FIPS 204) ve imzalı mektup (KARMA_MUHUR.md 3.14). Üreteç: test-verileri/ml-dsa/uret.mjs (node:crypto ve',
+    'ML-DSA-87 (FIPS 204) ve imzalı mektup (KARMA_MUHUR.md 3.14). Üreteç: test-verileri/ml-dsa/uret.mjs (node:crypto ve',
     "Node'un WebCrypto'su; uygulamanın kodundan bağımsız). CryptoKit'in ürettiği örnek cryptokit.json'da (uret.swift).",
-    'anahtar: tohum (32 bayt, WebCrypto raw-seed, CryptoKit seedRepresentation) ve ondan çıkan açık anahtar (1952 bayt).',
+    'anahtar: tohum (32 bayt, WebCrypto raw-seed, CryptoKit seedRepresentation) ve ondan çıkan açık anahtar (2592 bayt).',
     'tohum: kasa anahtarından türetme, HKDF-SHA256(kasa anahtarı, tuz boş, UTF-8 JSON ["codeyzer-mldsa-v1","seed",cihaz kimliği], 32).',
-    'imza: mesajın (UTF-8) imzası (3309 bayt, bağlam boş).',
+    'imza: mesajın (UTF-8) imzası (4627 bayt, bağlam boş).',
     'mektup: Mac iPhone\'a yazar; zarfın sg alanı gönderenin imzası, içeriğin anahtarıyla şifreli. İmzalanan metin UTF-8 JSON',
     '["codeyzer-envelope-v1","sg",epk,(kct özeti),gönderen kimliği,alıcı kimliği,alıcının ECDH anahtarı,(alıcının ML-KEM',
     'anahtarının özeti),SHA-256(düz metin)]; sg = iv(12) ‖ AES-256-GCM(içerik anahtarı, imza, aad = JSON',
@@ -218,7 +218,7 @@ const file = {
 };
 
 // Bağımsızlık denetimi: node:crypto da imzayı doğrulamalı (WebCrypto ile aynı kütüphane, farklı arayüz)
-const spki = createPublicKey({ key: { kty: 'AKP', alg: 'ML-DSA-65', pub: signer.publicKey }, format: 'jwk' });
+const spki = createPublicKey({ key: { kty: 'AKP', alg: 'ML-DSA-87', pub: signer.publicKey }, format: 'jwk' });
 if (!verify(null, utf8(message), spki, signature)) throw new Error('İmza doğrulanamadı.');
 
 writeFileSync(new URL('./ornekler.json', import.meta.url), JSON.stringify(file, null, 2) + '\n');
