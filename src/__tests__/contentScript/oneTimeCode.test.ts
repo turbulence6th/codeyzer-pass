@@ -3,6 +3,7 @@ import { findLogin, findOneTimeCode } from '../../contentScript/fields';
 import { fillOneTimeCode } from '../../contentScript/fill';
 import { createPageHandler } from '../../contentScript/messages';
 import type { FillReply, PageInfo } from '../../contentScript/messages';
+import { SMS_PASSWORD } from './smsField';
 import { testVisible } from './testVisible';
 
 const options = { isVisible: testVisible };
@@ -58,6 +59,43 @@ describe('doğrulama kodu alanı', () => {
   it('her hanesi ayrı kutu olan alan bütün olarak bulunmalı; ipucu ilk kutuda olsa da tek kutu sayılmamalı', () => {
     document.body.innerHTML = `<div>${Array.from({ length: 6 }, (_, i) => `<input id="h${i}" maxlength="1" inputmode="numeric"${i === 0 ? ' autocomplete="one-time-code"' : ''}>`).join('')}</div>`;
     expect(names(find())).toEqual(['h0', 'h1', 'h2', 'h3', 'h4', 'h5']);
+  });
+
+  it('parola kutusu ancak tarayıcı ipucuyla kod alanıdır; SMS ve tek kullanımlık şifre kutusu ne kod ne giriş alanıdır', () => {
+    document.body.innerHTML = '<form action="/login"><input type="password" name="pin" autocomplete="one-time-code"><button>Doğrula</button></form>';
+    expect(find()?.length).toBe(1);
+    expect(findLogin(document, options)).toBeNull();
+    // Eklenti bu kutularda bir şey göstermez (9 Aralık 2026: SMS şifresi kutusunda simge de istenmedi)
+    const nothing = [
+      SMS_PASSWORD,
+      '<input type="password" name="smsPassword" placeholder="SMS ile gelen şifre">',
+      '<input type="password" name="txtOTP">',
+      '<label for="t">Tek kullanımlık şifre</label><input type="password" id="t">',
+      '<input type="password" placeholder="Doğrulama kodu" maxlength="6">',
+      '<input type="password" aria-label="Authenticator code">',
+      // Parola sözcüklü metin kutusu (odaklanınca parola kutusuna döner)
+      '<input type="text" name="smsSifre" placeholder="SMS Şifresi">',
+    ];
+    for (const html of nothing) {
+      document.body.innerHTML = `<form action="/login">${html}<button>Doğrula</button></form>`;
+      expect(find(), html).toBeNull();
+      expect(findLogin(document, options), html).toBeNull();
+    }
+  });
+
+  it('kart güvenlik kodu ve SMS\'in geçtiği telefon kutusu kod alanı değildir; parola kutusu başka türlü kod alanı sayılmaz', () => {
+    const notCodes = [
+      '<input type="password" name="cvv2" maxlength="3">',
+      '<label for="k">Kart güvenlik kodu</label><input type="password" id="k" maxlength="3">',
+      '<input type="password" name="cardSecurityCode" placeholder="Card security code">',
+      '<label for="t">SMS gönderilecek cep telefonu</label><input id="t" type="tel" name="smsPhone">',
+      '<input type="password" name="pin" inputmode="numeric" maxlength="6">',
+      '<input type="password" name="kod" placeholder="Şifre">',
+    ];
+    for (const html of notCodes) {
+      document.body.innerHTML = `<form>${html}</form>`;
+      expect(find(), html).toBeNull();
+    }
   });
 
   it('gizli ve salt okunur kutular seçilmemeli', () => {

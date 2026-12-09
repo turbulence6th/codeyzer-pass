@@ -71,17 +71,24 @@ function isMasked(input: HTMLInputElement): boolean {
 }
 
 /**
- * Parola alanı: gerçek parola kutusu, maskeli metin kutusu (e-Devlet) ya da adı parola olan metin kutusu
- * (bazı siteler odaklanınca parola kutusuna çevirir).
+ * Parola alanı: gerçek parola kutusu, maskeli metin kutusu (e-Devlet) ya da adı parola olan metin kutusu (bazı siteler
+ * odaklanınca parola kutusuna çevirir). Parola kutusu olsa da hesabın parolası olmayan kutu sayılmaz: tarayıcı ipucu
+ * (one-time-code) ya da SMS ve tek kullanımlık şifre, doğrulama kodu, kart güvenlik kodu sözcükleri (keywords ›
+ * notPassword). Siteler bu kutuları çoğu zaman parola kutusu yapar, tarayıcı doldurmasın diye "new-password" der. Önceden
+ * parola sayılıyordu (9 Aralık 2026, "Sms Şifresi"): kutuda hesap listesi açılıyor, gönderilen SMS kodu parola diye
+ * kaydetmeye öneriliyor, çok adımlı girişte hesabın parolası SMS kutusuna yazılabiliyordu. Böyle kutu ancak tarayıcı
+ * ipucuyla doğrulama kodu kutusudur (oneTimeCodeScore); değilse eklenti orada bir şey göstermez.
  */
 export function isPasswordField(input: HTMLInputElement, keywords: KeywordMatcher = FIELD_KEYWORDS): boolean {
-  if (input.type === 'password') return true;
-  if (!TEXT_TYPES.has(input.type)) return false;
+  if (input.type !== 'password' && !TEXT_TYPES.has(input.type)) return false;
   const autocomplete = autocompleteOf(input);
   if (autocomplete.includes('one-time-code')) return false;
+  const tokens = fieldWords(input);
+  if (keywords.notPassword.test(tokens)) return false;
+  if (input.type === 'password') return true;
   if (autocomplete.includes('current-password') || autocomplete.includes('new-password')) return true;
   if (autocomplete.includes('username') || autocomplete.includes('email') || input.type === 'email') return false;
-  return isMasked(input) || keywords.password.test(fieldWords(input));
+  return isMasked(input) || keywords.password.test(tokens);
 }
 
 /**
@@ -92,7 +99,8 @@ export function isPasswordField(input: HTMLInputElement, keywords: KeywordMatche
 export function oneTimeCodeScore(input: HTMLInputElement, keywords: KeywordMatcher = FIELD_KEYWORDS): number {
   if (!TEXT_TYPES.has(input.type) && input.type !== 'password') return 0;
   if (autocompleteOf(input).includes('one-time-code')) return 3;
-  // Parola kutusu ancak tarayıcı ipucuyla kod kutusu sayılır (tek haneli kutular ayrıca bulunur)
+  // Parola kutusu ancak tarayıcı ipucuyla kod kutusu sayılır (tek haneli kutular ayrıca bulunur): SMS şifresi kutusunda
+  // da simge çıkmaz (9 Aralık 2026)
   if (input.type === 'password') return 0;
   const tokens = fieldWords(input);
   if (keywords.notOtp.test(tokens)) return 0;
@@ -126,11 +134,15 @@ function markedAsSearch(input: HTMLInputElement): boolean {
   );
 }
 
-/** Kullanıcı adı olabilecek kutu: arama, bülten, e-posta alıcısı, tek kullanımlık kod ya da parola kutusu değil. */
+/**
+ * Kullanıcı adı olabilecek kutu: arama, bülten, e-posta alıcısı, tek kullanımlık kod ya da parola kutusu değil. Parola
+ * sayılmayan SMS ve tek kullanımlık şifre, kart güvenlik kodu kutusu (notPassword) kullanıcı adı adayı da olmaz.
+ */
 export function isUsernameCandidate(input: HTMLInputElement, keywords: KeywordMatcher = FIELD_KEYWORDS): boolean {
   if (!TEXT_TYPES.has(input.type) || isPasswordField(input, keywords) || markedAsSearch(input)) return false;
   if (oneTimeCodeScore(input, keywords) > 0) return false;
   const tokens = fieldWords(input);
+  if (keywords.notPassword.test(tokens)) return false;
   const withClass = [...tokens, ...words(input.getAttribute('class'))];
   return (
     !keywords.search.test(withClass) &&

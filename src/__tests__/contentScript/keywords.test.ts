@@ -44,6 +44,18 @@ const BEFORE: Record<KeywordCategory, string[]> = {
     'giris', 'oturum', 'login', 'log', 'sign', 'signin', 'devam', 'continue', 'next', 'ileri', 'gonder', 'submit',
     'kayit', 'kaydol', 'register', 'uye', 'kaydet', 'save', 'guncelle', 'update', 'degistir', 'change', 'olustur', 'create',
   ],
+  // Kategori yoktu
+  notPassword: [],
+};
+
+/** Dosyalara ayrıldıktan sonra eklenen sözcükler, tarihiyle: birleşim önceki listelerle bunların toplamıdır. */
+const ADDED: Partial<Record<KeywordCategory, string[]>> = {
+  // 9 Aralık 2026: parola kutusu olsa da hesabın parolası olmayan kutu (SMS ve tek kullanımlık şifre, doğrulama ve kart güvenlik kodu)
+  notPassword: [
+    'sms*', 'otp*', 'totp*', 'mfa*', 'tfa', '2fa*', 'twofactor*', 'onetime*', 'one time', 'authenticator*', 'verification code*',
+    'security code*', 'authentication code*', 'two factor code*', 'cvv*', 'cvc*', 'tek kullanimlik', 'dogrulama kod*', 'guvenlik kod*',
+    'onay kod*',
+  ],
 };
 
 /** Dosyalara ayrılmadan önceki sözcüklere bölme: yalnız Türkçe ve İngilizce harfler, diğerleri ayırıcıydı. */
@@ -86,6 +98,12 @@ const DISJOINT: Array<[KeywordCategory, KeywordCategory]> = [
   ['otp', 'notOtp'],
   ['currentPassword', 'newPassword'],
   ['loginHints', 'signupHints'],
+  // Parola olmayan kutunun sözcüğü parolanın, mevcut ya da yeni parolanın, kullanıcı adının sözcüğü olamaz: o kutular
+  // parola ya da kullanıcı adı kalmalı
+  ['password', 'notPassword'],
+  ['currentPassword', 'notPassword'],
+  ['newPassword', 'notPassword'],
+  ['username', 'notPassword'],
 ];
 
 /** Dillerin birleşiminde bir kategorinin sözcüğünü, onu dışlayan kategori tutuyor mu (diller arası çakışma). */
@@ -137,11 +155,11 @@ describe('alan tanıma sözcükleri: dil dosyaları', () => {
     }
   });
 
-  it('İngilizce ve Türkçenin birleşimi dosyalara ayrılmadan önceki listelerle aynı: alan tanıma değişmedi', () => {
+  it('İngilizce ve Türkçenin birleşimi dosyalara ayrılmadan önceki listelerle ve sonra eklenenlerle aynı: alan tanıma habersiz değişmedi', () => {
     const matcher = compileKeywords([languages.en, languages.tr]);
     for (const category of CATEGORIES) {
       // Önceki listelerde ifadeler metnin birleşik halinde aranıyordu ("*x*"), sözcükler tam ("x") ya da önekti ("x*")
-      const before = BEFORE[category].map((entry) => (PHRASE_CATEGORIES.has(category) ? `*${entry}*` : entry));
+      const before = [...BEFORE[category], ...(ADDED[category] ?? [])].map((entry) => (PHRASE_CATEGORIES.has(category) ? `*${entry}*` : entry));
       expect(matcher[category].entries(), category).toEqual([...new Set(before)].sort());
     }
   });

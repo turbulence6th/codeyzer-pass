@@ -8,6 +8,7 @@ import type { FieldKeywords } from './types';
 export const zh: FieldKeywords = {
   continuous: true,
   password: [],
+  notPassword: [],
   username: [],
   search: [],
   recipient: [],

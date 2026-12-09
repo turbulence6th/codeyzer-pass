@@ -7,6 +7,7 @@ import type { FieldKeywords } from './types';
  */
 export const pl: FieldKeywords = {
   password: [],
+  notPassword: [],
   username: [],
   search: [],
   recipient: [],

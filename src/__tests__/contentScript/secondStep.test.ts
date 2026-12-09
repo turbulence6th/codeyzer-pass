@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { findLogin } from '../../contentScript/fields';
 import { createSecondStep } from '../../contentScript/secondStep';
+import { SMS_PASSWORD } from './smsField';
 import { testVisible } from './testVisible';
 
 /**
@@ -147,6 +148,18 @@ describe('çok adımlı giriş: sayfa parola kutusunu bekler', () => {
     await tick(300);
     expect(ask).toHaveBeenCalledTimes(1);
     expect(ask).toHaveBeenCalledWith({ rect: NO_LAYOUT });
+  });
+
+  it('SMS şifresi kutusu beklenen parola kutusu değildir: hesabın parolası SMS kutusuna yazılmaz', async () => {
+    step.handle({ type: 'IKINCI_ADIM_IZLE', until: time + 60_000 });
+    await tick(1_000);
+    // Tarayıcı ipucu olmayan SMS kutusu yeni parola kutusu da sayılmıyordu: parola ona yazılırdı
+    show('<form><input type="password" name="smsPassword" placeholder="SMS ile gelen şifre"><button>Onayla</button></form>');
+    await tick(300);
+    show(`<form>${SMS_PASSWORD}<button>Onayla</button></form>`);
+    await tick(300);
+    expect(ask).not.toHaveBeenCalled();
+    expect(step.active()).toBe(true);
   });
 
   it('kayıt formunun yeni parola kutusu beklenen kutu değildir; başka komutlar tanınmaz', async () => {

@@ -159,6 +159,67 @@ class LoginFormTest {
         assertNull(LoginFormParser.parse(listOf(FormField(0, html = mapOf("type" to "password", "autocomplete" to "one-time-code")))))
     }
 
+    // 9 Aralık 2026, eklentideki düzeltmenin aynısı (CHROME_EKLENTISI.md 6.2): parola türündeki SMS şifresi, tek kullanımlık
+    // şifre, doğrulama kodu ve kart güvenlik kodu kutusu ne parola ne kullanıcı adıdır: doldurulmaz, kaydedilmez
+    @Test
+    fun `parola türündeki SMS şifresi kutusu doldurulmamalı ve kaydedilmemeli (bankanın ikinci adımı)`() {
+        // Sayfanın işaretlemesi: type=password, autocomplete=new-password; tek "yeni parola" kutusu üyelik sanılıyordu
+        val sms = FormField(
+            0,
+            html = mapOf(
+                "type" to "password", "autocomplete" to "new-password", "id" to "SMSPassword", "name" to "SmsPassword",
+                "placeholder" to "Sms Şifresi",
+            ),
+        )
+        assertNull(LoginFormParser.parse(listOf(sms)))
+        assertNull(LoginFormParser.saveForm(listOf(sms)))
+        // Uygulamaların ve sayfaların parola türündeki kod kutuları: sistemin parola ipucu olsa da
+        val codes = listOf(
+            FormField(0, inputType = PASSWORD, idEntry = "et_sms_password"),
+            FormField(0, inputType = NUMBER_PASSWORD, hint = "Tek kullanımlık şifre"),
+            FormField(0, inputType = PASSWORD, hint = "Doğrulama kodu"),
+            FormField(0, hints = listOf("password"), idEntry = "otp_input"),
+            FormField(0, html = mapOf("type" to "password", "name" to "authenticatorCode")),
+            FormField(0, html = mapOf("type" to "password", "placeholder" to "Verification code")),
+            FormField(0, html = mapOf("type" to "password", "name" to "cvv")),
+            FormField(0, inputType = PASSWORD, hint = "Güvenlik kodu"),
+            FormField(0, inputType = NUMBER_PASSWORD, hint = "Onay kodu"),
+            FormField(0, html = mapOf("type" to "password", "name" to "one_time_password")),
+        )
+        for (field in codes) {
+            assertNull(field.toString(), LoginFormParser.parse(listOf(field)))
+            assertNull(field.toString(), LoginFormParser.saveForm(listOf(field)))
+        }
+    }
+
+    @Test
+    fun `SMS şifresi kutusu olan formda gerçek parola seçilmeli, kod kutusu kullanıcı adı sayılmamalı`() {
+        val fields = listOf(
+            FormField(0, html = mapOf("type" to "text", "name" to "username", "autocomplete" to "username")),
+            FormField(1, html = mapOf("type" to "password", "name" to "password", "autocomplete" to "current-password")),
+            FormField(2, html = mapOf("type" to "password", "name" to "SmsPassword", "autocomplete" to "new-password")),
+        )
+        assertEquals(LoginForm(0, 1), LoginFormParser.parse(fields))
+        assertEquals(SaveForm(LoginKind.GIRIS, username = 0, password = 1), LoginFormParser.saveForm(fields))
+        // Parolanın önündeki tek metin kutusu SMS kodu kutusuysa kullanıcı adı yoktur
+        val code = LoginFormParser.parse(listOf(FormField(0, inputType = TEXT, idEntry = "smscode"), FormField(1, inputType = PASSWORD, idEntry = "et_password")))
+        assertEquals(LoginForm(null, 1), code)
+    }
+
+    @Test
+    fun `gerçek parola kutusu parola kalmalı (sözcük dizisi ayrı sözcüklerle karışmaz)`() {
+        val passwords = listOf(
+            FormField(0, inputType = PASSWORD, idEntry = "et_password"),
+            FormField(0, html = mapOf("type" to "password", "name" to "loginPassword", "autocomplete" to "current-password")),
+            FormField(0, inputType = PASSWORD, hint = "Şifre"),
+            // "one time" dizisi değil (phone, time); birleşik yazımda "onetime" geçse de
+            FormField(0, html = mapOf("type" to "password", "name" to "phone_time_password")),
+            // "security code" dizisi değil
+            FormField(0, html = mapOf("type" to "password", "name" to "security_password")),
+        )
+        for (field in passwords) assertEquals(field.toString(), 0, LoginFormParser.parse(listOf(field))?.password)
+    }
+
     @Test
     fun `"Kullanıcı kodu" ve userCode kullanıcı adı olmalı`() {
         val native = LoginFormParser.parse(

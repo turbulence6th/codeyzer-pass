@@ -11,6 +11,7 @@ import {
   targetsAllowed,
   words,
 } from '../../contentScript/fields';
+import { SMS_PASSWORD } from './smsField';
 import { testVisible } from './testVisible';
 
 const find = () => findLogin(document, { isVisible: testVisible });
@@ -50,6 +51,64 @@ describe('isPasswordField', () => {
   it('tek kullanımlık kod ve e-posta kutusu parola sayılmaz', () => {
     expect(isPasswordField(input('<input type="text" name="password_otp" autocomplete="one-time-code">'))).toBe(false);
     expect(isPasswordField(input('<input type="email" name="password_recovery">'))).toBe(false);
+  });
+
+  it('SMS şifresi, tek kullanımlık şifre ve kart güvenlik kodu parola kutusunda da parola sayılmaz', () => {
+    const notPasswords = [
+      SMS_PASSWORD,
+      '<input type="password" name="otp">',
+      '<input type="password" name="txtOTP">',
+      '<input type="password" id="smsSifre">',
+      '<input type="password" name="mfa_code">',
+      '<input type="password" name="pin" autocomplete="one-time-code">',
+      '<label for="t">Tek kullanımlık şifre</label><input type="password" id="t">',
+      '<input type="password" placeholder="Doğrulama kodu">',
+      '<input type="password" aria-label="One-time password">',
+      '<input type="password" name="cvv2" maxlength="3">',
+      '<label for="g">Kart güvenlik kodu</label><input type="password" id="g" maxlength="3">',
+      // Odaklanınca parola kutusuna dönen metin kutusu
+      '<input type="text" name="smsSifre" placeholder="SMS Şifresi">',
+    ];
+    for (const html of notPasswords) expect(isPasswordField(input(html)), html).toBe(false);
+  });
+
+  it('parolanın tekrarı ("Şifre doğrulama", "Verify password") ve bankanın PIN\'i parola kalır', () => {
+    const passwords = [
+      '<input type="password" placeholder="Şifre doğrulama">',
+      '<input type="password" name="passwordVerification">',
+      '<input type="password" name="verifyPassword" placeholder="Verify password">',
+      '<input type="password" name="pin" placeholder="Online-Banking PIN">',
+      '<input type="password" name="password" autocomplete="new-password">',
+    ];
+    for (const html of passwords) expect(isPasswordField(input(html)), html).toBe(true);
+  });
+
+  it('yaygın giriş sayfalarının parola kutuları parola kalır (SMS şifresi ayrımından önceki gibi)', () => {
+    const passwords = [
+      // Google, Microsoft, Apple, Amazon, Facebook, GitHub
+      '<input type="password" name="Passwd" autocomplete="current-password" aria-label="Enter your password">',
+      '<input type="password" name="passwd" id="i0118" placeholder="Password" aria-label="Enter the password for deniz@ornek.com">',
+      '<input type="password" id="password_text_field" autocomplete="current-password" aria-label="Password">',
+      '<input type="password" id="ap_password" name="password" autocomplete="current-password">',
+      '<input type="password" name="pass" id="pass" placeholder="Password" aria-label="Password">',
+      '<input type="password" name="password" id="password" autocomplete="current-password">',
+      // Türkçe siteler ve bankalar: rakamlı şifre, "İnternet Bankacılığı Şifresi", ASP.NET adları
+      '<label for="s">Şifre</label><input type="password" id="s" name="sifre">',
+      '<input type="password" name="ctl00$ContentPlaceHolder1$txtSifre" placeholder="İnternet Bankacılığı Şifresi">',
+      '<input type="password" id="password" placeholder="Şifrenizi giriniz" maxlength="6" inputmode="numeric">',
+      '<input type="password" name="parola" placeholder="Parola (en az 8 karakter)">',
+      '<input type="password" name="txtPassword" title="Mobil Şifre">',
+      // Etiketteki yardım yazısı iki adımlı doğrulamadan söz etse de parola kutusudur
+      '<label for="y">Password <small>Two-factor users: use an app password</small></label><input type="password" id="y" name="password">',
+      '<label for="z">Şifre <small>İki adımlı doğrulama açıksa uygulama şifresini yaz</small></label><input type="password" id="z">',
+      // Yeni parola ve tekrarı
+      '<input type="password" name="newPassword" autocomplete="new-password" placeholder="Yeni şifre">',
+      '<input type="password" placeholder="Şifre Tekrar">',
+      '<input type="password" name="confirmPassword" placeholder="Confirm password">',
+      // Odaklanınca parola kutusuna dönen metin kutusu
+      '<input type="text" name="password" placeholder="Şifre">',
+    ];
+    for (const html of passwords) expect(isPasswordField(input(html)), html).toBe(true);
   });
 });
 
@@ -336,6 +395,20 @@ describe('findLogin', () => {
     expect(fields?.username).toBe(byId('u'));
     expect(fields?.password).toBe(byId('p'));
     expect(fields?.hiddenPasswords).toEqual([]);
+  });
+
+  it('SMS adımında eklentinin alanı yok: SMS şifresi kutusu ne giriş ne doğrulama kodu alanıdır', () => {
+    document.body.innerHTML = `<form action="/giris/sms">${SMS_PASSWORD}<button>Onayla</button></form>`;
+    const sms = byId('SMSPassword');
+    expect(find()).toBeNull();
+    expect(findLoginFor(sms, { isVisible: testVisible })).toBeNull();
+    expect(mayBeFillable(sms)).toBe(false);
+    expect(findOneTimeCode(document, { isVisible: testVisible })).toBeNull();
+    expect(findOneTimeCodeFor(sms, { isVisible: testVisible })).toBeNull();
+    // Parolayla aynı formda istenen SMS şifresi: asıl parola seçilir
+    document.body.innerHTML =
+      '<form><input id="u" name="musteriNo"><input id="p" type="password" name="sifre"><input id="s" type="password" name="smsSifre" placeholder="SMS Şifresi"></form>';
+    expect(find()).toMatchObject({ username: byId('u'), password: byId('p') });
   });
 
   it('dolu salt okunur parola kutusu parolanın gösterimidir, giriş alanı sayılmaz', () => {

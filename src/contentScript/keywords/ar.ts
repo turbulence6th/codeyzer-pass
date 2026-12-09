@@ -7,6 +7,7 @@ import type { FieldKeywords } from './types';
  */
 export const ar: FieldKeywords = {
   password: [],
+  notPassword: [],
   username: [],
   search: [],
   recipient: [],

@@ -7,6 +7,12 @@ import type { FieldKeywords } from './types';
 export const en: FieldKeywords = {
   // "pass" ve "pw" tam sözcük: passenger, passport, bypass parola değildir
   password: ['password*', 'passwd*', 'passcode*', 'pass', 'pwd', 'pw'],
+  // Parola kutusu olsa da hesabın parolası değil: SMS ve tek kullanımlık şifre (SmsPassword, txtOTP), kart güvenlik kodu
+  // (cvv2). Tek başına "verification" ve "pin" girmez: "Password verification" parolanın tekrarı, PIN bankanın giriş parolası
+  notPassword: [
+    'sms*', 'otp*', 'totp*', 'mfa*', 'tfa', '2fa*', 'twofactor*', 'onetime*', 'one time', 'authenticator*', 'verification code*',
+    'security code*', 'authentication code*', 'two factor code*', 'cvv*', 'cvc*',
+  ],
   username: ['user*', 'login*', 'email*', 'mail', 'account*', 'identifier', 'uid', 'phone', 'customer*', 'member*'],
   // q ve s: sitelerin arama kutusunun adı (Google, WordPress)
   search: ['search*', 'query', 'q', 's', 'find', 'keyword*', 'filter*'],

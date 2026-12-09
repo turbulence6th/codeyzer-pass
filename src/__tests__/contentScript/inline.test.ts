@@ -5,6 +5,7 @@ import { fillLogin, fillOneTimeCode } from '../../contentScript/fill';
 import { createInline, iconSize, type InlineOptions } from '../../contentScript/inline';
 import { createOverlay } from '../../contentScript/overlay';
 import { overlayHosts } from './overlayHosts';
+import { SMS_PASSWORD } from './smsField';
 import { testVisible } from './testVisible';
 
 const LOGIN = `
@@ -274,6 +275,20 @@ describe('alan içi simge ve liste (sayfa tarafı)', () => {
     await flush();
     expect(late.state()).toMatchObject({ field: byId('u'), listOpen: true });
     late.stop();
+  });
+
+  it('SMS şifresi kutusunda simge çıkmaz: sitede hesap ya da kodu olan hesap olsa da liste açılmaz, masaüstüne sorulmaz', async () => {
+    for (const codes of [0, 1]) {
+      inline.close();
+      askSummary.mockClear();
+      document.body.innerHTML = `<form>${SMS_PASSWORD}<button>Onayla</button></form>`;
+      summary = { state: 'acik', count: 2, codes };
+      click('SMSPassword');
+      await flush();
+      expect(inline.state().field, `kodlu hesap: ${codes}`).toBeUndefined();
+      expect(document.querySelector('iframe')).toBeNull();
+      expect(askSummary).not.toHaveBeenCalled();
+    }
   });
 
   it('doğrulama kodu alanında liste kod kipinde açılır; sadece kodu olan hesap varsa kendiliğinden', async () => {

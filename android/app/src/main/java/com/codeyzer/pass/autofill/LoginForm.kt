@@ -32,7 +32,7 @@ data class SaveForm(val kind: LoginKind, val username: Int?, val password: Int, 
  * ve sayfanın ipuçları (autofillHints, autocomplete), sonra alan türü, en son ad ve yer tutucu. Adlar sözcüklere bölünür ve
  * eklentinin listeleriyle karşılaştırılır (inceleme bulgusu O8): sözcüğün parçasına bakılınca passenger, passport, compass
  * parola, "SMS şifresi" kod kutusu parola, "Kullanıcı kodu" kullanıcı adı değil, "hesap no" (IBAN) kullanıcı adı
- * sayılıyordu. Yeni parola alanı doldurulmaz. Birden çok parola kutusu olan ekran kayıt ya da parola değiştirme
+ * sayılıyordu. Parola türündeki SMS, tek kullanımlık şifre ve kart güvenlik kodu kutuları da parola sayılmaz (NOT_PASSWORD). Yeni parola alanı doldurulmaz. Birden çok parola kutusu olan ekran kayıt ya da parola değiştirme
  * formudur: yalnız mevcut parola kutusu belliyse (ipucu, "mevcut", "eski" gibi sözcükler ya da her kutusu ipuçlu formda
  * yeni olmayan tek kutu) o doldurulur, değilse parola doldurulmaz (kayıt formunda e-posta yine doldurulabilir,
  * eklentideki gibi). Arama, bülten, alıcı ve tek kullanımlık kod kutuları kullanıcı adı sayılmaz. Açık ipucu olan kullanıcı adı alanı sırasından bağımsız seçilir: bazı web görünümleri (LinkedIn
@@ -78,6 +78,18 @@ object LoginFormParser {
         "guvenlikkod", "tekkullanimlik",
     )
     private val CODE_WORDS = listOf("code", "kod", "kodu", "token", "pin")
+    /**
+     * Parola türünde olsa da parola olmayan kutular (eklentinin `notPassword`'ü: src/contentScript/keywords/en.ts ve tr.ts; 9 Aralık
+     * 2026, CHROME_EKLENTISI.md 6.2): SMS şifresi, tek kullanımlık şifre, doğrulama kodu, kart güvenlik kodu. Sayfanın ya da
+     * sistemin parola ipucu olsa da ne parola ne kullanıcı adıdır: doldurulmaz, kaydedilmez (bir bankanın SMS adımındaki
+     * `type=password autocomplete=new-password` kutusu üyelik sanılıp kaydetme önerisi çıkarıyordu). Boşluklu giriş yan yana
+     * sözcüklerdir ("one time": one, time; birleşik metinde aranmaz, "phone time" tutmaz), "*" önek.
+     */
+    private val NOT_PASSWORD = listOf(
+        "sms*", "otp*", "totp*", "mfa*", "tfa", "2fa*", "twofactor*", "onetime*", "one time", "authenticator*", "verification code*",
+        "security code*", "authentication code*", "two factor code*", "cvv*", "cvc*",
+        "tek kullanimlik", "dogrulama kod*", "guvenlik kod*", "onay kod*",
+    ).map { it.split(' ') }
     private val NOT_OTP_WORDS = listOf(
         "promo*", "coupon*", "kupon*", "discount*", "indirim*", "voucher*", "gift*", "hediye*", "referral*", "referans*", "invite*",
         "davet*", "zip*", "postal*", "postcode", "posta", "country", "ulke*", "area", "captcha*", "search*", "ara", "arama",
@@ -133,7 +145,7 @@ object LoginFormParser {
     }
 
     fun isPassword(field: FormField): Boolean {
-        if (hasOneTimeHint(field)) return false
+        if (hasOneTimeHint(field) || isNotPassword(field)) return false
         if (hasPasswordHint(field) || type(field) == "password") return true
         val variation = field.inputType and VARIATION_MASK
         when (field.inputType and CLASS_MASK) {
@@ -171,7 +183,7 @@ object LoginFormParser {
 
     /** Kullanıcı adı olabilecek kutu: parola, tek kullanımlık kod, arama, bülten ya da e-posta alıcısı kutusu değil. */
     private fun isUsernameCandidate(field: FormField): Boolean {
-        if (isPassword(field) || hasOneTimeHint(field)) return false
+        if (isPassword(field) || hasOneTimeHint(field) || isNotPassword(field)) return false
         if (type(field).let { it == "search" || it == "hidden" || it == "checkbox" || it == "radio" || it == "submit" }) return false
         val tokens = fieldWords(field)
         return !isOneTimeCode(field, tokens) && !matches(SEARCH_WORDS, tokens) && !matches(NEWSLETTER_WORDS, tokens) &&
@@ -189,6 +201,14 @@ object LoginFormParser {
 
     private fun hasOneTimeHint(field: FormField): Boolean =
         field.hints.any { it.contains("otp") || it == "one-time-code" } || "one-time-code" in autocomplete(field)
+
+    /** Kod kutusu sözcükleri (NOT_PASSWORD): girişin sözcükleri alanın sözcüklerinde sırayla ve yan yana. */
+    private fun isNotPassword(field: FormField): Boolean {
+        val tokens = fieldWords(field)
+        return NOT_PASSWORD.any { parts ->
+            (0..tokens.size - parts.size).any { start -> parts.indices.all { wordMatches(parts[it], tokens[start + it]) } }
+        }
+    }
 
     /**
      * Doğrulama kodu kutusu mu (fields.ts › oneTimeCodeScore): doğrulama kodu sözcükleri ya da rakam bekleyen "kod" kutusu
@@ -226,6 +246,8 @@ object LoginFormParser {
         return plain.split(SEPARATORS).filter { it.isNotEmpty() }
     }
 
-    private fun matches(list: List<String>, tokens: List<String>): Boolean =
-        tokens.any { token -> list.any { entry -> if (entry.endsWith('*')) token.startsWith(entry.dropLast(1)) else token == entry } }
+    private fun wordMatches(entry: String, token: String): Boolean =
+        if (entry.endsWith('*')) token.startsWith(entry.dropLast(1)) else token == entry
+
+    private fun matches(list: List<String>, tokens: List<String>): Boolean = tokens.any { token -> list.any { wordMatches(it, token) } }
 }

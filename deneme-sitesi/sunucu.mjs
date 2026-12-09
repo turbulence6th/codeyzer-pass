@@ -39,6 +39,7 @@ const SCENARIOS = [
   ['/klasik', 'Klasik giriş formu', 'Alan içi liste, doldurma, kaydetme ve güncelleme önerisi'],
   ['/hatali', 'Hatalı giriş', 'Giriş başarısızsa kaydetme önerisi çıkmamalı'],
   ['/cok-adimli', 'Çok adımlı giriş', 'Önce e-posta, sonra parola; öneride ilk adımdaki e-posta görünmeli'],
+  ['/sms', 'SMS şifresi (banka gibi)', 'İkinci adımdaki SMS şifresi kutusunda simge, liste ve kaydetme önerisi çıkmamalı'],
   ['/tek-sayfa', 'Tek sayfalık uygulama', 'Sayfa yenilenmeden giriş; öneri aynı sayfada çıkmalı'],
   ['/kayit', 'Üye ol formu', 'Yeni parola kutularına doldurma yazmaz; gönderince kaydetme önerisi'],
   ['/sifre-degistir', 'Parola değiştirme', 'Sadece mevcut parola dolar; gönderince güncelleme önerisi'],
@@ -124,6 +125,30 @@ const pages = {
         <input type="hidden" name="identifier" value="${esc(form?.identifier)}">
         ${field('Şifre', 'type="password" name="password" autocomplete="current-password"')}
         <button class="dugme">Giriş yap</button></form>`,
+    }),
+
+  '/sms': () =>
+    layout('SMS şifresi: 1. adım', {
+      hint: `<ol><li>Müşteri numarasını ve şifreyi yaz, Giriş yap.</li>
+        <li>Kayıtlı hesapla: bu adımda listeden seçince iki kutu dolar.</li></ol>`,
+      body: `<form class="kart" method="post" action="/sms/kod">
+        ${field('Müşteri numarası', 'type="text" name="musteriNo" autocomplete="username"')}
+        ${field('Şifre', 'type="password" name="sifre" autocomplete="current-password"')}
+        <button class="dugme">Giriş yap</button></form>`,
+    }),
+
+  // SMS kutusu bir bankanın SMS adımındaki gibi (9 Aralık 2026): parola kutusu, tarayıcı doldurmasın diye new-password
+  '/sms/kod': (form) =>
+    layout('SMS şifresi: 2. adım', {
+      hint: `<ol><li>SMS şifresi kutusuna tıkla: Codeyzer simgesi <b>çıkmamalı</b>, liste <b>açılmamalı</b>, şifre kendiliğinden
+          <b>yazılmamalı</b>.</li>
+        <li>Sağ üstte 1. adımdaki şifre için kaydetme önerisi çıkabilir; SMS kodu için çıkmamalı.</li>
+        <li>Herhangi 6 rakam yazıp Onayla: sonraki sayfada SMS kodu parola diye <b>önerilmemeli</b>.</li></ol>`,
+      body: `<form class="kart" method="post" action="/hosgeldin">
+        <p><b>${esc(form?.musteriNo || 'Müşteri numarası yok')}</b> için cep telefonuna gönderilen şifreyi gir</p>
+        <input type="hidden" name="musteriNo" value="${esc(form?.musteriNo)}">
+        ${field('SMS şifresi', 'autocomplete="new-password" id="SMSPassword" name="SmsPassword" placeholder="Sms Şifresi" title="Sms Şifresi" type="password" aria-haspopup="true" role="textbox"')}
+        <button class="dugme">Onayla</button></form>`,
     }),
 
   '/tek-sayfa': () =>

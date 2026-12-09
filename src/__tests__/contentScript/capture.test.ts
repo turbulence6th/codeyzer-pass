@@ -3,6 +3,7 @@ import type { CapturedLogin } from '../../background/capture';
 import { createCapture } from '../../contentScript/capture';
 import { findLogin } from '../../contentScript/fields';
 import { fillInProgress, fillLogin } from '../../contentScript/fill';
+import { SMS_PASSWORD } from './smsField';
 import { testVisible } from './testVisible';
 
 // happy-dom'da bütün olaylar güvenilmez (isTrusted false): testte kullanıcı olayları güvenilir, sayfa betiğinin
@@ -94,6 +95,24 @@ describe('kaydetme için yakalama (sayfa tarafı)', () => {
     submit();
     expect(sent[1]).toMatchObject({ username: 'baska', password: 'yeniden' });
     expect(sent[1]).not.toHaveProperty('trusted');
+  });
+
+  it('SMS şifresi ve parola kutusundaki doğrulama kodu parola diye yakalanmaz; SMS şifresi parolayla aynı formdaysa giriş parola değiştirme sanılmaz', () => {
+    document.body.innerHTML = `<form>${SMS_PASSWORD}<button>Onayla</button></form>`;
+    type('SmsPassword', '123456');
+    submit();
+    document.body.innerHTML = '<form><input type="password" name="kod" autocomplete="one-time-code"><button>Doğrula</button></form>';
+    type('kod', '654321');
+    submit();
+    expect(sent).toEqual([]);
+
+    document.body.innerHTML =
+      '<form><input name="musteriNo"><input type="password" name="sifre"><input type="password" name="smsSifre" placeholder="SMS Şifresi"><button>Giriş</button></form>';
+    type('musteriNo', '12345678');
+    type('sifre', 'gizli');
+    type('smsSifre', '987654');
+    submit();
+    expect(sent).toEqual([{ kind: 'giris', username: '12345678', password: 'gizli', pageId: 'sayfa-1', siteName: 'GitHub', trusted: true }]);
   });
 
   it('eklentinin doldurduğu ya da sayfanın betikle yazdığı parola yakalanmaz', () => {

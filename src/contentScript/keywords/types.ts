@@ -17,6 +17,14 @@ export interface FieldKeywords {
   continuous?: boolean;
   /** Parola: metin kutusu da olsa adı ya da etiketi bunlardan biriyse parola alanıdır (bazı siteler odaklanınca çevirir). */
   password: readonly string[];
+  /**
+   * Parola kutusunda da parola olmayan kutu: SMS ile gelen ya da tek kullanımlık şifre, iki adımlı doğrulama kodu, kart
+   * güvenlik kodu (CVV). Doldurulmaz, kaydedilmez, kullanıcı adı da sayılmaz. İfadeler art arda gelen tam sözcüktür ("Tek
+   * kullanımlık", "Doğrulama kodu"), metnin birleşik halinde aranmaz: etikete gömülü bir yardım yazısı gerçek parola
+   * kutusunu dışlamasın. Parolanın tekrarını anlatan sözcük girmez ("Şifre doğrulama", "verification"); bankanın giriş
+   * PIN'i de parola kalır.
+   */
+  notPassword: readonly string[];
   /** Kullanıcı adı: e-posta, telefon, kimlik numarası, müşteri ya da üye numarası. */
   username: readonly string[];
   /** Arama kutusu: kullanıcı adı sayılmaz (adı, etiketi ve sınıfı aranır). Doğrulama kodu da değildir: notOtp'ye de girer. */
@@ -55,6 +63,7 @@ export type KeywordCategory = Exclude<keyof FieldKeywords, 'continuous'>;
  */
 const KINDS: Readonly<Record<KeywordCategory, 'word' | 'phrase'>> = {
   password: 'word',
+  notPassword: 'word',
   username: 'word',
   search: 'word',
   recipient: 'word',
