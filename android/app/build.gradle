@@ -32,9 +32,9 @@ android {
         applicationId = "com.codeyzer.pass"
         minSdk = rootProject.ext.minSdkVersion
         targetSdk = rootProject.ext.targetSdkVersion
-        versionCode = 1
+        versionCode = 2
         // iPhone'la aynı sürüm (Xcode'daki MARKETING_VERSION)
-        versionName = "4.0.0"
+        versionName = "4.0.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     sourceSets {
