@@ -43,6 +43,7 @@ import { GoogleDrive } from './googleDrive';
 import { openSettingsPage, PermissionPaths, permissionStatus, requestPermission } from './permissions';
 import { FileStorage } from './fileStorage';
 import { openFile, saveFile } from './files';
+import { sendFeedback } from './feedback';
 import { ExtensionBridge, extensionOrigins, extensionSocketPath } from './extensionBridge';
 import { ExtensionClients } from './extensionClients';
 import { registerNativeHost, registerWindowsNativeHost, writeLauncher, writeWindowsLauncher } from './nativeHost';
@@ -887,6 +888,8 @@ function registerIpc(): void {
   handle('izin:ayarlar', (page: unknown) => openSettingsPage(page));
   handle('dosya:kaydet', (file: unknown) => saveFile(window, file));
   handle('dosya:ac', (filter: unknown) => openFile(window, filter));
+  // Geri bildirim (7.12): sayfa yalnız taslağı verir; adres, sürüm ve sistem bilgisi ana süreçte
+  handle('geri-bildirim:gonder', (draft: unknown) => sendFeedback(draft));
   handle('bulut:durum', () => cloud().cloudAccount());
   handle('bulut:gonder', (recipient: string, letters: RawCloudLetter[]) => cloud().cloudSend(recipient, letters));
   handle('bulut:getir', (self: string) => cloud().cloudFetch(self));

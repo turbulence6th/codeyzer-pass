@@ -1135,6 +1135,42 @@ export const en = {
   'Codeyzer Pass güncel.': 'Codeyzer Pass is up to date.',
   'Güncellemeler denetlenemedi. İnternet bağlantını denetleyip yeniden dene.': "Couldn't check for updates. Check your internet connection and try again.",
 
+  // --- Uygulama: geri bildirim (src/app/feedback.ts, src/ui/feedbackImage.ts, src/ui/screens/FeedbackDialog.tsx; Ayarlar › Destek) ---
+  Destek: 'Support',
+  'Geri bildirim gönder': 'Send feedback',
+  'Bir sorunu ya da önerini yaz; istersen ekran görüntüsü ekle.': 'Tell us about a problem or an idea; add a screenshot if you like.',
+  'Destek sayfası': 'Support page',
+  'Geri bildirim': 'Feedback',
+  'Bir sorun mu var ya da bir önerin mi? Bize yaz.': 'Found a problem or have an idea? Let us know.',
+  'Ne oldu ya da ne önerirsin?': 'What happened, or what would you suggest?',
+  'Cevap için e-posta adresin (isteğe bağlı)': 'Your email for a reply (optional)',
+  'Ekran görüntüsü (isteğe bağlı)': 'Screenshot (optional)',
+  'Eklenen ekran görüntüsü': 'Attached screenshot',
+  'Görüntüyü kaldır': 'Remove screenshot',
+  'Göndermeden önce görüntüde parola ya da başkalarının görmesini istemediğin bir bilgi olmadığına bak.':
+    "Before sending, check that the image doesn't show a password or anything you wouldn't want others to see.",
+  'Görüntü hazırlanıyor…': 'Preparing the image…',
+  'Ekran görüntüsü ekle': 'Add a screenshot',
+  'Görüntüyü buraya yapıştırabilir ya da sürükleyebilirsin.': 'You can also paste or drag an image here.',
+  "Gönderilenler: yazdığın metin, eklediysen e-posta adresin ve ekran görüntün; uygulamanın sürümü, dili ve işletim sisteminin sürümü. Kasandan hiçbir şey gönderilmez. Geri bildirim Codeyzer'ın sunucusunda (feedback.codeyzer.com) saklanır.":
+    "What's sent: your message, your email and screenshot if you added them, and the app's version, language and operating system version. Nothing from your vault is sent. Feedback is stored on Codeyzer's server (feedback.codeyzer.com).",
+  Gönder: 'Send',
+  'Gönderiliyor…': 'Sending…',
+  'Geri bildirimin gönderildi. Teşekkürler!': 'Your feedback was sent. Thank you!',
+  'Ne olduğunu ya da önerini yaz.': 'Write what happened or your suggestion.',
+  'Metin en çok {count} karakter olabilir.': 'The message can be at most {count} characters.',
+  'E-posta adresi geçerli görünmüyor.': "The email address doesn't look valid.",
+  'Bu dosya bir resim değil.': "This file isn't an image.",
+  'Görüntü açılamadı. PNG ya da JPEG bir görüntü dene.': "Couldn't open the image. Try a PNG or JPEG image.",
+  'Görüntü çok büyük; daha küçük bir görüntü ekle.': 'The image is too large; add a smaller one.',
+  'Kısa sürede çok fazla geri bildirim gönderildi. Biraz sonra yeniden dene.': 'Too much feedback was sent in a short time. Try again a little later.',
+  'Ekran görüntüsü çok büyük. Daha küçük bir görüntü ekle ya da görüntüyü kaldır.': 'The screenshot is too large. Add a smaller image or remove it.',
+  "Geri bildirim gönderilemedi. Sorun sürerse support@codeyzer.com'a yazabilirsin.":
+    "Couldn't send your feedback. If this keeps happening, you can write to support@codeyzer.com.",
+  "Geri bildirim şu an gönderilemedi. Biraz sonra yeniden dene; olmazsa support@codeyzer.com'a yazabilirsin.":
+    "Couldn't send your feedback right now. Try again a little later, or write to support@codeyzer.com.",
+  'Geri bildirim gönderilemedi. İnternet bağlantını denetleyip yeniden dene.': "Couldn't send your feedback. Check your internet connection and try again.",
+
   // --- Ortak düğmeler ---
   Vazgeç: 'Cancel',
   Kaydet: 'Save',

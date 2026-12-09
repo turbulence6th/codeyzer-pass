@@ -336,7 +336,7 @@ export const tr: SiteContent = {
         id: 'privacy',
         icon: 'goz',
         title: 'Gizlilik',
-        lead: 'Uygulama hesap istemez; analitik, reklam ya da çökme raporu kodu taşımaz. Bize hiç bağlanmaz.',
+        lead: 'Uygulama hesap istemez; analitik, reklam ya da çökme raporu kodu taşımaz. Sen geri bildirim göndermedikçe bize bağlanmaz.',
         items: [
           {
             icon: 'sunucu',
@@ -1029,7 +1029,7 @@ export const tr: SiteContent = {
           rows: [
             [
               '**Biz**',
-              'Kasandan ve uygulamayı nasıl kullandığından hiçbir şey. Uygulama bize bağlanmaz: hesap açtırmaz, analitik ya da çökme raporu göndermez.',
+              'Kasandan ve uygulamayı nasıl kullandığından hiçbir şey. Uygulama hesap açtırmaz, analitik ya da çökme raporu göndermez; bize yalnızca bilgisayardaki uygulamadan kendi isteğinle gönderdiğin geri bildirim ulaşır.',
             ],
             [
               '**Apple**, iCloud ile eşitleme açıksa',
@@ -1065,7 +1065,7 @@ export const tr: SiteContent = {
         {
           status: 'yes',
           threat: 'Bir sunucunun ele geçirilmesi ya da sızdırılması',
-          detail: 'Ele geçirilecek bir sunucumuz, kasaların toplandığı merkezi bir yer yok. Kasan yalnızca kendi cihazlarında durur.',
+          detail: 'Kasaların toplandığı bir sunucumuz, ele geçirilecek merkezi bir yer yok: kasan yalnızca kendi cihazlarında durur. Geri bildirim sunucumuzda yalnızca kendi isteğinle gönderdiklerin (metin, e-posta adresi, ekran görüntüsü) durur.',
         },
         {
           status: 'yes',
@@ -1222,11 +1222,11 @@ export const tr: SiteContent = {
     meta: {
       title: 'Gizlilik Politikası · Codeyzer Pass',
       description:
-        'Codeyzer Pass senden veri toplamaz: hesap, analitik ve reklam yok, sunucumuz yok. Kasan cihazlarında şifreli durur. Uygulamanın bütün bağlantıları ve izinleri.',
+        'Codeyzer Pass senden veri toplamaz: hesap, analitik ve reklam yok, kasan bize hiç ulaşmaz. Bize yalnızca gönderdiğin geri bildirim gelir. Bütün bağlantılar ve izinler.',
     },
     h1: 'Gizlilik Politikası',
     updatedLabel: 'Son güncelleme',
-    lead: 'Bu politika, **{developerName}** tarafından geliştirilen **Codeyzer Pass**’in iPhone, iPad, Android, Mac, Windows ve Linux uygulamalarını, Chrome eklentisini ve bu siteyi kapsar. Codeyzer Pass **senden veri toplamaz:** hesap açtırmaz; analitik, reklam ya da çökme raporu kodu taşımaz; **bizim bir sunucumuz yoktur.** Kasandaki kayıtlar yalnızca senin cihazlarında, şifreli durur ve cihazların arasında uçtan uca şifreli eşitlenir. Bu sitenin kendi ziyaret ölçümü ise yalnızca onay verirsen çalışır ve uygulamayı kapsamaz (aşağıda: “Web sitesi”).',
+    lead: 'Bu politika, **{developerName}** tarafından geliştirilen **Codeyzer Pass**’in iPhone, iPad, Android, Mac, Windows ve Linux uygulamalarını, Chrome eklentisini ve bu siteyi kapsar. Codeyzer Pass **senden veri toplamaz:** hesap açtırmaz; analitik, reklam ya da çökme raporu kodu taşımaz; **kasan için bizim bir sunucumuz yoktur.** Kasandaki kayıtlar yalnızca senin cihazlarında, şifreli durur ve cihazların arasında uçtan uca şifreli eşitlenir. Bize yalnızca Mac, Windows ya da Linux uygulamasından kendi isteğinle gönderdiğin geri bildirim ulaşır (aşağıda: “Geri bildirim”). Bu sitenin kendi ziyaret ölçümü ise yalnızca onay verirsen çalışır ve uygulamayı kapsamaz (aşağıda: “Web sitesi”).',
     sections: [
       {
         id: 'collected',
@@ -1236,9 +1236,13 @@ export const tr: SiteContent = {
             kind: 'table',
             head: ['Veri', 'Durum'],
             rows: [
-              ['Ad, e-posta, telefon numarası', 'Toplanmaz. Uygulama hesap açtırmaz, kimlik bilgisi istemez.'],
+              ['Ad, e-posta, telefon numarası', 'Toplanmaz. Uygulama hesap açtırmaz, kimlik bilgisi istemez. E-posta adresin yalnızca geri bildirimde cevap için kendin yazarsan bize ulaşır.'],
               ['Kasadaki kayıtlar', 'Bize hiç ulaşmaz. Yalnızca senin cihazlarında, şifreli durur (aşağıda: “Cihazlarında tutulanlar”).'],
               ['Kullanım analitiği, reklam kimliği, çökme raporu', 'Yok. Uygulamada bunları toplayan kod bulunmaz.'],
+              [
+                'Geri bildirim (Mac, Windows ve Linux uygulaması)',
+                'Yalnızca sen gönderirsen: yazdığın metin, eklediysen e-posta adresin ve ekran görüntün; uygulamanın sürümü ve dili, işletim sisteminin sürümü (aşağıda: “Geri bildirim”).',
+              ],
               ['Konum, kişiler, fotoğraflar', 'Erişilmez.'],
               [
                 'Çerezler',
@@ -1351,6 +1355,7 @@ export const tr: SiteContent = {
               '**Google** (`accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`), yalnızca Google Drive’ı bağladıysan.',
               '**GitHub** (`api.github.com`, `github.com` ve dosyalar için `release-assets.githubusercontent.com`), güncellemeler için. Mac, Windows ve Linux uygulamasında açılışta ve 6 saatte bir sürüm listesine bakılır, yeni sürüm yalnızca sen istersen alınır. iPhone, iPad ve Android uygulamasında açılışta ve uygulamaya döndüğünde, en çok 12 saatte bir, mağazada yayındaki sürümleri yazan küçük bir dosya alınır (yalnızca `github.com` ve `release-assets.githubusercontent.com`; dosyada sürüm numaralarından başka bir şey yoktur); güncellemeyi mağaza kurar. Android’de uygulamayı Google Play ya da AppGallery dışından kurduysan bu denetim hiç yapılmaz. Ayarlar › Hakkında › “Güncellemeleri kendiliğinden denetle” kapalıyken yalnızca sen denetleyince bağlanır. Cihazda kasa kurulmadan hiçbir şey denetlenmez: bu politikayı onayladığın karşılama ekranı hiçbir istek göndermez. GitHub her istekte olduğu gibi IP adresini ve istenen dosyayı (masaüstünde platform ve sürüm) görür; istekte hesap, çerez ya da cihaza özgü bir kimlik yoktur, kasandan hiçbir şey gitmez.',
               '**Kayıtlarındaki siteler**, simgelerini göstermek için. Simge aracı bir servisten değil, doğrudan sitenin kendisinden alınır: yalnızca sitenin ana sayfası ve simge dosyası istenir; adresin yolu ve sorgusu ya da çerez gönderilmez, yalnızca herkese açık adreslere gidilir. Her site ziyaretinde olduğu gibi site IP adresini görür. Chrome eklentisi bu istekleri yapmaz, simgeyi Chrome’un kendi önbelleğinden alır. Ayarlar › Genel › “Site simgelerini göster” kapalıyken bu istekler o cihazdan hiç gitmez; ayar her cihazda ayrıdır.',
+              '**Codeyzer’ın geri bildirim sunucusu** (`feedback.codeyzer.com`), yalnızca Mac, Windows ya da Linux uygulamasından bir geri bildirim gönderdiğinde (aşağıda: “Geri bildirim”). Başka hiçbir zaman bu adrese bağlanılmaz.',
             ],
           },
           {
@@ -1448,7 +1453,7 @@ export const tr: SiteContent = {
               'Ayarlar › Bu cihaz › “Bu cihazdaki kasayı sil” kasanı o cihazdan siler; diğer cihazlarındakine dokunmaz.',
               'Bir cihazı Cihazlar listesinden çıkardığında onun iCloud’daki ve Google Drive’daki kutusu da silinir.',
               'iCloud’daki ve Google Drive’daki mesajlar alıcı cihaz aldığında silinir. Kalanları iCloud ayarlarındaki depolama yönetiminden ve Google Drive’ın ayarlarındaki “Uygulamaları yönet” bölümünden (“Gizli uygulama verilerini sil”) silebilirsin.',
-              'Bizde senin hakkında saklanan bir kayıt yoktur; silinecek ya da sana verilecek bir verin bizde bulunmaz.',
+              'Bize gönderdiğin geri bildirimler ve e-postalar dışında bizde senin hakkında saklanan bir kayıt yoktur. Onların silinmesini ya da bir kopyasını istersen [{supportEmail}]({supportMailto}) adresine yaz.',
             ],
           },
         ],
@@ -1511,7 +1516,38 @@ export const tr: SiteContent = {
       {
         id: 'children',
         heading: 'Çocuklar',
-        blocks: [{ kind: 'p', text: 'Codeyzer Pass, çocuklar dahil hiç kimseden kişisel veri toplamaz.' }],
+        blocks: [{ kind: 'p', text: 'Codeyzer Pass, çocuklar dahil hiç kimseden kendiliğinden kişisel veri toplamaz; bize yalnızca kendi isteğiyle gönderilen geri bildirim ulaşır.' }],
+      },
+      {
+        id: 'feedback',
+        heading: 'Geri bildirim',
+        blocks: [
+          {
+            kind: 'p',
+            text: 'Mac, Windows ve Linux uygulamasında Ayarlar › Destek › “Geri bildirim gönder” ile bize uygulamanın içinden yazabilirsin. Veri **yalnızca Gönder’e bastığında** gönderilir:',
+          },
+          {
+            kind: 'ul',
+            items: [
+              'Yazdığın metin.',
+              'E-posta adresin: isteğe bağlı, yalnızca cevap istersen.',
+              'Ekran görüntüsü: isteğe bağlı, yalnızca kendin eklersen. Uygulama ekranının görüntüsünü kendisi almaz; eklediğin görüntüyü göndermeden önce görür, istersen kaldırırsın. Görüntü küçültülüp yeniden kodlanır; içindeki konum ve cihaz bilgisi gibi ek veriler atılır.',
+              'Uygulamanın sürümü ve dili, işletim sisteminin hangisi olduğu ve sürümü.',
+            ],
+          },
+          {
+            kind: 'p',
+            text: 'Kasandan, cihazlarının listesinden ya da ayarlarından **hiçbir şey gönderilmez.** Ekran görüntüsü eklersen göndermeden önce içinde parolan ya da başkalarının görmesini istemediğin bir bilgi olmadığına bak.',
+          },
+          {
+            kind: 'p',
+            text: '**Nereye:** Geri bildirimin şifreli bağlantıyla (HTTPS), Cloudflare üzerinden geliştiricinin kendi sunucusuna gider: `feedback.codeyzer.com` (Codeyzer Screen’in geri bildirimleri de buraya gelir). IP adresin kaydedilmez; yalnızca kötüye kullanımı sınırlamak için sunucunun belleğinde kullanılır. Cloudflare bağlantı bilgilerini işler; buna [Cloudflare’in gizlilik politikası]({cloudflarePrivacy}) uygulanır. Geri bildirimler kimseyle paylaşılmaz, satılmaz ve reklam için kullanılmaz. Gönderilemezse uygulama onu hiçbir yere kaydetmez: yazdıkların pencerede kalır, yeniden deneyebilirsin.',
+          },
+          {
+            kind: 'p',
+            text: '**Saklama:** Geri bildirimini yanıtlamak ve uygulamayı geliştirmek için gerektiği sürece saklarız; silinmesini istersen [{supportEmail}]({supportMailto}) adresine yaz, sileriz.',
+          },
+        ],
       },
       {
         id: 'support-mail',

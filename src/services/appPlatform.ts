@@ -36,6 +36,8 @@ import { getFileService } from './files/fileServiceFactory';
 import { getPermissionService } from './permissions/permissionServiceFactory';
 import type { ScreenCaptureService } from './screenCapture/ScreenCaptureService';
 import { getScreenCaptureService } from './screenCapture/screenCaptureServiceFactory';
+import type { FeedbackService } from './feedback/FeedbackService';
+import { getFeedbackService } from './feedback/feedbackServiceFactory';
 import type { KemBackendSource } from '../core/crypto/kem';
 import { getPlatformKemBackends } from './kem/kemBackendFactory';
 import type { DsaBackendSource } from '../core/crypto/dsa';
@@ -83,6 +85,8 @@ export interface AppPlatform {
   files: FileService;
   /** Uygulamanın ekranının ekran görüntüsüne ve kaydına kapatılması (Android; Ayarlar › Güvenlik). */
   screenCapture: ScreenCaptureService;
+  /** Kullanıcının geri bildirimi (Ayarlar › Destek; şimdilik masaüstünde, MASAUSTU_UYGULAMASI.md 7.12). */
+  feedback: FeedbackService;
   /**
    * Platformun kendi KEM'leri, algoritma başına: tarayıcı motoru WebCrypto'da desteklemezken (iPhone'da CryptoKit, iOS 26 ve
    * sonrası); yoksa yok. Çekirdek her algoritmada önce WebCrypto'yu dener (kem.ts › chooseKemBackend).
@@ -118,6 +122,7 @@ export function createAppPlatform(): AppPlatform {
     permissions: getPermissionService(),
     files: getFileService(),
     screenCapture: getScreenCaptureService(),
+    feedback: getFeedbackService(),
     kem: getPlatformKemBackends(),
     dsa: getPlatformDsaBackends(),
   };

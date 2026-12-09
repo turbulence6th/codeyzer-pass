@@ -98,7 +98,7 @@ Kullanım notu: söz bizim tarafımızla ilgilidir. "Kimse çalamaz" diye geniş
 
 | Kanıt | Türkçe | English | Dayanak |
 |---|---|---|---|
-| Sunucu yok | Bizim sunucumuz yok; uygulama bize hiç bağlanmaz. Bağlandığı her adres gizlilik politikasında yazılı. | We have no server; the app never connects to us. Every address it connects to is listed in our privacy policy. | 1.1; gizlilik › `#connections` |
+| Sunucu yok | Kasan için bizim sunucumuz yok; uygulama, sen geri bildirim göndermedikçe bize bağlanmaz. Bağlandığı her adres gizlilik politikasında yazılı. | We have no server for your vault; the app connects to us only when you send feedback. Every address it connects to is listed in our privacy policy. | 1.1; gizlilik › `#connections`, `#feedback` (MASAUSTU_UYGULAMASI.md 7.12) |
 | Ana parola yok | Kasayı Face ID, Touch ID, parmak izi, Windows Hello ya da cihazının parolası açar; anahtarlar işletim sisteminin güvenli deposunda durur. | Face ID, Touch ID, your fingerprint, Windows Hello or your device password opens the vault; the keys stay in the operating system’s secure storage. | 1.2, 3.2 |
 | Cihazda şifreleme | Her cihaz kasasını kendi anahtarıyla şifreler (AES-256-GCM); diske açık metin yazılmaz. | Each device encrypts its vault with its own key (AES-256-GCM); plain text never touches the disk. | 1.3, 1.4 |
 | Mühürlü eşitleme | Her değişiklik yalnızca alıcı cihazın açabileceği şekilde mühürlenir, gönderen doğrulanır. Bulut yalnızca posta kutusudur. | Every change is sealed so only the receiving device can open it, and the sender is verified. The cloud is only a mailbox. | 1.3, mimari 4.3, 13.6 |

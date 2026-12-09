@@ -8,3 +8,8 @@ import type { Locale } from '../i18n';
 export function privacyPolicyUrl(locale: Locale): string {
   return locale === 'tr' ? 'https://pass.codeyzer.com/tr/gizlilik/' : 'https://pass.codeyzer.com/en/privacy/';
 }
+
+/** Tanıtım sitesinin destek sayfası, arayüzün dilinde (adres tablosunda tr `destek`, en `support`): Ayarlar › Destek. */
+export function supportPageUrl(locale: Locale): string {
+  return locale === 'tr' ? 'https://pass.codeyzer.com/tr/destek/' : 'https://pass.codeyzer.com/en/support/';
+}

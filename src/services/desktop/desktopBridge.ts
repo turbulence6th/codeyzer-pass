@@ -14,6 +14,7 @@ import type { AutofillIdentity } from '../autofill/AutofillService';
 import type { PermissionService } from '../permissions/PermissionService';
 import type { FileFilter, OpenedFile, SavedFile } from '../files/FileService';
 import type { UpdateService } from '../update/UpdateService';
+import type { FeedbackDraft } from '../../app/feedback';
 import { withPageErrors } from './bridgeErrors';
 
 export type DesktopOs = 'macos' | 'windows' | 'linux';
@@ -37,6 +38,8 @@ export type DesktopOs = 'macos' | 'windows' | 'linux';
  * - files: sistemin kaydetme ve açma pencereleriyle kullanıcının seçtiği dosya (şifreli yedek)
  * - clipboard: parola ve kodun panosu; ana süreç yazar ve siler (desktop/src/clipboard.ts, inceleme bulgusu H6)
  * - updates: GitHub Releases'tan güncelleme; denetim, indirme ve kurulum ana süreçte (desktop/src/updater.ts, 7.11)
+ * - feedback: kullanıcının geri bildirimi; ana süreç sabit adrese gönderir, sürüm ve sistem bilgisini ekler
+ *   (desktop/src/feedback.ts, 7.12)
  */
 export interface CodeyzerDesktopBridge {
   /** Ana süreçteki process.platform'dan gelir; tema ve etiketler buna göre uyarlanır. */
@@ -79,6 +82,10 @@ export interface CodeyzerDesktopBridge {
     save(file: SavedFile): Promise<boolean>;
     /** Kullanıcı pencereden vazgeçerse null. */
     open(filter: FileFilter): Promise<OpenedFile | null>;
+  };
+  /** Geri bildirim: sayfa yalnız taslağı verir (metin, cevap adresi, ekran görüntüsü); sunucunun reddi kullanıcı hatasıdır. */
+  feedback: {
+    send(draft: FeedbackDraft): Promise<void>;
   };
   cloudPost: {
     accountStatus(): Promise<CloudAccount>;

@@ -120,6 +120,9 @@ const bridge: CodeyzerDesktopBridge = {
     save: (file) => call('dosya:kaydet', file),
     open: (filter) => call('dosya:ac', filter),
   },
+  feedback: {
+    send: (draft) => call('geri-bildirim:gonder', draft),
+  },
   drive: {
     supported: Boolean(GOOGLE_DESKTOP_CLIENT.id),
     connect: () => call('drive:bagla'),

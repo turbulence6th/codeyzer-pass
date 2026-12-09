@@ -21,9 +21,10 @@ import { quantumNotice } from '../quantumNotice';
 import { resetNotice } from '../resetNotice';
 import { text } from '../theme/styles';
 import { colors } from '../theme/tokens';
-import { privacyPolicyUrl } from '../links';
+import { privacyPolicyUrl, supportPageUrl } from '../links';
 import { AuthenticatorImportDialog } from './AuthenticatorImportDialog';
 import { BackupDialog, useSaveBackupOpener } from './BackupDialog';
+import { FeedbackDialog } from './FeedbackDialog';
 import { backupRows } from '../backupOpenerNotice';
 import { RestoreDialog } from './RestoreBackup';
 import { LanguageMode, LANGUAGE_NAMES, LOCALES, MsgId } from '../../i18n';
@@ -176,6 +177,8 @@ export function SettingsScreen() {
         </Box>
       </Group>
 
+      <SupportGroup />
+
       <AboutGroup />
 
       <ConfirmDialog
@@ -204,6 +207,27 @@ export function SettingsScreen() {
       <BackupDialog open={backingUp} onClose={() => setBackingUp(false)} />
       <RestoreDialog open={restoring} onClose={() => setRestoring(false)} />
     </Screen>
+  );
+}
+
+/**
+ * Destek (şimdilik masaüstünde; MASAUSTU_UYGULAMASI.md 7.12): geri bildirim penceresi ve sitenin destek sayfası. Uygulama
+ * geri bildirim sunucusuna yalnız kullanıcı pencerede Gönder'e basınca bağlanır.
+ */
+function SupportGroup() {
+  const t = useT();
+  const locale = useLocale();
+  const { feedback } = usePlatform();
+  const [writing, setWriting] = useState(false);
+  if (!feedback.isSupported()) return null;
+  return (
+    <>
+      <Group title={t('Destek')}>
+        <ActionRow icon="mesaj" title={t('Geri bildirim gönder')} hint={t('Bir sorunu ya da önerini yaz; istersen ekran görüntüsü ekle.')} onClick={() => setWriting(true)} />
+        <LinkRow icon="bilgi" title={t('Destek sayfası')} href={supportPageUrl(locale)} />
+      </Group>
+      <FeedbackDialog open={writing} onClose={() => setWriting(false)} />
+    </>
   );
 }
 

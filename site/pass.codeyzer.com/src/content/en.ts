@@ -336,7 +336,7 @@ export const en: SiteContent = {
         id: 'privacy',
         icon: 'goz',
         title: 'Privacy',
-        lead: 'The app asks for no account and carries no analytics, advertising or crash-reporting code. It never connects to us.',
+        lead: 'The app asks for no account and carries no analytics, advertising or crash-reporting code. It connects to us only when you send feedback.',
         items: [
           {
             icon: 'sunucu',
@@ -1029,7 +1029,7 @@ export const en: SiteContent = {
           rows: [
             [
               '**We**',
-              'Nothing about your vault or how you use the app. The app never connects to us: it asks for no account and sends no analytics or crash reports.',
+              'Nothing about your vault or how you use the app. The app asks for no account and sends no analytics or crash reports; only feedback you choose to send from the desktop app reaches us.',
             ],
             [
               '**Apple**, if iCloud sync is on',
@@ -1065,7 +1065,7 @@ export const en: SiteContent = {
         {
           status: 'yes',
           threat: 'A server being hacked or leaking',
-          detail: 'There’s no server of ours to hack and no central place where vaults are collected. Your vault lives only on your own devices.',
+          detail: 'There’s no server of ours where vaults are collected, no central place to hack: your vault lives only on your own devices. Our feedback server holds only what you choose to send (text, e-mail address, screenshot).',
         },
         {
           status: 'yes',
@@ -1222,11 +1222,11 @@ export const en: SiteContent = {
     meta: {
       title: 'Privacy Policy · Codeyzer Pass',
       description:
-        'Codeyzer Pass collects no data from you: no account, analytics or ads, and no server of ours. Your vault stays encrypted on your devices. Every connection and permission.',
+        'Codeyzer Pass collects no data from you: no account, analytics or ads, and your vault never reaches us. Only feedback you send does. Every connection and permission.',
     },
     h1: 'Privacy Policy',
     updatedLabel: 'Last updated',
-    lead: 'This policy covers the iPhone, iPad, Android, Mac, Windows and Linux apps and the Chrome extension of **Codeyzer Pass**, developed by **{developerName}**, and this website. Codeyzer Pass **collects no data from you:** it asks for no account and carries no analytics, advertising or crash-reporting code, and **we have no server.** The entries in your vault stay only on your devices, encrypted, and sync between them end-to-end encrypted. This website’s own visit measurement runs only if you consent and doesn’t cover the app (see “Website” below).',
+    lead: 'This policy covers the iPhone, iPad, Android, Mac, Windows and Linux apps and the Chrome extension of **Codeyzer Pass**, developed by **{developerName}**, and this website. Codeyzer Pass **collects no data from you:** it asks for no account and carries no analytics, advertising or crash-reporting code, and **we have no server for your vault.** The entries in your vault stay only on your devices, encrypted, and sync between them end-to-end encrypted. Only feedback you choose to send from the Mac, Windows or Linux app reaches us (see “Feedback” below). This website’s own visit measurement runs only if you consent and doesn’t cover the app (see “Website” below).',
     sections: [
       {
         id: 'collected',
@@ -1236,9 +1236,13 @@ export const en: SiteContent = {
             kind: 'table',
             head: ['Data', 'Status'],
             rows: [
-              ['Name, e-mail address, phone number', 'Not collected. The app asks for no account and no identity details.'],
+              ['Name, e-mail address, phone number', 'Not collected. The app asks for no account and no identity details. Your e-mail address reaches us only if you enter it in feedback to get a reply.'],
               ['Entries in your vault', 'Never reach us. They stay only on your devices, encrypted (see “What stays on your devices” below).'],
               ['Usage analytics, advertising ID, crash reports', 'None. The app contains no code that collects them.'],
+              [
+                'Feedback (Mac, Windows and Linux apps)',
+                'Only if you send it: the text you write and, if you add them, your e-mail address and a screenshot; the app’s version and language and your operating system’s version (see “Feedback” below).',
+              ],
               ['Location, contacts, photos', 'Not accessed.'],
               [
                 'Cookies',
@@ -1351,6 +1355,7 @@ export const en: SiteContent = {
               '**Google** (`accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`), only if you connected Google Drive.',
               '**GitHub** (`api.github.com`, `github.com`, and `release-assets.githubusercontent.com` for files), for updates. In the Mac, Windows and Linux apps, the list of releases is checked at startup and every 6 hours, and a new version is fetched only when you choose. In the iPhone, iPad and Android apps, a small file listing the versions live in the stores is fetched when the app opens or you come back to it, at most every 12 hours (only `github.com` and `release-assets.githubusercontent.com`; the file holds nothing but version numbers); the store installs the update. On Android, if you installed the app from somewhere other than Google Play or AppGallery, this check never runs. When Settings › About › “Check for updates automatically” is off, the app connects only when you check. Nothing is checked before a vault is set up on the device, so the welcome screen, where you accept this policy, makes no request. As with any request, GitHub sees your IP address and the requested file (on desktop, platform and version); requests carry no account, cookie or device-specific identifier, and nothing from your vault.',
               '**The websites in your entries**, to show their icons. Icons come straight from the website itself, not from an intermediary service: only the site’s home page and icon file are requested; no path, query or cookie is sent, and only public addresses are contacted. As with any visit, the website sees your IP address. The Chrome extension makes no such requests; it takes icons from Chrome’s own cache. With Settings › General › “Show site icons” turned off, that device sends none of these requests; the setting is separate on each device.',
+              '**Codeyzer’s feedback server** (`feedback.codeyzer.com`), only when you send feedback from the Mac, Windows or Linux app (see “Feedback” below). The app never connects to it otherwise.',
             ],
           },
           {
@@ -1448,7 +1453,7 @@ export const en: SiteContent = {
               'Settings › This device › “Delete the vault on this device” removes your vault from that device without touching your other devices.',
               'When you remove a device from the device list, its box in iCloud and Google Drive is deleted too.',
               'Messages in iCloud and Google Drive are deleted once the receiving device picks them up. You can delete anything left over in iCloud’s storage management and in Google Drive’s settings under “Manage apps” (“Delete hidden app data”).',
-              'We keep no record about you, so there is no data of yours with us to delete or hand over.',
+              'Apart from feedback and e-mails you send us, we keep no record about you. To have them deleted or get a copy, write to [{supportEmail}]({supportMailto}).',
             ],
           },
         ],
@@ -1511,7 +1516,38 @@ export const en: SiteContent = {
       {
         id: 'children',
         heading: 'Children',
-        blocks: [{ kind: 'p', text: 'Codeyzer Pass collects no personal data from anyone, including children.' }],
+        blocks: [{ kind: 'p', text: 'Codeyzer Pass collects no personal data on its own from anyone, including children; only feedback someone chooses to send reaches us.' }],
+      },
+      {
+        id: 'feedback',
+        heading: 'Feedback',
+        blocks: [
+          {
+            kind: 'p',
+            text: 'In the Mac, Windows and Linux apps, Settings › Support › “Send feedback” lets you write to us from inside the app. Data is sent **only when you press Send**:',
+          },
+          {
+            kind: 'ul',
+            items: [
+              'The text you write.',
+              'Your e-mail address: optional, only if you want a reply.',
+              'A screenshot: optional, only if you add one yourself. The app never captures your screen on its own; you see the image you added before sending and can remove it. The image is scaled down and re-encoded, which strips extra data such as location and device details.',
+              'The app’s version and language, and which operating system you use and its version.',
+            ],
+          },
+          {
+            kind: 'p',
+            text: '**Nothing** from your vault, your device list or your settings is sent. If you add a screenshot, check before sending that it shows no password or anything else you don’t want others to see.',
+          },
+          {
+            kind: 'p',
+            text: '**Where it goes:** your feedback travels over an encrypted connection (HTTPS), through Cloudflare, to the developer’s own server: `feedback.codeyzer.com` (Codeyzer Screen’s feedback comes here too). Your IP address isn’t recorded; it’s used only in the server’s memory to limit abuse. Cloudflare processes connection data, covered by [Cloudflare’s privacy policy]({cloudflarePrivacy}). Feedback is never shared, sold or used for advertising. If it can’t be sent, the app doesn’t save it anywhere: what you wrote stays in the window so you can try again.',
+          },
+          {
+            kind: 'p',
+            text: '**Retention:** we keep your feedback as long as needed to reply to it and improve the app; to have it deleted, write to [{supportEmail}]({supportMailto}) and we’ll delete it.',
+          },
+        ],
       },
       {
         id: 'support-mail',

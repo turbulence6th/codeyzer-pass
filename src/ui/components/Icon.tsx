@@ -38,6 +38,7 @@ const PATHS = {
   onay: 'M5 12.5l4.5 4.5L19 7.5',
   uyari: 'M12 4l9 16H3zM12 10v4M12 17v.5',
   bilgi: 'M12 3a9 9 0 1 1 0 18a9 9 0 0 1 0-18zM12 11v5M12 7.5v.5',
+  mesaj: 'M4 5h16v11h-9l-5 4v-4H4zM8 9.5h8M8 12.5h5',
   indir: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   yukle: 'M12 15V4M7 9l5-5 5 5M5 20h14',
   kullanici: 'M12 12a4 4 0 1 1 0-8a4 4 0 0 1 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0',
