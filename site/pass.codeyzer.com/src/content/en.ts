@@ -1541,7 +1541,7 @@ export const en: SiteContent = {
           },
           {
             kind: 'p',
-            text: '**Where it goes:** your feedback travels over an encrypted connection (HTTPS), through Cloudflare, to the developer’s own server: `feedback.codeyzer.com` (Codeyzer Screen’s feedback comes here too). Your IP address isn’t recorded; it’s used only in the server’s memory to limit abuse. Cloudflare processes connection data, covered by [Cloudflare’s privacy policy]({cloudflarePrivacy}). Feedback is never shared, sold or used for advertising. If it can’t be sent, the app doesn’t save it anywhere: what you wrote stays in the window so you can try again.',
+            text: '**Where it goes:** your feedback travels over an encrypted connection (HTTPS), through Cloudflare, to the developer’s own server: `feedback.codeyzer.com`. Your IP address isn’t recorded; it’s used only in the server’s memory to limit abuse. Cloudflare processes connection data, covered by [Cloudflare’s privacy policy]({cloudflarePrivacy}). Feedback is never shared, sold or used for advertising. If it can’t be sent, the app doesn’t save it anywhere: what you wrote stays in the window so you can try again.',
           },
           {
             kind: 'p',

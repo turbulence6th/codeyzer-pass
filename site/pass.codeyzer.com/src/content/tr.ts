@@ -1541,7 +1541,7 @@ export const tr: SiteContent = {
           },
           {
             kind: 'p',
-            text: '**Nereye:** Geri bildirimin şifreli bağlantıyla (HTTPS), Cloudflare üzerinden geliştiricinin kendi sunucusuna gider: `feedback.codeyzer.com` (Codeyzer Screen’in geri bildirimleri de buraya gelir). IP adresin kaydedilmez; yalnızca kötüye kullanımı sınırlamak için sunucunun belleğinde kullanılır. Cloudflare bağlantı bilgilerini işler; buna [Cloudflare’in gizlilik politikası]({cloudflarePrivacy}) uygulanır. Geri bildirimler kimseyle paylaşılmaz, satılmaz ve reklam için kullanılmaz. Gönderilemezse uygulama onu hiçbir yere kaydetmez: yazdıkların pencerede kalır, yeniden deneyebilirsin.',
+            text: '**Nereye:** Geri bildirimin şifreli bağlantıyla (HTTPS), Cloudflare üzerinden geliştiricinin kendi sunucusuna gider: `feedback.codeyzer.com`. IP adresin kaydedilmez; yalnızca kötüye kullanımı sınırlamak için sunucunun belleğinde kullanılır. Cloudflare bağlantı bilgilerini işler; buna [Cloudflare’in gizlilik politikası]({cloudflarePrivacy}) uygulanır. Geri bildirimler kimseyle paylaşılmaz, satılmaz ve reklam için kullanılmaz. Gönderilemezse uygulama onu hiçbir yere kaydetmez: yazdıkların pencerede kalır, yeniden deneyebilirsin.',
           },
           {
             kind: 'p',
