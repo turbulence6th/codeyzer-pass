@@ -552,7 +552,7 @@ export const tr: SiteContent = {
           {
             id: 'data',
             q: 'Verilerimi topluyor musunuz?',
-            a: 'Uygulama toplamaz: hesap, analitik, reklam ve çökme raporu yoktur; bağlandığı bütün adresler [gizlilik politikasında]({privacyPath}) tek tek yazılı. Bu site ise ziyaretleri yalnızca onay verirsen Google Analytics ile ölçer; bu ölçüm uygulamayı nasıl kullandığın hakkında hiçbir şey öğrenmez, ayrıntısı aynı politikanın “Web sitesi” bölümünde.',
+            a: 'Uygulama kendiliğinden bir şey toplamaz: hesap, analitik, reklam ve çökme raporu yoktur; bağlandığı bütün adresler [gizlilik politikasında]({privacyPath}) tek tek yazılı. Bize yalnızca masaüstü uygulamasından kendi isteğinle gönderdiğin geri bildirim gelir. Bu site ise ziyaretleri yalnızca onay verirsen Google Analytics ile ölçer; bu ölçüm uygulamayı nasıl kullandığın hakkında hiçbir şey öğrenmez, ayrıntısı aynı politikanın “Web sitesi” bölümünde.',
           },
         ],
       },

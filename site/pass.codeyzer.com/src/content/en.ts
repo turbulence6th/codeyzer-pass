@@ -552,7 +552,7 @@ export const en: SiteContent = {
           {
             id: 'data',
             q: 'Do you collect my data?',
-            a: 'The app doesn’t: there is no account, analytics, advertising or crash reporting, and every address it connects to is listed in the [privacy policy]({privacyPath}). This website measures visits with Google Analytics only if you consent; that measurement learns nothing about how you use the app, and the details are in the “Website” section of the same policy.',
+            a: 'The app doesn’t collect anything on its own: there is no account, analytics, advertising or crash reporting, and every address it connects to is listed in the [privacy policy]({privacyPath}). Only feedback you choose to send from the desktop app reaches us. This website measures visits with Google Analytics only if you consent; that measurement learns nothing about how you use the app, and the details are in the “Website” section of the same policy.',
           },
         ],
       },
