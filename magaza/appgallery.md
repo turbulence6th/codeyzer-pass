@@ -58,7 +58,13 @@ The image is decoded on the device; no photo or video is saved or sent anywhere,
 
 ## İnceleme notu
 
-Sürümü gönderirken inceleyiciye yazılan not, İngilizce (elle girilir; araç bu bölümü okumaz). Etiketler uygulamanın İngilizce arayüzündeki adlardır. 4.0.0'ın notu 2 174 karakterdi ve alana sığdı; 9 Aralık 2026'daki hâli gizlilik etiketinin kalemleriyle daha uzun (alanın sınırı belgelenmedi): sığmazsa önce kalemlerin açıklamaları kısalır.
+Sürümü gönderirken inceleyiciye yazılan not, İngilizce (elle girilir; araç bu bölümü okumaz). Etiketler uygulamanın İngilizce arayüzündeki adlardır. Alan en çok 300 karakter alır (kullanıcı, 9 Aralık 2026, 4.0.4'ü gönderirken; 4.0.0'ın 2 174 karakterlik notunun alana sığdığı yazıyordu). Alana kısa not girer (278 karakter, düz ASCII): başlatmak, ekran kilidi, gizlilik etiketleri ve kamera. Uzun metin aşağıdadır; inceleyici soru sorarsa ya da bilette kullanılır.
+
+```text
+No account needed: accept the privacy policy, tap "Create new vault", enter any name, tap "Create vault" (needs a screen lock). Privacy tags list data handled only on the device; nothing is sent to us or third parties (pass.codeyzer.com/en/privacy/). Camera only scans QR codes.
+```
+
+Uzun metin:
 
 ```text
 Codeyzer Pass is a password manager without a server and without accounts. No sign-in or demo account is needed: the vault is created on the device.
