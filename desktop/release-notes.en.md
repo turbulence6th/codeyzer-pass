@@ -1,10 +1,13 @@
-## Codeyzer Pass v4.0.3
+## Codeyzer Pass v4.0.5
 
 <!-- summary -->
-- Windows: the app opens on its own again after an update.
-- Cancelling the system's prompt while unlocking or setting up the vault no longer shows an error.
+- You can now send us feedback from Settings › Support: a message and, if you like, your email address for a reply and a screenshot.
+- Sync is now protected against quantum computers at the highest level (ML-KEM-1024 and ML-DSA-87).
+- Update all your devices: sync with devices on 4.0.3 or earlier waits until they're updated too.
 <!-- /summary -->
 
-- Windows: in 4.0.2 the app didn't open after an update was installed; you had to open it yourself.
-- Closing the Touch ID, Windows Hello or Linux password window leaves the screen as it was; a wrong password or fingerprint still says "Authentication failed".
-- Mac: if you choose Deny when macOS asks about the keychain, the app now says what happened and what to do.
+- Feedback never includes anything from your vault. A screenshot is sent only if you add one; the app never captures your screen itself. The privacy policy says what's sent and where it goes.
+- Quantum-resistant sync now uses NIST's highest security level (category 5). Algorithms are now announced by name, so a new one can be added in a future update.
+- A device on an older version shows as "This device is out of date" in Devices. Until it's updated, sync with it waits; nothing is lost, and the waiting changes go through once you update.
+- Before you accept the privacy policy, the app connects nowhere; checking for new versions starts once your vault is set up.
+- When fetching website icons, the request looks like an ordinary browser's; your device's language is no longer sent.

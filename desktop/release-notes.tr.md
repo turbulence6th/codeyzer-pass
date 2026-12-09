@@ -1,10 +1,13 @@
-## Codeyzer Pass v4.0.3
+## Codeyzer Pass v4.0.5
 
 <!-- summary -->
-- Windows: güncellemeden sonra uygulama yine kendiliğinden açılıyor.
-- Kilidi açarken ya da kasayı kurarken sistemin sorusundan vazgeçmek artık hata göstermiyor.
+- Ayarlar › Destek'ten bize geri bildirim gönderebilirsin: bir metin, istersen cevap için e-posta adresin ve bir ekran görüntüsü.
+- Eşitleme kuantum bilgisayarlara karşı en yüksek düzeyde korunuyor (ML-KEM-1024 ve ML-DSA-87).
+- Bütün cihazlarını güncelle: 4.0.3 ve önceki sürümlerdeki cihazlarla eşitleme, onlar da güncellenene kadar bekler.
 <!-- /summary -->
 
-- Windows: 4.0.2'de güncelleme kurulunca uygulama açılmıyordu, elle açmak gerekiyordu.
-- Touch ID'nin, Windows Hello'nun ya da Linux'un parola penceresini kapatınca ekran olduğu gibi kalıyor; yanlış parola ya da parmak izinde "Kimlik doğrulanamadı" demeye devam ediyor.
-- Mac: macOS'un anahtar zinciri sorusunda Reddet seçilirse ne olduğu ve ne yapılacağı yazıyor.
+- Geri bildirimle kasandan hiçbir şey gitmez. Ekran görüntüsü yalnızca sen eklersen gönderilir; uygulama ekranı kendisi çekmez. Neyin gönderildiği ve nereye gittiği gizlilik politikasında yazılı.
+- Kuantuma dayanıklı eşitleme NIST'in en yüksek güvenlik düzeyine (kategori 5) çıktı. Algoritmalar artık adlarıyla duyuruluyor; ileride yenisi bir güncellemeyle eklenebilir.
+- Eski sürümdeki bir cihaz Cihazlar'da "Bu cihaz güncel değil" diye görünür. O cihaz güncellenene kadar onunla eşitleme bekler; hiçbir kayıt kaybolmaz, güncelleyince bekleyen değişiklikler gider.
+- Gizlilik politikasını kabul etmeden önce uygulama hiçbir yere bağlanmıyor; yeni sürüm denetimi kasa kurulunca başlıyor.
+- Site simgeleri alınırken sitelere giden istek sıradan bir tarayıcınınki gibi; cihazının dili artık gönderilmiyor.

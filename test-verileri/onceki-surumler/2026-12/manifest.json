@@ -10,19 +10,19 @@
   ],
   "kural": "Bu klasör ilk mağaza sürümü yayımlanana kadar yeniden üretilebilir; yayımlanınca donmus: true yapılır, bir daha üretilmez ve değiştirilmez. Sonraki biçim değişikliği (anahtar, mühür, depo, mektup) yeni tarihli bir klasör ekler.",
   "uretec": "ONCEKI_SURUM_URET=2026-12 npx vitest run src/__tests__/app/oncekiSurumler.test.ts",
-  "commit": "76898a460410c2ad2ccb2b6e370155bb59737d2e",
-  "uretildi": "2026-12-07",
-  "donmus": false,
+  "commit": "f0562c98c9ba6d36814456bee4b6e950556a61de",
+  "uretildi": "2026-12-09",
+  "donmus": true,
   "cihazlar": {
     "mac": {
       "dosya": "cihazlar/mac.json",
-      "deviceId": "DPLtFfzsuBXVVIh59v36Pg",
+      "deviceId": "dYnK4pYERNNovQ6VPaVKqQ",
       "ad": "MacBook",
       "platform": "macos"
     },
     "iphone": {
       "dosya": "cihazlar/iphone.json",
-      "deviceId": "5he0EQ_qktkoRBIrQVkedA",
+      "deviceId": "V2tle57qx7mSX4e6RKYt_g",
       "ad": "iPhone",
       "platform": "ios"
     }
