@@ -2891,10 +2891,21 @@ describe('VaultApp - Google Drive posta kutusu (isteğe bağlı)', () => {
     hizmetsiz.usable = false;
     const a = uygulama(testPlatform({ network: hub.join(), drive: hizmetsiz.join(), platform: 'android' }).platform);
     await a.start();
+    await a.createVault('Tablet');
     expect(a.getState().driveSupported).toBe(false);
-    const b = uygulama(testPlatform({ network: hub.join(), drive: new MemoryDrive().join(), platform: 'android' }).platform);
+    const telefon = testPlatform({ network: hub.join(), drive: new MemoryDrive().join(), platform: 'android' });
+    const b = uygulama(telefon.platform);
     await b.start();
+    // Karşılama ekranında, gizlilik onayından önce sorulmaz: kasa kurulunca
+    expect(b.getState().driveSupported).toBe(false);
+    await b.createVault('Telefon');
     expect(b.getState().driveSupported).toBe(true);
+    b.lock();
+
+    const yeniden = uygulama(telefon.platform);
+    await yeniden.start();
+    expect(yeniden.getState().phase).toBe('locked');
+    expect(yeniden.getState().driveSupported).toBe(true);
   });
 
   it('Drive\'a bağlanan Android tablet, evden uzaktayken Mac\'te kaydedilen parolayı Drive\'dan almalı (iCloud\'dan değil)', async () => {

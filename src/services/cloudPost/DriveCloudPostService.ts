@@ -28,7 +28,8 @@ export interface DriveTransport {
   isSupported(): boolean;
   /**
    * Bu cihazda şimdi kullanılabilir mi (isSupported platformun desteğidir): Google'ın girişinin istediği sistem hizmeti
-   * yoksa false, Ayarlar'da satır hiç görünmez. Açılışta bir kez sorulur (VaultApp.start › driveSupported).
+   * yoksa false, Ayarlar'da satır hiç görünmez. Kasa varken bir kez sorulur: açılışta ya da kasa kurulunca
+   * (VaultApp.vaultServices › driveSupported); karşılama ekranında, gizlilik onayından önce sorulmaz.
    */
   isAvailable(): Promise<boolean>;
   /** Kullanıcı açınca: Google'ın hesap ve izin ekranı. Vazgeçilirse hata. */

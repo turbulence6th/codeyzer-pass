@@ -204,6 +204,68 @@ describe('İzinler - yerel ağ', () => {
   });
 });
 
+/**
+ * Karşılama ekranında, gizlilik onayından önce uygulama yüklü uygulamalara bakmaz; kilitliyken de İzinler görünmez
+ * (AppGallery'nin gizlilik etiketi, magaza/appgallery.md). Yerel ağ izni yine izlenir: eşleşme ve kilitliyken posta ona bakar.
+ */
+describe('İzinler - kasa açık değilken', () => {
+  it('Android: kurulumda ve kilitliyken yüklü tarayıcılar ve izinler sorulmamalı; kasa açılınca sorulmalı', async () => {
+    const hub = new NetworkHub();
+    const tek = testPlatform({ network: hub.join() });
+    const app = new VaultApp(tek.platform);
+    acik.push(app);
+    await app.start();
+    expect(app.getState().phase).toBe('setup');
+    const sorulan: string[] = [];
+    const izinler = new SahteIzinler(['camera', 'backgroundRefresh'], ['camera', 'app']);
+    const durum = izinler.status.bind(izinler);
+    izinler.status = async (kind) => {
+      sorulan.push(kind);
+      return durum(kind);
+    };
+    const doldurma = sahteDoldurma(false, [{ id: 'com.android.chrome', name: 'Chrome', enabled: false }]);
+    const autofill: AutofillService = {
+      ...doldurma.service,
+      browsers: async () => {
+        sorulan.push('tarayicilar');
+        return doldurma.service.browsers();
+      },
+    };
+    const { monitor, oneGel } = izle(app, { ui: 'android', network: tek.platform.network, permissions: izinler, autofill });
+
+    // Karşılama ekranı: öne gelmek de elle yenilemek de bir şey sormaz
+    oneGel();
+    await monitor.refresh();
+    expect(sorulan).toEqual([]);
+    expect(satir(monitor, 'browserAutofill')).toBeUndefined();
+
+    await app.createVault('Telefon');
+    await waitFor(() => satir(monitor, 'browserAutofill') !== undefined);
+    expect(sorulan).toEqual(expect.arrayContaining(['camera', 'backgroundRefresh', 'tarayicilar']));
+
+    app.lock();
+    sorulan.length = 0;
+    oneGel();
+    await monitor.refresh();
+    expect(sorulan).toEqual([]);
+  });
+
+  it('iPhone: kurulumda da öne gelince yerel ağ izni sorulmalı, izin yoksa tarama beklemeden yeniden denenmeli', async () => {
+    const hub = new NetworkHub();
+    const tek = testPlatform({ network: hub.join() });
+    const app = new VaultApp(tek.platform);
+    acik.push(app);
+    await app.start();
+    hub.setAccess('denied');
+    let yenilenen = 0;
+    const network: PeerNetworkService = { ...tek.platform.network, recheckLocalNetwork: async () => void yenilenen++ };
+    const { oneGel } = izle(app, { ui: 'ios', network });
+    oneGel();
+    await waitFor(() => yenilenen > 0);
+    expect(app.getState().phase).toBe('setup');
+  });
+});
+
 describe('İzinler - iCloud', () => {
   it('depolama alanı doluyken iCloud eşitlemeyi durduran sayılmalı ve satırı iCloud ayarını açmalı; ayar kapalıysa kullanılmıyor görünmeli', async () => {
     const { bulut, mac, a, b } = await eslesmis();

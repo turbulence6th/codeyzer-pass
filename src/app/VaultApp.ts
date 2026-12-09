@@ -575,41 +575,48 @@ export class VaultApp {
   // --- Açılış, kurulum ve kilit ---
 
   async start(): Promise<void> {
+    let autoUpdateCheck: boolean | undefined;
     try {
       // Dil önce: kilidin hazır olmama sebebini masaüstünün ana süreci bu dilde yazar (AGENTS.md 16.3)
       const settings = normalizeSettings(await this.readJson<AppSettings>('ayarlar'));
+      autoUpdateCheck = settings.autoUpdateCheck;
       // Ekran koruması (Android; inceleme bulgusu H21): uygulama korumalı açılır, ayar izin veriyorsa kasa kilitliyken de
       // kalkar. Bildirilemezse korumalı kalır
       if (this.platform.screenCapture.isSupported()) void this.platform.screenCapture.setAllowed(settings.allowScreenCapture).catch(() => undefined);
-      // Güncellemeyi kendiliğinden denetleme (masaüstü): ana süreç bu bildirilene kadar GitHub'a kendiliğinden bağlanmaz
-      this.applyUpdateCheck(settings.autoUpdateCheck);
       await this.applyLanguage(settings.language);
-      const [profile, unlockMethod, unlockReadiness, driveAvailable] = await Promise.all([
+      const [profile, unlockMethod, unlockReadiness] = await Promise.all([
         this.readJson<DeviceProfile>('cihaz'),
         this.platform.secrets.unlockMethod().catch((): UnlockMethod => 'none'),
         this.readUnlockReadiness(),
-        // Drive'ın istediği sistem hizmeti yoksa ayar hiç görünmez (DriveTransport.isAvailable)
-        this.platform.drive.isSupported() ? this.platform.drive.isAvailable().catch(() => true) : Promise.resolve(false),
       ]);
-      const base = {
-        settings,
-        unlockMethod,
-        unlockReadiness,
-        networkSupported: this.platform.network.isSupported(),
-        driveSupported: this.platform.network.isSupported() && driveAvailable,
-        error: undefined,
-      };
+      const base = { settings, unlockMethod, unlockReadiness, networkSupported: this.platform.network.isSupported(), error: undefined };
       if (!profile) {
+        // Karşılama ekranı: güncelleme denetimi ve Google Play hizmetlerinin sorulması kasa kurulunca başlar (vaultServices)
         this.setState({ ...base, phase: 'setup' });
         return;
       }
-      this.setState({ ...base, phase: 'locked', self: profile.self, recordCount: await this.countRecords() });
+      this.setState({ ...base, ...(await this.vaultServices(settings)), phase: 'locked', self: profile.self, recordCount: await this.countRecords() });
       await this.startLockedNetwork(profile.self.deviceId);
       if (base.settings.driveSync) void this.refreshDriveAccount();
     } catch (error) {
       // Okunamayan depo kurulum ekranına düşürülmez: düşseydi yeni kasa eskisinin üstüne yazılırdı
       this.setState({ phase: 'failed', error: messageOf(error, t('Bu cihazdaki kasa okunamadı.')) });
+      // Kasa vardı: güncelleme yine kendiliğinden denetlenir, düzeltmesi yeni sürümde olabilir
+      if (autoUpdateCheck !== undefined) this.applyUpdateCheck(autoUpdateCheck);
     }
+  }
+
+  /**
+   * Kasa var: açılışta ya da kurulum ekranından ilk açılışta (openSession). Karşılama ekranında, gizlilik onayından önce
+   * uygulama hiçbir yere bağlanmaz ve yüklü uygulamalara bakmaz (AppGallery'nin gizlilik etiketi, magaza/appgallery.md):
+   * güncellemenin kendiliğinden denetlenmesi ve Google Play hizmetlerinin sorulması buradan başlar.
+   */
+  private async vaultServices(settings: AppSettings): Promise<Pick<AppState, 'driveSupported'>> {
+    // Ana süreç (masaüstü) ve telefonun mağaza denetimi bu bildirilene kadar GitHub'a kendiliğinden bağlanmaz
+    this.applyUpdateCheck(settings.autoUpdateCheck);
+    // Drive'ın istediği sistem hizmeti yoksa ayar hiç görünmez (DriveTransport.isAvailable)
+    const driveAvailable = this.platform.drive.isSupported() ? await this.platform.drive.isAvailable().catch(() => true) : false;
+    return { driveSupported: this.platform.network.isSupported() && driveAvailable };
   }
 
   /**
@@ -1489,6 +1496,8 @@ export class VaultApp {
   // --- İç işler ---
 
   private async openSession(keys: DeviceKeys): Promise<void> {
+    // Kurulum ekranından ilk açılış (yeni kasa, katılım ya da yedek): kasa varken başlayanlar şimdi başlar
+    if (this.state.phase === 'setup') this.setState(await this.vaultServices(this.state.settings));
     const restored = await DeviceIdentity.restore(keys.identity, this.algorithms);
     // Ad sonradan değişebilir: güncel ad cihaz profilinde, anahtar deposundaki ad kurulumdaki addır
     const profile = await this.readJson<DeviceProfile>('cihaz');

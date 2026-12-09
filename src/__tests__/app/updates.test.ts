@@ -1,8 +1,9 @@
 // @vitest-environment node
 /**
  * Uygulamanın güncellenmesi, arayüzün tarafı (MASAUSTU_UYGULAMASI.md 7.11): "Güncellemeleri kendiliğinden denetle" cihaza
- * özel ayardır (varsayılan açık) ve ana sürece açılışta, kasa kilitliyken de bildirilir; şeridin ne çizeceği ve kapatılan
- * aşama. Denetimin zamanlaması ana süreçte (src/__tests__/desktop/updateController.test.ts).
+ * özel ayardır (varsayılan açık) ve kasa varken bildirilir: açılışta (kilitliyken de) ya da kasa kurulunca. Karşılama
+ * ekranında, gizlilik onayından önce bildirilmez, uygulama GitHub'a bağlanmaz. Şeridin ne çizeceği ve kapatılan aşama.
+ * Denetimin zamanlaması ana süreçte (src/__tests__/desktop/updateController.test.ts).
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { connectUpdates, dismissKey, manualCheckNotice, updateBannerView } from '../../app/updates';
@@ -33,16 +34,19 @@ function uygulama(reject = false) {
 }
 
 describe('Güncellemeleri kendiliğinden denetle (cihaza özel ayar)', () => {
-  it('ilk açılışta ve önceki sürümün ayarında açık; ana sürece kasa kurulmadan bildirilir', async () => {
+  it('ilk açılışta ve önceki sürümün ayarında açık; karşılama ekranında (gizlilik onayından önce) bildirilmez, kasa kurulunca bildirilir', async () => {
     const ilk = uygulama();
     await ilk.app.start();
     expect(ilk.app.getState().phase).toBe('setup');
     expect(ilk.app.getState().settings.autoUpdateCheck).toBe(true);
+    expect(ilk.bildirilen).toEqual([]);
+    await ilk.app.createVault('Mac');
     expect(ilk.bildirilen).toEqual([true]);
 
     const eski = uygulama();
     eski.test.storage.items.set('test.ayarlar', JSON.stringify({ autoLockMinutes: 15 }));
     await eski.app.start();
+    await eski.app.createVault('Mac');
     expect(eski.bildirilen).toEqual([true]);
   });
 
@@ -66,14 +70,30 @@ describe('Güncellemeleri kendiliğinden denetle (cihaza özel ayar)', () => {
     const { app, test, bildirilen } = uygulama();
     test.storage.items.set('test.ayarlar', JSON.stringify({ autoUpdateCheck: 'evet' }));
     await app.start();
+    await app.createVault('Mac');
     await app.updateSettings({ autoLockMinutes: 1 });
     expect(bildirilen).toEqual([true]);
   });
 
-  it('bildirilemezse (köprü hatası) açılış sürer', async () => {
-    const { app } = uygulama(true);
+  it('bildirilemezse (köprü hatası) kasa kurulur, açılış sürer', async () => {
+    const { app, test } = uygulama(true);
     await app.start();
-    expect(app.getState().phase).toBe('setup');
+    await app.createVault('Mac');
+    expect(app.getState().phase).toBe('unlocked');
+    app.lock();
+
+    const ikinci = new VaultApp({ ...test.platform, updates: { setAutoCheck: async () => Promise.reject(new Error('köprü yok')) } });
+    acik.push(ikinci);
+    await ikinci.start();
+    expect(ikinci.getState().phase).toBe('locked');
+  });
+
+  it('okunamayan depoda da bildirilir: kasa vardı, düzeltmesi yeni sürümde olabilir', async () => {
+    const { app, test, bildirilen } = uygulama();
+    test.storage.items.set('test.cihaz', '{bozuk');
+    await app.start();
+    expect(app.getState().phase).toBe('failed');
+    expect(bildirilen).toEqual([true]);
   });
 
   it('platform güncellemeyi desteklemiyorsa (mobil) bir şey bildirilmez', async () => {

@@ -64,7 +64,7 @@ export interface PermissionDeps {
 export interface PermissionMonitor {
   getState(): PermissionsView;
   subscribe(listener: () => void): () => void;
-  /** Durumları sistemden yeniden sorar (Ayarlar açıldı, uygulama ya da pencere öne geldi). */
+  /** Durumları sistemden yeniden sorar (Ayarlar açıldı, uygulama ya da pencere öne geldi); kasa açık değilken yalnız yerel ağ iznini. */
   refresh(): Promise<void>;
   /** İznin satırına dokunuldu: sistem penceresiyle sorar ya da ilgili ayarı açar (target: PermissionItem.target). */
   open(id: PermissionId, target?: string): Promise<void>;
@@ -94,8 +94,10 @@ const EMPTY: PermissionsView = { items: [], blocking: 0 };
 /**
  * Ayarlar › İzinler: uygulamanın ihtiyaç duyduğu sistem izinleri, iCloud ve (açıksa) Google Drive. Kapalı olan,
  * kullanıcının bulması zor bir ayardır (macOS'ta yerel ağ izni yardımcının adıyla durur): satırı ilgili sayfayı açar,
- * eşitlemeyi durduranlar menüde işaretlenir. Durumlar Ayarlar açılınca ve uygulama öne gelince yeniden sorulur; yerel ağ
- * izni ağ katmanından anında, bulutların reddi eşitlemeden (AppState.cloudIssues) gelir.
+ * eşitlemeyi durduranlar menüde işaretlenir. Durumlar kasa açıkken sorulur: kilit açılınca, Ayarlar açılınca ve uygulama
+ * öne gelince. Kasa açık değilken (karşılama ekranında, gizlilik onayından önce de; kilitliyken) yüklü tarayıcılar gibi
+ * hiçbir şey okunmaz, yalnız eşleşmenin ve kilitliyken postanın baktığı yerel ağ izni (AppGallery'nin gizlilik etiketi,
+ * magaza/appgallery.md). Yerel ağ izni ağ katmanından anında, bulutların reddi eşitlemeden (AppState.cloudIssues) gelir.
  */
 export function connectPermissions(app: VaultApp, deps: PermissionDeps): PermissionMonitor {
   const { network, cloudPost, permissions, autofill, visibility } = deps;
@@ -115,10 +117,24 @@ export function connectPermissions(app: VaultApp, deps: PermissionDeps): Permiss
   };
 
   const has = (kind: PermissionKind) => permissions.kinds.includes(kind);
+  const localNetworkAccess = (): Promise<LocalNetworkAccess> =>
+    network.isSupported() ? network.localNetworkAccess().catch((): LocalNetworkAccess => 'unknown') : Promise.resolve<LocalNetworkAccess>('unknown');
+
+  const settleLocalNetwork = (localNetwork: LocalNetworkAccess) => {
+    // Taramanın bildirdiği daha yeni olabilir: sorgu sadece bilinmeyeni doldurur
+    if (known.localNetwork === 'unknown') known.localNetwork = localNetwork;
+    publish();
+    // Kullanıcı ayardan dönmüş olabilir: izin yoksa tarama beklemeden yeniden denenir
+    if (known.localNetwork === 'denied') void network.recheckLocalNetwork();
+  };
 
   const refresh = async () => {
+    if (app.getState().phase !== 'unlocked') {
+      settleLocalNetwork(await localNetworkAccess());
+      return;
+    }
     const [localNetwork, firewall, icloud, camera, biometry, backgroundRefresh, autostart, enabled, browsers, approvedBrowsers] = await Promise.all([
-      network.isSupported() ? network.localNetworkAccess().catch((): LocalNetworkAccess => 'unknown') : ('unknown' as const),
+      localNetworkAccess(),
       has('firewall') ? permissions.status('firewall').catch((): PermissionStatus => ({ state: 'unknown', firewall: { reason: 'unreadable' } })) : undefined,
       cloudPost.isSupported() ? cloudPost.accountStatus().catch((): CloudAccount => 'unknown') : undefined,
       has('camera') ? permissions.status('camera').then((status) => status.state, () => undefined) : undefined,
@@ -129,12 +145,8 @@ export function connectPermissions(app: VaultApp, deps: PermissionDeps): Permiss
       autofill.supported ? autofill.browsers().catch(() => undefined) : undefined,
       autofill.supported ? autofill.approvedBrowsers().catch(() => undefined) : undefined,
     ]);
-    // Taramanın bildirdiği daha yeni olabilir: sorgu sadece bilinmeyeni doldurur
-    if (known.localNetwork === 'unknown') known.localNetwork = localNetwork;
     Object.assign(known, { firewall, icloud, camera, biometry, backgroundRefresh, autostart, autofill: enabled, browsers, approvedBrowsers });
-    publish();
-    // Kullanıcı ayardan dönmüş olabilir: izin yoksa tarama beklemeden yeniden denenir
-    if (known.localNetwork === 'denied') void network.recheckLocalNetwork();
+    settleLocalNetwork(localNetwork);
   };
 
   const open = async (id: PermissionId, target?: string) => {

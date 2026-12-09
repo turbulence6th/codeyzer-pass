@@ -109,8 +109,9 @@ const defaultDeps: StoreUpdateDeps = {
 /**
  * Mobil uygulamaların güncellemesi mağazadan (DUYURU_BILDIRIMLERI.md 17): mağaza indirip kurar, uygulama yalnız yeni sürüm
  * olduğunu söyler ve "Güncelle" ile kendi mağazasını açar (App Store, Google Play ya da AppGallery). Kendiliğinden denetim (Ayarlar › Hakkında, varsayılan açık) açılışta ve
- * uygulamaya dönülünce, son denetimden 12 saat geçtiyse; arada saklanan sonuç gösterilir. Kapalıyken yalnız elle denetimde
- * sorulur. Push yoktur: kimlik, bildirim izni ve üçüncü taraf servisi gerekmez.
+ * uygulamaya dönülünce, son denetimden 12 saat geçtiyse; arada saklanan sonuç gösterilir. Ayar kasa varken bildirilir
+ * (VaultApp.vaultServices): karşılama ekranında, gizlilik onayından önce GitHub'a bağlanılmaz. Kapalıyken yalnız elle
+ * denetimde sorulur. Push yoktur: kimlik, bildirim izni ve üçüncü taraf servisi gerekmez.
  */
 export class StoreUpdateService implements UpdateService {
   private status: UpdateStatus | null = null;
