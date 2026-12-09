@@ -22,6 +22,8 @@ import { resetNotice } from '../resetNotice';
 import { text } from '../theme/styles';
 import { colors } from '../theme/tokens';
 import { privacyPolicyUrl, supportPageUrl } from '../links';
+import { SUPPORT_EMAIL, SupportMailContext, supportMailUrl } from '../../app/supportMail';
+import type { FeedbackService } from '../../services/feedback/FeedbackService';
 import { AuthenticatorImportDialog } from './AuthenticatorImportDialog';
 import { BackupDialog, useSaveBackupOpener } from './BackupDialog';
 import { FeedbackDialog } from './FeedbackDialog';
@@ -211,24 +213,55 @@ export function SettingsScreen() {
 }
 
 /**
- * Destek (şimdilik masaüstünde; MASAUSTU_UYGULAMASI.md 7.12): geri bildirim penceresi ve sitenin destek sayfası. Uygulama
- * geri bildirim sunucusuna yalnız kullanıcı pencerede Gönder'e basınca bağlanır.
+ * Destek (MASAUSTU_UYGULAMASI.md 7.12) ve sitenin destek sayfası. Masaüstünde geri bildirim penceresi: uygulama geri bildirim
+ * sunucusuna yalnız kullanıcı pencerede Gönder'e basınca bağlanır. Telefonlarda e-posta: satır e-posta uygulamasını açar,
+ * postayı kullanıcı gönderir, uygulama bir şey göndermez. E-posta uygulaması olmayan telefonda (Google hizmetsiz bir Huawei'de
+ * görüldü, 9 Aralık 2026) dokunuş sessizce boşa düşer: Capacitor hatayı yutar; adres bu yüzden açıklamada yazılı. Eklentide ve
+ * tarayıcıda bölüm görünmez.
  */
 function SupportGroup() {
   const t = useT();
   const locale = useLocale();
   const { feedback } = usePlatform();
   const [writing, setWriting] = useState(false);
-  if (!feedback.isSupported()) return null;
+  const mailUrl = useSupportMailUrl(feedback);
+  if (feedback.isSupported()) {
+    return (
+      <>
+        <Group title={t('Destek')}>
+          <ActionRow icon="mesaj" title={t('Geri bildirim gönder')} hint={t('Bir sorunu ya da önerini yaz; istersen ekran görüntüsü ekle.')} onClick={() => setWriting(true)} />
+          <LinkRow icon="bilgi" title={t('Destek sayfası')} href={supportPageUrl(locale)} />
+        </Group>
+        <FeedbackDialog open={writing} onClose={() => setWriting(false)} />
+      </>
+    );
+  }
+  if (!feedback.supportsMail()) return null;
   return (
-    <>
-      <Group title={t('Destek')}>
-        <ActionRow icon="mesaj" title={t('Geri bildirim gönder')} hint={t('Bir sorunu ya da önerini yaz; istersen ekran görüntüsü ekle.')} onClick={() => setWriting(true)} />
-        <LinkRow icon="bilgi" title={t('Destek sayfası')} href={supportPageUrl(locale)} />
-      </Group>
-      <FeedbackDialog open={writing} onClose={() => setWriting(false)} />
-    </>
+    <Group title={t('Destek')}>
+      <LinkRow icon="mesaj" title={t('Bize e-posta yaz')} hint={t('E-posta uygulaman açılır ({address}); istersen ekran görüntüsü ekleyebilirsin.', { address: SUPPORT_EMAIL })} href={mailUrl} />
+      <LinkRow icon="bilgi" title={t('Destek sayfası')} href={supportPageUrl(locale)} />
+    </Group>
   );
+}
+
+/** Telefonun destek e-postasının bağlantısı: sürüm gelene kadar sürümsüz (dokunuş beklemez); konu o anki dilde. */
+function useSupportMailUrl(feedback: FeedbackService): string {
+  const [context, setContext] = useState<SupportMailContext>({ version: '', system: '' });
+  useEffect(() => {
+    if (!feedback.supportsMail()) return;
+    let live = true;
+    feedback.mailContext().then(
+      (value) => {
+        if (live) setContext(value);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [feedback]);
+  return supportMailUrl(context);
 }
 
 /**
@@ -907,21 +940,35 @@ function PageRow({ icon, title, to }: { icon: IconName; title: string; to: strin
   );
 }
 
-/** Dış bağlantı satırı: sistemin tarayıcısında açılır (masaüstünde ana süreç https'i tarayıcıya verir, mobilde Capacitor). */
-function LinkRow({ icon, title, href }: { icon: IconName; title: string; href: string }) {
+/**
+ * Dış bağlantı satırı: sistemin tarayıcısında açılır (masaüstünde ana süreç https'i tarayıcıya verir, mobilde Capacitor).
+ * `mailto:` aynı pencerede verilir: telefonda Capacitor onu e-posta uygulamasına geçirir.
+ */
+function LinkRow({ icon, title, hint, href }: { icon: IconName; title: string; hint?: string; href: string }) {
+  const newWindow = href.startsWith('mailto:') ? {} : { target: '_blank', rel: 'noopener noreferrer' };
   return (
     <Box component="li">
       <ButtonBase
         component="a"
         href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        sx={{ width: '100%', minHeight: 48, py: 0.75, justifyContent: 'flex-start', gap: 1.5, pl: '14px', pr: '12px', color: colors.text, textAlign: 'left', textDecoration: 'none' }}
+        {...newWindow}
+        sx={{ width: '100%', minHeight: 48, py: hint ? 1.25 : 0.75, justifyContent: 'flex-start', gap: 1.5, pl: '14px', pr: '12px', color: colors.text, textAlign: 'left', textDecoration: 'none' }}
       >
         <Icon name={icon} color={colors.muted} />
-        <Box component="span" sx={{ flex: 1, fontSize: 15, fontWeight: 600 }}>
-          {title}
-        </Box>
+        {hint ? (
+          <Box component="span" sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
+            <Box component="span" sx={{ fontSize: 15, fontWeight: 600 }}>
+              {title}
+            </Box>
+            <Box component="span" sx={{ fontSize: 13, lineHeight: 1.35, color: colors.muted }}>
+              {hint}
+            </Box>
+          </Box>
+        ) : (
+          <Box component="span" sx={{ flex: 1, fontSize: 15, fontWeight: 600 }}>
+            {title}
+          </Box>
+        )}
         <Icon name="ileri" size={18} color={colors.muted} />
       </ButtonBase>
     </Box>

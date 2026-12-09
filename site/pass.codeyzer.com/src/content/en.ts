@@ -1547,6 +1547,10 @@ export const en: SiteContent = {
             kind: 'p',
             text: '**Retention:** we keep your feedback as long as needed to reply to it and improve the app; to have it deleted, write to [{supportEmail}]({supportMailto}) and we’ll delete it.',
           },
+          {
+            kind: 'p',
+            text: '**On phones** (iPhone and Android) the app sends no feedback: Settings › Support › “Email us” opens your email app with the recipient, the subject, the app’s version and the operating system’s name already filled in. You send the email yourself; what reaches us is described below, under “Support e-mails”.',
+          },
         ],
       },
       {

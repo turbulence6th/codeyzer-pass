@@ -1547,6 +1547,10 @@ export const tr: SiteContent = {
             kind: 'p',
             text: '**Saklama:** Geri bildirimini yanıtlamak ve uygulamayı geliştirmek için gerektiği sürece saklarız; silinmesini istersen [{supportEmail}]({supportMailto}) adresine yaz, sileriz.',
           },
+          {
+            kind: 'p',
+            text: '**Telefonlarda** (iPhone ve Android) uygulama geri bildirim göndermez: Ayarlar › Destek › “Bize e-posta yaz” e-posta uygulamanı açar; alıcı, konu, uygulamanın sürümü ve işletim sisteminin adı önceden yazılı gelir. Postayı sen gönderirsin; bize ne ulaştığı aşağıda, “Destek yazışmaları” bölümünde.',
+          },
         ],
       },
       {
