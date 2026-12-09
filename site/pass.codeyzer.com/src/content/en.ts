@@ -1250,6 +1250,10 @@ export const en: SiteContent = {
             kind: 'p',
             text: 'If you e-mail us for support, we use your address and message only to reply to you (see “Support e-mails” below).',
           },
+          {
+            kind: 'p',
+            text: 'On AppGallery, the app’s privacy tags list what it handles only on your device (your entries, the clipboard, the installed browsers, the device’s name and its local network address) as data collected for app functionality: Huawei counts data handled on the device as collected. None of it reaches us or anyone else.',
+          },
         ],
       },
       {
@@ -1269,6 +1273,8 @@ export const en: SiteContent = {
               'Your devices’ names, the public keys created during pairing and the list of devices that can open the vault are also kept on your paired devices.',
               'Icons of the websites in your entries are cached on each device, encrypted with the vault key, and are not synced. On a device where you turn off Settings › General › “Show site icons”, the icons are deleted.',
               'Settings (such as the auto-lock and clipboard timeouts) stay on that device only.',
+              '**Clipboard:** before clearing a password or verification code you copied, the app checks that the clipboard still holds it, so it doesn’t erase something you copied afterwards; it reads the clipboard for nothing else. On iPhone and iPad it doesn’t read the clipboard at all: it only checks whether anything has been copied since.',
+              '**Installed browsers (Android):** while the vault is open, the app checks which installed browsers have their own autofill setting (such as Chrome’s “Autofill using another service”) and whether it’s on, to show them in Settings › Permissions. When filling in another app, it checks that app’s signature, so an account goes only to the app it belongs to; before it asks you to trust a browser or link an entry to an app, it also shows which store installed that app. This information doesn’t leave the device.',
             ],
           },
         ],
@@ -1343,7 +1349,7 @@ export const en: SiteContent = {
               '**Your paired devices**, on the same local network.',
               '**Apple iCloud**, on Apple devices, if iCloud sync is on.',
               '**Google** (`accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`), only if you connected Google Drive.',
-              '**GitHub** (`api.github.com`, `github.com`, and `release-assets.githubusercontent.com` for files), for updates. In the Mac, Windows and Linux apps, the list of releases is checked at startup and every 6 hours, and a new version is fetched only when you choose. In the iPhone, iPad and Android apps, a small file listing the versions live in the stores is fetched when the app opens or you come back to it, at most every 12 hours (only `github.com` and `release-assets.githubusercontent.com`; the file holds nothing but version numbers); the store installs the update. On Android, if you installed the app from somewhere other than Google Play or AppGallery, this check never runs. When Settings › About › “Check for updates automatically” is off, the app connects only when you check. As with any request, GitHub sees your IP address and the requested file (on desktop, platform and version); requests carry no account, cookie or device-specific identifier, and nothing from your vault.',
+              '**GitHub** (`api.github.com`, `github.com`, and `release-assets.githubusercontent.com` for files), for updates. In the Mac, Windows and Linux apps, the list of releases is checked at startup and every 6 hours, and a new version is fetched only when you choose. In the iPhone, iPad and Android apps, a small file listing the versions live in the stores is fetched when the app opens or you come back to it, at most every 12 hours (only `github.com` and `release-assets.githubusercontent.com`; the file holds nothing but version numbers); the store installs the update. On Android, if you installed the app from somewhere other than Google Play or AppGallery, this check never runs. When Settings › About › “Check for updates automatically” is off, the app connects only when you check. Nothing is checked before a vault is set up on the device, so the welcome screen, where you accept this policy, makes no request. As with any request, GitHub sees your IP address and the requested file (on desktop, platform and version); requests carry no account, cookie or device-specific identifier, and nothing from your vault.',
               '**The websites in your entries**, to show their icons. Icons come straight from the website itself, not from an intermediary service: only the site’s home page and icon file are requested; no path, query or cookie is sent, and only public addresses are contacted. As with any visit, the website sees your IP address. The Chrome extension makes no such requests; it takes icons from Chrome’s own cache. With Settings › General › “Show site icons” turned off, that device sends none of these requests; the setting is separate on each device.',
             ],
           },

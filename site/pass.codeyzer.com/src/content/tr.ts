@@ -1250,6 +1250,10 @@ export const tr: SiteContent = {
             kind: 'p',
             text: 'Destek için bize e-posta yazarsan, e-posta adresini ve iletini yalnızca sana cevap vermek için kullanırız (aşağıda: “Destek yazışmaları”).',
           },
+          {
+            kind: 'p',
+            text: 'AppGallery’de uygulamanın gizlilik etiketleri, yalnızca cihazında işlediklerini (kayıtların, pano, yüklü tarayıcılar, cihazın adı ve yerel ağdaki adresi) uygulamanın işlevi için toplanan veri olarak gösterir: Huawei cihazda işlenen veriyi de toplanmış sayar. Bunların hiçbiri bize ya da başka birine ulaşmaz.',
+          },
         ],
       },
       {
@@ -1269,6 +1273,8 @@ export const tr: SiteContent = {
               'Cihazlarının adları, eşleştirmede üretilen açık anahtarlar ve kasayı açabilen cihazların listesi eşleşmiş cihazlarında da durur.',
               'Kayıtlarındaki sitelerin simgeleri her cihazın kendi önbelleğinde, kasanın anahtarıyla şifreli durur ve eşitlenmez. Ayarlar › Genel › “Site simgelerini göster”i kapattığın cihazda simgeler silinir.',
               'Ayarlar (otomatik kilit ve pano süresi gibi) yalnızca o cihazdadır.',
+              '**Pano:** kopyaladığın parolayı ya da doğrulama kodunu silmeden önce uygulama, sonradan kopyaladığın başka bir şeyi silmemek için panoda hâlâ onun durduğuna bakar; panoyu başka bir şey için okumaz. iPhone ve iPad’de panoyu hiç okumaz, yalnızca o zamandan beri başka bir şey kopyalanıp kopyalanmadığına bakar.',
+              '**Yüklü tarayıcılar (Android):** kasa açıkken uygulama, Ayarlar › İzinler’de göstermek için hangi tarayıcıların kendi otomatik doldurma ayarı olduğuna (Chrome’un “Başka bir hizmet kullanarak otomatik doldur” ayarı gibi) ve ayarın açık olup olmadığına bakar. Başka bir uygulamayı doldururken, hesap yalnızca ait olduğu uygulamaya gitsin diye o uygulamanın imzasına bakar; bir tarayıcıya güvenmeni ya da bir kaydı bir uygulamaya bağlamanı sormadan önce o uygulamayı hangi mağazanın yüklediğini de gösterir. Bu bilgiler cihazdan çıkmaz.',
             ],
           },
         ],
@@ -1343,7 +1349,7 @@ export const tr: SiteContent = {
               '**Eşleşmiş cihazların**, aynı yerel ağda.',
               '**Apple iCloud**, Apple cihazlarında, iCloud ile eşitleme açıksa.',
               '**Google** (`accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`), yalnızca Google Drive’ı bağladıysan.',
-              '**GitHub** (`api.github.com`, `github.com` ve dosyalar için `release-assets.githubusercontent.com`), güncellemeler için. Mac, Windows ve Linux uygulamasında açılışta ve 6 saatte bir sürüm listesine bakılır, yeni sürüm yalnızca sen istersen alınır. iPhone, iPad ve Android uygulamasında açılışta ve uygulamaya döndüğünde, en çok 12 saatte bir, mağazada yayındaki sürümleri yazan küçük bir dosya alınır (yalnızca `github.com` ve `release-assets.githubusercontent.com`; dosyada sürüm numaralarından başka bir şey yoktur); güncellemeyi mağaza kurar. Android’de uygulamayı Google Play ya da AppGallery dışından kurduysan bu denetim hiç yapılmaz. Ayarlar › Hakkında › “Güncellemeleri kendiliğinden denetle” kapalıyken yalnızca sen denetleyince bağlanır. GitHub her istekte olduğu gibi IP adresini ve istenen dosyayı (masaüstünde platform ve sürüm) görür; istekte hesap, çerez ya da cihaza özgü bir kimlik yoktur, kasandan hiçbir şey gitmez.',
+              '**GitHub** (`api.github.com`, `github.com` ve dosyalar için `release-assets.githubusercontent.com`), güncellemeler için. Mac, Windows ve Linux uygulamasında açılışta ve 6 saatte bir sürüm listesine bakılır, yeni sürüm yalnızca sen istersen alınır. iPhone, iPad ve Android uygulamasında açılışta ve uygulamaya döndüğünde, en çok 12 saatte bir, mağazada yayındaki sürümleri yazan küçük bir dosya alınır (yalnızca `github.com` ve `release-assets.githubusercontent.com`; dosyada sürüm numaralarından başka bir şey yoktur); güncellemeyi mağaza kurar. Android’de uygulamayı Google Play ya da AppGallery dışından kurduysan bu denetim hiç yapılmaz. Ayarlar › Hakkında › “Güncellemeleri kendiliğinden denetle” kapalıyken yalnızca sen denetleyince bağlanır. Cihazda kasa kurulmadan hiçbir şey denetlenmez: bu politikayı onayladığın karşılama ekranı hiçbir istek göndermez. GitHub her istekte olduğu gibi IP adresini ve istenen dosyayı (masaüstünde platform ve sürüm) görür; istekte hesap, çerez ya da cihaza özgü bir kimlik yoktur, kasandan hiçbir şey gitmez.',
               '**Kayıtlarındaki siteler**, simgelerini göstermek için. Simge aracı bir servisten değil, doğrudan sitenin kendisinden alınır: yalnızca sitenin ana sayfası ve simge dosyası istenir; adresin yolu ve sorgusu ya da çerez gönderilmez, yalnızca herkese açık adreslere gidilir. Her site ziyaretinde olduğu gibi site IP adresini görür. Chrome eklentisi bu istekleri yapmaz, simgeyi Chrome’un kendi önbelleğinden alır. Ayarlar › Genel › “Site simgelerini göster” kapalıyken bu istekler o cihazdan hiç gitmez; ayar her cihazda ayrıdır.',
             ],
           },
