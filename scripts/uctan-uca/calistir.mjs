@@ -563,7 +563,9 @@ npx vitest run --config vitest.uctan-uca.config.mts ${MACHINE_TESTS} --reporter=
 /**
  * Cihazlar arası eşitleme: uzak makinelerde kod ve derleme (yalnız eşitlemede; makine başına testlerde zaten yapıldı),
  * uygulama test kipinde, temiz profille açılır; açık tutulan SSH oturumu DevTools portunu buraya tüneller. Mac'te
- * esitleme.test.ts uzak uygulamalara bağlanır. Sonunda oturumlar kapanır, uzak örnek ve profili silinir.
+ * esitleme.test.ts uzak uygulamalara bağlanır. Test bir uygulamayı ortada kapatıp aynı profille (kasası kalır) yeniden
+ * açabilsin diye iki betik daha yüklenir: kapat (profil kalır) ve yeniden aç (gizli pencere, kasa kilitli; DevTools'u test
+ * kendi tüneliyle bağlar). Sonunda oturumlar kapanır, uzak örnek ve profili silinir.
  */
 async function syncScenario(remotes, iphone, out) {
   const sessions = [];
@@ -578,8 +580,15 @@ async function syncScenario(remotes, iphone, out) {
       const localPort = await freePort();
       step(`${target}: uygulama (test kipi, DevTools ${remotePort} → buradaki ${localPort})`);
       const command = upload(machine, appScript(target, machine, remotePort), 'uygulama');
+      // Kilitli cihazın mektubu (esitleme.test.ts): uygulama kapanır, girişteki gibi gizli ve kilitli yeniden açılır
+      const restart = {
+        ssh: machine.ssh,
+        port: remotePort,
+        kapat: upload(machine, cleanupScript(target, machine, true), 'uygulama-kapat'),
+        ac: upload(machine, appScript(target, machine, remotePort, true), 'uygulama-yeniden'),
+      };
       const child = spawn('ssh', ['-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-L', `${localPort}:127.0.0.1:${remotePort}`, machine.ssh, command], { stdio: ['ignore', 'pipe', 'inherit'] });
-      sessions.push({ target, machine, child });
+      sessions.push({ target, machine, child, restart });
       await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(new Error(`${target}: uygulama açılmadı`)), 60_000);
         child.stdout.on('data', (data) => {
@@ -602,7 +611,7 @@ async function syncScenario(remotes, iphone, out) {
         env: {
           ...process.env,
           UCTAN_UCA_CIKTI: out,
-          UCTAN_UCA_UZAK: JSON.stringify(sessions.map((session) => ({ ad: SHORT[session.target], devtools: session.devtools }))),
+          UCTAN_UCA_UZAK: JSON.stringify(sessions.map((session) => ({ ad: SHORT[session.target], devtools: session.devtools, ...session.restart }))),
           ...(iphoneApp ? { UCTAN_UCA_IPHONE: iphoneApp } : {}),
         },
       },
@@ -745,11 +754,21 @@ echo hazir
 wait`;
 }
 
-/** Uzak test örneğini kapatır ve profilini siler (keep: yalnız kapatır; iki sürüm kipinde aşamalar arasında). */
+/**
+ * Uzak test örneğini kapatır ve profilini siler (keep: yalnız kapatır; iki sürüm kipinde aşamalar arasında, kilitli
+ * gönderen senaryosunda). Windows'ta profil kalacaksa önce Chromium'un şifreleme anahtarının Local State'e yazılması
+ * beklenir (os_crypt.encrypted_key; en çok 30 sn) ve ne görüldüğü yazılır: örnek zorla kapatılır, yazılmamış anahtarla
+ * yeniden açılan örnek sırlarını çözemezdi.
+ */
 function cleanupScript(target, machine, keep = false) {
   const profile = profileOf(target);
+  const waitKey = `$state = Join-Path $env:APPDATA 'Codeyzer Pass-${profile}\\Local State'
+$waited = 0
+while ($waited -lt 30 -and -not ((Test-Path $state) -and (Select-String -Path $state -Pattern '"encrypted_key"' -SimpleMatch -Quiet))) { Start-Sleep 1; $waited++ }
+"Local State: os_crypt anahtari $(if ($waited -lt 30) { 'yazili' } else { 'YOK' }), $waited sn beklendi"
+`;
   return machine.kabuk === 'powershell'
-    ? `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'electron.exe' -and $_.CommandLine -match '--profil=${profile}' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    ? `${keep ? waitKey : ''}Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'electron.exe' -and $_.CommandLine -match '--profil=${profile}' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep 2
 ${keep ? "'kapatildi'" : `Remove-Item -Recurse -Force (Join-Path $env:APPDATA 'Codeyzer Pass-${profile}') -ErrorAction SilentlyContinue
 'temizlendi'`}`
