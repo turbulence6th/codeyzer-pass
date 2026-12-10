@@ -11,7 +11,7 @@
 // uygulaması bu Mac'te derlenir; emülatör aynı ağdaki cihazları göremediği için eşitlemeye girmez. --yalniz-esitleme makine
 // başına testleri atlar; --derlemeden derlemeleri (iPhone'unki ve APK'lar varsa) yeniden kullanır.
 //
-// --iki-surum[=<ref>] (varsayılan v4.0.3; TEST_STRATEJISI.md 9.5, 9.6): eski sürüm (ref) ile bugünkü çalışma kopyası yan yana,
+// --iki-surum[=<ref>] (varsayılan v4.0.5, yayımlanan son sürüm; TEST_STRATEJISI.md 9.5, 9.6): eski sürüm (ref) ile bugünkü çalışma kopyası yan yana,
 // yalnız deneme kasalarıyla. Eski sürüm git dışındaki calisma/iki-surum/eski/'de ayrık bir çalışma ağacına çıkar (node_modules
 // ana depodakine bağlanır: kilit dosyaları aynı olmalı), orada derlenir; uzak makineye ref'in commit'i gider. Aşamalar:
 // "kur" (hepsi eski: Mac kasayı kurar, diğerleri katılır), sonra cihazlar sırayla yeni sürüme geçer (Mac, verilen uzak
@@ -67,7 +67,7 @@ const syncOnly = args.includes('--yalniz-esitleme');
 const sync = syncOnly || args.includes('--esitleme');
 const twoVersionArg = args.find((arg) => arg === '--iki-surum' || arg.startsWith('--iki-surum='));
 /** İki sürüm kipinde eski sürümün ref'i (etiket ya da commit). */
-const OLD_REF = twoVersionArg ? twoVersionArg.split('=')[1] || 'v4.0.3' : undefined;
+const OLD_REF = twoVersionArg ? twoVersionArg.split('=')[1] || 'v4.0.5' : undefined;
 const keepData = args.includes('--iz-birak');
 /** Eski sürümün ayrık çalışma ağacı (git dışı calisma/). */
 const OLD_DIR = path.join(ROOT, 'calisma', 'iki-surum', 'eski');
