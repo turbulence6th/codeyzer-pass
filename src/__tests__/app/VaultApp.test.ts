@@ -2740,6 +2740,60 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
     await waitFor(() => bulut.count(telefonId) >= 3);
   }, 15_000);
 
+  it('giden mektuplar okunabilmeli: hangi kaydın hangi hali, nerede bekliyor; zarf açılmaz, gizli alan yok (POSTA_VE_BULUT.md 3.8)', async () => {
+    const { bulut, a, b, telefonId } = await eslesmis();
+    // Telefon ağda değil, Mac'te iCloud kapalı: mektuplar giden kutusunda bekler
+    b.lock();
+    await b.updateSettings({ autoSync: false });
+    await a.updateSettings({ icloudSync: false });
+    const macId = a.getState().self?.deviceId as string;
+    const telefon = () => a.getState().devices.find((device) => !device.isSelf);
+    const damga = (id: string) => a.getState().records.find((record) => record.id === id)?.hlc;
+    const github = a.getState().records.find((record) => record.metadata.serviceName === 'GitHub')?.id as string;
+    const surumler = async (id: string) =>
+      (await a.lettersTo(telefonId)).flatMap((mektup) => mektup.records.filter((record) => record.id === id).map((record) => record.version));
+
+    const slack = await a.saveRecord(kayit('Slack', 'deniz-is', 'gizli-1', 'slack.com'));
+    await waitFor(() => telefon()?.waiting.outbox[slack] === damga(slack));
+    let mektuplar = await a.lettersTo(telefonId);
+    expect(mektuplar[0]).toMatchObject({ where: 'here', records: [{ id: slack, version: 'current', writer: macId }] });
+    expect(mektuplar[0].records[0].at).toBeGreaterThan(0);
+    expect(telefon()?.waiting.letters).toBe(mektuplar.length);
+
+    // Kayıt yine değişti: önceki mektup onun eski halini taşır (o hal bu cihazda yok), yenisi bugünkünü; silme işaretinin adı yok
+    await a.saveRecord({ data: { parola: 'gizli-2' } }, slack);
+    await waitFor(() => telefon()?.waiting.outbox[slack] === damga(slack));
+    await a.deleteRecord(github);
+    await waitFor(() => telefon()?.waiting.outbox[github] !== undefined);
+    expect(await surumler(slack)).toEqual(['current', 'older']);
+    expect(await surumler(github)).toEqual(['deleted']);
+
+    // Mektubun adı da cihaz listesi işlemi de okunur: cihaz yeni adını duyurur
+    await a.renameDevice('MacBook Pro');
+    await waitFor(() => (telefon()?.waiting.letters ?? 0) > mektuplar.length + 2);
+    mektuplar = await a.lettersTo(telefonId);
+    expect(mektuplar[0].devices).toEqual([{ kind: 'add', deviceId: macId, name: 'MacBook Pro', own: true }]);
+
+    // Zarf verilmez, gizli alan yok
+    const metin = JSON.stringify(mektuplar);
+    expect(metin).not.toMatch(/gizli-|deniz-is|"envelope"|"ct"/);
+
+    // iCloud açılınca mektuplar telefonun bulut kutusuna bırakılır; telefon kutusuna bakmıyor, orada bekler
+    bulut.muted.add(telefonId);
+    await a.updateSettings({ icloudSync: true });
+    await waitFor(() => bulut.count(telefonId) >= mektuplar.length);
+    let yerler: string[] = [];
+    for (let deneme = 0; deneme < 100; deneme++) {
+      yerler = (await a.lettersTo(telefonId)).map((mektup) => mektup.where);
+      if (yerler.length > 0 && yerler.every((yer) => yer === 'icloud')) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(yerler).toEqual(mektuplar.map(() => 'icloud'));
+
+    // Kilitli eşin mektupları yok; başka bir cihaz kimliği boş liste
+    expect(await a.lettersTo('yok')).toEqual([]);
+  }, 15_000);
+
   it('iCloud depolama alanı doluyken bırakılamayan mektup bildirilmeli (Ayarlar › İzinler); yer açılınca bırakılıp uyarı kalkmalı', async () => {
     const { bulut, a, b, telefonId } = await eslesmis();
     // Eşleşmede cevap veren taraftı: telefonun kasayı aldığını kendi turundan öğrenir

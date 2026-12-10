@@ -59,7 +59,33 @@ describe('Giden ve gelen kutuları (kasa kilitliyken eşitleme)', () => {
       inbox: { r1: hlc(1) },
       cloud: { icloud: { r2: hlc(2) } },
       outbox: { r3: hlc(3), r1: hlc(4) },
+      letters: 3,
     });
+  });
+
+  it('mektupların üstündekiler okunmalı: nerede bekliyor, hangi kayıtların hangi hali; zarf verilmez (POSTA_VE_BULUT.md 3.8)', async () => {
+    const { post } = postane();
+    await post.post('iphone', { envelope: mektup('a'), records: [['r1', hlc(1)]], ops: [] });
+    await post.post('iphone', { envelope: mektup('b'), records: [['r2', hlc(2)]], ops: ['islem'] });
+    await post.post('iphone', { envelope: mektup('c'), records: [['r3', hlc(3)], ['r1', hlc(4)]], ops: [] });
+    await post.markDelivered('iphone', ['a']);
+    await post.markUploaded('iphone', ['b'], 'icloud');
+    const yerler = async () => (await post.lettersFor('iphone')).map((letter) => letter.where);
+
+    expect(await post.lettersFor('iphone')).toEqual([
+      { id: 'a', createdAt: expect.any(Number), where: 'inbox', records: [['r1', hlc(1)]], ops: [] },
+      { id: 'b', createdAt: expect.any(Number), where: 'icloud', records: [['r2', hlc(2)]], ops: ['islem'] },
+      { id: 'c', createdAt: expect.any(Number), where: 'here', records: [['r3', hlc(3)], ['r1', hlc(4)]], ops: [] },
+    ]);
+    // Drive'a bırakıldı, sonra kutudan kayboldu: alıcıda sayılır (yalnız ipucu)
+    await post.markUploaded('iphone', ['c'], 'drive');
+    expect(await yerler()).toEqual(['inbox', 'icloud', 'drive']);
+    await post.markTaken('iphone', ['c']);
+    expect(await yerler()).toEqual(['inbox', 'icloud', 'taken']);
+    // Okuyan listeyi değiştirse de kutu değişmez
+    (await post.lettersFor('iphone'))[0].records.push(['r9', hlc(9)]);
+    expect((await post.lettersFor('iphone'))[0].records).toEqual([['r1', hlc(1)]]);
+    expect(await post.lettersFor('ipad')).toEqual([]);
   });
 
   it('bırakılan mektup bir daha bırakılmamalı ama eş isterse yine verilmeli; tur bitince kutu boşalmalı', async () => {

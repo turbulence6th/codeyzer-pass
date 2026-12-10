@@ -8,6 +8,7 @@ import { BareMark, Wordmark } from '../components/Logo';
 import { PeerStatusIcon, peerStatus } from '../components/PeerStatus';
 import { AttentionDot, PermissionNotice } from '../components/SyncPill';
 import { UpdateStrip, useUpdateBanner } from '../components/UpdateNotice';
+import { LettersDialog } from '../screens/LettersDialog';
 import { colors } from '../theme/tokens';
 import { ContentTopContext } from './contentTop';
 import { NAV_ITEMS } from './MobileShell';
@@ -73,6 +74,10 @@ function Sidebar() {
     '/cihazlar': state.devices.length,
   };
   const peers = state.devices.filter((device) => !device.isSelf);
+  // Mektupları açılan cihaz: pencere kapanırken (geçiş) aynı cihazla çizilir; cihaz listeden çıkarsa pencere de gider
+  const [lettersOf, setLettersOf] = React.useState<string>();
+  const [lettersOpen, setLettersOpen] = React.useState(false);
+  const lettersPeer = lettersOf === undefined ? undefined : peers.find((peer) => peer.info.deviceId === lettersOf);
 
   return (
     <Box
@@ -147,13 +152,12 @@ function Sidebar() {
           // alt satıra geçer: dar kenar çubuğunda (tablet) kesilip okunmaz olmasın
           peers.map((peer) => {
             const status = peerStatus(peer, state.cloudIssues);
-            return (
-              // Ne olunca gideceği ipucunda; ayrıntısı Cihazlar'da kartın altında
-              <Box key={peer.info.deviceId} title={status.hint} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, minWidth: 0 }}>
+            const content = (
+              <>
                 <Box component="span" sx={{ display: 'flex', mt: '1px' }}>
                   <PeerStatusIcon status={status} />
                 </Box>
-                <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                <Box component="span" sx={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                   <Box component="span" sx={{ fontSize: 13, fontWeight: 600, color: colors.text, overflowWrap: 'anywhere' }}>
                     {peer.info.name}
                   </Box>
@@ -161,11 +165,47 @@ function Sidebar() {
                     {status.text}
                   </Box>
                 </Box>
+              </>
+            );
+            // Bu cihaza mektup varsa satır onları açar (Cihazlar'daki "Mektuplar" satırıyla aynı pencere; POSTA_VE_BULUT.md
+            // 3.8 › Mektuplar). Ne olunca gideceği ipucunda; ayrıntısı Cihazlar'da kartın altında
+            return (peer.waiting.letters ?? 0) > 0 ? (
+              <ButtonBase
+                key={peer.info.deviceId}
+                title={status.hint}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setLettersOf(peer.info.deviceId);
+                  setLettersOpen(true);
+                }}
+                sx={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  justifyContent: 'flex-start',
+                  gap: 1,
+                  minWidth: 0,
+                  textAlign: 'left',
+                  // Üzerine gelince açılan zemin satırı kaydırmasın: pay kadar dışarı taşar
+                  m: '-6px -8px',
+                  p: '6px 8px',
+                  borderRadius: '10px',
+                  '&:hover': { bgcolor: colors.elevated },
+                }}
+              >
+                {content}
+                <Box component="span" sx={{ display: 'flex', alignSelf: 'center', color: colors.muted }}>
+                  <Icon name="ileri" size={14} />
+                </Box>
+              </ButtonBase>
+            ) : (
+              <Box key={peer.info.deviceId} title={status.hint} sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, minWidth: 0 }}>
+                {content}
               </Box>
             );
           })
         )}
       </Box>
+      {lettersPeer && <LettersDialog device={lettersPeer} open={lettersOpen} onClose={() => setLettersOpen(false)} />}
 
       <Button variant="outlined" onClick={() => app.lock()} sx={{ height: 44, bgcolor: 'transparent' }}>
         <Icon name="kilit" size={18} />

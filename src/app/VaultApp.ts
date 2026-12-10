@@ -49,7 +49,7 @@ import { PeerSyncInfo, SyncCoordinator } from './SyncCoordinator';
 import { deriveNetworkSecrets, emptySecrets, NetworkSecrets, parseSecrets, serializeSecrets } from './networkSecrets';
 import { peerQuantum, selfQuantum } from './quantum';
 import type { QuantumStatus } from './quantum';
-import { InTransit, PostOffice } from './postOffice';
+import { InTransit, LetterLabel, PostOffice } from './postOffice';
 import { onlyHere, PeerBehind, peerBehind } from './reach';
 import { joinShowingCode, joinVault } from './joinVault';
 import { siteOf, sortRecords } from './recordView';
@@ -136,6 +136,41 @@ export interface DeviceView {
    * bildiren cihazların adları. Sabitleme değişmez; Cihazlar ekranı sade bir not gösterir. Saldırı yokken yok.
    */
   keyConflict?: { reportedBy: string[] };
+}
+
+/**
+ * Bir eşe giden kutusundaki mektup (lettersTo; POSTA_VE_BULUT.md 3.8 › Mektuplar). Zarfı yalnız alıcı açar, bu cihaz da
+ * açamaz: içindekiler mektubun üstündeki kayıt kimliklerinden ve sürümlerinden, bu cihazdaki kayıtlara bakılarak verilir.
+ * Gizli alan yoktur.
+ */
+export interface LetterView {
+  id: string;
+  createdAt: number;
+  where: LetterLabel['where'];
+  records: LetterRecordView[];
+  devices: LetterDeviceView[];
+}
+
+/**
+ * Mektuptaki kaydın sürümü, bu cihazdaki kayda göre: aynı sürüm (current: kayıt listededir, ayrıntısında okunur), silme
+ * (deleted: mektupta yalnız silme işareti var, kaydın adı yok), kayıt sonra yine değişti (older: mektuptaki önceki hali bu
+ * cihazda yok, yeni hali ayrı mektupta) ya da bu cihazda yok (unknown).
+ */
+export interface LetterRecordView {
+  id: string;
+  version: 'current' | 'deleted' | 'older' | 'unknown';
+  /** Değişikliği yapan cihazın kimliği (aktarılan değişiklikte başka cihaz) ve değişikliğin zamanı: kaydın damgasından. */
+  writer?: string;
+  at?: number;
+}
+
+/** Mektuptaki cihaz listesi işlemi: eklenen ya da çıkarılan cihaz (çıkarılanın adı eklendiği andaki adıdır). */
+export interface LetterDeviceView {
+  kind: 'add' | 'remove';
+  deviceId: string;
+  name?: string;
+  /** Cihaz işlemi kendisi için yaptı: adını ya da anahtarlarını duyurdu, kendini listeden çıkardı. */
+  own: boolean;
 }
 
 /**
@@ -1300,6 +1335,32 @@ export class VaultApp {
     await this.requireSession().coordinator.syncNearby(true);
   }
 
+  /**
+   * Bu eşe giden kutusundaki mektuplar, yeniden eskiye (Cihazlar › cihaz › Mektuplar; POSTA_VE_BULUT.md 3.8 › Mektuplar).
+   * Zarflar açılmaz: kayıtlar mektubun üstündeki sürümleriyle bu cihazdaki kayıtlara bakılarak verilir.
+   */
+  async lettersTo(deviceId: string): Promise<LetterView[]> {
+    const { engine } = this.requireSession();
+    const [letters, stored] = await Promise.all([this.post.lettersFor(deviceId), this.records.getAll()]);
+    const local = new Map(stored.map((record) => [record.id, record]));
+    const allOps = engine.registry.getOps();
+    const ops = new Map(allOps.map((op) => [op.opId, op]));
+    // Çıkarılan cihaz listede yok: adı onu ekleyen son işlemden
+    const addedName = (deviceId: string) => allOps.filter((op) => op.kind === 'add' && op.targetId === deviceId).pop()?.target?.name;
+    return letters.reverse().map((letter) => ({
+      id: letter.id,
+      createdAt: letter.createdAt,
+      where: letter.where,
+      records: letter.records.map(([id, hlc]) => ({ id, version: letterVersion(local.get(id), hlc), ...stampOf(hlc) })),
+      devices: letter.ops.flatMap((opId) => {
+        const op = ops.get(opId);
+        if (!op) return [];
+        const name = op.target?.name ?? engine.registry.getDevice(op.targetId)?.name ?? addedName(op.targetId);
+        return [{ kind: op.kind, deviceId: op.targetId, ...(name !== undefined && { name }), own: op.actor.deviceId === op.targetId }];
+      }),
+    }));
+  }
+
   async updateSettings(patch: Partial<AppSettings>): Promise<void> {
     const settings = normalizeSettings({ ...this.state.settings, ...patch });
     const capture = patch.allowScreenCapture !== undefined && this.platform.screenCapture.isSupported() ? settings.allowScreenCapture : undefined;
@@ -2421,6 +2482,27 @@ function introductionOf(engine: SyncEngine, deviceId: string): Pick<DeviceView, 
   if (!introduction) return {};
   const { deviceId: by, name } = introduction.by;
   return { addedBy: { deviceId: by, name: engine.registry.getDevice(by)?.name ?? name }, addedAt: HybridLogicalClock.parse(introduction.hlc).wallMs };
+}
+
+/** Mektuptaki kayıt sürümünün bu cihazdaki kayda göre durumu (LetterRecordView.version). */
+function letterVersion(local: Pick<StoredRecord, 'hlc' | 'deleted'> | undefined, hlc: string): LetterRecordView['version'] {
+  if (!local) return 'unknown';
+  if (local.hlc === hlc) return local.deleted ? 'deleted' : 'current';
+  try {
+    return HybridLogicalClock.compare(local.hlc, hlc) > 0 ? 'older' : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/** Damgadaki cihaz ve zaman; bozuk damgada ikisi de yok. */
+function stampOf(hlc: string): Pick<LetterRecordView, 'writer' | 'at'> {
+  try {
+    const { nodeId, wallMs } = HybridLogicalClock.parse(hlc);
+    return { writer: nodeId, at: wallMs };
+  } catch {
+    return {};
+  }
 }
 
 /** Anahtar çelişkisi (DeviceView.keyConflict): bildirenlerin güncel adları; listede olmayan bildiren adsız geçer. */

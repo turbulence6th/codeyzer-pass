@@ -61,6 +61,27 @@ export interface InTransit {
   outbox: Record<string, string>;
   /** Eşin henüz bildiğini söylemediği cihaz çıkarma işlemleri (inceleme bulgusu H7); yoksa alan da yok. */
   removals?: number;
+  /** Giden kutusunda bu eşe duran mektuplar (bırakılanlar dahil; eş bildiğini söyleyince çıkar); yoksa alan da yok. */
+  letters?: number;
+}
+
+/**
+ * Giden kutusundaki mektubun üstünde açık duranlar (POSTA_VE_BULUT.md 3.8 › Mektuplar): zarfı yalnız alıcı açar, bu
+ * cihaz da açamaz. Kayıtların kimliği ve sürümü zaten açıktır (eşin özetiyle karşılaştırmak için).
+ */
+export interface LetterLabel {
+  /** Zarfın geçici açık anahtarı: mektubun kimliği. */
+  id: string;
+  createdAt: number;
+  /**
+   * Nerede: bu cihazda (here), eşin bulut kutusunda, kilitli eşin gelen kutusunda (inbox: yerel ağdan bırakıldı) ya da
+   * buluttan alındı (taken: kutudan kayboldu, alıcıda sayılır; alıcı bildiğini söylemezse yeniden bırakılır).
+   */
+  where: 'here' | CloudKind | 'inbox' | 'taken';
+  /** Mektuptaki kayıtların [kimlik, hlc] listesi. */
+  records: Array<[string, string]>;
+  /** Mektuptaki cihaz listesi işlemlerinin kimlikleri. */
+  ops: string[];
 }
 
 export interface InboxLetter {
@@ -262,6 +283,18 @@ export class PostOffice {
       .map(([peerId]) => peerId);
   }
 
+  /** Bu eşe giden mektupların üstündekiler, kutudaki sırayla (eskiden yeniye); zarf verilmez. */
+  async lettersFor(peerId: string): Promise<LetterLabel[]> {
+    const { peers } = await this.readOutbox();
+    return (peers[peerId] ?? []).map((letter) => ({
+      id: letterId(letter.envelope),
+      createdAt: letter.createdAt,
+      where: letter.delivered ? (letter.takenAt === undefined ? 'inbox' : 'taken') : letter.uploaded ? cloudOf(letter) : 'here',
+      records: letter.records.map(([id, hlc]): [string, string] => [id, hlc]),
+      ops: [...letter.ops],
+    }));
+  }
+
   /** Bulut kutusuna henüz bırakılmamış mektuplar. */
   async notUploaded(peerId: string): Promise<OutgoingLetter[]> {
     const { peers } = await this.readOutbox();
@@ -345,6 +378,7 @@ export class PostOffice {
       const transit: InTransit = { inbox: {}, cloud: {}, outbox: {} };
       const removals = new Set(letters.flatMap((letter) => letter.removals ?? []));
       if (removals.size > 0) transit.removals = removals.size;
+      if (letters.length > 0) transit.letters = letters.length;
       for (const letter of letters) {
         // Hem buluta hem gelen kutusuna bırakılan mektup o cihazdadır
         const box = letter.delivered ? transit.inbox : letter.uploaded ? (transit.cloud[cloudOf(letter)] ??= {}) : transit.outbox;

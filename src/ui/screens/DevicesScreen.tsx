@@ -12,8 +12,9 @@ import { PeerStatusIcon, peerStatus } from '../components/PeerStatus';
 import { Screen } from '../components/Screen';
 import { clockOffsetAmount, clockOffsetLabel, dateTimeLabel, isDesktopPlatform, momentLabel, platformLabel, timeAgo } from '../format';
 import { keyConflictNotice, quantumNotice } from '../quantumNotice';
+import { LettersDialog } from './LettersDialog';
 import { removeDeviceNotice } from '../removeDeviceNotice';
-import { text } from '../theme/styles';
+import { text, touchArea } from '../theme/styles';
 import { colors } from '../theme/tokens';
 import { formatLocale, t, tCount } from '../../i18n/locale';
 import { useT } from '../i18n';
@@ -269,6 +270,8 @@ function DeviceDialog({ device, onClose }: { device?: DeviceView; onClose(): voi
   const run = useRun();
   const { devices, cloudIssues } = useAppState();
   const [confirm, setConfirm] = useState(false);
+  const [letters, setLetters] = useState(false);
+  useEffect(() => setLetters(false), [device?.info.deviceId]);
   // Onunla birlikte çıkarılacaklar: yalnız onun üzerinden tanınan cihazlardan seçilenler (inceleme bulgusu G3)
   const [together, setTogether] = useState<ReadonlySet<string>>(new Set());
   const notice = device ? removeDeviceNotice(device, devices) : undefined;
@@ -337,6 +340,24 @@ function DeviceDialog({ device, onClose }: { device?: DeviceView; onClose(): voi
                 </>
               );
             })()}
+            {/* Bu cihaza giden mektuplar: nerede bekliyorlar, hangi kayıtların hangi hali (POSTA_VE_BULUT.md 3.8 › Mektuplar) */}
+            <Box component="dt" sx={{ color: colors.muted }}>
+              {t('Mektuplar')}
+            </Box>
+            <Box component="dd" sx={{ m: 0 }}>
+              {(device.waiting.letters ?? 0) > 0 ? (
+                <ButtonBase
+                  onClick={() => setLetters(true)}
+                  aria-haspopup="dialog"
+                  sx={{ ...touchArea(20), gap: 0.5, borderRadius: '8px', fontSize: 14, fontWeight: 600, color: colors.primaryLight }}
+                >
+                  {tCount(device.waiting.letters ?? 0, '{count} mektup·tekil', '{count} mektup')}
+                  <Icon name="ileri" size={14} />
+                </ButtonBase>
+              ) : (
+                t('Giden mektup yok')
+              )}
+            </Box>
             <Box component="dt" sx={{ color: colors.muted }}>
               {t('Son eşitleme')}
             </Box>
@@ -405,6 +426,7 @@ function DeviceDialog({ device, onClose }: { device?: DeviceView; onClose(): voi
           >
             {t('Listeden çıkar')}
           </Button>
+          <LettersDialog device={device} open={letters} onClose={() => setLetters(false)} />
         </Box>
       )}
       <ConfirmDialog
