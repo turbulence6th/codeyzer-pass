@@ -234,6 +234,8 @@ export const en = {
   '{n} sa geri': '{n} h behind',
   '{n} dk ileri': '{n} min ahead',
   '{n} dk geri': '{n} min behind',
+  '{n} gün ileri': '{n} days ahead',
+  '{n} gün geri': '{n} days behind',
   Kapalı: 'Off',
   '{count} saniye·tekil': '{count} second',
   '{count} saniye': '{count} seconds',
@@ -298,6 +300,7 @@ export const en = {
   'Şifreli yedek almak için kimliğini doğrula': 'Verify your identity to create an encrypted backup',
   'Yeni cihaz eklemek için kimliğini doğrula': 'Verify your identity to add a new device',
   'Bu cihazdaki kasayı silmek için kimliğini doğrula': 'Verify your identity to delete the vault on this device',
+  'Cihazı listeden çıkarmak için kimliğini doğrula': 'Verify your identity to remove the device from the list',
   'Bu cihazın anahtarları bulunamadı: kasa bu cihazda artık açılamaz. Kasası açık başka bir cihazda bu cihazı listeden çıkar, sonra bu cihazı yeniden bağla ya da şifreli yedekten geri yükle.':
     "This device's keys weren't found: the vault can no longer be unlocked on this device. On another device with an unlocked vault, remove this device from the list, then connect this device again or restore from an encrypted backup.",
   'Bu cihazdaki kasa okunamadı.': "The vault on this device couldn't be read.",
@@ -888,6 +891,12 @@ export const en = {
   "iOS 26'ya (iPad'de iPadOS 26'ya) güncelle.": 'Update to iOS 26 (iPadOS 26 on an iPad).',
   "Android System WebView'i güncelle (Play Store).": 'Update Android System WebView (Play Store).',
   'Bu cihaz için başka bir anahtar bildirildi': 'A different key was reported for this device',
+  'Bu cihazdan gelen değişiklikler alınamıyor': "Changes from this device can't be received",
+  'Bu cihaz değişiklikleri alamıyor': "This device can't receive changes",
+  'İki cihazın saati arasında bir günden fazla fark var: değişiklikler saatler uyuşana kadar bekler.':
+    'The clocks of the two devices are more than a day apart: changes wait until the clocks agree.',
+  'İki cihazda da tarihin ve saatin otomatik ayarlandığını denetle; saatler düzelince eşitleme kendiliğinden sürer.':
+    'Check that both devices set their date and time automatically; syncing resumes on its own once the clocks are right.',
   '{devices} bu cihazın kuantuma dayanıklı anahtarını farklı bildirdi. Eşitleme ilk doğrulanan anahtarla sürüyor, diğeri kullanılmıyor.':
     '{devices} reported a different quantum-resistant key for this device. Sync continues with the key verified first; the other one isn’t used.',
   'Bu cihazın kuantuma dayanıklı anahtarı farklı bildirildi. Eşitleme ilk doğrulanan anahtarla sürüyor, diğeri kullanılmıyor.':
@@ -1205,4 +1214,20 @@ export const en = {
   Güncelle: 'Update',
   'Kullanıcı adı yok': 'No username',
   'Kasa kilitli': 'Vault locked',
+  'Bir kayıt bu cihazda okunamıyor: diskteki kopyası bozulmuş. Diğer cihazlarında kopyası varsa eşitlenince onarılır.':
+    "One item can't be read on this device: its copy on disk is damaged. If your other devices have a copy, it will be repaired when they sync.",
+  '{count} kayıt bu cihazda okunamıyor: diskteki kopyaları bozulmuş. Diğer cihazlarında kopyaları varsa eşitlenince onarılır.':
+    "{count} items can't be read on this device: their copies on disk are damaged. If your other devices have copies, they will be repaired when they sync.",
+  'Bir kayıt bu cihazda okunamıyor: diskteki kopyası bozulmuş ve başka bir cihazda kopyası yok. Silebilirsin.':
+    "One item can't be read on this device: its copy on disk is damaged and there is no copy on another device. You can delete it.",
+  '{count} kayıt bu cihazda okunamıyor: diskteki kopyaları bozulmuş ve başka bir cihazda kopyaları yok. Silebilirsin.':
+    "{count} items can't be read on this device: their copies on disk are damaged and there are no copies on another device. You can delete them.",
+  'Diğer cihazlarında kopyası varsa o da silinir. Onarılmasını istiyorsan önce eşitlenmesini bekle.':
+    'If your other devices have a copy, it will be deleted too. If you want it repaired, wait for it to sync first.',
+  'Diğer cihazlarında kopyaları varsa onlar da silinir. Onarılmalarını istiyorsan önce eşitlenmelerini bekle.':
+    'If your other devices have copies, they will be deleted too. If you want them repaired, wait for them to sync first.',
+  'İçeriği okunamadığı için silme geri alınamaz.': "Because its contents can't be read, deleting it can't be undone.",
+  'İçerikleri okunamadığı için silme geri alınamaz.': "Because their contents can't be read, deleting them can't be undone.",
+  'Okunamayan kayıt silinsin mi?': 'Delete the unreadable item?',
+  'Okunamayan kayıtlar silinsin mi?': 'Delete the unreadable items?',
 } as const;

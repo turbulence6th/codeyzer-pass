@@ -11,20 +11,36 @@ const TTL = 120;
 /** RFC 6762 6.7: 5353 dışındaki porttan sorana (Android'in arka plan sorgusu) en çok 10 sn. */
 const LEGACY_TTL = 10;
 const SCAN_MS = 10_000;
+/** Önbelleğe bakma aralığı: ömrü dolan ilan düşer, bakım sorusu ve sırası gelen sürekli sorgu gider. */
 const SWEEP_MS = 5_000;
-const REQUERY_MS = 30_000;
+/**
+ * Sürekli sorgu (RFC 6762 5.2): arayüzde tarama başlayınca hemen, 1. ve 3. saniyede; sonra aralık her seferinde en az iki
+ * katına çıkar, en çok bir saat (inceleme bulgusu S31: 30 sn'de bir soruluyordu, aynı ağdaki her yanıtlayıcı günde binlerce
+ * kez cevap veriyordu). Yeni cihaz kendini duyurur (ANNOUNCE_AT_MS): bu sorular duyuruyu kaçıranın yedeğidir.
+ */
 const QUERY_BURST_MS = [0, 1_000, 3_000];
+const FIRST_QUERY_GAP_MS = 4_000;
+const MAX_QUERY_GAP_MS = 60 * 60_000;
+/**
+ * Önbellek bakımı (RFC 6762 5.2): bilinen ilan, ömrünün %80, 85, 90 ve 95'inde (ömrün %2'sine kadar rastgele geç) yeniden
+ * sorulur; cevap gelmezse ömrü dolunca kaybolmuş sayılır (ağdan habersiz çıkan cihaz geri çekilme göndermez). Ömür ilanın
+ * son gelen PTR, SRV ya da TXT kaydıyla yeniden başlar ve en çok MAX_LIFETIME_MS sürer: Apple'ın PTR'si ve TXT'si 75
+ * dakika, SRV'si iki dakika yaşar; sahte ilan da uzun ömürle önbellekte kalamaz (inceleme bulgusu G8). Cevap veren eşle
+ * soru yaklaşık 100 sn'de birdir; cevaplar çok noktaya gittiği için ağdaki öteki tarayıcıların önbelleğini de tazeler.
+ */
+const MAINTENANCE_AT = [0.8, 0.85, 0.9, 0.95];
+const MAX_LIFETIME_MS = 120_000;
+/** Bir bakım sorusunda en çok bu kadar ilanın SRV'si ayrıca sorulur (paket küçük kalsın; PTR sorusu hepsini kapsar). */
+const MAINTENANCE_QUESTIONS = 10;
 /** RFC 6762 8.3: aralık her seferinde iki katına çıkar. Apple'ın yanıtlayıcısı sekiz kez duyurur; Wi-Fi'de çok noktaya
  * paket kaybolur, iki duyurunun ikisi de kaybolunca Mac yeni TXT'yi ancak önbelleği tazelerken öğreniyordu. */
 const ANNOUNCE_AT_MS = [0, 1_000, 3_000, 7_000, 15_000];
-/** Tarama sürerken bu kadar sorgumuza cevap vermeyen ilan kaybolmuş sayılır (ağdan habersiz çıkan cihaz). */
-const UNSEEN_MS = 150_000;
 const RETRY_LINK_MS = 60_000;
 const ASK_MS = 1_000;
 /**
  * Bir arayüzden öğrenilen en fazla ilan (inceleme bulgusu G8): aynı ağdaki biri sınırsız sahte ilanla belleği ve her
- * paketteki dolaşmayı şişiremesin. Önbellekteki ilanlar güncellenmeye devam eder; dolunca yeni ilan, eskiler görülmeyip
- * düşene kadar (UNSEEN_MS) alınmaz. Bir evde ya da iş yerinde bu kadar cihaz olmaz.
+ * paketteki dolaşmayı şişiremesin. Önbellekteki ilanlar güncellenmeye devam eder; dolunca yeni ilan, eskiler cevap vermeyip
+ * ömürleri dolana kadar (MAX_LIFETIME_MS) alınmaz. Bir evde ya da iş yerinde bu kadar cihaz olmaz.
  */
 const MAX_INSTANCES = 256;
 /** Eksik kayıt soruları (complete): arayüz başına saniyede en çok bu kadar paket; sahte ilanlar ağa soru yağdırmasın. */
@@ -81,8 +97,12 @@ interface Cached {
   fullName: string;
   srv?: { target: string; port: number };
   txt?: Record<string, string>;
+  /** Ömrün başladığı ve dolacağı an (MAX_LIFETIME_MS) */
+  refreshed: number;
   expires: number;
-  seen: number;
+  /** Bu ömürde sorulan bakım sorusu (MAINTENANCE_AT) ve ömrün ona eklenen rastgele payı (en çok %2) */
+  maintained: number;
+  jitter: number;
   asked?: number;
 }
 
@@ -97,6 +117,9 @@ class Link {
   private readonly network: number;
   private askWindow = 0;
   private asks = 0;
+  /** Sürekli sorgunun son ve sıradaki anı (RFC 6762 5.2); tarama yokken Infinity. */
+  lastQueryAt = 0;
+  nextQueryAt = Infinity;
 
   constructor(readonly lan: MdnsLan, readonly socket: MdnsSocket) {
     this.mask = ipv4(lan.netmask) ?? 0xffffffff;
@@ -140,7 +163,6 @@ export class Mdns {
   private browsing = false;
   private closed = false;
   private scanTimer?: NodeJS.Timeout;
-  private requeryTimer?: NodeJS.Timeout;
   private sweepTimer?: NodeJS.Timeout;
 
   constructor(private readonly options: MdnsOptions) {
@@ -172,8 +194,7 @@ export class Mdns {
     if (this.closed || this.browsing) return;
     this.browsing = true;
     this.start();
-    QUERY_BURST_MS.forEach((delay) => this.later(delay, () => this.links.forEach((link) => this.query(link))));
-    this.requeryTimer = setInterval(() => this.links.forEach((link) => this.query(link)), REQUERY_MS);
+    this.links.forEach((link) => this.beginQuerying(link));
     this.sweepTimer = setInterval(() => this.sweep(), SWEEP_MS);
   }
 
@@ -181,13 +202,25 @@ export class Mdns {
   stopBrowsing(): void {
     if (!this.browsing) return;
     this.browsing = false;
-    clearInterval(this.requeryTimer);
     clearInterval(this.sweepTimer);
     this.endpoints.clear();
     this.links.forEach((link) => {
       link.instances.clear();
       link.hosts.clear();
+      link.nextQueryAt = Infinity;
     });
+  }
+
+  /**
+   * Bilgisayar uykudan uyandı (inceleme bulgusu S3): arayüzlerin soketleri yeniden açılır. Adresi değişmeyen arayüz yeniden
+   * açılmıyordu; uykuda düşen çok noktaya yayın üyeliği yenilenmezse ne ilanımız duyulur ne sorularımıza cevap gelir.
+   * Açılan her arayüzde ilan yeniden yapılır ve sorulur; ilanlar cevap gelince yeniden bildirilir.
+   */
+  wake(): void {
+    if (this.closed || !this.scanTimer) return;
+    this.links.forEach((link, key) => this.drop(key, link));
+    this.retryAt.clear();
+    this.scan();
   }
 
   /** Şu an bilinen ilanlar (yeni başlayan taramaya bildirilir). */
@@ -250,7 +283,7 @@ export class Mdns {
       }
       link.ready = true;
       if (this.service) this.announce(link);
-      this.query(link);
+      this.beginQuerying(link);
     });
   }
 
@@ -311,9 +344,18 @@ export class Mdns {
     return this.send(link, { type: 'response', flags: AUTHORITATIVE_ANSWER, answers: [own.ptr, own.srv, own.txt, own.a] });
   }
 
-  private query(link: Link): void {
+  /** Arayüzde taramanın ilk soruları (QUERY_BURST_MS); sonrakiler aralık iki katına çıkarak (sweep). */
+  private beginQuerying(link: Link): void {
+    if (!this.browsing || !link.ready || link.nextQueryAt !== Infinity) return;
+    const now = Date.now();
+    link.lastQueryAt = now + QUERY_BURST_MS[QUERY_BURST_MS.length - 1];
+    link.nextQueryAt = link.lastQueryAt + FIRST_QUERY_GAP_MS;
+    QUERY_BURST_MS.forEach((delay) => (delay === 0 ? this.query(link) : this.later(delay, () => this.query(link))));
+  }
+
+  private query(link: Link, extra: Question[] = []): void {
     if (!this.browsing || !link.ready) return;
-    void this.send(link, { type: 'query', questions: [{ name: this.typeName, type: 'PTR' }] });
+    void this.send(link, { type: 'query', questions: [{ name: this.typeName, type: 'PTR' }, ...extra] });
   }
 
   private answer(link: Link, query: Packet, remote: RemoteInfo): void {
@@ -369,6 +411,14 @@ export class Mdns {
     const now = Date.now();
     const records = [...(response.answers ?? []), ...(response.additionals ?? [])];
     const touched = new Set<string>();
+    // İlanın ömrü yeniden başlar; aynı paketteki kayıtlardan ömrü kısa olanınki geçer (Apple: PTR 75 dakika, SRV iki)
+    const renew = (cached: Cached, ttl: number) => {
+      const until = now + Math.min(ttl * 1000, MAX_LIFETIME_MS);
+      cached.expires = cached.refreshed === now ? Math.min(cached.expires, until) : until;
+      cached.refreshed = now;
+      cached.maintained = 0;
+      cached.jitter = Math.random() * 0.02;
+    };
     for (const record of records) {
       if (record.type !== 'PTR' || record.name.toLowerCase() !== this.typeName || typeof record.data !== 'string') continue;
       const instance = record.data.toLowerCase();
@@ -383,9 +433,8 @@ export class Mdns {
       if (!known && link.instances.size >= MAX_INSTANCES) continue;
       touched.add(instance);
       const name = record.data.slice(0, record.data.length - this.typeName.length - 1);
-      const cached = known ?? { name, fullName: record.data, expires: 0, seen: 0 };
-      cached.expires = now + record.ttl * 1000;
-      cached.seen = now;
+      const cached = known ?? { name, fullName: record.data, refreshed: 0, expires: 0, maintained: 0, jitter: 0 };
+      renew(cached, record.ttl);
       link.instances.set(instance, cached);
     }
     for (const record of records) {
@@ -399,7 +448,7 @@ export class Mdns {
         if (!record.ttl) cached.srv = undefined;
         else if (typeof data?.target === 'string' && typeof data.port === 'number' && data.port > 0) cached.srv = { target: data.target, port: data.port };
       }
-      cached.seen = now;
+      if (record.ttl) renew(cached, record.ttl);
       touched.add(instance);
     }
     // Makinenin bu arayüzdeki adresleri; seçili adres hâlâ aralarındaysa değişmez (iki adresli eş gidip gelmesin)
@@ -461,14 +510,33 @@ export class Mdns {
     this.options.onUp(found);
   }
 
+  /**
+   * Önbelleğin bakımı (RFC 6762 5.2), arayüz başına en çok bir soru paketi: ömrü dolan ilan düşer; ömrünün sonuna yaklaşan
+   * ilan sorulur (PTR ve en yakında dolacakların SRV'si); sırası gelen sürekli sorgu da aynı pakettedir.
+   */
   private sweep(): void {
     const now = Date.now();
     this.links.forEach((link) => {
+      const due: Cached[] = [];
       link.instances.forEach((cached, instance) => {
-        if (cached.expires > now && now - cached.seen <= UNSEEN_MS) return;
-        link.instances.delete(instance);
-        this.refresh(instance);
+        if (cached.expires <= now) {
+          link.instances.delete(instance);
+          this.refresh(instance);
+          return;
+        }
+        const step = MAINTENANCE_AT[cached.maintained];
+        if (step !== undefined && now - cached.refreshed >= (step + cached.jitter) * (cached.expires - cached.refreshed)) due.push(cached);
       });
+      const continuous = now >= link.nextQueryAt;
+      if (continuous) {
+        // Aralık en az iki katına çıkar: geç kalan tur da sonraki aralığı uzatır
+        link.nextQueryAt = now + Math.min(2 * Math.max(now - link.lastQueryAt, FIRST_QUERY_GAP_MS / 2), MAX_QUERY_GAP_MS);
+        link.lastQueryAt = now;
+      }
+      if (due.length === 0 && !continuous) return;
+      due.forEach((cached) => cached.maintained++);
+      const srv = due.sort((a, b) => a.expires - b.expires).slice(0, MAINTENANCE_QUESTIONS);
+      this.query(link, srv.map((cached) => ({ name: cached.fullName, type: 'SRV' as const })));
     });
   }
 

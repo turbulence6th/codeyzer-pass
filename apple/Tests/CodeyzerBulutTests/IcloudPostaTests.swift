@@ -18,6 +18,29 @@ final class IcloudPostaTests: XCTestCase {
         XCTAssertNil(IcloudPosta.issue(of: URLError(.notConnectedToInternet)))
     }
 
+    /// Silinen bölge (inceleme bulgusu S20): toplu işlemin hatası kısmi hatadır; kullanıcı Ayarlar'dan iCloud verisini
+    /// silince kod `userDeletedZone`'dur. İkisi de tanınmazsa bölge unutulmuyor, o eşe gönderim uygulama yeniden başlayana
+    /// kadar başarısız oluyordu.
+    func testSilinenBölgeKısmiHatadaVeKullanıcıSilinceDeTanınmalı() {
+        let record = CKRecord.ID(recordName: "mektup")
+        let other = CKRecord.ID(recordName: "öteki")
+        XCTAssertTrue(IcloudPosta.isMissingZone(CKError(.zoneNotFound)))
+        XCTAssertTrue(IcloudPosta.isMissingZone(CKError(.userDeletedZone)))
+        XCTAssertTrue(IcloudPosta.isMissingZone(CKError(.partialFailure, userInfo: [CKPartialErrorsByItemIDKey: [record: CKError(.zoneNotFound)]])))
+        XCTAssertTrue(
+            IcloudPosta.isMissingZone(
+                CKError(.partialFailure, userInfo: [CKPartialErrorsByItemIDKey: [record: CKError(.userDeletedZone), other: CKError(.zoneNotFound)]])
+            )
+        )
+        XCTAssertFalse(
+            IcloudPosta.isMissingZone(
+                CKError(.partialFailure, userInfo: [CKPartialErrorsByItemIDKey: [record: CKError(.zoneNotFound), other: CKError(.quotaExceeded)]])
+            )
+        )
+        XCTAssertFalse(IcloudPosta.isMissingZone(CKError(.networkFailure)))
+        XCTAssertFalse(IcloudPosta.isMissingZone(URLError(.notConnectedToInternet)))
+    }
+
     /// Bir bakışın sınırı (inceleme bulgusu H7): uygulamanın gelen kutusuyla aynı, 500 mektup ve 16 MB.
     func testBakışınSınırı_sayıVeToplamBoyut_ilkMektupHerZaman() {
         let mb = 1024 * 1024

@@ -24,6 +24,12 @@ interface GoogleDrivePlugin {
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 /** Google'ın erişim belirteci bir saat geçerlidir; süresi dolmadan yenisi istenir. */
 const TOKEN_TTL_MS = 45 * 60_000;
+/**
+ * Drive isteğinin bağlantı ve okuma süresi (inceleme bulgusu S14): Capacitor süre verilmezse sonsuza kadar bekler; Wi-Fi'dan
+ * mobil veriye geçerken takılan tek istek o bulutun gönderimini ve alımını durdururdu. Okuma süresi iki veri arasındaki
+ * beklemedir, akan büyük indirmeyi kesmez. Masaüstünde ana süreç de süre verir (desktop/src/googleDrive.ts).
+ */
+const REQUEST_TIMEOUT_MS = 30_000;
 /** Bitişi bildirilen belirtecin son yarım dakikası kullanılmaz (yerel katman son dakikadakini zaten yeniler). */
 const TOKEN_MARGIN_MS = 30_000;
 
@@ -100,6 +106,8 @@ export class NativeDriveTransport implements DriveTransport {
       headers: request.headers ?? {},
       data: request.body,
       responseType: 'text',
+      connectTimeout: REQUEST_TIMEOUT_MS,
+      readTimeout: REQUEST_TIMEOUT_MS,
     });
     // JSON cevabı yerel katman nesneye çevirmiş olabilir
     return { status: response.status, body: typeof response.data === 'string' ? response.data : JSON.stringify(response.data ?? '') };

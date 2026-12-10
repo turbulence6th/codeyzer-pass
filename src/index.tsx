@@ -50,6 +50,8 @@ if (getUiPlatform() === 'chrome') {
       platform.extensionLink.listen(createExtensionGateway(app, { refreshAutofill: autofill.refresh }));
       // Ekran kilidi, uyku ve menü çubuğundaki "Kasayı kilitle" kasayı kilitler
       platform.lockSignals.subscribe(() => app.lock());
+      // Bilgisayar uykudan uyandı: eşler ve bulut kutusu yenilenir (kasa kilitliyken de)
+      platform.lockSignals.onWake(() => app.onWake());
       // Site simgeleri sitenin kendisinden alınır, cihazın şifreli önbelleğinde durur (masaüstü ve telefonlar); Ayarlar › Genel ›
       // "Site simgelerini göster" kapalıyken hiçbir siteye sorulmaz
       connectSiteIcons(app, platform.siteIcons, encodeIcon);

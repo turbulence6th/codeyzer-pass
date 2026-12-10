@@ -56,6 +56,10 @@ export function clockOffsetAmount(offsetMs?: number): string | undefined {
   if (offsetMs === undefined || Math.abs(offsetMs) < 2 * MINUTE) return undefined;
   const minutes = Math.round(Math.abs(offsetMs) / MINUTE);
   const ahead = offsetMs > 0;
+  if (minutes >= 48 * 60) {
+    const n = Math.round(minutes / (24 * 60));
+    return ahead ? t('{n} gün ileri', { n }) : t('{n} gün geri', { n });
+  }
   if (minutes >= 120) {
     const n = Math.round(minutes / 60);
     return ahead ? t('{n} sa ileri', { n }) : t('{n} sa geri', { n });

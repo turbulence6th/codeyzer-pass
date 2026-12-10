@@ -7,10 +7,24 @@ import { HybridLogicalClock } from '../hlc';
 import type { AlgKey, AlgSignature, DevicePublicInfo, RegistryOp } from '../types';
 
 const OP_ID_BYTES = 16;
-/** Çıkarmalar değişmeyene kadar değerlendirme turu sınırı (saldırı yokken bir ya da iki tur). */
+/**
+ * İlk değerlendirmeden sonra çıkarmalar değişmeyene kadar yinelenen tur sayısı (saldırı yokken bir ya da iki tur); bu
+ * kadarında yakınsamazsa çıkarmalar birleştirilerek sürer (assess; inceleme bulgusu S25).
+ */
 const MAX_ASSESS_ROUNDS = 4;
 /** Kuantuma dayanıklı imzanın bağlamı: imzalanan metin [bağlam, algoritma, gövde] (UTF-8 JSON); zarfın imzasıyla karışmaz. */
 const SIGNATURE_CONTEXT = 'codeyzer-cihaz-listesi-imza-v1';
+/**
+ * Bir işlemin en büyük boyu (JSON'u, bilinmeyen alanlarıyla, UTF-8 bayt; inceleme bulgusu S24). Bugünkü en büyük işlem
+ * ~13 KB (ML-KEM ve ML-DSA anahtarlı, imzalı duyuru); sınır gelecekteki büyük imzalara da yer bırakır (SLH-DSA-256f'in
+ * imzası ~50 KB). Önceden yalnız alan sınırları vardı: ad ve bilinmeyen alanlar sınırsızdı, bir işlem megabaytlarca olabilirdi.
+ */
+const MAX_OP_BYTES = 256 * 1024;
+/**
+ * Başkasından gelen, listede olmayanın (üye olmayan) işlemlerinden saklananların toplam boyu (S24): etkisizdirler, yalnız
+ * sırasız gelen mektup için tutulurlar (birkaç işlem). Fazlası alınmaz, aktarılmaz.
+ */
+const MAX_OUTSIDER_BYTES = 2 * 1024 * 1024;
 
 type UnsignedOp = Omit<RegistryOp, 'opId' | 'signature' | 'algSignatures'>;
 
@@ -63,6 +77,7 @@ export type RegistryView = Pick<
   | 'dependentsOf'
   | 'announcedSelf'
   | 'getOps'
+  | 'getOpsByIds'
   | 'hasOp'
   | 'keyConflicts'
   | 'newerPeers'
@@ -163,6 +178,10 @@ interface KeyView {
  * saklanır ve aktarılır ama etkisizdir: işlem kümesi her cihazda aynı kalır (aynı küme, aynı sonuç), sırasız gelen mektup
  * yeniden istenmez; cihaz üye olunca işlemi o anda gelmiş sayılır. Bilinmeyen alanlar hiçbir şey sabitlemez: işlem klasik
  * imzasıyla ve bilinen algoritmaların kurallarıyla değerlendirilir.
+ *
+ * Boyut (inceleme bulgusu S24): işlem en çok MAX_OP_BYTES; başkasından gelen, listede olmayanın işlemlerinden en çok
+ * MAX_OUTSIDER_BYTES'lık kısmı saklanır (outsidersOverLimit). Çıkarılan cihazın çıkarılma anından sonraki işlemleri
+ * sınırlanmaz: karşılıklı çıkarma ve anahtar sabitleme onlara bakar, damgasını geriye alan saldırgana karşı da işe yaramazdı.
  */
 export class DeviceRegistry {
   private ops = new Map<string, RegistryOp>();
@@ -235,6 +254,7 @@ export class DeviceRegistry {
   static async verifyOp(op: RegistryOp, algorithms: AlgorithmTable = ALGORITHMS): Promise<boolean> {
     try {
       if (!op || op.v !== 1 || (op.kind !== 'add' && op.kind !== 'remove')) return false;
+      if (opSize(op) > MAX_OP_BYTES) return false;
       if (typeof op.targetId !== 'string' || op.targetId.length === 0 || !HybridLogicalClock.isValid(op.hlc)) {
         return false;
       }
@@ -308,12 +328,41 @@ export class DeviceRegistry {
       next.delete(opId);
       (candidates.has(opId) ? rejected : removed).push(opId);
     }
+    // Etkisiz oldukları için değerlendirme değişmez: alınmayan, üye olmayanın işlemidir
+    const refused = remote ? this.outsidersOverLimit(next, candidates, assessment.evaluation) : new Set<string>();
+    refused.forEach((opId) => next.delete(opId));
     this.ops = next;
     this.evaluation = assessment.evaluation;
     this.pins = assessment.pins;
     this.conflicts = assessment.conflicts;
-    const accepted = [...candidates.values(), ...replacements.values()].filter((op) => !assessment.invalid.has(op.opId));
+    const accepted = [...candidates.values(), ...replacements.values()].filter(
+      (op) => !assessment.invalid.has(op.opId) && !refused.has(op.opId)
+    );
     return { accepted, removed, rejected };
+  }
+
+  /**
+   * Başkasından gelen yeni işlemlerden, listede olmayanın (üye olmayan; çıkarılmış üye değil) olup saklanırsa onların toplamını
+   * MAX_OUTSIDER_BYTES'ın üstüne çıkaracak olanlar (inceleme bulgusu S24). Üye olmayanın işlemi etkisizdir ama saklanıp
+   * aktarılıyordu: ele geçmiş bir üye uydurduğu kimliklerin işlemleriyle listeyi görünmeden, sınırsız şişirebilirdi, her cihaz
+   * saklar ve yeni cihaza taşırdı. Saklananlar atılmaz; alınmayan işlem, cihaz üye olunca aynı ağdaki turun özetinden istenir.
+   */
+  private outsidersOverLimit(next: Map<string, RegistryOp>, candidates: Map<string, RegistryOp>, evaluation: Evaluation): Set<string> {
+    const outsider = (op: RegistryOp) => op.actor.deviceId !== this.self.deviceId && !evaluation.members.has(op.actor.deviceId);
+    let total = 0;
+    for (const op of next.values()) {
+      if (!candidates.has(op.opId) && outsider(op)) total += opSize(op);
+    }
+    const refused = new Set<string>();
+    for (const op of candidates.values()) {
+      if (!next.has(op.opId) || !outsider(op)) continue;
+      if (total + opSize(op) > MAX_OUTSIDER_BYTES) {
+        refused.add(op.opId);
+      } else {
+        total += opSize(op);
+      }
+    }
+    return refused;
   }
 
   /**
@@ -335,8 +384,18 @@ export class DeviceRegistry {
   /**
    * İşlem kümesinin değerlendirmesi. Desteklenen imza algoritması yoksa klasik kurallar. Varsa geçerlilik sabitlemelere,
    * sabitlemeler üyeliğe ve çıkarmalara, onlar da geçerli işlemlere bağlıdır: geçersizler çıkarılarak, çıkarmalar
-   * değişmeyene kadar yinelenir (saldırı yokken bir ya da iki tur). Her tur işlem sayısıyla doğrusal (sıralama hariç);
-   * imza doğrulamaları işlem, algoritma ve anahtar başına bir kez yapılır, yalnız üyelerin işlemleri için.
+   * değişmeyene kadar yinelenir (saldırı yokken bir ya da iki tur). Her geçiş işlem sayısıyla doğrusaldır (sıralama hariç);
+   * geçersiz çıkan işlem geçişi, değişen çıkarmalar turu yineler: saldırıda en kötü durumda işlem sayısının karesi kadar
+   * (inceleme bulgusu S25). İmza doğrulamaları işlem, algoritma ve anahtar başına bir kez yapılır, yalnız üyelerin işlemleri
+   * için.
+   *
+   * Yakınsamazsa (yalnız saldırıda: kefili çıkarılınca anahtarı başka kaynaktan sabitlenen cihazın çıkarması kendini geçersiz
+   * kılar, çıkarma turdan tura gidip gelir) ilk değerlendirme ve MAX_ASSESS_ROUNDS yinelemeden sonra en kısıtlayıcı sonuç: çıkarmalar birleştirilir (en
+   * erken an), bir turda çıkarılan cihaz çıkarılmış kalır, değerlendirme bu çıkarmalar taban olarak sürer. Küme yalnız
+   * büyüdüğü için (yeni cihaz ya da daha erken an) en çok çıkarma işlemi sayısı kadar turda durur; sonuçta imzalar raporlanan
+   * çıkarmalarla değerlendirilmiştir. Sonuç tabansız da sabit noktaysa (uzun ama yakınsayan zincir) geçersiz işlemler bugünkü
+   * gibi silinir; değilse hiçbir işlem silinmez. Önceden dördüncü turun sonucu dönüyordu: imzaları bir önceki turun
+   * çıkarmalarıyla değerlendirilmiş, beş tur isteyen bir zincirde çıkarılmış kefilin kefaleti hâlâ sabitliyordu.
    */
   private async assess(all: RegistryOp[]): Promise<Assessment> {
     if (this.ownKeys.size === 0) {
@@ -344,6 +403,7 @@ export class DeviceRegistry {
       return { invalid: new Set(), pins: new Map(), conflicts: new Map(), evaluation: evaluate(this.self, all, view) };
     }
     let removedAt = new Map<string, string>();
+    let restrictive = false;
     for (let round = 0; ; round++) {
       const excluded = new Set<string>();
       let result = await this.assessSignatures(all, removedAt);
@@ -356,11 +416,16 @@ export class DeviceRegistry {
       }
       const disputed = result.disputed;
       const counted = all.filter((op) => !excluded.has(op.opId) && !disputed.has(op.opId));
-      const evaluation = evaluate(this.self, counted, this.keyView(result.pins, result.sources));
-      if (sameEntries(evaluation.removedAt, removedAt) || round >= MAX_ASSESS_ROUNDS) {
-        return { invalid: excluded, pins: result.pins, conflicts: result.conflicts, evaluation };
+      const view = this.keyView(result.pins, result.sources);
+      const evaluation = evaluate(this.self, counted, view, restrictive ? removedAt : undefined);
+      if (sameEntries(evaluation.removedAt, removedAt)) {
+        // Taban gerektiyse (gidip gelen değerlendirme) hiçbir işlem silinmez: geçersiz sayılanlar sayılmaz ama saklanır.
+        // Silinen işlem çıkarmanın gerekçesini de götürür, sonraki açılışta sonuç tersine dönerdi.
+        const settled = !restrictive || sameEntries(evaluate(this.self, counted, view).removedAt, removedAt);
+        return { invalid: settled ? excluded : new Set(), pins: result.pins, conflicts: result.conflicts, evaluation };
       }
-      removedAt = evaluation.removedAt;
+      if (round >= MAX_ASSESS_ROUNDS) restrictive = true;
+      removedAt = restrictive ? earliestOf(removedAt, evaluation.removedAt) : evaluation.removedAt;
     }
   }
 
@@ -751,6 +816,17 @@ function ownPairings(selfId: string, ops: Iterable<RegistryOp>): Map<string, Reg
 /** İmza doğrulamalarının sonucu, işlem nesnesi, algoritma ve anahtar başına (açılışta ve her eklemede yeniden sorulmasın). */
 const signatureResults = new WeakMap<RegistryOp, Map<string, boolean>>();
 const digests = new WeakMap<RegistryOp, Promise<string>>();
+const sizes = new WeakMap<RegistryOp, number>();
+
+/** İşlemin JSON'unun UTF-8 boyu, bilinmeyen alanlarıyla (MAX_OP_BYTES, MAX_OUTSIDER_BYTES); işlem nesnesi başına bir kez. */
+function opSize(op: RegistryOp): number {
+  let size = sizes.get(op);
+  if (size === undefined) {
+    size = utf8ToBytes(JSON.stringify(op)).length;
+    sizes.set(op, size);
+  }
+  return size;
+}
 
 /** İmzalanan gövdenin SHA-256'sı (base64url): duyurunun önceki işlem listesindeki özet. */
 function bodyDigest(op: RegistryOp): Promise<string> {
@@ -777,18 +853,19 @@ const isBefore = (hlc: string, cutoff: string | undefined): boolean =>
 
 /**
  * Çıkarmaların geçerliliği üyeliğe, üyelik de çıkarmalara bağlıdır; sonuç değişmeyene kadar yinelenir.
- * Yakınsamazsa (çelişkili işlemler) en kısıtlayıcı sonuç seçilir.
+ * Yakınsamazsa (çelişkili işlemler) en kısıtlayıcı sonuç seçilir. floor: her durumda çıkarılmış sayılanlar (assess'in
+ * yakınsamayan değerlendirmesi; sonucun çıkarmaları onları en erken anlarıyla içerir).
  */
-function evaluate(self: DevicePublicInfo, ops: RegistryOp[], view: KeyView): Evaluation {
+function evaluate(self: DevicePublicInfo, ops: RegistryOp[], view: KeyView, floor: Map<string, string> = new Map()): Evaluation {
   const sorted = [...ops].sort(compareOps);
   const adds = sorted.filter((op) => op.kind === 'add');
   const removes = sorted.filter((op) => op.kind === 'remove');
 
-  let removedAt = new Map<string, string>();
+  let removedAt = new Map(floor);
   let membership = computeMembers(self, adds, removedAt, view);
   for (let iteration = 0; iteration <= ops.length; iteration++) {
     const isMember = (id: string) => id === self.deviceId || membership.members.has(id);
-    const next = computeRemovals(removes, isMember);
+    const next = earliestOf(floor, computeRemovals(removes, isMember));
     if (sameEntries(next, removedAt)) break;
     removedAt = iteration === ops.length ? earliestOf(removedAt, next) : next;
     membership = computeMembers(self, adds, removedAt, view);
@@ -816,8 +893,12 @@ function computeMembers(self: DevicePublicInfo, adds: RegistryOp[], removedAt: M
   const members = new Map<string, DevicePublicInfo>();
   const announced = new Map<string, DevicePublicInfo>();
   const addedBy = new Map<string, Set<string>>();
+  // Ad ve tür cihazın kendi beyanıdır (inceleme bulgusu S9): imzaladığı en son geçerli eklemedeki kendi bilgisi (eşleşme ya
+  // da duyuru; işlemin yapanı imzalı). Başka bir üye, cihazı başka adla yeniden ekleyerek onu yanlış gösteremez.
+  const declared = new Map<string, Pick<DevicePublicInfo, 'name' | 'platform'>>();
   for (const op of validAdds) {
     const target = op.target;
+    if (reachable.has(op.actor.deviceId)) declared.set(op.actor.deviceId, { name: op.actor.name, platform: op.actor.platform });
     if (!reachable.has(op.actor.deviceId) || op.targetId === self.deviceId || !target) continue;
     const { deviceId, name, platform, ecdhPublicKey, signingPublicKey } = target;
     members.set(op.targetId, { deviceId, name, platform, ecdhPublicKey, signingPublicKey });
@@ -832,9 +913,11 @@ function computeMembers(self: DevicePublicInfo, adds: RegistryOp[], removedAt: M
   }
   // En son duyurusunda bu sürümün bilmediği algoritma: cihazdaki Codeyzer Pass bundan yeni (newerPeers)
   const ahead = new Set<string>();
-  for (const [deviceId, info] of members) {
+  for (const [deviceId, listed] of members) {
+    // Cihazın kendi işlemi henüz gelmediyse onu ekleyen en son işlemdeki ad ve tür
+    const info = { ...listed, ...declared.get(deviceId) };
     const algKeys = memberKeys(deviceId, announced.get(deviceId), view);
-    if (algKeys.length > 0) members.set(deviceId, { ...info, algKeys });
+    members.set(deviceId, algKeys.length > 0 ? { ...info, algKeys } : info);
     if (announced.get(deviceId)?.algKeys?.some((entry) => specOf(view.algorithms, entry.alg) === undefined)) ahead.add(deviceId);
   }
   return { members, addedBy, validAdds, reachable, ahead };
@@ -911,14 +994,23 @@ function reachableFrom(rootId: string, adds: readonly RegistryOp[]): Set<string>
   return reachable;
 }
 
-/** Zaman sırasıyla işlenir: çıkarılan cihazın çıkarılma anından sonraki çıkarma işlemleri sayılmaz. */
+/**
+ * Zaman sırasıyla işlenir: çıkarılan cihazın çıkarılma anından sonraki çıkarma işlemleri sayılmaz. Tek istisna onu çıkaran
+ * cihaz: karşılıklı çıkarmada ikisi de çıkar, damgalar ne olursa olsun (inceleme bulgusu S1). Damga imzalayanın beyanıdır;
+ * istisna olmasa anahtarı elde kalan çıkarılmış cihaz, kendisini çıkaranı geriye tarihli bir işlemle önce çıkarıp listede
+ * kalırdı. Hangi tarafın dürüst olduğu damgadan anlaşılamaz; ikisinin de çıkması saldırganı listede bırakmaz.
+ */
 function computeRemovals(removes: RegistryOp[], isMember: (id: string) => boolean): Map<string, string> {
   const removedAt = new Map<string, string>();
+  // Sayılan çıkarmaları yapanlar, hedefe göre; sırayla işlendiği için hepsi işlemden önce (ya da aynı anda) yapılmıştır
+  const removers = new Map<string, Set<string>>();
   for (const op of removes) {
-    if (!isMember(op.actor.deviceId) || !isBefore(op.hlc, removedAt.get(op.actor.deviceId))) continue;
+    const actor = op.actor.deviceId;
+    if (!isMember(actor) || [...(removers.get(actor) ?? [])].some((by) => by !== op.targetId)) continue;
     if (!removedAt.has(op.targetId)) {
       removedAt.set(op.targetId, op.hlc);
     }
+    removers.set(op.targetId, (removers.get(op.targetId) ?? new Set<string>()).add(actor));
   }
   return removedAt;
 }

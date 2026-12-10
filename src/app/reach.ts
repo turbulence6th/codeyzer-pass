@@ -34,18 +34,23 @@ function writerOf(hlc: string): string | undefined {
  * (kilitli eş kasası açılınca işler), bulut kutusunda bekliyor (eş alınca ulaşır), bu cihazdan hiç çıkmadı (aynı ağda ya
  * da açılacak bir bulutla gider) ya da başka cihazdan gidiyor: değişikliği başka cihaz yaptı ve eşe o (ya da önceki
  * aktaran) götürür; bu cihazın eşe mektubu yok, ulaştığını da henüz bilmiyor.
+ *
+ * Yolda olan (bulutta, giden kutusunda) ulaşılan sınırdan önce denetlenir (inceleme bulgusu S15): sınır ölçüldüğü andaki
+ * en yeni damgadır; bu cihaza sonradan eski damgalı bir kayıt gelirse (başka cihazın çevrimdışı yaptığı değişiklik) sınırın
+ * içinde kalır ama eşe henüz gitmemiştir. Sınırı ilerleten her yol (özetler aynı, eşin özeti, tur) eşin bildiği mektupları
+ * giden kutusundan atar: yeni kayıtta ikisi çatışmaz.
  */
 export type ReachState = 'wrote' | 'reached' | 'inbox' | CloudKind | 'missing' | 'elsewhere';
 
 export function reachOf(peer: PeerReach, record: RecordVersion): ReachState {
   const writer = writerOf(record.hlc);
   if (writer === peer.info.deviceId) return 'wrote';
-  if (covers(peer.through, record.hlc)) return 'reached';
-  if (covers(peer.waiting.inbox[record.id], record.hlc)) return 'inbox';
   const cloud = CLOUD_KINDS.find((kind) => covers(peer.waiting.cloud[kind]?.[record.id], record.hlc));
   if (cloud) return cloud;
-  const mine = writer === undefined || writer === peer.selfId || covers(peer.waiting.outbox[record.id], record.hlc);
-  return mine ? 'missing' : 'elsewhere';
+  if (covers(peer.waiting.outbox[record.id], record.hlc)) return 'missing';
+  if (covers(peer.through, record.hlc)) return 'reached';
+  if (covers(peer.waiting.inbox[record.id], record.hlc)) return 'inbox';
+  return writer === undefined || writer === peer.selfId ? 'missing' : 'elsewhere';
 }
 
 /** Kaydın bu sürümü eşte mi: değişikliği o yaptı, ulaştı ya da gelen kutusunda bekliyor. */

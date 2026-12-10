@@ -1,5 +1,5 @@
 import type { LocalFingerprint, RecordPayload, RecordSummarizer } from '../core';
-import { isPasskeyData, normalizeParolaData } from '../types/Parola';
+import { isPasskeyData, normalizeParolaData, withoutLegacyFavicon } from '../types/Parola';
 import type { ParolaMetadata, PasskeyData } from '../types/Parola';
 import { analyzePasswordStrength } from '../utils/passwordUtils';
 import type { PasswordStrength } from '../utils/passwordUtils';
@@ -63,7 +63,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 export function summarizeRecord(payload: RecordPayload): RecordInfo {
   const raw: unknown = payload;
   const data = isObject(raw) && isObject(raw.data) ? (normalizeParolaData(raw.data) as Record<string, unknown>) : {};
-  const metadata = isObject(raw) && isObject(raw.metadata) ? (raw.metadata as ParolaMetadata) : {};
+  const metadata = isObject(raw) && isObject(raw.metadata) ? withoutLegacyFavicon(raw.metadata as ParolaMetadata) : {};
   const parola = passwordOf(payload);
   const passkey = isPasskeyData(data.passkey) ? passkeyInfo(data.passkey) : undefined;
   return {
@@ -128,7 +128,7 @@ export function readRecordInfo(value: unknown): RecordInfo | undefined {
   if (passkey !== undefined && !info) return undefined;
   return {
     v: value.v,
-    metadata: metadata as ParolaMetadata,
+    metadata: withoutLegacyFavicon(metadata as ParolaMetadata),
     kullaniciAdi,
     parola,
     ...(parola && guc !== undefined && { guc: guc as StrengthLevel }),

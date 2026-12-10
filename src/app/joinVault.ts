@@ -120,7 +120,7 @@ export async function joinShowingCode(options: JoinShowingCodeOptions): Promise<
   if (invitation.quantum) {
     // Taahhüt edilen değer açılır: kasası açık cihaz kodu ancak şimdi gösterebilir, kullanıcı onaylamadan önce iki ekranda görür
     const ack = await exchange(network, endpoint, await createPairingReveal(identity, invitation, hello, reply));
-    await openPairingRevealAck(identity, invitation, hello, ack && envelopeOf(ack));
+    await openPairingRevealAck(identity, invitation, hello, reply, ack && envelopeOf(ack));
   }
   const shown = await joinerSafetyCode(identity, invitation, hello, reply);
   if (options.signal?.aborted) {

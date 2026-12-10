@@ -33,14 +33,17 @@ export interface PostFrame {
  * kutusunda olmayan mektuplarını verir. Kısa özetli `birak` cevabı ayrıca cevaplayanın kasası açık mı (`unlocked`) ve
  * isteyene verecek mektubu var mı (`pending`) söyler. Önceki sürüm bu alanları tanımaz, yok sayar; cevabında kısa özet
  * olmayınca isteyen bugünkü yola döner.
+ *
+ * Cevaplayanın saati (`at`, isteğe bağlı): cevabın kurulduğu an. İsteyen saat farkını buradan ölçer (yalnız gösterim;
+ * inceleme bulgusu S15): cevap isteğe bağlıdır, yeniden oynatılamaz. Önceki sürüm yazmaz, okumaz.
  */
 export type PostRequest =
   | { type: 'getir'; records: Array<[string, string]>; ops: string[]; have: string[]; digest?: string }
   | { type: 'birak'; letters: SealedEnvelope[]; digest?: string };
 
 export type PostReply =
-  | { type: 'getir'; letters: SealedEnvelope[]; unlocked: boolean; more: boolean; digest?: string }
-  | { type: 'birak'; accepted: number; digest?: string; unlocked?: boolean; pending?: boolean };
+  | { type: 'getir'; letters: SealedEnvelope[]; unlocked: boolean; more: boolean; digest?: string; at?: number }
+  | { type: 'birak'; accepted: number; digest?: string; unlocked?: boolean; pending?: boolean; at?: number };
 
 /** Gelen isteği açmak için denenecek anahtarlar: hangisi açarsa istek o eştendir. */
 export interface PostKey {
@@ -197,6 +200,8 @@ function parseRequest(value: Record<string, unknown>): PostRequest {
   throw invalid;
 }
 
+const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
 function parseReply(value: unknown): PostReply {
   const invalid = new SyncProtocolError('Posta cevabı beklenen yapıda değil.');
   if (!isObject(value)) throw invalid;
@@ -208,6 +213,7 @@ function parseReply(value: unknown): PostReply {
       unlocked: value.unlocked,
       more: value.more,
       ...(isDigest(value.digest) && { digest: value.digest }),
+      ...(isTime(value.at) && { at: value.at }),
     };
   }
   if (value.type === 'birak') {
@@ -218,6 +224,7 @@ function parseReply(value: unknown): PostReply {
       ...(isDigest(value.digest) && { digest: value.digest }),
       ...(typeof value.unlocked === 'boolean' && { unlocked: value.unlocked }),
       ...(typeof value.pending === 'boolean' && { pending: value.pending }),
+      ...(isTime(value.at) && { at: value.at }),
     };
   }
   throw invalid;

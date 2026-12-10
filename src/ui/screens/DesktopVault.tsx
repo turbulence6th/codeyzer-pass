@@ -16,7 +16,7 @@ import { text } from '../theme/styles';
 import { colors } from '../theme/tokens';
 import { RecordDetail } from './RecordDetail';
 import { RecordFormDialog } from './RecordFormDialog';
-import { FilterChips, NoResults, PAGE_SIZE, RecordBadges, RemovedNotice } from './VaultScreen';
+import { FilterChips, NoResults, PAGE_SIZE, RecordBadges, RemovedNotice, UnreadableNotice } from './VaultScreen';
 import { useT } from '../i18n';
 
 const LIST_ID = 'kayit-listesi';
@@ -99,6 +99,7 @@ export function DesktopVault() {
           </Box>
           {state.selfRemoved && <RemovedNotice />}
           <NewDevicesNotice />
+          <UnreadableNotice />
           <SearchField
             value={list.query}
             onChange={list.setQuery}

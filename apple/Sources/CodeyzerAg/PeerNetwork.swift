@@ -162,6 +162,25 @@ public final class PeerNetwork {
         }
     }
 
+    /// Bilgisayar uykudan uyandı (Mac; inceleme bulgusu S3): uykuda ağ arayüzleri gider. Dinleyici (ilanıyla) ve taramalar
+    /// yeniden kurulur: düşen dinleyici kendiliğinden gelmiyordu, ilan da onunla gidiyordu; yeni taramalar ağdaki eşleri
+    /// yeniden bildirir. Askıdaysa bir şey yapmaz (öne gelince resume kurar).
+    public func refresh() {
+        queue.async {
+            guard !self.suspended else { return }
+            if self.advertisement != nil {
+                self.listener?.cancel()
+                self.listener = nil
+                self.startListener(completion: nil)
+            }
+            self.browseIds.forEach { id in
+                self.browsers.removeValue(forKey: id)?.cancel()
+                self.startBrowser(id)
+            }
+            self.probeConnectAccess()
+        }
+    }
+
     private func publish(_ advertisement: Advertisement) {
         guard advertisement != self.advertisement else { return }
         self.advertisement = advertisement
@@ -206,7 +225,15 @@ public final class PeerNetwork {
                     completion?(error)
                 }
                 listener?.cancel()
-                if let self, self.listener === listener { self.listener = nil }
+                if let self, self.listener === listener {
+                    self.listener = nil
+                    // Düşen dinleyici aralıkla yeniden kurulur (inceleme bulgusu S3): yoksa ilan uygulama yeniden başlayana
+                    // kadar gitmez, eşler bu cihazı bulamazdı
+                    self.queue.asyncAfter(deadline: .now() + Self.deniedRetry) { [weak self] in
+                        guard let self, self.listener == nil, self.advertisement != nil, !self.suspended else { return }
+                        self.startListener(completion: nil)
+                    }
+                }
             default:
                 break
             }

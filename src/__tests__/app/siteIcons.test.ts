@@ -8,7 +8,6 @@ import {
   iconSites,
   ICON_REFRESH_MS,
   ICON_RETRY_MS,
-  withoutLegacyFavicons,
 } from '../../app/siteIcons';
 import { VaultApp } from '../../app/VaultApp';
 import { normalizeSettings } from '../../app/settings';
@@ -434,27 +433,6 @@ describe('Site simgelerini göster (cihaza özel ayar, KASA_VE_ANAHTARLAR.md 3.4
 });
 
 describe('v3\'ten kalan simge alanı', () => {
-  const kayitOf = (favicon: string | undefined, lastUpdated: string | undefined): VaultRecord =>
-    ({
-      id: 'a',
-      hlc: '1',
-      deleted: false,
-      payload: { data: { kullaniciAdi: 'u', parola: 'p' }, metadata: { serviceName: 'GitHub', favicon, lastUpdated } },
-    }) as VaultRecord;
-  const simdi = Date.UTC(2026, 9, 30);
-
-  it('eski kayıttan silinir, son değişiklik zamanı korunur', () => {
-    const temiz = withoutLegacyFavicons([kayitOf('https://www.google.com/s2/favicons?domain=github.com', '2024-03-01T10:00:00.000Z')], simdi);
-    expect(temiz).toEqual([
-      { id: 'a', payload: { data: { kullaniciAdi: 'u', parola: 'p' }, metadata: { serviceName: 'GitHub', lastUpdated: '2024-03-01T10:00:00.000Z' } } },
-    ]);
-  });
-
-  it('son bir haftada değişen kayda dokunulmaz (başka cihazda eşitlenmemiş düzenleme olabilir); simge alanı olmayan atlanır', () => {
-    expect(withoutLegacyFavicons([kayitOf('https://x/y.png', new Date(simdi - 60_000).toISOString())], simdi)).toEqual([]);
-    expect(withoutLegacyFavicons([kayitOf(undefined, '2024-03-01T10:00:00.000Z')], simdi)).toEqual([]);
-  });
-
   it('kaydedilen kayıtta v3\'ün simge alanı tutulmaz', async () => {
     const { app } = await kasa();
     const id = await app.saveRecord({

@@ -293,18 +293,93 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
     expect(regA.isTrusted(b.deviceId)).toBe(true);
   });
 
-  it('önce çıkarılan cihaz, sonra yaptığı çıkarma işlemiyle kimseyi çıkaramamalı', async () => {
-    // B, C'yi 5'te çıkarıyor; C, B'yi 10'da çıkarmaya çalışıyor ama 5'ten beri güvenilmiyor
+  it('önce çıkarılan cihaz, sonra yaptığı çıkarma işlemiyle başkasını çıkaramamalı', async () => {
+    // B, C'yi 7'de çıkarıyor; C, D'yi 10'da çıkarmaya çalışıyor ama 7'den beri güvenilmiyor
     const islemler = [
       await ekle(a, b, 1), await ekle(b, a, 2),
       await ekle(a, c, 3), await ekle(c, a, 4),
-      await cikar(b, c, 5), await cikar(c, b, 10),
+      await ekle(a, d, 5), await ekle(d, a, 6),
+      await cikar(b, c, 7), await cikar(c, d, 10),
     ];
 
     const regA = await yukle(a, islemler);
 
     expect(regA.isTrusted(b.deviceId)).toBe(true);
     expect(regA.isTrusted(c.deviceId)).toBe(false);
+    expect(regA.isTrusted(d.deviceId)).toBe(true);
+  });
+
+  describe('karşılıklı çıkarma: damgalar ne olursa olsun ikisi de çıkar (inceleme bulgusu S1)', () => {
+    // Mac (A) ile iPhone (B) ve Android (C) eşleşmiş
+    const kasa = async () => [
+      await ekle(a, b, 1), await ekle(b, a, 2),
+      await ekle(a, c, 3), await ekle(c, a, 4),
+    ];
+
+    it('çıkarılan cihaz, kendisini çıkaranı geriye tarihli çıkararak listede kalamamalı', async () => {
+      // Kullanıcı Mac'ten iPhone'u 100'de çıkarıyor; anahtarları elde kalan iPhone, Mac'i 99'da çıkarmış gibi imzalıyor
+      const islemler = [...(await kasa()), await cikar(a, b, 100), await cikar(b, a, 99)];
+
+      // Çıkarmayı henüz duymamış Android'e verse de aynı sonuç: işlem kümesi her cihazda aynı listeye varır
+      const regC = await yukle(c, islemler);
+      expect(regC.isTrusted(b.deviceId)).toBe(false);
+      expect(regC.isTrusted(a.deviceId)).toBe(false);
+      expect(regC.isSelfRemoved()).toBe(false);
+      const regA = await yukle(a, islemler);
+      expect(regA.isTrusted(b.deviceId)).toBe(false);
+      expect(regA.isSelfRemoved()).toBe(true);
+    });
+
+    it('sonradan karşı çıkarma da sayılmalı: ikisi de düşmeli', async () => {
+      // B, C'yi 5'te çıkarıyor; çıkarılan C, B'yi 10'da çıkarıyor
+      const regA = await yukle(a, [...(await kasa()), await cikar(b, c, 5), await cikar(c, b, 10)]);
+
+      expect(regA.isTrusted(b.deviceId)).toBe(false);
+      expect(regA.isTrusted(c.deviceId)).toBe(false);
+      expect(regA.isRemoved(b.deviceId)).toBe(true);
+    });
+
+    it('istisna yalnız ikisi arasında: çıkaranı başkası daha önce çıkardıysa çıkarması sayılmamalı', async () => {
+      // Android, Mac'i 50'de çıkarmış; Mac'in 100'deki çıkarması sayılmaz, iPhone'un 99'daki karşı çıkarması bir şey değiştirmez
+      const islemler = [...(await kasa()), await cikar(c, a, 50), await cikar(a, b, 100), await cikar(b, a, 99)];
+
+      const regC = await yukle(c, islemler);
+      expect(regC.isTrusted(a.deviceId)).toBe(false);
+      expect(regC.isTrusted(b.deviceId)).toBe(true);
+    });
+
+    it('kendini çıkaran cihaz (3.16) sonra kimseyi çıkaramamalı', async () => {
+      const regA = await yukle(a, [...(await kasa()), await cikar(b, b, 5), await cikar(b, c, 6)]);
+
+      expect(regA.isTrusted(b.deviceId)).toBe(false);
+      expect(regA.isTrusted(c.deviceId)).toBe(true);
+    });
+  });
+
+  describe('ad ve tür cihazın kendi beyanı (inceleme bulgusu S9)', () => {
+    it('başka bir üye cihazı başka adla yeniden ekleyerek onu yanlış gösterememeli', async () => {
+      const islemler = [
+        await ekle(a, b, 1), await ekle(b, a, 2),
+        await ekle(a, c, 3), await ekle(c, a, 4),
+        // Ele geçmiş iPhone, Mac'i ileri tarihli bir eklemeyle "Eski telefon" gösteriyor; kullanıcı yanlış cihazı çıkarırdı
+        await DeviceRegistry.createAddOp(b, { ...a.publicInfo, name: 'Eski telefon', platform: 'android' }, ts(50, b)),
+      ];
+
+      const regC = await yukle(c, islemler);
+      expect(regC.getDevice(a.deviceId)?.name).toBe('Mac');
+      expect(regC.getDevice(a.deviceId)?.platform).toBe('macos');
+    });
+
+    it('cihazın yeni adı (kendi duyurusu) görünmeli; kendi işlemi henüz gelmemiş cihaz onu ekleyenin bildirdiğiyle', async () => {
+      const yeniAd = a.withName('Mac mini');
+      const islemler = [await ekle(a, b, 1), await ekle(b, a, 2), await DeviceRegistry.createAddOp(yeniAd, yeniAd.publicInfo, ts(5, a))];
+
+      expect((await yukle(b, islemler)).getDevice(a.deviceId)?.name).toBe('Mac mini');
+      // Mac, Android'i ekledi; Android'in kendi işlemi iPhone'a henüz gelmedi
+      const regB = await yukle(b, [...islemler, await ekle(a, c, 6)]);
+      expect(regB.getDevice(c.deviceId)?.name).toBe('Android');
+      expect((await yukle(b, [...islemler, await ekle(a, c, 6), await ekle(c, a, 7)])).getDevice(c.deviceId)?.platform).toBe('android');
+    });
   });
 
   it('sonradan çıkarılan cihazın daha önceki çıkarma işlemi geçerli kalmalı', async () => {
@@ -363,6 +438,54 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
     await expect(
       DeviceRegistry.createAddOp(a, { ...b.publicInfo, deviceId: c.deviceId }, ts(1, a))
     ).rejects.toThrow();
+  });
+
+  describe('boyut sınırları (inceleme bulgusu S24)', () => {
+    /** Adı uydurulmuş uzunlukta (uygulama 40 harfle sınırlar) kendi duyurusu: boyu aşağı yukarı adınınki kadar. */
+    const uzunAdli = (yapan: DeviceIdentity, harf: number, zaman: number) =>
+      DeviceRegistry.createAddOp(yapan, { ...yapan.publicInfo, name: 'x'.repeat(harf) }, ts(zaman, yapan));
+
+    it('256 KiB\'ı aşan işlem reddedilmeli (uzun ad ya da aktarıcının eklediği alan); küçük bilinmeyen alan korunmalı', async () => {
+      const registry = await yukle(a, [await ekle(a, b, 1), await ekle(b, a, 1)]);
+      const buyuk = await uzunAdli(b, 300_000, 2);
+      const dolgulu = { ...(await ekle(b, c, 3)), dolgu: 'x'.repeat(300_000) };
+      const kucukDolgulu = { ...(await ekle(b, d, 4)), dolgu: 'x'.repeat(1000) };
+
+      expect(await DeviceRegistry.verifyOp(buyuk)).toBe(false);
+      expect(await DeviceRegistry.verifyOp(dolgulu)).toBe(false);
+      const sonuc = await registry.merge([buyuk, dolgulu, kucukDolgulu], { remote: true });
+
+      expect(sonuc.accepted).toEqual([kucukDolgulu]);
+      expect(registry.getDevice(b.deviceId)?.name).toBe('iPhone');
+      expect(registry.isTrusted(c.deviceId)).toBe(false);
+      expect(registry.isTrusted(d.deviceId)).toBe(true);
+      // Alanların izin verdiği en uzun önceki işlem listesi (4096 özet, ~190 KB) sınırın altında kalır
+      const enUzunListe = { alg: DSA.id, ops: Array.from({ length: 4096 }, (_, sira) => String(sira).padStart(43, 'A')) };
+      expect(await DeviceRegistry.verifyOp(await DeviceRegistry.createAddOp(b, { ...b.publicInfo, priorOps: [enUzunListe] }, ts(5, b)))).toBe(true);
+    });
+
+    it('başkasından gelen, listede olmayanın işlemlerinden en çok 2 MiB saklanmalı; üye olunca alınmalı; açılışta atılmamalı', async () => {
+      const registry = await yukle(a, [await ekle(a, b, 1), await ekle(b, a, 1)]);
+      const yabancilar = await Promise.all(
+        Array.from({ length: 12 }, async (_, sira) => (await DeviceIdentity.create(`yabancı-${sira}`, 'android')).identity)
+      );
+      // Ele geçmiş üyenin aktardığı, kasada olmayan kimliklerin işlemleri: her biri ~200 KB, ancak 10 tanesi sığar
+      const islemler = await Promise.all(yabancilar.map((yabanci, sira) => uzunAdli(yabanci, 200_000, 10 + sira)));
+
+      const sonuc = await registry.merge(islemler, { remote: true });
+
+      expect(sonuc.accepted).toEqual(islemler.slice(0, 10));
+      expect(registry.getOps()).toHaveLength(12);
+      // Üyenin işlemi sınırdan etkilenmez
+      expect((await registry.merge([await ekle(b, c, 30)], { remote: true })).accepted).toHaveLength(1);
+      // Alınmayan işlem, sahibi üye olunca (onu ekleyen işlemle birlikte ya da sonra gelirse) alınır
+      expect((await registry.merge([await ekle(b, yabancilar[11], 31), islemler[11]], { remote: true })).accepted).toHaveLength(2);
+      expect(registry.isTrusted(yabancilar[11].deviceId)).toBe(true);
+      // Sınır yalnız başkasından gelene: depodaki işlemler açılışta atılmaz
+      const yeniden = await yukle(a, [...registry.getOps(), islemler[10]]);
+      expect(yeniden.removedOnLoad).toEqual([]);
+      expect(yeniden.getOps()).toHaveLength(registry.getOps().length + 1);
+    });
   });
 
   describe('cihazı kasaya ekleyen (Cihazlar ekranı ve yeni cihaz bildirimi; inceleme bulgusu H1)', () => {
@@ -544,6 +667,16 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
       expect(await registry.addOps([ayrilis])).toHaveLength(1);
       expect(registry.isTrusted(b.deviceId)).toBe(false);
       expect((await yukle(a, [...islemler, ayrilis])).isTrusted(b.deviceId)).toBe(false);
+    });
+
+    it('karşılıklı çıkarma (inceleme bulgusu S1): ML-DSA kurallarıyla da ikisi de düşmeli', async () => {
+      // iPhone anahtarını duyurmuş; Mac onu 100'de çıkarıyor, iPhone kendi ML-DSA anahtarıyla Mac'i 99'da çıkarıyor
+      const islemler = [...(await duyurulmus()), await cikar(a, b, 100), await cikar(bPq, a, 99)];
+      const registry = await dogrulayan(a, islemler);
+
+      expect(registry.isTrusted(b.deviceId)).toBe(false);
+      expect(registry.isSelfRemoved()).toBe(true);
+      expect((await yukle(a, islemler)).isTrusted(b.deviceId)).toBe(false);
     });
 
     it('anahtar kaldırılamamalı: anahtarsız duyuru (klasik ya da ML-DSA ile imzalı) reddedilmeli, anahtar kalmalı', async () => {
@@ -985,6 +1118,73 @@ describe('DeviceRegistry - Güvenilir cihaz listesi', () => {
         // Saklanır ve aktarılır (işlem kümesi her cihazda aynı kalır), sonuç değişmez
         expect(registry.getOps()).toHaveLength(islemler.length + yabancilar.length);
         expect(sure).toBeLessThan(3000);
+      });
+
+      describe('uzun ve yakınsamayan değerlendirme (inceleme bulgusu S25)', () => {
+        interface Uclu {
+          /** Ele geçmiş kefil: anahtarı duyurulmuş. */
+          v: DeviceIdentity;
+          /** Kefilin saldırganın anahtarıyla kefil olduğu cihaz, gerçek anahtarıyla. */
+          r: DeviceIdentity;
+          /** Aynı cihaz: klasik anahtarları (kırılmış), saldırganın ML-DSA anahtarı. */
+          rSahte: DeviceIdentity;
+        }
+        const uclu = async (sira: number): Promise<Uclu> => {
+          const v = await (await DeviceIdentity.create(`Kefil-${sira}`, 'android')).identity.withSignature(DSA.id, randomBytes(32));
+          const rKlasik = (await DeviceIdentity.create(`Cihaz-${sira}`, 'ios')).identity;
+          return { v, r: await rKlasik.withSignature(DSA.id, randomBytes(32)), rSahte: await rKlasik.withSignature(DSA.id, randomBytes(32)) };
+        };
+        /**
+         * Mac kefili ve cihazı anahtarsız ekler; kefil anahtarını duyurur ve cihaza saldırganın anahtarıyla kefil olur; cihazın
+         * gerçek duyurusu sonra gelir (kefalet sayıldıkça çelişir, sayılmaz).
+         */
+        const kur = async ({ v, r, rSahte }: Uclu, zaman: number) => [
+          await ekle(aPq, v, zaman),
+          await duyur(v, zaman),
+          await ekle(aPq, r, zaman),
+          await anahtarli(v, rSahte, zaman + 1),
+          await duyur(r, zaman + 2),
+        ];
+
+        it('beş tur isteyen zincir: çıkarılan her kefilin kefaleti düşmeli, cihazlar gerçek anahtarlarıyla kalmalı', async () => {
+          const zincir = await Promise.all([1, 2, 3, 4, 5].map(uclu));
+          const islemler = (await Promise.all(zincir.map((u, sira) => kur(u, 10 * sira + 1)))).flat();
+          // Mac ilk kefili çıkarır; her cihazın sonraki kefili çıkarması ancak kendi kefili çıkarılınca geçerli (gerçek anahtarı
+          // sabitlenir): her tur bir çıkarma daha ortaya çıkar
+          islemler.push(await cikar(aPq, zincir[0].v, 100));
+          for (let sira = 0; sira < 4; sira++) islemler.push(await cikar(zincir[sira].r, zincir[sira + 1].v, 101 + sira));
+
+          const registry = await mac(islemler);
+
+          expect(registry.removedOnLoad).toEqual([]);
+          for (const { v, r } of zincir) {
+            expect(registry.isTrusted(v.deviceId)).toBe(false);
+            expect(registry.isTrusted(r.deviceId)).toBe(true);
+            expect(registry.pinnedKey(r.deviceId, DSA.id)).toBe(r.publicKeyOf(DSA.id));
+          }
+          expect(registry.keyConflicts()).toEqual([]);
+        });
+
+        it('gidip gelen değerlendirme: kefil çıkarılmış kalmalı, cihazın anahtarı gerçek duyurusundan; açılışta aynı sonuç', async () => {
+          const u = await uclu(1);
+          // Saldırgan (cihazın klasik anahtarı kırılmış, kefil ele geçmiş) cihaz adına kefili çıkarır: çıkarma yalnız kefalet
+          // sayılırken geçerli; kefil çıkarılınca cihazın anahtarı gerçek duyurusundan sabitlenir, çıkarma geçersizleşir
+          const uydurma = await cikar(u.rSahte, u.v, 100);
+
+          const registry = await mac([...(await kur(u, 1)), uydurma]);
+
+          expect(registry.isTrusted(u.v.deviceId)).toBe(false);
+          expect(registry.isTrusted(u.r.deviceId)).toBe(true);
+          expect(registry.pinnedKey(u.r.deviceId, DSA.id)).toBe(u.r.publicKeyOf(DSA.id));
+          expect(registry.keyConflicts()).toEqual([]);
+          // Uydurma sayılmaz ama silinmez: silinseydi sonraki açılışta kefil geri gelir, cihaz saldırganın anahtarına kalırdı
+          expect(registry.removedOnLoad).toEqual([]);
+          expect(registry.hasOp(uydurma.opId)).toBe(true);
+          const yeniden = await mac(registry.getOps());
+          expect(yeniden.isTrusted(u.v.deviceId)).toBe(false);
+          expect(yeniden.pinnedKey(u.r.deviceId, DSA.id)).toBe(u.r.publicKeyOf(DSA.id));
+          expect(yeniden.removedOnLoad).toEqual([]);
+        });
       });
     });
 

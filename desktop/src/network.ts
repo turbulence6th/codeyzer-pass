@@ -37,6 +37,8 @@ export interface DesktopNetwork {
   localNetworkAccess(): LocalNetworkAccess;
   /** İzin yoksa taramayı hemen yeniden dener. */
   recheck(): void;
+  /** Bilgisayar uykudan uyandı: ilan ve tarama yeniden kurulur (inceleme bulgusu S3). */
+  wake(): void;
 }
 
 interface Reply {
@@ -69,6 +71,10 @@ export class MdnsPeerNetwork implements DesktopNetwork {
   }
 
   recheck(): void {}
+
+  wake(): void {
+    this.lan?.wake();
+  }
 
   async serve(advertisement: DiscoveryAdvertisement): Promise<void> {
     if (!this.incoming.listening) this.port = await this.incoming.listen();

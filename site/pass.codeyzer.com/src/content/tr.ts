@@ -505,7 +505,7 @@ export const tr: SiteContent = {
           {
             id: 'cloud',
             q: 'Bulutta parolam var mı? Apple ya da Google görebilir mi?',
-            a: 'Kasan bulutta durmaz. Evden uzaktayken yalnızca değişiklikler, alıcı cihaza mühürlü mektuplar olarak iCloud’undaki ya da Google Drive’ındaki gizli bir kutudan geçer ve alındıkça silinir. Apple ve Google hangi cihazının kutusuna ne zaman, ne boyutta bir mektup bırakıldığını görür, içini göremez; biz de göremeyiz.',
+            a: 'Kasan bulutta durmaz. Evden uzaktayken yalnızca değişiklikler, alıcı cihaza mühürlü mektuplar olarak iCloud’undaki ya da Google Drive’ındaki gizli bir kutudan geçer ve alındıkça silinir. Apple ve Google hangi cihazının kutusuna ne zaman, ne boyutta bir mektup bırakıldığını görür (Google hangi cihazından geldiğini de), içini göremez; biz de göremeyiz.',
           },
           {
             id: 'drive',
@@ -723,7 +723,7 @@ export const tr: SiteContent = {
         id: 'same-wifi',
         title: 'Aynı Wi-Fi’da: internet gerekmez',
         body: [
-          'Eşleşmiş cihazlar birbirini yerel ağda bulur ve değişiklikleri doğrudan verir; ev ağının internete çıkması bile gerekmez. Codeyzer Pass ağdaki ilanına cihazın adını, kimliğini ya da anahtarını koymaz: ilanın adı rastgeledir, 10 dakikada bir değişir ve yalnızca eşleşmiş cihazların tanıyabileceği etiketler taşır. İlanın gösterdiği ağ adını ise işletim sistemi verir; Mac’te bu ad çoğunlukla cihazın adıdır.',
+          'Eşleşmiş cihazlar birbirini yerel ağda bulur ve değişiklikleri doğrudan verir; ev ağının internete çıkması bile gerekmez. Codeyzer Pass ağdaki ilanına cihazın adını, kimliğini ya da anahtarını koymaz: ilanın adı rastgeledir, 10 dakikada bir değişir ve yalnızca eşleşmiş cihazların tanıyabileceği etiketler taşır. İlanın gösterdiği ağ adını ise işletim sistemi verir; Mac’te bu ad çoğunlukla cihazın adıdır. İlanın adı değişse de aynı ağdaki biri cihazı ağdaki adresinden ve bu addan izleyebilir.',
         ],
         figure: {
           kind: 'crop',
@@ -737,7 +737,7 @@ export const tr: SiteContent = {
         title: 'Evden uzakta: bulut yalnızca posta kutusu',
         body: [
           'Alıcı cihaz aynı ağda değilse değişiklik, yalnızca onun açabileceği şekilde mühürlenmiş bir mektup olarak kendi iCloud’undaki ya da Google Drive’ındaki gizli kutusuna bırakılır ve alıcı aldığında silinir. Kasan bulutta durmaz.',
-          'Apple ve Google hangi cihazının kutusuna ne zaman, ne boyutta bir mektup bırakıldığını görür, içini göremez; biz de göremeyiz. Google Drive’ı bağlamak isteğe bağlıdır ve uygulama Drive’ında yalnızca kendi gizli klasörünü görür. iCloud yeni mektubu cihaza haber verir; Google Drive’da bildirim gönderecek bir sunucumuz olmadığı için kutuya aralıkla bakılır.',
+          'Apple ve Google hangi cihazının kutusuna ne zaman, ne boyutta bir mektup bırakıldığını görür (Google hangi cihazından geldiğini de), içini göremez; biz de göremeyiz. Google Drive’ı bağlamak isteğe bağlıdır ve uygulama Drive’ında yalnızca kendi gizli klasörünü görür. iCloud yeni mektubu cihaza haber verir; Google Drive’da bildirim gönderecek bir sunucumuz olmadığı için kutuya aralıkla bakılır.',
         ],
       },
       {
@@ -982,7 +982,7 @@ export const tr: SiteContent = {
         {
           icon: 'wifi',
           title: 'Ağda kimlik yok',
-          body: 'Codeyzer Pass ağdaki ilanına cihazın adını, kimliğini ya da anahtarını koymaz. İlanın adı her 10 dakikada değişir; yalnızca eşleşmiş cihazların tanıyabileceği etiketler taşır.',
+          body: 'Codeyzer Pass ağdaki ilanına cihazın adını, kimliğini ya da anahtarını koymaz. İlanın adı her 10 dakikada değişir; yalnızca eşleşmiş cihazların tanıyabileceği etiketler taşır. Aynı ağdaki biri cihazı yine de ağdaki adresinden izleyebilir.',
         },
         {
           icon: 'qr',
@@ -1037,11 +1037,11 @@ export const tr: SiteContent = {
             ],
             [
               '**Google**, Google Drive’ı bağladıysan',
-              'Drive’ındaki gizli uygulama klasöründe hangi cihazının kutusuna ne zaman, ne boyutta mühürlü bir mektup bırakıldığını. Mektubun içini değil.',
+              'Drive’ındaki gizli uygulama klasöründe hangi cihazından hangi cihazının kutusuna ne zaman, ne boyutta mühürlü bir mektup bırakıldığını; cihazları adlarıyla değil, rastgele görünen kimlikleriyle. Mektubun içini değil.',
             ],
             [
               '**Aynı ağdaki biri**, örneğin bir kafenin Wi-Fi’ında',
-              'Ağda bir Codeyzer Pass cihazı olduğunu ve iki cihazın konuştuğunu; aynı etiketi ilan eden iki cihazın eşleşmiş olduğunu. İlan, işletim sisteminin cihaza verdiği ağ adını gösterir: Mac’te bu ad çoğunlukla cihazın adıdır. Cihazının kimliğini, kaç cihazın olduğunu ve konuşulanı değil.',
+              'Ağda bir Codeyzer Pass cihazı olduğunu ve iki cihazın konuştuğunu; aynı etiketi ilan eden iki cihazın eşleşmiş olduğunu. İlan, işletim sisteminin cihaza verdiği ağ adını gösterir: Mac’te bu ad çoğunlukla cihazın adıdır. İlanın adı 10 dakikada bir değişse de cihazı ağdaki adresinden ve bu addan izleyebilir. Cihazının kimliğini, kaç cihazın olduğunu ve konuşulanı değil.',
             ],
             [
               '**GitHub**, Mac, Windows, Linux, iPhone, iPad ve Android uygulamasında',
@@ -1125,7 +1125,7 @@ export const tr: SiteContent = {
         {
           status: 'partial',
           threat: 'Ele geçirilen, sonra listeden çıkarılan cihaz',
-          detail: 'Çıkarılan cihaza yeni parola gitmez; gördükleri onda kalır, o parolaları sitelerde değiştirmelisin. Çıkarma haberi diğer cihazlarına ulaşana kadar onlar ona yeni parola gönderebilir: ulaşmayan cihaz Cihazlar’da uyarıyla görünür, onu internete bağla. Onu ele geçiren kasana başka bir cihaz eklemiş olabilir: uygulama, çıkarırken listede yalnızca onun üzerinden tanınan cihazları gösterir, onları da birlikte çıkarırsın.',
+          detail: 'Çıkarılan cihaza yeni parola gitmez; gördükleri onda kalır, o parolaları sitelerde değiştirmelisin. Çıkarma haberi diğer cihazlarına ulaşana kadar onlar ona yeni parola gönderebilir: ulaşmayan cihaz Cihazlar’da uyarıyla görünür, onu internete bağla. Çıkardığın cihazdan giden her yeni parola çıkarma haberini de taşır: o parolalar çıkarılan cihaza başka bir cihazın üzerinden de gitmez. Onu ele geçiren kasana başka bir cihaz eklemiş olabilir: uygulama, çıkarırken listede yalnızca onun üzerinden tanınan cihazları gösterir, onları da birlikte çıkarırsın. Anahtarları elinde kalsa da onu çıkaran cihazı daha önce çıkarmış gibi göstererek listede kalamaz: bunu denerse o cihaz da listeden düşer, onu kasaya yeniden eklersin.',
         },
         {
           status: 'partial',
@@ -1320,7 +1320,7 @@ export const tr: SiteContent = {
               ['Erişilen veri', 'Uygulamanın Drive’daki gizli klasöründeki kendi dosyaları ve bağlı hesabın e-posta adresi.'],
               [
                 'Kullanımı',
-                'Klasöre cihazlarına giden mühürlü eşitleme mesajları ve bu cihazın Drive’dan okuduğunu gösteren küçük bir işaret yazılır; mesajlar alıcı cihaz aldığında silinir. E-posta adresi yalnızca Ayarlar’da hangi hesabın bağlı olduğunu göstermek için kullanılır.',
+                'Klasöre cihazlarına giden mühürlü eşitleme mesajları ve bu cihazın Drive’dan okuduğunu gösteren küçük bir işaret yazılır; mesajlar alıcı cihaz aldığında silinir. Her mesajın üstünde alıcı ve gönderen cihazın kimliği açık durur (cihazın adı değil, anahtarlarından türeyen rastgele görünen bir değer): Google hangi cihazdan hangi cihaza ne zaman, ne boyutta mesaj gittiğini görebilir, içini göremez. E-posta adresi yalnızca Ayarlar’da hangi hesabın bağlı olduğunu göstermek için kullanılır.',
               ],
               [
                 'Saklanması',

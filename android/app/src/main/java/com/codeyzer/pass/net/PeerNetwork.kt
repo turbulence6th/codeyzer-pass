@@ -13,6 +13,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.UUID
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -50,7 +51,25 @@ class PeerNetwork(context: Context) {
         /** Kendi ilanlarımız taramada da görünür; son dönemlerin adları hatırlanıp süzülür. */
         private const val OWN_NAME_MEMORY = 8
         private const val ADDRESS_PREFIX = "nsd:"
+        /**
+         * Bilinen ve çözülmeyi bekleyen servis sınırı (inceleme bulgusu S19): Apple'daki (PeerNetwork.maxServices) ve
+         * masaüstündeki (desktop/src/mdns.ts › MAX_INSTANCES) sınırla aynı.
+         */
+        const val MAX_SERVICES = 256
+        /** Unutulan servislerden uç noktası bilinmeye devam edenler (FoundServices). */
+        private const val REMEMBERED_ENDPOINTS = 16
+        /** Başlamayan tarama ve kaydedilemeyen ilan bu süre sonra yeniden denenir (S19; önceden hiç denenmiyordu). */
+        const val RETRY_MS = 30_000L
     }
+
+    /** Çözümlemeyi bekleyen: bir tarama ya da bağlanmak için adı çözen istek (resolveNow). */
+    private sealed class Waiter {
+        data class Browse(val id: String) : Waiter()
+        class Now(val done: (NsdServiceInfo?) -> Unit) : Waiter()
+    }
+
+    /** Çözülen servisin bağlanılacak adresi. */
+    private class Service(val address: InetSocketAddress)
 
     /** Gelen istek: cevap reply(id, body) ile verilir. */
     var onRequest: ((id: String, envelope: String) -> Unit)? = null
@@ -70,10 +89,11 @@ class PeerNetwork(context: Context) {
     private val ownNames = ArrayDeque<String>()
     private val browseIds = LinkedHashSet<String>()
     private val discoveries = HashMap<String, NsdManager.DiscoveryListener>()
-    private val endpoints = ConcurrentHashMap<String, InetSocketAddress>()
+    /** Bulunan servisler ve uç noktaları; yalnız durum iş parçacığında (S19). */
+    private val found = FoundServices<Service>(MAX_SERVICES, REMEMBERED_ENDPOINTS)
     private val incoming = ConcurrentHashMap<String, Incoming>()
     private val slots = IncomingSlots(MAX_CONNECTIONS, MAX_PER_ADDRESS)
-    private val resolves = ArrayDeque<Pair<NsdServiceInfo, (NsdServiceInfo?) -> Unit>>()
+    private val resolves = ResolveQueue<NsdServiceInfo, Waiter>(MAX_SERVICES)
     private var resolving: Any? = null
     private var suspended = false
     @Volatile var access = "unknown"
@@ -98,7 +118,8 @@ class PeerNetwork(context: Context) {
         browseIds.clear()
         stopDiscoveries()
         incoming.keys.toList().forEach(::close)
-        endpoints.clear()
+        found.clear()
+        resolves.clear().forEach { (it as? Waiter.Now)?.done?.invoke(null) }
         completion()
     }
 
@@ -107,6 +128,8 @@ class PeerNetwork(context: Context) {
         suspended = true
         withdraw()
         stopDiscoveries()
+        // Duran taramaların gördükleri bırakılır: arada kaybolanlar birikmesin, sürdürülen tarama bulduklarını yeniden bildirir
+        browseIds.forEach(::forgetBrowse)
     }
 
     fun resume() = state.execute {
@@ -130,7 +153,18 @@ class PeerNetwork(context: Context) {
         val listener = object : NsdManager.RegistrationListener {
             // Ad çakışırsa NSD yeniden adlandırır ("ad (2)"): kendi ilanı taramada süzülsün diye hatırlanır
             override fun onServiceRegistered(registered: NsdServiceInfo) = state.execute { remember(registered.serviceName) }
-            override fun onRegistrationFailed(failed: NsdServiceInfo, errorCode: Int) {}
+
+            // Kaydedilemeyen ilan aralıkla yeniden denenir (S19): o arada eşler bu cihazı bulamaz
+            override fun onRegistrationFailed(failed: NsdServiceInfo, errorCode: Int) = state.execute {
+                if (registration !== this) return@execute
+                registration = null
+                state.schedule(Runnable {
+                    // O anki ilan (parametre değil): arada güncellenmiş ya da geri çekilmiş olabilir
+                    val current = this@PeerNetwork.advertisement
+                    if (current != null && !suspended && registration == null) runCatching { publish(current) }
+                }, RETRY_MS, TimeUnit.MILLISECONDS)
+            }
+
             override fun onServiceUnregistered(info: NsdServiceInfo) {}
             override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) {}
         }
@@ -223,6 +257,13 @@ class PeerNetwork(context: Context) {
     fun stopBrowse(id: String) = state.execute {
         browseIds.remove(id)
         discoveries.remove(id)?.let { runCatching { nsd.stopServiceDiscovery(it) } }
+        forgetBrowse(id)
+    }
+
+    /** Taramanın gördükleri ve bekleyen çözümlemeleri bırakılır (bildirilmeden). */
+    private fun forgetBrowse(id: String) {
+        found.forget(id)
+        resolves.dropAll(Waiter.Browse(id))
     }
 
     private fun stopDiscoveries() {
@@ -239,8 +280,13 @@ class PeerNetwork(context: Context) {
                 }
             }
 
+            // Başlamayan tarama aralıkla yeniden denenir (S19; önceden uygulama yeniden taratana kadar tarama yoktu)
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) = state.execute {
-                if (discoveries[id] === this) discoveries.remove(id)
+                if (discoveries[id] !== this) return@execute
+                discoveries.remove(id)
+                state.schedule(Runnable {
+                    if (id in browseIds && !suspended && id !in discoveries) startDiscovery(id)
+                }, RETRY_MS, TimeUnit.MILLISECONDS)
             }
 
             override fun onDiscoveryStopped(serviceType: String) {}
@@ -248,23 +294,27 @@ class PeerNetwork(context: Context) {
 
             override fun onServiceFound(info: NsdServiceInfo) = state.execute {
                 if (discoveries[id] !== this || info.serviceName in ownNames) return@execute
-                resolve(info) { resolved -> state.execute { if (resolved != null && discoveries[id] === this) report(id, resolved) } }
+                resolve(info.serviceName, info, Waiter.Browse(id))
             }
 
+            // Kaybolan servis unutulur (S19); kaybı yalnız onu bulduğunu bildirdiğimiz taramaya bildirilir
             override fun onServiceLost(info: NsdServiceInfo) = state.execute {
-                if (discoveries[id] === this && info.serviceName !in ownNames) onLost?.invoke(id, ADDRESS_PREFIX + info.serviceName)
+                if (discoveries[id] !== this) return@execute
+                resolves.drop(info.serviceName, Waiter.Browse(id))
+                if (found.lost(info.serviceName, id)) onLost?.invoke(id, ADDRESS_PREFIX + info.serviceName)
             }
         }
         discoveries[id] = listener
         nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
     }
 
-    private fun report(browseId: String, info: NsdServiceInfo) {
-        if (info.serviceName in ownNames) return
+    /** Çözülen servis taramaya bildirilir; sınır doluyken yeni servis bildirilmez (FoundServices). */
+    private fun report(browseId: String, name: String, info: NsdServiceInfo) {
+        if (name in ownNames || !discoveries.containsKey(browseId)) return
         val host = hostOf(info) ?: return
-        endpoints[info.serviceName] = InetSocketAddress(host, info.port)
+        if (!found.found(name, Service(InetSocketAddress(host, info.port)), browseId)) return
         val txt = info.attributes.mapValues { (_, value) -> value?.toString(Charsets.UTF_8).orEmpty() }
-        onFound?.invoke(browseId, ADDRESS_PREFIX + info.serviceName, txt)
+        onFound?.invoke(browseId, ADDRESS_PREFIX + name, txt)
     }
 
     private fun hostOf(info: NsdServiceInfo): InetAddress? =
@@ -275,14 +325,20 @@ class PeerNetwork(context: Context) {
             info.host
         }
 
-    /** NSD aynı anda tek çözümleme yapar (API 34 öncesi): sırayla, takılana süre sınırı. */
-    private fun resolve(info: NsdServiceInfo, done: (NsdServiceInfo?) -> Unit) {
-        resolves.addLast(info to done)
+    /**
+     * NSD aynı anda tek çözümleme yapar (API 34 öncesi): sırayla, takılana süre sınırı. Kuyruk ada göre tekrarsız ve
+     * sınırlı (ResolveQueue, S19); doluyken gelen ad çözülmez.
+     */
+    private fun resolve(name: String, info: NsdServiceInfo, waiter: Waiter) {
+        if (!resolves.add(name, info, waiter)) {
+            (waiter as? Waiter.Now)?.done?.invoke(null)
+            return
+        }
         if (resolving == null) nextResolve()
     }
 
     private fun nextResolve() {
-        val (info, done) = resolves.removeFirstOrNull() ?: run {
+        val pending = resolves.next() ?: run {
             resolving = null
             return
         }
@@ -291,13 +347,18 @@ class PeerNetwork(context: Context) {
         val finish = { resolved: NsdServiceInfo? ->
             state.execute {
                 if (resolving !== token) return@execute
-                done(resolved)
+                pending.waiters.forEach { waiter ->
+                    when (waiter) {
+                        is Waiter.Now -> waiter.done(resolved)
+                        is Waiter.Browse -> if (resolved != null) report(waiter.id, pending.name, resolved)
+                    }
+                }
                 nextResolve()
             }
         }
         state.schedule(Runnable { finish(null) }, CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
         @Suppress("DEPRECATION")
-        nsd.resolveService(info, object : NsdManager.ResolveListener {
+        nsd.resolveService(pending.info, object : NsdManager.ResolveListener {
             override fun onServiceResolved(resolved: NsdServiceInfo) = finish(resolved)
             override fun onResolveFailed(failed: NsdServiceInfo, errorCode: Int) = finish(null)
         })
@@ -326,7 +387,8 @@ class PeerNetwork(context: Context) {
     private fun endpoint(address: String): InetSocketAddress? {
         if (address.startsWith(ADDRESS_PREFIX)) {
             val name = address.removePrefix(ADDRESS_PREFIX)
-            return endpoints[name] ?: resolveNow(name)
+            // Bulunanlar durum iş parçacığında: bağlantının iş parçacığı oradan okur
+            return state.submit(Callable { found.endpoint(name)?.address }).get() ?: resolveNow(name)
         }
         val colon = address.lastIndexOf(':')
         if (colon <= 0) return null
@@ -343,13 +405,11 @@ class PeerNetwork(context: Context) {
             serviceType = SERVICE_TYPE
         }
         state.execute {
-            resolve(info) { resolved ->
+            resolve(name, info, Waiter.Now { resolved ->
                 val host = resolved?.let(::hostOf)
-                if (resolved != null && host != null) {
-                    result = InetSocketAddress(host, resolved.port).also { endpoints[name] = it }
-                }
+                if (resolved != null && host != null) result = InetSocketAddress(host, resolved.port)
                 latch.countDown()
-            }
+            })
         }
         latch.await(CONNECT_TIMEOUT_MS.toLong() * 2, TimeUnit.MILLISECONDS)
         return result

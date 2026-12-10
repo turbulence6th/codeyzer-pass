@@ -1,6 +1,6 @@
 # İnceleme Bulguları
 
-Kasım 2026 incelemesi. Dört konu: otomatik doldurma (doğru mu, cihazı arkada yoruyor mu), şifreleme ve güvenlik, eşitleme (3–4 cihazda gereksiz mesaj), arayüz ve kullanım. İnceleme 2 Kasım 2026'da bitti: 63 bulgu (8 yüksek, 17 orta, 36 düşük, 1 sertleştirme, 1 çok düşük). Çözerken üç bulgu daha çıktı (E9, E10, E11), cihaz denemesinde bir tane (E12). Bulgular "Çözüm sırası"na göre tek tek çözülür, çözülen bulgu tabloda işaretlenir. 27 Kasım 2026'da ikinci, yalnız güvenliğe bakan bir inceleme yapıldı: bulguları (H1–H22) ve çözüm sırası belgenin sonunda, "İkinci inceleme" bölümünde. Depo açılmadan önce (15.4) bu dosya gözden geçirilir: çözülmemiş güvenlik bulgusu açık depoya girmez.
+Kasım 2026 incelemesi. Dört konu: otomatik doldurma (doğru mu, cihazı arkada yoruyor mu), şifreleme ve güvenlik, eşitleme (3–4 cihazda gereksiz mesaj), arayüz ve kullanım. İnceleme 2 Kasım 2026'da bitti: 63 bulgu (8 yüksek, 17 orta, 36 düşük, 1 sertleştirme, 1 çok düşük). Çözerken üç bulgu daha çıktı (E9, E10, E11), cihaz denemesinde bir tane (E12). Bulgular "Çözüm sırası"na göre tek tek çözülür, çözülen bulgu tabloda işaretlenir. 27 Kasım 2026'da ikinci, yalnız güvenliğe bakan bir inceleme yapıldı: bulguları (H1–H22) ve çözüm sırası belgenin sonunda, "İkinci inceleme" bölümünde. 10 Aralık 2026'da üçüncü, yalnız eşitlemeye bakan bir inceleme yapıldı: bulguları (S1–S32) ve çözüm sırası "Üçüncü inceleme" bölümünde. Depo açılmadan önce (15.4) bu dosya gözden geçirilir: çözülmemiş güvenlik bulgusu açık depoya girmez.
 
 **Yöntem:** kod okuma; dört cihazlı eşitleme benzetimi (gerçek çekirdek ve `VaultApp`, bellek içi ağ ve iCloud: `src/__tests__/app/appTestHelpers.ts`; Ek A); bu Mac'te gerçek Bonjour'la ilan güncellemesi denemesi; yerel kod (Swift, Kotlin, Electron, C++), otomatik doldurma, Chrome eklentisi (başsız Chrome'da ölçüm, geçici bir eklentiyle deney; Ek C) ve arayüz (ekran görüntüleriyle) için ayrı incelemeler. İnceleme başında `npm run test:run`: 64 dosya, 732 test geçti.
 
@@ -1393,3 +1393,360 @@ Teslimi sessizce engelleme (H7, H8) içeriği açmaz. Ama bir cihazın listeden 
 6. **H9, H10:** yedek parolasının alt sınırı; Mac'te anahtarın yedekten dışlanması.
 7. **H11, H12, H13–H16:** kaydetmede bağlama ve ezme; eklentinin tıklatma, form hedefi ve ikinci adım kuralları.
 8. **H18–H22 ve kabul edilmiş risklerin ifadeleri:** sertleştirme ve belge düzeltmeleri. Yapıldı: H18 (H23 ile, 27 Kasım 2026); H19, H20'nin kalanı, H21, H22 ve kabul edilmiş risklerin ifadeleri (29 Kasım 2026). Cihaz denemeleri bölüm 13'te.
+
+## Üçüncü inceleme: eşitleme (10 Aralık 2026)
+
+Soru: eşitlemede gereksiz, eksik ya da kusurlu bir şey var mı? Dört ayrı salt okunur inceleme:
+- eşitleme motoru ve birleştirme (HLC, son yazan kazanır, turlar);
+- posta ve koordinatör (mektuplar, aktarma, giden ve gelen kutusu, durum göstergeleri);
+- taşıma (mDNS, TCP, iCloud, Google Drive);
+- güvenlik (imzalı cihaz listesi, mühür ve imza, eşleştirme).
+
+İncelemeler depoya dokunmadı; S1, S4 ve S9 depo dışında geçici testlerle gerçek çekirdekte denendi. Yüksek önemli bulgular ve orta önemlilerin çoğu kodda ayrıca doğrulandı. İnceleme, kullanıcının sorusuyla başladı: iPhone'un değişikliği Mac'e, Mac'ten Windows'a geçince Windows onu iPhone'a geri göndermeye çalışıyor (S6).
+
+Sonuç: zarf, karma mühür, eşleştirmenin taahhüdü, ML-DSA sabitleme ve son yazan kazanır çekirdeği sağlam. Kusurlar üç yerde toplanıyor:
+- cihaz listesinde çıkarma kuralları (S1, S8, S9, S10): anahtarları elinde olan çıkarılmış cihaz listede kalabiliyordu;
+- bulut postasının hatalara dayanıklılığı (S2, S5, S12–S14): tek bir hata ya da büyük bir mektup o bulutun bütün postasını durdurabiliyor;
+- uyku, saat ve kilit gibi kenar durumları (S3, S4, S11).
+
+| No | Önem | Bulgu | Güven | Durum |
+|---|---|---|---|---|
+| S1 | Yüksek | Çıkarılan cihaz, kendisini çıkaranı geriye tarihli bir çıkarmayla düşürüp listede kalabiliyor | doğrulandı (test) | çözüldü |
+| S2 | Yüksek | Bulut kutusuna gönderim hata verince aynı buluttan alım da duruyor | doğrulandı | çözüldü |
+| S3 | Yüksek | Mac uykudan sonra ağda kaybolabiliyor: düşen dinleyici yeniden kurulmuyor, masaüstü uyanmayı dinlemiyor | kod yolu doğrulandı (bölüm 13'teki uyku hatasıyla bağı olası) | çözüldü (cihazda denenecek) |
+| S4 | Orta | Saati 24 saatten fazla kayan cihaz: ileri gittiyse değişiklikleri sessizce reddediliyor, geride kaldıysa hiçbir şey alamıyor | doğrulandı (test) | çözüldü |
+| S5 | Orta | Büyük değişiklik tek mektup; iCloud'un 1 MB sınırını aşan mektup o eşin iCloud postasını tıkıyor | kod yolu doğrulandı (CloudKit'in reddi olası) | çözüldü |
+| S6 | Orta | Değişiklik onu yazan cihaza geri aktarılıyor; turla gelen değişiklik "yolda" listesi olmadan herkese aktarılıyor | doğrulandı | çözüldü (yazana geri; turla gelenin aktarması kalan bölümde) |
+| S7 | Orta | Aynı anda düzenlemede kaybeden değişiklik iz bırakmadan gidiyor | doğrulandı | kullanıcının kararını bekliyor |
+| S8 | Orta | Başka bir cihazı listeden çıkarmak kimliği yeniden sormuyor | doğrulandı | çözüldü |
+| S9 | Orta | Listedeki herhangi bir cihaz başka bir cihazın adını ve türünü değiştirebiliyor | doğrulandı (test) | çözüldü |
+| S10 | Orta | Çıkarmayı henüz duymamış cihaz, çıkarılan cihaza iki yönde köprü oluyor | doğrulandı (aktarma yolu) | çözüldü (bir yönde; kalan bölümde) |
+| S11 | Orta | Kilitten sonra eski eşitleme motoru çalışmayı sürdürüyor | kod yolu doğrulandı (düzenleme kaybı olası) | çözüldü |
+| S12 | Orta | Telefonların arka plan alıcılarına verilen mektuplar "bırakıldı" sayılmıyor | doğrulandı | çözüldü |
+| S13 | Orta | Budanan mektuplar bulut kutusunda yetim kalıyor | kod yolu doğrulandı | çözüldü |
+| S14 | Orta | Google Drive'a gönderim tekrarlanabilir değil, kopyalar birikiyor; bulut çağrılarında zaman sınırı yok | doğrulandı (takılma olası) | çözüldü |
+| S15 | Orta | Küçük doğruluk sorunları: geçici hatada mektup alındı sayılıyor, geç gelen eski kayıtta "eşitlendi" yanlış, saat farkı ölçülmüyor | doğrulandı | çözüldü |
+| S16 | Düşük | Yeni cihazın mektubu, onu listeye ekleyen işlemden önce gelirse düşüyor | olası | çözüldü |
+| S17 | Düşük | Okunamayan kayıt kullanıcıya gösterilmiyor | doğrulandı | çözüldü |
+| S18 | Düşük | Mühürlemeden önce kapanan uygulamanın değişikliği mektuba girmiyor | olası | çözüldü |
+| S19 | Düşük | Android keşfinde üst sınır, unutma ve yeniden deneme yok | doğrulandı | çözüldü |
+| S20 | Düşük | iCloud'da silinen bölge unutulmuyor | kod doğrulandı | çözüldü |
+| S21 | Düşük | Masaüstünde Drive belirtecinin geçici çözme hatası "bağlı değil" görünüyor | doğrulandı | çözüldü |
+| S22 | Düşük | Yakalanan `birak` isteği tekrar oynatılabiliyor | kod doğrulandı | çözüldü |
+| S23 | Düşük | Eşleştirme iletilerindeki ML-DSA imzaları doğrulanmıyor | doğrulandı | çözüldü |
+| S24 | Düşük | Üye olmayanların ve çıkarılanların işlemleri budanmıyor | olası | çözüldü |
+| S25 | Düşük | Liste değerlendirmesinde iç içe sabit noktalar; yakınsamazsa sessiz kesme | olası | çözüldü |
+| S26 | Belge | Drive'da gönderen ve alıcı açık; gizlilik metni yalnız alıcıyı söylüyor | doğrulandı | çözüldü (metinler düzeltildi) |
+| S27 | Belge | "İlanlar dönemler arasında birbirine bağlanamaz" doğru değil | doğrulandı | çözüldü (metinler düzeltildi) |
+| S28 | Gereksiz | `cleanLegacyFavicons`: kayıt yazan son arka plan yolu | doğrulandı | çözüldü |
+| S29 | Gereksiz | İstemcideki eski posta yolları (`fetchLetters`, `legacy` dalları) | doğrulandı | çözüldü |
+| S30 | Gereksiz | Eski QR biçiminin ayrıştırıcısı | doğrulandı | çözüldü |
+| S31 | Gereksiz | 30 saniyede bir mDNS sorgusu; iCloud kutusunun bildirim varken de 2 dakikada bir baştan okunması | doğrulandı | çözüldü |
+| S32 | Gereksiz | `mergeInto` yalnız testlerde kullanılıyor | doğrulandı | çözüldü |
+
+#### S1. Çıkarılan cihaz, kendisini çıkaranı geriye tarihli bir çıkarmayla düşürüp listede kalabiliyor
+- **Güven:** doğrulandı (kod ve depo dışında gerçek çekirdekle test)
+- **Yer:** `src/core/sync/DeviceRegistry.ts` › `computeRemovals`: çıkarmalar damga sırasıyla işlenir, önce çıkarılanın sonraki çıkarması sayılmaz. `SyncEngine.applyOps` yalnız ileri kaymayı (24 saat) denetler, geçmiş tarih sınırsızdır. Var olan test bu davranışı doğru kabul ediyordu.
+- **Sorun:**
+  - Mac, iPhone'u 100'de çıkarır. İmza anahtarları elinde olan iPhone (çalıntı ya da ele geçmiş) "Mac'i çıkar" işlemini 99 damgasıyla imzalar. Bunu iPhone'a hâlâ güvenen tek bir cihaza vermesi yeter: çevrimdışı tablet, yalnız buluttan eşitlenen cihaz.
+  - İşlemler herkese aktarılır, aynı küme her cihazda aynı sonucu verir: Mac düşer, Mac'in çıkarması sayılmaz, iPhone güvenilir kalır ve yeni parolaları almaya devam eder.
+  - Yeni cihaz eklenmediği için H1'in bildirimi çıkmaz. ML-DSA korumaz: iPhone kendi sabitlenmiş anahtarıyla imzalar. Belgelerdeki geriye tarihli ekleme sınırından (G3) ayrı ve daha güçlü bir sonuç.
+- **Öneri:** karşılıklı çıkarmada ikisi de çıksın. Biçim değişmez. Kalıcı çözüm nedensel bağlama (mimari bölüm 12).
+- **Çözüm (10 Aralık 2026; mimari bölüm 6, KASA_VE_ANAHTARLAR.md 3.17):**
+  - Önce çıkarılan cihazın sonraki çıkarması yine sayılmaz; tek istisna onu çıkaran cihaz. X'i çıkaran Y'nin işlemi, X'in Y'yi hedefleyen bir çıkarmasıyla, damgası ne olursa olsun düşmez. Başkası X'i daha önce çıkardıysa X'in çıkarması sayılmaz.
+  - Hangi tarafın dürüst olduğu damgadan anlaşılamaz: kural yalnız "ikisi de çıkar" olabilir. Bedeli, saldırganın kendisini çıkaran cihazı yanında düşürebilmesi (o cihaz yeniden eşleşir). Ele geçmiş cihaz bunu zaten her zaman yapabiliyordu (her üye her üyeyi çıkarabilir); listede kalamaz.
+  - Önceki sürüm eski kuralı uygular: saldırı altında iki sürümün listesi ayrışabilir, saldırı yokken ayrışmaz.
+  - Güvenlik sayfasının tehdit tablosuna eklendi (12.8).
+  - Testler: `core/DeviceRegistry.test.ts` › "karşılıklı çıkarma" (geriye tarihli karşı çıkarma, her cihazda aynı sonuç; sonradan karşı çıkarma; başkası önce çıkardıysa istisna yok; kendini çıkaran cihaz sonra kimseyi çıkaramaz; ML-DSA kurallarıyla da). Önceki "önce çıkarılan cihaz kimseyi çıkaramaz" testi üçüncü bir cihazla yeniden yazıldı.
+
+#### S2. Bulut kutusuna gönderim hata verince aynı buluttan alım da duruyor
+- **Güven:** doğrulandı
+- **Yer:** `src/app/SyncCoordinator.ts` › `pumpOne`: `cloud.send` hatası yakalanmıyor, `pumpCloud`'daki `.catch` yutuyor. Sonuç: diğer eşlere gönderim, `expired` temizliği, `checkTaken` ve cihazın kendi kutusuna bakması atlanıyor. Belge (`CloudPostService`, 3.9) "depolama dolu okumayı engellemez" diyor; test (`VaultApp.test.ts` › dolu) alımı denetlemiyor.
+- **Sorun:** iCloud dolu, Mac'te iPhone'a giden bir mektup bekliyor. Mac kendi kutusuna bakmıyor, uzaktaki iPhone'un değişiklikleri gelmiyor. Kutulardaki mektuplar silinmediği için yer de açılmıyor: durum kendini kilitliyor. Aynı tıkanmayı eşe özgü kalıcı bir hata da yaratır (S5, S20). En çok yerel arka plan alıcısı olmayan masaüstünü vurur.
+- **Öneri:** her eşin gönderimi ayrı denensin; cihazın kendi kutusuna bakması her durumda çalışsın; teste "doluyken gelen mektup alınır" eklensin.
+- **Çözüm (10 Aralık 2026; POSTA_VE_BULUT.md 3.9):** `pumpOne`'da her eşin gönderimi ayrı denenir; bırakamamak o eşin kalan partilerini bu turda durdurur, diğer eşleri, silinecekleri silmeyi, alındı denetimini ve kendi kutusuna bakmayı durdurmaz. Abone olamamak da kutuya bakmayı durdurmaz. "Depolama dolu" uyarısı mektup bırakılana kadar durur.
+- Testler: `app/VaultApp.test.ts` › "iCloud doluyken de kendi kutusundaki mektuplar alınmalı" (iCloud dolu, Mac'in iPhone'a mektubu bırakılamıyor: Mac kutusundaki iPhone mektubunu yine alır ve siler, uyarı durur; düzeltme olmadan Mac kutusuna bakmıyordu).
+
+#### S3. Mac uykudan sonra ağda kaybolabiliyor
+- **Güven:** kod yolu doğrulandı; bölüm 13'teki "kilitli Mac uykudan sonra değişikliğini vermedi" hatasıyla bağı olası
+- **Yer:**
+  - `apple/Sources/CodeyzerAg/PeerNetwork.swift`: `.failed`'a düşen dinleyici `nil` yapılıyor, yeniden kurulmuyor; sonra `publish` sessizce bir şey yapmıyor. Tarama `retry`'la yeniden kuruluyor, dinleyici kurulmuyor.
+  - `desktop/src/main.ts`: `powerMonitor` yalnız `suspend` ve `lock-screen`'i dinliyor, `resume` yok.
+  - `desktop/src/mdns.ts` (Windows, Linux): arayüzler yalnız adres değişince yeniden açılıyor; çok noktaya yayın üyeliği yenilenmiyor.
+  - Koordinatör: uyanınca ilk `tick` saat ilerlediği için yakındaki eşleri düşürüyor; onlar yalnız yeni bir "bulundu" olayıyla ya da eşten gelen istekle geri geliyor. İlan yalnız 10 dakikalık keşif dönemi değişince yenileniyor. Kasa kilitliyken öne gelme bir şey yapmıyor (`onForeground`).
+  - Uygulama App Nap'ten çıkmıyor (etkinlik bildirimi ya da `powerSaveBlocker` yok).
+- **Sorun:** uyanan Mac ağda görünmez kalabilir, Windows onu bulamaz. App Nap'te zamanlayıcılar ertelenirse kilitli Mac mektubunu bırakmaz. Kasa elle açılınca öne gelme her şeyi yeniler: bildirilen "açınca hemen gitti" buna uyuyor.
+- **Öneri:** yardımcıda uyanınca (`NSWorkspace.didWakeNotification`) dinleyiciyi ve taramayı yeniden kurmak; `.failed` dinleyiciyi aralıkla yeniden denemek; Electron'da `resume` olayında koordinatöre "uyandı" haberi (ilanı ve taramayı yenile, düşen eşleri yeniden dene, bulut kutusuna bak); Node mDNS'inde üyelikleri yenilemek; gerekirse App Nap'ten çıkmak.
+- **Çözüm (10 Aralık 2026; MASAUSTU_UYGULAMASI.md 7.4, mimari 13.4):** ana süreç `powerMonitor`'ın `resume` olayında ağı yeniler (`DesktopNetwork.wake`) ve arayüze haber verir (`sistem:uyandi` › `LockSignalService.onWake` › `VaultApp.onWake`). Mac'te ağ yardımcısı (`uyandi` komutu, `PeerNetwork.refresh`) dinleyiciyi ilanıyla ve taramaları yeniden kurar; Screen'in bulduğu ölü Bonjour kaydı (dinleyici `.ready` görünür, `.failed` gelmez) da böyle düzelir. `.failed`'a düşen dinleyici 15 sn sonra yeniden kurulur. Windows ve Linux'ta mDNS (`Mdns.wake`) arayüzlerin soketlerini yeniden açar: çok noktaya yayın üyeliği yenilenir, ilan yeniden yapılır ve sorulur. Koordinatör (`SyncCoordinator.wake`) bir tur atar (keşif dönemi, süresi dolan eşler), taramayı yeniden kurar (ağ katmanı bildiği eşleri yeniden bildirir, bekleyen mektup gider) ve bulut kutusuna bakar; kasa kilitliyken de. Kasa kilitliyken öne gelme de bulut kutusuna bakar (`VaultApp.onForeground`).
+- **Kalan:** App Nap'e dokunulmadı: zamanlayıcıların App Nap yüzünden geciktiği gösterilmedi; uyanma olayı zaten hemen bir tur attırır. `powerSaveBlocker`'ın `prevent-app-suspension`'ı Mac'te sistemin uykusunu da engeller, seçilmez; gerekirse `NSAppSleepDisabled`. Bölüm 13'teki hata cihazda (uzun uyku, uyanınca gizli ve kilitli bekleme) yeniden denenecek.
+- Testler: `app/VaultApp.test.ts` › "uykudan uyanınca eşler yeniden bulunmalı: kilitli Mac bekleyen mektubunu vermeli" (uykuda ağ yok, iki taraf birbirini düşürür; ağ gelince kimse yeniden duyulmaz, uyanınca mektup gider), "kasa kilitliyken öne gelince de bulut kutusuna bakılmalı"; `desktop/mdns.test.ts` › "uykudan uyanınca soketler yeniden açılır"; Swift `PeerNetworkTests` › `testUyanınca_dinleyiciVeTaramaYenidenKurulmalı_eşlerYenidenBildirilmeli`.
+
+#### S4. Saati 24 saatten fazla kayan cihaz
+- **Güven:** doğrulandı (depo dışında test)
+- **Yer:** `src/core/hlc.ts` › `isWithinDrift` (fiziksel saate göre); `SyncEngine.open` (cihazın kendi damgaları kayma sınırına bakılmadan saate işlenir); `applyRecords` ve `applyOps` (sınırı aşan sessizce atılır); `SyncCoordinator.syncRounds` (ilerleme denetimi yok).
+- **Sorun:**
+  - İleri giden saat: iPhone'un tarihi oyun için iki gün ileri alınıp bir kayıt yazılıyor, saat düzeltiliyor. Saat ileri damgada kalıyor (yeniden başlatmada da); sonraki her yazma iki gün ileri damga taşıyor. Eşler iki gün boyunca bunları turda da mektupta da sessizce atıyor, mektup tüketiliyor. İki gün sonra kabul edilince arada başka cihazda yapılan, gerçekte daha yeni düzenlemeyi eziyor.
+  - Geride kalan saat: saati iki gün geride kalan cihaz eşlerin hiçbir kaydını alamıyor. 500'den fazla fark varsa tur ilerlemeden 50 kez dönüyor; özetler farklı kaldığı için her alışverişte.
+- **Öneri:** kendi damgası saat artı kayma sınırını aşıyorsa saat ondan devam etmesin, kaydın yeni damgası o kaydın damgasından büyük olsun (son yazan kazanır için kayıt başına tekdüzelik yeter); reddedilen kayıt sayısı eş başına tutulup yalnız o durumda saat uyarısı çıksın; `syncRounds` bir şey taşımayan turdan sonra dursun.
+- **Çözüm (10 Aralık 2026; mimari 5.1 › HLC ve 5.2 › Turlar):**
+  - **Saat:** saat kayma sınırından daha ileride kaldıysa fiziksel saatten yeniden başlar (`HybridLogicalClock.now`). Açılışta bu cihazın damgaları da yalnız sınır içindeyse saate işlenir.
+  - **Kayıt başına sıra:** kaydın yeni damgası o kaydın damgasını geçer (`nowAfter`: düzenleme, silme, okunamayan kaydın silinmesi). Saat o damgaya çekilmez.
+  - **Cihaz listesi:** duyuru önceki duyuruyu, çıkarma çıkarılan cihazın bilinen işlemlerini geçer (geriye dönük olmaz). Bu cihazın kendi işlemi kayma sınırına bakılmadan saklanır: önceden ileri tarihli duyuru bu cihazda da düşerdi.
+  - **Gösterge:** saat farkı yüzünden alınmayan girdiler, damgayı atan cihaza göre sayılır (`SyncEngine.clockRejectionsFrom`). Cihazlar ekranı bundan ya da ölçülen saat farkından (bir günü aşan) bir not çıkarır (`src/ui/clockNotice.ts`): hangi yönün beklediğini ve iki cihazda da tarihin ve saatin otomatik ayarlandığının denetlenmesini söyler. Fark bir günü aşınca günle gösterilir ("3 gün ileri").
+  - **Turlar:** bir şey taşımayan tur (başlatan hiçbir şey almadı, eşin istekleri değişmedi) yenisini açmaz.
+- **Kalan:**
+  - Saati ileriyken yazılan kayıt eşlerde ancak damgası sınıra girince alınır. Alınınca arada başka cihazda yapılmış düzenlemeyi ezer: S7'nin sınırı.
+  - Saati bir günden çok geride kalan cihaz eşlerinin değişikliklerini saati düzelene kadar alamaz (not bunu söyler).
+  - Bir günden çok geri giden saatle yazılan yeni kayıt eski tarihli damga taşır. "N cihazda eşitlendi" göstergesi onu, ulaşılan damgaya bakarak, eşe ulaşmış sayabilir (S15'in ikinci maddesi; çözümü 5. grupta).
+  - Gösterge bellektedir: kasa yeniden açılınca, o cihazdan alınamayan bir girdi yeniden gelene kadar not çıkmaz (yerel ağda tur 5 dakikada bir, bulutta yeniden bırakma 12 saatte bir). Ölçülen saat farkı (yerel ağ) kilitte de sürer.
+- Testler:
+  - `core/SyncEngine.test.ts` › "Saat kayması" (yedi test): saati düzelen cihazın yeni değişikliği eşte hemen alınır, ileri tarihlisi saatler uyuşunca; açılışta sınır içindeki bütün damgalar geçilir; ileri tarihli kaydın düzenlemesi ve silinmesi; saati geride kalan cihazın düzenlemesi kaybolmaz; çıkarma geriye dönük olmaz; ad değişikliği öncekini geçer ve eşe ulaşır; ilerlemeyen tur 2'de durur (önceden 50). Ayrıca "yeniden açılınca veriler ve saat sırası korunmalı" bir günden çok geri giden saati de dener.
+  - `core/hlc.test.ts`: yeniden başlama, `nowAfter`, on beş hane sınırı.
+  - `app/VaultApp.test.ts` › "saati bir günden çok ileri eşin değişikliği alınmamalı…".
+  - `ui/clockNotice.test.ts`, `ui/format.test.ts`.
+  - Her biri düzeltme olmadan düşüyor.
+
+#### S5. Büyük değişiklik tek mektup; iCloud'un 1 MB sınırını aşan mektup o eşin postasını tıkıyor
+- **Güven:** kod yolu doğrulandı; CloudKit'in kayıt başına 1 MB sınırına göre reddi olası
+- **Yer:** `SyncCoordinator.queueLetters` (değişiklik bölünmez); `PostOffice` (tek mektubun boyutuna sınır yok, 8 MB kuralı yalnız birden çok mektupta); `apple/Sources/CodeyzerBulut/IcloudPosta.swift` › `send` (eşin bekleyen bütün mektupları tek, atomik işlemde).
+- **Ölçüm:** kayıt başına mektupta yaklaşık 470 karakter; 2 000 kayıt yaklaşık 1 MB.
+- **Sorun:** yedekten geri yükleme ya da toplu içe aktarma tek değişiklik üretir (`saveMany`). 1 MB'ı aşan mektup iCloud'a hiç bırakılamaz; atomik işlem yüzünden o eşin sonraki küçük mektupları da gitmez; S2 yüzünden alım da durur. Hatanın kodu yok, uyarı çıkmaz.
+- **Öneri:** `queueLetters` büyük değişikliği parçalara bölsün (birden çok güncelleme mektubu bugünkü biçimde geçerli); iCloud'a atomik olmayan, partili gönderim; sığmayan mektuba ayrı hata.
+- **Çözüm (10 Aralık 2026; mimari 13.6, POSTA_VE_BULUT.md 3.9):** `queueLetters` değişikliği en çok 256 KB'lık parçalara böler (`splitChange`, `src/app/letterBatches.ts`; yaklaşık 550 kayıt; işlemler önce, cihaz çıkarmaları her parçada); her parça ayrı güncelleme mektubudur, biçim değişmedi (önceki sürüm her mektubu ayrı birleştirir). Buluta partiyle bırakılır (`cloudBatches`, `CLOUD_SEND_LIMITS`: iCloud'da tek işlemde en çok 50 mektup ve 900 KB, Drive'da 20 mektup); bırakılan parti hemen işaretlenir. Bulutun tek mektup sınırını aşan mektup (çok büyük tek kayıt ya da güncellemeden önce kurulmuş büyük mektup) buluta gitmez, ötekileri tıkamaz, yerel ağdan gider; ayrı hata gösterilmedi (kendi mektuplarımız artık o boyuta ulaşmıyor). Swift'te değişiklik gerekmedi: iCloud'a yeniden gönderim zaten zararsız (kaydın adı mektubun kimliği).
+- **Kalan:** giden kutusunun eş başına 8 MB'ı sürer: yaklaşık 17 000 kayıttan büyük bir değişikliğin taşan ilk mektuplarını o eşle etkileşimli tur tamamlar (önceden böyle bir mektup buluta hiç gidemiyordu).
+- Testler: `app/letterBatches.test.ts` (bölme, partiler, sınırı aşan mektubun atlanması), `app/VaultApp.test.ts` › "büyük değişiklik mektuplara bölünmeli" (1 500 kayıtlık aktarma, ~1,5 MB: her mektup iCloud'un kaydına sığar, hepsi iCloud'dan gelir; düzeltme olmadan tek mektuptu).
+
+#### S6. Değişiklik onu yazan cihaza geri aktarılıyor
+- **Güven:** doğrulandı
+- **Yer:** `SyncCoordinator.queueLetters`: atlananlar bu cihaz, değişikliği getiren (`change.from`) ve "yolda" listesi (`change.covered`). Etkileşimli turla gelen kayıt "yolda" listesi olmadan uygulanır (`SyncEngine` › `receive` › `applyRecords`).
+- **Sorun:**
+  - iPhone'un değişikliği Mac'e mektupla, Mac'ten Windows'a turla geçerse Windows onu iPhone'a yeniden mühürler. Cihaz listesi işlemlerinde de aynısı: cihazın kendi duyurusu ona geri döner. Mektup yolunda sorun yok: yazan kendini "yolda" listesine koyar.
+  - Bedeli: fazladan mühür; aynı ağdayken 30 sn'de bir `birak`; uzaktaysa buluta yükleme. iPhone'da bir şey değişmediği için onay gelmez, mektup 12 saatte bir yeniden yüklenir; iki cihaz özetlerini karşılaştırana kadar.
+  - Arayüzde çelişki: "Mektuplar" satırı bu mektubu sayar, iPhone'a kendi değişikliğini "başka cihazdan" diye gösterir; durum "gidecek değişiklik yok" der.
+  - Turla gelen kayıtlar (ör. yeni cihazın ilk eşitlemesindeki 500'lük farklar), onlara zaten sahip eşlere de mektupla aktarılır.
+- **Öneri:** mektuplar eş başına süzülsün: o eşin yazdığı kayıtlar (HLC'nin düğüm kimliği cihaz kimliğidir) ve yaptığı işlemler ona gitmesin; etiketler süzülenden kurulsun. Biçim değişmez. Tur için fark mesajına isteğe bağlı "yolda" listesi.
+- **Yazanı atlamak güvenli:** cihaz kimliği anahtarlardan hesaplanır; kasasını silip yeniden katılan cihaz yeni kimlikle gelir; yedekten geri yükleme yeni damgayla yazar. Tek uç durum, anahtarları yerinde kalıp kayıt deposu eski bir kopyaya dönen cihaz: onu bugün de mektup değil, özet farkının açtığı tur onarır.
+- **Çözüm (10 Aralık 2026; mimari 13.4):** mektuplar eş başına süzülür (`changeFor`, `src/app/letterBatches.ts`): eşin yazdığı kayıtlar (damganın düğüm kimliği) ve yaptığı işlemler ona gitmez; süzülen boşsa o eşe mektup kurulmaz. Etiketler süzülenden kurulur: "Mektuplar" satırı iPhone'a kendi değişikliğini göstermez. Biçim değişmedi.
+- **Kalan:** turla gelen değişiklik "yolda" listesi olmadan aktarılmaya devam eder: uzun süre uzakta kalıp turla çok kayıt alan cihaz onları, zaten sahip olan eşlere de mektupla gönderir (fazladan mühür ve yükleme; alıcı eldekinden yeni olmayanı yazmaz). Tur için "yolda" listesi kurulmadı: turu veren cihaz hangi eşin neye sahip olduğunu ancak ulaşılan damgadan bilir, o da geç gelen eski kayıtta güvenilmezdir (S15); aktarma onarım yoludur, eksik liste kaybettirmez, fazla liste kaybettirirdi. Yeni cihazın ilk eşitlemesi aktarılmaz (katılırken motoru izleyen koordinatör yoktur).
+- Testler: `app/letterBatches.test.ts` › "eşin yazdığı kayıtlar ve yaptığı işlemler ona gitmemeli; başkalarınınki ve ona yapılan işlemler gitmeli"; `app/VaultApp.test.ts` › aktarma testleri (değişmeden geçiyor).
+
+#### S7. Aynı anda düzenlemede kaybeden değişiklik iz bırakmadan gidiyor
+- **Güven:** doğrulandı (tasarım)
+- **Yer:** `src/core/sync/merge.ts`: birleştirme kayıt düzeyinde, son yazan kazanır. `VaultApp` › `applyPendingLogins` ve `applyPendingPasskeys`: kilitliyken kaydedilenler kilidin açıldığı anın damgasını alır.
+- **Sorun:** telefon çevrimdışıyken sitede yeni parola belirlenip kaydediliyor; Mac'te sonra aynı kayda doğrulama kodu ekleniyor. Mac'in sürümü kazanıyor, yeni parola her yerde kayboluyor. Gelen sürüm için geri alma yok. Ertelenen yazmalar bunu büyütüyor.
+- **Seçenekler (kullanıcının kararı):** (a) alan düzeyinde birleştirme: parola ve kod ayrı alanlar sayılır, ikisi de kalır; (b) kaybeden hal şifreli saklanır ve bir kez "Bu kayıt iki cihazda aynı anda değişti" bildirilir (isteğe bağlı `base` alanıyla gerçek çakışma tanınır); (c) böyle kalır.
+
+#### S8. Başka bir cihazı listeden çıkarmak kimliği yeniden sormuyor
+- **Güven:** doğrulandı
+- **Yer:** `VaultApp.removeDevice`; kimliği yeniden doğrulama (`confirmIdentity`) yedekte ve eşleştirmede var.
+- **Sorun:** kasası açık telefona kısa süre erişen biri diğer cihazları çıkarır. Çıkarma geri alınamaz: çıkarılan cihaz aynı kimlikle eklenemez, kasasını silip yeniden katılması gerekir. AGENTS.md'nin "geri dönüşü olmayan iş kimliği yeniden doğrular" kuralına aykırı.
+- **Öneri:** `removeDevice` kimliği yeniden sorsun; reddedilirse bir şey olmasın.
+- **Çözüm (10 Aralık 2026; KASA_VE_ANAHTARLAR.md 3.17):** `removeDevice`, kasa açıkken de anahtar deposunu okuyarak kimliği yeniden sorar ("Cihazı listeden çıkarmak için kimliğini doğrula"); reddedilirse cihaz listede kalır. Test: `app/VaultApp.test.ts` › "başka cihazı listeden çıkarmadan önce kimlik yeniden doğrulanmalı".
+
+#### S9. Listedeki herhangi bir cihaz başka bir cihazın adını ve türünü değiştirebiliyor
+- **Güven:** doğrulandı (depo dışında test)
+- **Yer:** `DeviceRegistry` › `computeMembers`: hedef bilgisi, kim yapmış olursa olsun en yeni eklemeden alınıyor. KASA_VE_ANAHTARLAR.md 3.17 "Ad ve tür cihazın kendi beyanıdır" diyor.
+- **Sorun:** ele geçmiş bir üye, sahibinin dizüstüsüne ileri damgalı yeni bir ekleme yaparak onu "Eski telefon / Android" gösterir; kullanıcı yanlış cihazı çıkarır. Çelişki notu ya da bildirim çıkmaz.
+- **Öneri:** ad ve tür cihazın kendi en son duyurusundan, duyurusu yoksa onu ilk ekleyen işlemden alınsın. Biçim değişmez; önceki sürümle fark yalnız görünümde.
+- **Çözüm (10 Aralık 2026; KASA_VE_ANAHTARLAR.md 3.17, mimari bölüm 6):** öneriden geniş: her işlem yapanın kendi bilgisini (ad, tür) taşır ve onun imzasıyla imzalıdır. Ad ve tür, cihazın imzaladığı en son geçerli eklemedeki kendi bilgisinden alınır (eşleşmede karşı tarafı eklemesi ya da duyurusu); duyurusu olmayan eski cihaz da eşleşme işlemiyle kendini bildirmiştir. Kendi işlemi henüz gelmemiş cihaz onu ekleyen en son işlemdekiyle görünür. Önceki sürüm en son eklemedekini gösterir; saldırı yokken ikisi aynıdır. Testler: `core/DeviceRegistry.test.ts` › "ad ve tür cihazın kendi beyanı".
+
+#### S10. Çıkarmayı henüz duymamış cihaz, çıkarılan cihaza köprü oluyor
+- **Güven:** aktarma yolu doğrulandı; bulut kutusundan mektup silmek H7'nin kabul edilmiş yeteneği
+- **Yer:** `SyncCoordinator.queueLetters`: aktarma hedefi güvenilen eşler eksi gönderen ve "yolda" listesi. Çıkarma işlemi ayrı bir mektupta gider; sonraki değişiklik mektupları onu taşımaz.
+- **Sorun:** Mac, R'yi çıkarır. Bulut hesabına erişen R, tabletin kutusundan yalnız çıkarma mektubunu siler (mektup yeniden bırakılır, R her seferinde siler). Mac'in sonraki parolaları tablete ulaşır, tablet onları R'ye aktarır. Ters yönde R'nin kayıtları tablet üzerinden herkese yayılır (kayıtların cihaz başına imzası yok). Belirti yalnız Mac'te: "Cihaz çıkarma bu cihaza henüz ulaşmadı".
+- **Öneri:** eşin henüz onaylamadığı çıkarma işlemleri o eşe giden her mektuba eklensin; bu cihazın çıkardığı ve eşin henüz bilmediği cihazlar "yolda" listesine yazılsın (önceki sürüm de bu listeye uyar).
+- **Çözüm (10 Aralık 2026; mimari 13.4, POSTA_VE_BULUT.md 3.8):** eşin henüz bildiğini söylemediği çıkarma işlemleri (giden kutusunda o eşe duran mektupların etiketlerinden, `PostOffice.pendingRemovals`) o eşe giden sonraki her mektuba da konur, çıkarılan cihazlar "yolda" listesine yazılır. Eş işlemleri kayıtlardan önce uygular: çıkarılan cihaz listeden düşer, değişiklik ona aktarılmaz. Önceki sürüm de işlemleri önce uygular ve listeye uyar; biçim değişmedi. Güvenlik sayfasının tehdit tablosuna eklendi.
+- **Kalan:** ters yön. Çıkarmayı henüz duymamış cihaz, çıkarılan cihazın kayıtlarını alıp aktarabilir (kayıtların cihaz başına imzası yok). Eş çıkarmayı ilk mektupla öğrendiğinde bu da kapanır; bulut hesabına giren çıkarılmış cihaz bütün mektupları silerse eş yeni parola da almaz.
+- Testler: `app/VaultApp.test.ts` › "çıkarma mektubu bulut kutusundan silinse de sonraki mektup çıkarmayı taşımalı" (üç cihaz: çıkarma mektubu iPhone'un iCloud kutusundan silinir, sonraki kayıtla gelen çıkarma uygulanır, iPhone tablete aktarmaz; düzeltme olmadan iPhone tablete güvenmeye devam ediyordu), `app/postOffice.test.ts` › "eşin henüz bildiğini söylemediği cihaz çıkarmaları".
+
+#### S11. Kilitten sonra eski eşitleme motoru çalışmayı sürdürüyor
+- **Güven:** kod yolu doğrulandı; düzenleme kaybı olası
+- **Yer:** `VaultApp.lock` motorun sırasını beklemiyor; `SyncCoordinator.detach` yalnız mühürlemeyi bekliyor; `syncRounds` ve gelen mektubun işlenmesi (`accept`) kasanın değişip değişmediğine bakmıyor.
+- **Sorun:** tur sürerken kasa kilitlenirse eski motor 50 tura kadar kayıt çözmeye ve diske yazmaya devam eder (1.4'e aykırı); bu kayıtlar başka cihazlara aktarılmaz. Kasa hemen yeniden açılırsa yeni motorun saati bu kayıtları görmemiş olabilir: kullanıcının düzenlemesi depodakinden küçük damga alır, eşler onu reddeder, sonraki turda düzenleme sessizce ezilir.
+- **Öneri:** motora kapanma: sırayı boşaltsın, sonraki işleri reddetsin; kilit ya da sonraki açılış bunu beklesin; turlar her adımda kasanın aynı olduğuna baksın.
+- **Çözüm (10 Aralık 2026; mimari 5.2):**
+  - Motorun kapanışı (`SyncEngine.close`): kilitte çağrılır, bundan sonra başlayan iş `EngineClosedError`'la reddedilir (kullanıcıya "Kasa kilitli."), sürmekte olan iş biter. Mektup mühürlemek kapanınca da sürer: diske yazılmış değişikliklerin mektupları kilitte tamamlanır.
+  - Koordinatör kilitte önce kasayı bırakır (gelen mektup gelen kutusuna gider, tur başlamaz), motorun kapanmasını bekler, sonra izlemeyi bırakır ve mühürlemeyi bekler (`detach`): sürmekte olan işin getirdiği değişiklik de aktarılır. Önceden izleme hemen bırakılıyordu, o kayıtlar aktarılmıyordu. Bu sürerken kasa yeniden açılırsa yeni kasanın izlenmesi durmaz.
+  - Sonraki açılış eski motorun kapanmasını bekler (`VaultApp.engineClosing`): yeni motor eskisinin son yazdığını görür.
+  - Turlar her adımda motora gider: kapanan motorun adımı reddedilir, tur biter; eş ulaşılamaz sayılmaz. Gelen mektup kapanış yüzünden işlenemezse alınmamış sayılır (S15): gönderen yeniden bırakır, bulutta kalan kilitliyken gelen kutusuna alınır.
+  - Ağ (otomatik eşitleme kapalıysa) motorun kapanmasını beklemeden durur: beklese kilitli cihaz birkaç an daha mektup kabul ederdi (bir test bunu yakaladı).
+- Testler: `core/SyncEngine.test.ts` › "kapanınca yeni iş reddedilmeli, sürmekte olan iş bitmeli; diske yazılanın mektubu yine mühürlenmeli"; `app/VaultApp.test.ts` › "kilitlenen kasanın motoru yazarken kasa hemen açılırsa yeni motor onun yazdığını görmeli" (düzeltme olmadan yeni motorun listesinde yoktu).
+
+#### S12. Telefonların arka plan alıcılarına verilen mektuplar "bırakıldı" sayılmıyor
+- **Güven:** doğrulandı
+- **Yer:** Android'in arka plan işi (`PostaFetcher.kt`) ve iPhone'un arka plan alıcısı (`ios/App/Shared/PostaFetcher.swift`) kısa özetsiz `getir` gönderiyor. Karşı taraf bunu `PostOffice.collect` ile karşılıyor: gelen kutusunda duran mektupları (`have`) yalnız atlıyor, bırakılmış saymıyor. Kısa özetli yol (`collectUndelivered`) sayıyor; mimari 13.4 de öyle diyor.
+- **Sorun:** Mac'in telefona bıraktığı mektup telefonun gelen kutusunda dururken Mac'te "bırakılmamış" kalır: kart "N değişiklik bu cihazda bekliyor" der, aynı mektup buluta da yüklenir, telefon aynı ağdaysa 30 sn'de bir `birak` denenir. Telefonun kasası açılıp özetler karşılaştırılana kadar sürer.
+- **Öneri:** `collect`'te gelen kutusundaki mektuplar bırakılmış sayılsın (istek posta anahtarıyla doğrulanmış; H8 kuralıyla uyumlu).
+- **Çözüm (10 Aralık 2026; mimari 13.4):** `PostOffice.collect` de `have`'deki mektupları bırakılmış sayar (`collectUndelivered` gibi; istek eşin kendisinden, posta anahtarıyla).
+- Testler: `app/postOffice.test.ts` › "eşin özetinde aynı ya da daha yeni sürümü olan mektup silinmeli, gelen kutusundakiler atlanmalı" (gelen kutusundaki mektup artık "here" değil "inbox").
+
+#### S13. Budanan mektuplar bulut kutusunda yetim kalıyor
+- **Güven:** kod yolu doğrulandı
+- **Yer:** `PostOffice` › `prune`, `clear` ve `collect`'in eskimiş mektupları atması: buluta bırakılmış ama alınmamış mektubu bulut kutusundan silinecekler listesine (`expired`) koymadan siliyor; yalnız taşma ve `keepOnly` koyuyor. `expired` yalnız etkin bulutlar için işleniyor.
+- **Sorun:** iki Apple cihazı arasında rota eşin ayarına bakmadan iCloud'u seçiyor. iCloud eşitlemesini kapatmış cihazın kutusuna bırakılan mektuplar aynı ağda eşitlenince giden kutusundan atılıyor, buluttaki kopyası sonsuza dek kalıyor. "Gönderen başına en çok 200 mektup" sınırı tutmuyor; iCloud dolarsa hesaptaki bütün cihazların yazması reddediliyor.
+- **Öneri:** üç silme yolu da bulut kopyasını silinecekler listesine koysun; bağlantısı kesilen bulutun listesi temizlensin.
+- **Çözüm (10 Aralık 2026; mimari 13.6):** `prune`, `clear` ve `collect`'in eskimiş mektupları atması da bulut kopyasını silinecekler listesine koyar (`dropLetters`). Bulutta sayılan mektup artık "buluta bırakılmış ve kutudan alındığı görülmemiş"tir (`takenAt` yok): yerel ağdan da bırakılan mektubun kutudaki kopyası da silinir (önceden "bırakıldı" işareti onu da alınmış sayıyordu). Google Drive'ın bağlantısı kesilince Drive'dan silinecekler unutulur (`PostOffice.forgetCloud`; belirteç olmadan silinemezler). iCloud'u kapatan cihazın listesi kalır: açınca silinir.
+- Testler: `app/postOffice.test.ts` › "eşin artık bildiği ya da turla aldığı mektuplar bulut kutusundan da silinmek üzere işaretlenmeli", "Google Drive bağlantısı kesilince Drive'dan silinecekler unutulmalı", "giden kutusu taşınca ya da eş güvenilmez olunca…" (yerel ağdan da bırakılan mektup).
+
+#### S14. Google Drive'a gönderim tekrarlanabilir değil; bulut çağrılarında zaman sınırı yok
+- **Güven:** doğrulandı (takılma olası)
+- **Yer:**
+  - `DriveCloudPostService.send` mektupları tek tek yüklüyor; koordinatör hepsi bitince işaretliyor (`markUploaded`); alıcı mektup kimliği başına tek dosya tutuyor.
+  - Android'de `CapacitorHttp` süre vermiyor (Capacitor süre verilmezse sonsuza kadar bekler); Mac'te `nativeNetwork.ts` › `call()` bulut işlemlerinde süresiz; `pumpCloud`'un "çalışıyor" bayrağı için bekçi yok.
+- **Sorun:** beş mektubun üçüncüsünde ağ koparsa ilk ikisi her turda yeniden yüklenir, kopyalar birikir; alıcı her bakışta yalnız birini siler, gönderen kalan kopyayı görüp mektubun alınmadığını sanır. Wi-Fi'dan mobil veriye geçerken takılan tek istek, uygulama yeniden başlayana kadar o bulutun gönderimini ve alımını durdurur.
+- **Öneri:** gönderim başarılı kimlikleri dönsün ya da her mektuptan sonra işaretlensin; yüklemeden önce kutuda aynı kimliğe bakılsın; alıcı bir kimliği birden çok dosyaya eşlesin; Android'de 30 sn'lik süreler, `call()`'a işlem başına süre, `pumpCloud`'a üst süre.
+- **Çözüm (10 Aralık 2026; POSTA_VE_BULUT.md 3.9, 3.12):** buluta partiyle gönderilir, bırakılan parti hemen işaretlenir (S5 ile). Drive'a gönderimde parti başına alıcının kutusuna bir kez bakılır, zaten orada olan mektup yeniden yüklenmez. Alıcı bir mektup kimliğini birden çok dosyaya eşler: kopya bir kez indirilir, silinirken hepsi silinir. Süreler: telefonda Drive isteklerine 30 sn bağlantı ve okuma süresi (`driveTransportFactory.ts`); Mac'in ağ yardımcısının iCloud işlemlerine 2 dakika (`nativeNetwork.ts` › `call`, geç gelen cevap atılır); bir bulutla tura 5 dakika (`SyncCoordinator.pumpCloud` › `within`; geç biten tur zararsız). iPhone'un iCloud eklentisine ayrı süre konmadı, tur süresi onu da kapsar.
+- Testler: `services/driveCloudPost.test.ts` › "yarıda kesilen gönderim tekrarlanınca kutuda olan yeniden yüklenmemeli", "aynı mektubun kopyaları bir kez alınmalı, silinince hepsi silinmeli"; `app/VaultApp.test.ts` › "takılan bulut isteği o bulutu durdurmamalı" (Mac'in kutusuna bakışı hiç bitmiyor: 5 dakika sonra sonraki bakış mektubu alır; düzeltme olmadan bulut kalıcı olarak duruyordu).
+
+#### S15. Küçük doğruluk sorunları
+- **Geçici hatada mektup "alındı" sayılıp atılıyor:** açık kasada gelen mektubun işlenmesi (`accept`), `DsaUnavailableError` dışındaki her hatayı yutup mektubu alınmış sayıyor; gönderen onu bir daha göndermiyor. Kilitliyken gelen kutusu da aynı hatada mektubu atıyor (`openInbox`). Öneri: yalnız kalıcı hatalar (güvenilmeyen gönderen, protokol hatası, açılamayan zarf) atılsın.
+  - **Çözüm (10 Aralık 2026; mimari 13.4):** kalıcı hata yalnız `EnvelopeError`, `UntrustedDeviceError` ve `SyncProtocolError`'dır (`isPermanent`): mektup bir daha denense de açılmaz. Gerisi geçicidir (imza doğrulayıcısı, kasa kilitlendi, depo yazılamadı): `accept`'te o mektup ve gönderenin sonraki mektupları alınmamış sayılır (gönderen yeniden bırakır, bulutta kalır), `openInbox`'ta mektup gelen kutusunda kalır.
+  - **Kalan:** bilinmeyen bir hata hep aynı mektupta çıkarsa (bir hata, kötü niyet değil: göndericinin imzası doğrulanmıştır) o göndericinin sonraki mektupları da beklemede kalır; özetler farklı kaldığı için iki kasa aynı ağda açıkken tur onarır, özetler aynı olunca mektup giden kutusundan atılır. Cihaz listesi işlemi bellekte uygulanıp diske yazılamazsa yeniden denemede yazılmaz (işlem artık bilinir): önceki gibi, açılışta tur onarır.
+  - Testler: `app/VaultApp.test.ts` › "buluttan gelen mektup geçici hatada kutuda kalmalı, sonraki bakışta birleşmeli", "kilitliyken gelen mektup açılışta geçici hatada gelen kutusunda kalmalı, sonraki bakışta birleşmeli" (ikisi de düzeltme olmadan düşüyordu).
+- **Geç gelen eski kayıtta "eşitlendi" yanlış:** ulaşılan damga (`through`) özetler aynıyken en yeni damgadır ve `reachOf` önce ona bakıyor. Bu cihaza sonradan eski damgalı bir kayıt gelirse eşte yokken "eşitlendi" görünür; o kaydı eşe aktaran mektup giden kutusundayken de. Öneri: giden kutusu ve bulut denetimi ulaşılan damgadan önce.
+  - **Çözüm (10 Aralık 2026; mimari 13.5):** `reachOf` önce bulutu ve giden kutusunu, sonra ulaşılan damgayı, en son gelen kutusunu denetler (ikisi de "eşte" demek). Ulaşılan damgayı ilerleten her yol eşin bildiği mektupları giden kutusundan atar: yeni kayıtta ikisi çatışmaz.
+  - **Kalan:** eski damgalı kaydı bu cihaz aktarmıyorsa (yazan cihaz eşe kendisi ulaşıyor) mektubu yoktur; ulaşılan damganın içinde kaldığı için "eşitlendi" görünür, eşe ulaşana kadar yanlıştır.
+  - Testler: `app/reach.test.ts` › "sınırın içindeki eski damgalı kayıt, mektubu bulutta ya da giden kutusundaysa ulaştı sayılmamalı".
+- **Saat farkı uyarısı pratikte ölçülmüyor:** ölçüm yalnız etkileşimli turun mesajlarından geliyor ve bellekte duruyor; E2'den beri tur seyrek. Öneri: posta çerçevelerine isteğe bağlı gönderim anı (yalnız gösterim).
+  - **Çözüm (10 Aralık 2026; mimari 5.2, POSTA_VE_BULUT.md 3.8):**
+    - Posta cevabı cevaplayanın saatini taşır (`at`, isteğe bağlı; önceki sürüm yazmaz, okumaz). İsteyen farkı cevabın geldiği anla ölçer.
+    - Ölçümü koordinatör tutar (`SyncCoordinator.clockOffsetWith`): kasa kilitliyken de ölçülür, kilitte kaybolmaz. Cihazlar ekranı önce bunu, yoksa turun ölçtüğünü gösterir.
+    - İstek değil cevap kullanılır: cevap isteğe bağlıdır, yeniden oynatılamaz.
+    - Mektuptan ölçülmez: bulutta yolda geçen süre bilinmez.
+  - Testler: `core/post.test.ts` › "cevap cevaplayanın saatini taşıyabilmeli"; `app/VaultApp.test.ts` › "saat farkı yerel ağdaki posta alışverişinden ölçülmeli" (tur olmadan; düzeltme olmadan ölçülmüyordu).
+
+#### S16. Yeni cihazın mektubu, onu listeye ekleyen işlemden önce gelirse düşüyor
+- **Güven:** olası
+- Bulut kutusundaki mektuplar gönderene göre gruplanıp ilk görünüş sırasıyla işleniyor. Yeni cihazın mektubu, onu ekleyen işlemi taşıyan mektuptan önce işlenirse "güvenilmeyen gönderen" diye atılıp buluttan siliniyor; bekleme 12 saatlik yeniden bırakmaya ya da tura kalıyor.
+- **Öneri:** partide cihaz listesi değiştiyse bu yüzden düşen mektuplar partinin sonunda bir kez daha denensin.
+- **Çözüm (10 Aralık 2026; mimari 13.4):** bulut partisinde listede olan göndericilerin mektupları önce açılır (gönderen bilgisi buluttan, yalnız sıra için; zarf ayrıca doğrulanır): yeni cihazın mektubu onu ekleyen işlemden sonra gelir. Kilitliyken ayrı bakışlarda gelen mektuplar gelen kutusunda geliş sırasıyla durur: kasa açılınca güvenilmeyen göndericinin mektupları, başka bir mektup kasayı değiştirdiyse bir kez daha denenir.
+- **Kalan:** açık kasa, yeni cihazın mektubunu onu ekleyen mektuptan önceki bir bakışta alırsa mektup yine düşer; gönderen alındığını görür, alıcı bildiğini söylemeyince 12 saat sonra yeniden bırakır (H7).
+- Testler: `app/VaultApp.test.ts` › "yeni cihazın mektubu, onu listeye ekleyen mektuptan önce kutuda olsa da alınmalı", "kilitliyken ayrı bakışlarda gelen mektuplar: yeni cihazınki onu ekleyenden önce gelse de kasa açılınca alınmalı" (ikisi de düzeltme olmadan düşüyordu).
+
+#### S17. Okunamayan kayıt kullanıcıya gösterilmiyor
+- **Güven:** doğrulandı
+- `SyncEngine.unreadableRecordIds()` uygulamada kullanılmıyor. Mimari 5.2 "kullanıcı isterse silebilir" diyor ama arayüzde yolu yok; tek cihazlı kasada bozulan kayıt listeden sessizce düşer.
+- **Öneri:** kasa ekranında yalnız böyle bir kayıt varken görünen bir satır.
+- **Çözüm (10 Aralık 2026; mimari 5.2):** durumda okunamayan kayıtların kimlikleri (`AppState.unreadable`); kasa ekranı (telefonda ve masaüstünde) yalnız böyle kayıt varken bir satır gösterir. Kasada başka cihaz varsa "kopyası varsa eşitlenince onarılır", yoksa "başka bir cihazda kopyası yok" der; ikisinde de "Sil" vardır (onarım gelmezse satır kalkmalı). Silmeden önce sorulur: eşli kasada diğer cihazlardaki kopyanın da silineceği, tek cihazda geri alınamayacağı söylenir. `deleteUnreadable` her biri için silme işareti yazar (damgası bozuk kopyanınkini geçer). Ekran görüntüsüyle denetlendi (başsız Chromium, iPhone ve Mac görünümü).
+- Testler: `app/VaultApp.test.ts` › "diskte bozulan kayıt durumda gösterilmeli, silinebilmeli; silme işareti yazılmalı".
+
+#### S18. Mühürlemeden önce kapanan uygulamanın değişikliği mektuba girmiyor
+- **Güven:** olası
+- Diske yazma ile mektubun mühürlenmesi arasında boşluk var (iOS'ta kaydedip hemen uygulamayı kapatmak). Değişiklik, yalnız buluttan eşitlenen eşe iki kasa aynı ağda açıkken karşılaşana kadar gitmez.
+- **Öneri:** kasa açılınca, bu cihazın yazdığı ve eşin bilinen ulaşılan damgasından yeni olup giden kutusunda bulunmayan kayıtlar için mektup yeniden kurulsun.
+- **Çözüm (10 Aralık 2026; mimari 13.2, 13.4):** öneri değiştirildi. Ulaşılan damga bir önek sınırıdır: eşte tek bir kayıt eksikse takılır, giden kutusu ise eşin bildiği mektupları tek tek atar; öneri o sınırdan yeni, eşin zaten aldığı kendi kayıtlarını her açılışta yeniden mühürlerdi. Bunun yerine giden kutusu, mektupları kurulan son kendi değişikliğinin damgasını taşır (`sealedThrough`, isteğe bağlı alan): mektuplarla aynı yazmada ilerler, eş yoksa da. Kasa açılınca bu damgadan yeni kendi kayıtları (silmeler dahil) ve işlemleri yeni yapılmış gibi mühürlenir (`SyncCoordinator.resealOwn`). Mektuplar yazılamadıysa damga da ilerlemez: o değişiklik de yeniden kurulur. Önceki sürümün kutusunda damga yoktur: ilk açılışta bugünkü en yeni kendi damgası yazılır, mektup kurulmaz.
+- **Kalan:** saati bir günden çok ileri kalıp fiziksel saate dönen cihazın (S4) yeni damgaları önceki damgadan küçük olabilir; o arada mühürlenmeden kalan değişiklik yeniden kurulmaz. Aktarılan (başka cihazın) değişiklik kapsanmaz: onu yazan cihaz kendi eşlerine gönderir.
+- Testler: `app/postOffice.test.ts` › "mektupları kurulan son kendi değişikliğinin damgası mektuplarla aynı yazmada ilerlemeli, geri gitmemeli, korunmalı"; `app/VaultApp.test.ts` › "diske yazılıp mektubu kurulmadan kalan değişiklik kasa açılınca mektupla gitmeli; olağan açılış yeniden kurmamalı", "önceki sürümün giden kutusunda damga yok: kasa açılınca bugünkü yazılmalı, eski değişiklikler yeniden mühürlenmemeli" (ikisi de düzeltme olmadan düşüyordu).
+
+#### S19. Android keşfinde üst sınır, unutma ve yeniden deneme yok
+- **Güven:** doğrulandı
+- `PeerNetwork.kt`: bulunan servislere üst sınır yok; çözümleme kuyruğu sınırsız ve sıralı (her takılan 5 sn); kaybolan servis unutulmuyor (her keşif döneminde ad birikiyor); başlamayan keşif ve başarısız kayıt yeniden denenmiyor.
+- **Öneri:** Apple'daki `FoundServices`'in aynısı (en çok 256, kaybolanı unut); kuyrukta tekrar yok ve sınırlı; aralıkla yeniden deneme.
+- **Çözüm (10 Aralık 2026; ANDROID_UYGULAMASI.md 14.1):** öneri uygulandı. `net/FoundServices.kt` Apple'dakinin karşılığı (en çok 256 servis, birden çok tarama, kaybolanı ve duran taramanın gördüklerini unutur); bildirim ve uç nokta ondan, yalnız durum iş parçacığında (bağlantı oradan okur). Unutulanın adresi son 16'sı içinde bilinmeye devam eder: arka plandaki posta turu (`PostaFetcher`) taramayı bırakıp sonraki isteklerini aynı `nsd:` adresiyle yapar, arka planda sistemin çözümlemesi cevap alamaz. `net/ResolveQueue.kt`: ada göre tekrarsız, en çok 256 ad; kaybolan ve taraması duran ad çözülmeden atılır, bağlanmak için adı çözen isteğe sonuçsuz kalırsa haber verilir. Başlamayan tarama ve kaydedilemeyen ilan 30 sn sonra yeniden denenir (o anki ilanla; durmuş ya da askıdaysa denenmez).
+- **Kalan:** NSD'ye dokunan kısım (tarama, çözümleme, yeniden deneme) birim testinde değil; cihazda denenmedi (tablet o gün kullanılmadı). Çözümlemesi başarısız olan servis yeniden çözülmez (önceki gibi; kaybolup yeniden bulununca ya da başka tarama bulunca çözülür).
+- Testler: Android `net/FoundServicesTest.kt` (Swift'teki üç testin karşılığı ve unutulanın adresi), `net/ResolveQueueTest.kt` (tekrarsızlık, sınır, sahte ilan seli, bekleyeni kalmayan ad).
+
+#### S20. iCloud'da silinen bölge unutulmuyor
+- **Güven:** kod doğrulandı
+- `IcloudPosta.swift` hatanın kodunun `.zoneNotFound` olduğuna bakıyor; toplu işlemin hatası `.partialFailure`, `.userDeletedZone` ele alınmıyor. Kullanıcı Ayarlar'dan uygulamanın iCloud verisini silerse o eşe gönderim uygulama yeniden başlayana kadar başarısız olur (S2 ile alım da durur).
+- **Öneri:** kısmi hatayı da kapsayan denetim; bildirim aboneliği yeniden kurulsun.
+- **Çözüm (10 Aralık 2026; POSTA_VE_BULUT.md 3.9):** gönderim, kendi kutusuna bakış ve abonelik silinen bölgeyi `isMissingZone` ile tanır (kısmi hata ve `userDeletedZone` dahil) ve unutur: sonraki denemede bölge yeniden oluşturulur. Koordinatör bildirim aboneliğini 6 saatte bir yeniden kurar (tekrarı zararsız).
+- Testler: Swift `IcloudPostaTests` › `testSilinenBölgeKısmiHatadaVeKullanıcıSilinceDeTanınmalı`; `app/VaultApp.test.ts` › "bildirim aboneliği aralıkla yeniden kurulmalı" (düzeltme olmadan abonelik bir kez kuruluyordu).
+
+#### S21. Masaüstünde Drive belirtecinin geçici çözme hatası "bağlı değil" görünüyor
+- **Güven:** doğrulandı
+- `desktop/src/googleDrive.ts` › `load()` her hatada boş dönüyor, belirteç isteyen yol bunu "bağlı değil"e çeviriyor (E11'deki kurala aykırı). Linux'ta anahtarlık kilitliyken olur.
+- **Öneri:** dosyanın olmaması ile çözme hatası ayrılsın; çözme hatası geçici sayılsın.
+- **Çözüm (10 Aralık 2026; POSTA_VE_BULUT.md 3.12):** `load()` dosya yoksa "bağlı değil", çözülemiyorsa (ya da güvenli depo o an yoksa) geçici hata verir. Bağlantıyı kesmek çözülemeyen belirteci de siler.
+- Testler: `desktop/googleDrive.test.ts` › "belirteç dosyası yoksa bağlı değil; çözülemiyorsa (anahtarlık kilitli) geçici hata".
+
+#### S22. Yakalanan `birak` isteği tekrar oynatılabiliyor
+- **Güven:** kod doğrulandı; etkinin boyutu olası
+- `src/core/post.ts`: isteğin tazeliği yok; tekrar yalnız o anki gelen kutusuna karşı ayıklanıyor. Aynı ağda mektupları kaydeden biri, kilitli cihazın 500'lük kutusunu eski ama gerçek mektuplarla doldurabilir; kasa açıkken her tekrar 500'e kadar ML-KEM çözme ve ML-DSA doğrulama yaptırır. H8 durum tarafını çözdü, bu tarafını değil.
+- **Öneri:** isteğe bağlı gönderim anıyla pencere (G6 gibi) ya da işlenen son mektupların kimlik listesi.
+- **Çözüm (10 Aralık 2026; mimari 13.4):** ikinci öneriye yakın, mektup yerine isteğin kimliğiyle: sunucu eş başına cevapladığı son 256 posta isteğinin kimliğini tutar, aynı kimlikli istek (`getir` de) reddedilir (`SyncCoordinator.firstAnswer`). İstek kimliği zaten her istekte rastgele 128 bit ve mühürlü; JS, Swift ve Kotlin istemcileri her isteği yeni kimlikle mühürler ve aynı çerçeveyi yeniden göndermez (masaüstü, iPhone ve Android'in taşıması tek denemedir): biçim değişmedi, önceki sürümlerin istekleri de korunur. Gönderim anıyla pencere seçilmedi: G6'daki gibi gönderenin saatine bağlı olurdu, saati geri alınan eşin mektupları da dururdu (G6'da posta bu yüzden pencereden muaf). Mektup kimliği listesi de seçilmedi: aynı korumayı isteği açtıktan sonra, mektupları açmadan sağlamak için istek kimliği yetiyor.
+- **Kalan:** liste bellektedir ve sınırlıdır: denetim aralığıyla (5–7 dk) 256 istek yaklaşık bir gün; daha eski bir istek ve uygulama yeniden başladıktan sonra her istek bir kez daha cevaplanabilir (G6'nın kalanıyla aynı).
+- Testler: `app/VaultApp.test.ts` › "aynı ağda kaydedilen posta istekleri yeniden gönderilince reddedilmeli: kilitli kutu eski mektuplarla dolmamalı" (düzeltme olmadan tekrar kabul ediliyor, kilitli kutu yeniden doluyordu).
+
+#### S23. Eşleştirme iletilerindeki ML-DSA imzaları doğrulanmıyor
+- **Güven:** doğrulandı
+- `src/core/pairing.ts` › `openRequest`, `openPairingHelloReply`, `openPairingRevealAck` ML-DSA anahtarı olmayan cihaz bilgisiyle açıyor; zarfın imza döngüsü boş geçiyor. KARMA_MUHUR.md 3.14 "eşleştirme iletileri imzalı" diyor: imza var ama korumuyor.
+- **Öneri:** QR özetiyle doğrulanan cihazın ML-DSA anahtarıyla doğrulansın (QR'ı görmüş, kuantum bilgisayarlı ve araya giren saldırganın milyonda bir şansı da kalkar) ya da eşleştirmede imza atılmasın ve belge düzeltilsin.
+- **Çözüm (10 Aralık 2026; KARMA_MUHUR.md 3.14 › İletilerin imzası):** ilk öneri. Anahtarlar QR'daki özetle ya da QR'ın sırrıyla doğrulandıktan sonra zarf onlarla yeniden açılır, imza döngüsü onların imzasını ister (`pairing.ts` › `signedBy`): kasası açık cihaz selamı, açmayı ve isteği (durumu değiştirmeden önce; reddedilen ileti oturumu tüketmez), yeni cihaz selamın cevabını böyle denetler; açmanın alındısı doğrudan cevapta doğrulanan anahtarlarla açılır (`openPairingRevealAck` cevabı da alır). Biçim değişmedi: imzalanan metin göndericinin anahtarlarını içermez, önceki sürümlerin imzası da tutar. Yalnız sırla kanıtlanan anahtarın imzası QR'ı gören saldırgana karşı bir şey katmaz (anahtarı kendisi seçer); orada taahhütlü kod korur.
+- Testler: `core/pairing.quantum.test.ts` › "eşleştirme iletilerinin ML-DSA imzası doğrulanan anahtarla denetlenir" (bugünkü yönde QR sahibi adına üretilen ve imzası silinen selam cevabı; ters yönde yeni bilgisayar adına üretilen ve imzası silinen selam, açma ve istek, oturum tükenmeden; okutan cihaz adına üretilen ve imzası silinen alındı). Saldırgan: aynı klasik anahtarlar (Shor), kendi ML-DSA anahtarı, iletinin içeriği gerçek. Üçü de düzeltme olmadan düşüyordu.
+
+#### S24. Üye olmayanların ve çıkarılanların işlemleri budanmıyor
+- **Güven:** olası
+- `DeviceRegistry`: yalnız imza değerlendirmesinde geçersiz çıkan işlem siliniyor; biçim sınırları işlem başına yaklaşık 2 MB'a izin veriyor. Kötü niyetli bir üye listeyi şişirebilir; her cihaz bunu sonsuza dek saklar ve yeni cihaza taşır, cihaz çıkarılsa da kalır.
+- **Öneri:** üye olmayanın ve çıkarılma anından sonraki işlemler için saklama ve aktarma sınırı ya da işlem başına daha dar boyut sınırı.
+- **Çözüm (10 Aralık 2026; KARMA_MUHUR.md 3.14, SUNUCUSUZ_SENKRON_MIMARISI.md › Boyut ve yakınsama):** ikisi birden. İşlem bütünüyle (JSON'u, bilinmeyen alanlarıyla) en çok 256 KiB (`MAX_OP_BYTES`, `verifyOp`): bugünkü en büyük işlem ~13 KB, alanların izin verdiği en uzun önceki işlem listesi (~190 KB) ve SLH-DSA-256f gibi büyük imzalar sığar; ad ve bilinmeyen alanlar önceden sınırsızdı. Başkasından gelen, listede olmayanın işlemlerinden saklananların toplamı en çok 2 MiB (`MAX_OUTSIDER_BYTES`, `outsidersOverLimit`): fazlası alınmaz ve aktarılmaz; etkisiz oldukları için değerlendirme değişmez, sahibi üye olunca aynı ağdaki turun özetinden istenir. Depodakiler açılışta atılmaz (önceki sürümün sakladıkları kalır).
+- **Kalan:** çıkarılan cihazın çıkarılma anından sonraki işlemleri sınırlanmadı: karşılıklı çıkarma (S1) ve anahtar sabitleme onlara bakar, damgasını geriye alan saldırgana karşı da işe yaramazdı. Ele geçmiş üye kendi adına ya da eklediği cihazlar adına (görünür biçimde) çok sayıda geçerli işlem üretebilir; onları çıkarmak işlemlerini silmez. Önceki sürüm sınırı aşan işlemi alır ve aktarır: ondan gelen böyle işlem yeni sürümde her turda yeniden istenip reddedilir (yalnız saldırıda).
+- Testler: `core/DeviceRegistry.test.ts` › "boyut sınırları" (uzun adlı ve sonradan doldurulmuş işlemin reddi, küçük bilinmeyen alanın korunması, en uzun önceki işlem listesinin geçmesi; on iki ~200 KB'lık yabancı işlemden onunun alınması, üyenin işleminin etkilenmemesi, üye olunca alınma, açılışta atılmama). İkisi de değişiklik olmadan düşüyordu.
+
+#### S25. Liste değerlendirmesinde iç içe sabit noktalar
+- **Güven:** olası
+- `DeviceRegistry` › `assess`: dört turdan sonra yakınsamasa da sonuç dönüyor; iç döngü her geçersiz grupta yeniden değerlendiriyor; en kötü durumda O(n²) (belge "doğrusal" diyor). Yalnız saldırı altında önemli.
+- **Öneri:** yakınsamazsa en kısıtlayıcı sonuç; beş tur isteyen bir zincirle test.
+- **Çözüm (10 Aralık 2026; KARMA_MUHUR.md 3.14 › Yakınsamayan değerlendirme):** ilk değerlendirme ve dört yinelemede (`MAX_ASSESS_ROUNDS`) yakınsamazsa çıkarmalar birleştirilir (en erken an) ve değerlendirme onları taban alarak sürer (`evaluate`'in `floor`'u): küme yalnız büyüdüğü için en çok çıkarma işlemi sayısı kadar turda durur, sonuçta imzalar raporlanan çıkarmalarla değerlendirilmiştir. Sonuç tabansız da sabit noktaysa geçersiz işlemler bugünkü gibi silinir, değilse hiçbir işlem silinmez: gidip gelen örnekte uydurma çıkarmayı silmek, sonraki açılışta kefili geri getirip cihazı saldırganın anahtarına bırakıyordu (denemede görüldü). "Doğrusal" iddiası düzeltildi (geçiş doğrusal, saldırıda en kötü durumda karesel), kodda da (`assess`).
+- **Kalan:** en kısıtlayıcı sonuç her saldırıda dürüst tarafı kayırmaz: çıkarılan kefilin yerine sabitlemeyi kalan kaynaklar yapar, sonraki kaynak saldırganın kanıtlı duyurusuysa cihaz onun anahtarına sabitlenir. Bu, kefil başka bir cihazdan çıkarıldığında da böyledir (3.14 › Sonraki kaynak); çelişki Cihazlar ekranında görünür. İç döngünün karesel en kötü durumu duruyor; S24'ün sınırları onu besleyen işlem sayısını kısıtlar.
+- Testler: `core/DeviceRegistry.test.ts` › "uzun ve yakınsamayan değerlendirme" (beş tur isteyen kefil zinciri: her cihaz gerçek anahtarıyla, çelişki yok; gidip gelen değerlendirme: kefil çıkarılmış, cihaz gerçek anahtarıyla, uydurma saklı ve açılışta aynı sonuç). İkisi de düzeltme olmadan düşüyordu (cihaz saldırganın anahtarına sabitli); silmeme kuralı olmadan ikincisi düşüyor.
+
+#### S26. Drive'da gönderen ve alıcı açık
+- **Güven:** doğrulandı
+- `DriveCloudPostService`: dosyanın açık özelliklerinde (`appProperties`) alıcı, gönderen ve mektup kimliği; okur işaretinde cihaz. Google ve hesaba giren biri kimden kime, ne zaman, ne boyutta mektup gittiğini görür. Sitedeki gizlilik metni yalnız alıcıyı söylüyor. iCloud'da gönderen şifreli alanda. İkinci incelemenin küçüklerinde bu alana yalnız "kullanılmıyor" açısından bakılmıştı.
+- **Öneri:** gönderen yerine anlamsız bir değer (posta anahtarıyla HMAC; önceki sürüm boş göndereni atladığı için alan dolu kalmalı) ya da site metni düzeltilsin (12.3).
+- **Çözüm (10 Aralık 2026; POSTA_VE_BULUT.md 3.12):** metinler düzeltildi. Gizlilik metninin Google bölümü (her mesajın üstünde alıcı ve gönderen cihazın kimliği açık durur, adı değil), güvenlik sayfasının "kim ne görür" tablosu, sık sorulanlar ve eşitleme sayfası Google'ın gönderen cihazı da gördüğünü söyler; iki dilde, gizlilik ve içerik tarihleri güncellendi. Anlamsız değer seçilmedi: çift başına sabit kalacağı için Google yine aynı çiftin mektuplarını birbirine bağlardı; alıcı onu bütün eşleri için hesaplayıp çözmek zorunda kalırdı, kilitliyken gelen kutusu ve S16'nın sırası göndereni buradan okur, önceki sürüm tanımadığı göndereni atlar.
+
+#### S27. "İlanlar dönemler arasında birbirine bağlanamaz" doğru değil
+- **Güven:** doğrulandı
+- Mimari 7'nin tehdit tablosu böyle diyor. Oysa dinleme portu değişmiyor: masaüstünde süreç boyunca, Apple'da dinleyici yeniden kurulana kadar, Android'de arka plana geçene kadar. IP adresi ve SRV kaydındaki makine adı da bağlıyor; Node eski adın vedasının hemen ardından yenisini aynı adresten duyuruyor.
+- **Öneri:** mimari 7 ve güvenlik sayfası (12.8) düzeltilsin.
+- **Çözüm (10 Aralık 2026):** mimari 7'nin tehdit tablosu ilanların birbirine bağlanabildiğini ve nedenlerini söyler. Güvenlik sayfasının "Ağda kimlik yok" kartı ve "kim ne görür" tablosu ile eşitleme sayfası, ilanın adı değişse de aynı ağdaki birinin cihazı ağdaki adresinden ve ağ adından izleyebileceğini söyler (iki dilde). Değişen ad yalnız ilanın içinde kimlik olmamasını sağlar; portu ve adresi değiştirmek eşleri de şaşırtırdı, yapılmadı.
+
+#### S28. `cleanLegacyFavicons`: kayıt yazan son arka plan yolu
+- **Güven:** doğrulandı
+- `VaultApp.cleanLegacyFavicons`, v3'ten gelen simge alanını kilit açılışında kayda yazarak siliyor: "kayıt yalnız kullanıcının değişikliğiyle yazılır" kuralına aykırı, başka cihazdaki eşitlenmemiş düzenlemeyi ezebilir. v3 taşıması bitti.
+- **Öneri:** silinsin; alan okurken atılsın (`normalizeParolaPayload`).
+- **Çözüm (10 Aralık 2026; KASA_VE_ANAHTARLAR.md 3.7):** `cleanLegacyFavicons` ve `withoutLegacyFavicons` silindi. Alan okurken atılır (`withoutLegacyFavicon`): kaydın içeriğinde (`normalizeParolaPayload`), yeni özette (`summarizeRecord`) ve diskteki eski özette (`readRecordInfo`); kullanıcı kaydı değiştirince diskten de gider (yazan yollar alanı zaten atıyordu).
+- Testler: `utils/parolaBicimi.test.ts` › "v3'ün simge alanı okurken atılmalı; girdi ve diğer alanlar değişmemeli", `app/recordSummary.test.ts` › "v3'ün simge alanı özete girmemeli, eski özetten de okurken atılmalı" (ikisi de düzeltme olmadan düşüyordu).
+
+#### S29. İstemcideki eski posta yolları
+- **Güven:** doğrulandı
+- `SyncCoordinator` › `exchange`'deki `legacy` dalı, kısa özetsiz cevap dalları ve `fetchLetters`: yayımlanmış her sürüm (4.0.0–4.0.5) kısa özetle cevap veriyor. Karşı taraftaki `collect` ve `noteReached` kalmalı: telefonların arka plan alıcıları onları kullanıyor (S12).
+- **Çözüm (10 Aralık 2026; mimari 13.4 › Uyum):** üçü de silindi, onları deneyen test (önceki sürümü taklit eden ağ) da. Özetsiz cevap eşitlenmemiş sayılır: bu kasa açıksa etkileşimli tur denenir. Sunucunun özetsiz isteğe cevabı ve kısa özetsiz durum mektubunun yolu kaldı.
+
+#### S30. Eski QR biçiminin ayrıştırıcısı
+- **Güven:** doğrulandı
+- `src/core/pairing.ts`: `codeyzer-pair:` ve JSON biçimini yayımlanmış hiçbir sürüm üretmiyor (`git show v4.0.0`); bu yol anahtar özetini de atıyor.
+- **Öneri:** kaldırılsın.
+- **Çözüm (10 Aralık 2026; mimari 8):** kaldırıldı; önekli kodu okuyan test ret testine çevrildi (`core/pairing.test.ts` › "geliştirmedeki ilk biçimi (önek ve JSON) okumamalı").
+
+#### S31. Sık sorgular
+- **Güven:** doğrulandı
+- Node mDNS'i 30 sn'de bir, bilinen cevapları koymadan ve aralığı uzatmadan soruyor (RFC 6762 5.2 aralığın 60 dakikaya kadar ikiye katlanmasını ister): ağdaki her yanıtlayıcı günde binlerce kez cevap veriyor. Mac'te iCloud kutusu bildirim çalışırken de 2 dakikada bir baştan okunuyor (günde 720).
+- **Öneri:** aralıklar uzasın.
+- **Çözüm (10 Aralık 2026; MASAUSTU_WINDOWS.md 7.9, POSTA_VE_BULUT.md 3.9):**
+  - mDNS (Windows, Linux): sürekli sorgu RFC 6762 5.2'deki gibi (hemen, 1. ve 3. saniyede, sonra aralık her seferinde iki katı, en çok bir saat). Habersiz kaybolan cihazı 30 sn'lik sorgu buluyordu; onun yerine önbellek bakımı: bilinen ilan ömrünün %80, 85, 90 ve 95'inde sorulur (PTR ve SRV), cevap gelmezse ömrü (en çok iki dakika) dolunca düşer. Cevap veren eşle soru yaklaşık 100 sn'de bir (saatte ~40, önceden 120); tek başına tarayan cihaz altı saatte 16 soru sorar (önceden 720). Habersiz kaybolan cihaz iki buçuk yerine en geç iki dakikada düşer. Bilinen cevaplar soruya konmadı: Apple'ın 75 dakikalık PTR'si cevabı bastırırdı, iki dakikalık SRV tazelenmezdi.
+  - iCloud: yedek bakış Drive'daki gibi etkinliğe bağlı: son etkinlikten sonraki bir saatte 2, sonra 10 dakikada bir (boştaki Mac günde 720 yerine ~150 bakış). Bildirim kaçarsa mektup boşta en geç 10 dakikada gelir; kullanıcı dokununca aralık yeniden 2 dakikadır.
+- Testler: `desktop/mdns.test.ts` › "sorgu aralığı her seferinde en az iki katına çıkmalı, bir saati geçmemeli", "bilinen ilan ömrünün sonuna doğru sorulmalı: cevap veren listede kalmalı, soru eskisinin yarısından az olmalı", "sorgulara cevap vermeyen ilan kaybolur, cevap veren kalır" (artık 125 sn'de); `app/VaultApp.test.ts` › "iCloud kutusuna boşta seyrek bakılmalı: etkinlikten sonraki bir saatte 2, sonra 10 dakikada bir; kullanıcının dokunuşu yeniden sıklaştırmalı" (hepsi düzeltme olmadan düşüyordu).
+
+#### S32. `mergeInto` yalnız testlerde kullanılıyor
+- **Güven:** doğrulandı
+- `src/core/sync/merge.ts` ve `core/index.ts`'teki dışa aktarımı. Öneri: kaldırılsın.
+- **Çözüm (10 Aralık 2026):** kaldırıldı; `core/merge.test.ts` aynı özellikleri `selectNewer` üzerinden, testteki küçük bir yardımcıyla dener.
+
+### Baktık, sağlam (üçüncü inceleme)
+- **Motor:** HLC (tekdüze artış, sayaç taşması, uzak damganın gözlenmesi, sabit genişlikle karşılaştırma, yeniden başlatmada sürmesi); son yazan kazanır (sıra ve tekrardan bağımsız; silmeden sonraki düzenleme kaydı geri getiriyor, eski sürüm silmeyi geri getirmiyor); motorun sırası (tur sırasında yapılan yerel yazma kaybolmuyor); sayfalama (iki taraf da kendi sınırına uyuyor; 500 kayıt yaklaşık 235 KB); turun ortasında hata (yarım durum kalmıyor); bozuk kayıt (özetten çıkarılıp karşı cihazdan onarılıyor). Mezar taşları sınırsız büyüyor ama bedeli küçük; temizlik önerilmedi: uzun süre kapalı kalmış cihaz silinen kaydı geri getirirdi.
+- **Posta:** giden kutusunun eş başına sınırı, cihaz çıkarmayı taşıyan mektubun korunması; gelen kutusunun 500 mektup ve 16 MB sınırı, kimliğe göre tekilleştirme; `birak`'ta yalnız kabul edilenin bırakılmış sayılması ve H8 kuralı; iki kasa kilitliyken ya da biri kilitliyken alışverişin yönleri; durum mektubunun sıklık sınırı; yeniden bırakma; kilit ve açılışta koordinatöre bağlanma ve ayrılma.
+- **Taşıma:** çerçeveleme (4 bayt uzunluk, 17 MB sınırı, parça parça okuma, ilk çerçeveye 15 sn, bağlantı yuvaları); Node mDNS'i (arayüz başına soket, alt ağ süzmesi, 256 ilan sınırı, veda paketi); Swift'te `FoundServices`, komut denetimleri ve süreler; Android'in mDNS ayrıştırıcısının sınır denetimleri; iCloud'un okuma sınırları ve şifreli alanları; Drive'ın yalnız `drive.appdata` izni, izinli adresler, PKCE ve `state`; keşif etiketleri.
+- **Güvenlik:** zarf (`sid` ve `ct` bağlı, KEM özetleri bağlamda ve AAD'de, imza iki kimliği, alıcının anahtarlarını ve içeriğin özetini bağlıyor, imza şifreli; sabitlenmiş algoritmanın imzası zorunlu); kimlik doğrulamadan önceki maliyet sınırlı; eşleştirmenin taahhüdü, QR özetinin sabitlemesi, HMAC kanıtları, ters yönün tek kullanımlık oturumu; ML-DSA sabitleme (anahtar değiştirilemiyor ve kaldırılamıyor, daha çok imzalı kopya kuralı); posta çerçevesi (yansıtma reddi, cevabın isteğe bağlanması); etkileşimli turun oturumları ve G6 penceresi.
+
+### Çözüm sırası (üçüncü inceleme)
+1. **Güvenlik:** S1, S8, S9 ve S10 (yapıldı, 10 Aralık 2026).
+2. **Bulut dayanıklılığı:** S2, S5, S12, S13, S14 (S20, S21 ile) (yapıldı, 10 Aralık 2026).
+3. **Uyku ve uyanma:** S3; bölüm 13'teki hatanın denemesiyle doğrulanır (kod yapıldı, 10 Aralık 2026; cihazda denenecek).
+4. **Saat kayması:** S4 (S15'in saat farkı ile; yapıldı, 10 Aralık 2026).
+5. **Aktarma ve kilit:** S6, S11 (S15'in kalanı, S16, S18 ile; yapıldı, 10 Aralık 2026).
+6. **Temizlik ve belgeler:** S26–S32; S17, S19, S22–S25.
+
+S7 kullanıcının kararını bekliyor.

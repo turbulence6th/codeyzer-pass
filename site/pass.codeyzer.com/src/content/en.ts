@@ -505,7 +505,7 @@ export const en: SiteContent = {
           {
             id: 'cloud',
             q: 'Are my passwords in the cloud? Can Apple or Google see them?',
-            a: 'Your vault isn’t stored in the cloud. Away from home, only changes pass through a hidden box in your iCloud or Google Drive, as letters sealed to the receiving device, and they’re deleted once picked up. Apple and Google can see which of your devices’ boxes received a letter, when, and how big it was, not what’s inside; neither can we.',
+            a: 'Your vault isn’t stored in the cloud. Away from home, only changes pass through a hidden box in your iCloud or Google Drive, as letters sealed to the receiving device, and they’re deleted once picked up. Apple and Google can see which of your devices’ boxes received a letter, when, and how big it was (Google also sees which device sent it), not what’s inside; neither can we.',
           },
           {
             id: 'drive',
@@ -723,7 +723,7 @@ export const en: SiteContent = {
         id: 'same-wifi',
         title: 'On the same Wi-Fi: no internet needed',
         body: [
-          'Paired devices find each other on the local network and hand over changes directly; your home network doesn’t even need to reach the internet. Codeyzer Pass puts no device name, ID or key in its network announcement: the announcement’s name is random, changes every 10 minutes and carries tags only paired devices can recognize. The network name it points to comes from your operating system; on a Mac that is usually the device’s name.',
+          'Paired devices find each other on the local network and hand over changes directly; your home network doesn’t even need to reach the internet. Codeyzer Pass puts no device name, ID or key in its network announcement: the announcement’s name is random, changes every 10 minutes and carries tags only paired devices can recognize. The network name it points to comes from your operating system; on a Mac that is usually the device’s name. Even though the announcement’s name changes, someone on the same network can follow the device by its network address and that name.',
         ],
         figure: {
           kind: 'crop',
@@ -737,7 +737,7 @@ export const en: SiteContent = {
         title: 'Away from home: the cloud is only a mailbox',
         body: [
           'If the receiving device isn’t on the same network, the change is sealed into a letter only that device can open, left in its hidden box in your own iCloud or Google Drive, and deleted once picked up. Your vault isn’t stored in the cloud.',
-          'Apple and Google can see which of your devices’ boxes received a letter, when, and how big it was, not what’s inside; neither can we. Connecting Google Drive is optional, and the app sees only its own hidden folder in your Drive. iCloud tells your device about a new letter; with Google Drive there’s no server of ours to send a notification, so the box is checked at intervals.',
+          'Apple and Google can see which of your devices’ boxes received a letter, when, and how big it was (Google also sees which device sent it), not what’s inside; neither can we. Connecting Google Drive is optional, and the app sees only its own hidden folder in your Drive. iCloud tells your device about a new letter; with Google Drive there’s no server of ours to send a notification, so the box is checked at intervals.',
         ],
       },
       {
@@ -982,7 +982,7 @@ export const en: SiteContent = {
         {
           icon: 'wifi',
           title: 'No identity on the network',
-          body: 'Codeyzer Pass puts no device name, ID or key in its network announcement. The announcement’s name changes every 10 minutes and carries tags only paired devices can recognize.',
+          body: 'Codeyzer Pass puts no device name, ID or key in its network announcement. The announcement’s name changes every 10 minutes and carries tags only paired devices can recognize. Someone on the same network can still follow the device by its network address.',
         },
         {
           icon: 'qr',
@@ -1037,11 +1037,11 @@ export const en: SiteContent = {
             ],
             [
               '**Google**, if you connected Google Drive',
-              'Which of your devices’ boxes in the hidden app folder of your Drive received a sealed letter, when, and how big it was. Not what’s inside.',
+              'Which of your devices sent a sealed letter to which device’s box in the hidden app folder of your Drive, when, and how big it was; devices appear as random-looking IDs, not by name. Not what’s inside.',
             ],
             [
               '**Someone on the same network**, such as café Wi-Fi',
-              'That there’s a Codeyzer Pass device on the network and that two devices are talking, and that two devices announcing the same tag are paired. The announcement points to the network name your operating system gives the device; on a Mac that is usually the device’s name. Not your device’s ID, how many devices you have, or what they say.',
+              'That there’s a Codeyzer Pass device on the network and that two devices are talking, and that two devices announcing the same tag are paired. The announcement points to the network name your operating system gives the device; on a Mac that is usually the device’s name. Even though the announcement’s name changes every 10 minutes, they can follow the device by its network address and that name. Not your device’s ID, how many devices you have, or what they say.',
             ],
             [
               '**GitHub**, in the Mac, Windows, Linux, iPhone, iPad and Android apps',
@@ -1125,7 +1125,7 @@ export const en: SiteContent = {
         {
           status: 'partial',
           threat: 'A device that was taken, then removed from the list',
-          detail: 'A removed device gets no new passwords; what it has seen stays on it, so change those passwords on their websites. Until the removal reaches your other devices, they may still send it new passwords: a device it hasn’t reached shows a warning in Devices, so connect that device to the internet. Whoever had it may have added another device to your vault: when you remove a device, the app lists the devices known only through it, so you can remove them together.',
+          detail: 'A removed device gets no new passwords; what it has seen stays on it, so change those passwords on their websites. Until the removal reaches your other devices, they may still send it new passwords: a device it hasn’t reached shows a warning in Devices, so connect that device to the internet. Every new password sent from the device you removed it on also carries the removal, so those passwords don’t reach the removed device through another device either. Whoever had it may have added another device to your vault: when you remove a device, the app lists the devices known only through it, so you can remove them together. Even with its keys, it can’t stay on the list by claiming it removed the device that removed it first: if it tries, that device drops off the list too, and you add it to your vault again.',
         },
         {
           status: 'partial',
@@ -1320,7 +1320,7 @@ export const en: SiteContent = {
               ['Data accessed', 'The app’s own files in its hidden Drive folder, and the connected account’s e-mail address.'],
               [
                 'How it is used',
-                'The app writes sealed sync messages for your devices to the folder, plus a small marker showing that this device reads from Drive; messages are deleted once the receiving device picks them up. The e-mail address is used only to show in Settings which account is connected.',
+                'The app writes sealed sync messages for your devices to the folder, plus a small marker showing that this device reads from Drive; messages are deleted once the receiving device picks them up. Each message is labelled with the IDs of the receiving and sending devices (not their names, but random-looking values derived from their keys): Google can see which device sent a message to which, when, and how big it was, not what’s inside. The e-mail address is used only to show in Settings which account is connected.',
               ],
               [
                 'How it is stored',

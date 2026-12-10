@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { mergeInto, selectNewer } from '@/core/sync/merge';
+import { selectNewer } from '@/core/sync/merge';
 import { HybridLogicalClock } from '@/core/hlc';
 
 interface Surum {
@@ -30,6 +30,13 @@ const karistir = <T>(dizi: T[], rastgele: () => number): T[] => {
 };
 
 const siraliDurum = (durum: Map<string, Surum>) => [...durum.values()].sort((a, b) => a.id.localeCompare(b.id));
+
+/** selectNewer'ın seçtiklerini duruma yazar (motor da seçileni depoya böyle yazar); kabul edilenleri döner. */
+const mergeInto = (durum: Map<string, Surum>, gelen: Surum[]): Surum[] => {
+  const kabul = selectNewer(durum, gelen);
+  for (const s of kabul) durum.set(s.id, s);
+  return kabul;
+};
 
 describe('merge - Son yazan kazanır birleştirmesi', () => {
   it('daha yeni sürüm eskisinin yerine geçmeli', () => {

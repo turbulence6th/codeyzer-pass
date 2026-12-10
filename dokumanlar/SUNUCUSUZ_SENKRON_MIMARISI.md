@@ -151,11 +151,17 @@ Sonuçlar:
 - **Silme:** kayıt silinmez, silme işareti konur; böylece silinen kayıt başka bir cihazdan geri gelmez.
   Silmeden sonra yapılan bir düzenleme ise kaydı geri getirir.
 - **HLC:**
-  - Cihaz saati geri gitse bile damgalar artmaya devam eder.
-  - Yeniden açılışta cihazın kendi en son damgasından devam edilir.
-  - Başka cihazlara ait damgalar, açılışta da sadece kayma sınırı içindeyse saate işlenir.
-  - 24 saatten fazla ileri tarihli kayıt veya cihaz listesi işlemi kabul edilmez ve saklanmaz.
+  - Cihaz saati geri gitse bile damgalar artmaya devam eder (bir günden az geri gittiyse; aşağıya bakın).
+  - Yeniden açılışta kasadaki damgalardan devam edilir: bu cihazınkiler de başka cihazlarınki gibi yalnız kayma sınırı (24 saat) içindeyse saate işlenir.
+  - Başka cihazdan gelen, 24 saatten fazla ileri tarihli kayıt veya cihaz listesi işlemi kabul edilmez ve saklanmaz; saatler uyuşunca yeniden gelir (giden kutusundaki mektup yeniden bırakılır, tur yeniden verir). Bu cihazın kendi işlemi her zaman saklanır.
   - Sayaç dolarsa hata verilmez, bir sonraki milisaniyeye geçilir.
+  - **Saati kayan cihaz** (inceleme bulgusu S4, 10 Aralık 2026). Saat kayma sınırından daha ileride kaldıysa fiziksel saatten yeniden başlar (`HybridLogicalClock.now`). Bu iki durumda olur: cihazın saati ileriyken yazdığı kendi damgaları, ya da saat çalışırken bir günden fazla geri alındı. Önceden saat bu damgalardan devam ediyordu: tarihi oyun için iki gün ileri alınan telefonun, saati düzeltildikten sonraki her değişikliği de iki gün ileri damga taşıyor, eşler hepsini iki gün sessizce reddediyordu.
+    - Son yazan kazanır kuralı için kayıt başına sıra yeter. Kaydın yeni damgası, o kaydın bu cihazdaki damgasını geçer (`nowAfter`; düzenleme, silme, okunamayan kaydın silinmesi). Saat o damgaya çekilmez.
+    - Böylece saati geride kalan cihazın düzenlemesi eşlerde kaybolmaz; önceden, kaydın eşteki damgasından küçük kalıp sessizce düşüyordu.
+    - Cihaz listesinde de iki sıra korunur. Cihazın duyurusu (ad, anahtarlar) kendi önceki duyurusunu geçer. Çıkarma, çıkarılan cihazın bilinen işlemlerini geçer: geriye dönük olmaz, o cihazın eklediği cihazlar listede kalır.
+    - Bir günden çok geri giden saatle yazılan yeni kayıt fiziksel saati izler (eski tarihli damga): son yazan kazanır kuralını bozmaz.
+    - **Kalan:** saati ileriyken yazılan kayıt eşlerde ancak damgası kayma sınırına girince alınır. Alınınca, arada başka cihazda o kayda yapılmış (ileri tarihli hali görülmeden) düzenlemeyi ezer: eşzamanlı düzenlemenin bilinen sınırı (S7).
+    - **Gösterge:** eşin, saat farkı yüzünden alınamayan girdileri sayılır (`clockRejectionsFrom`). Sayım girdinin damgasını atan cihaza göredir (aktaran başka olsa da) ve o cihazın girdilerini taşıyan son mesaja göredir. Cihazlar ekranı bu sayıdan ya da ölçülen saat farkından (bir günü aşan) bir not çıkarır: hangi yönün beklediğini ve iki cihazda da tarihin ve saatin otomatik ayarlandığının denetlenmesini söyler (`src/ui/clockNotice.ts`). Saatler ölçülüp uyuşuyorsa not çıkmaz: eski ileri tarihli değişikliklerin beklemesi için yapılacak bir şey yoktur.
 
 ### 5.2. Protokol
 
@@ -178,14 +184,19 @@ receive: a'yı tüketir, birleştirir
   - Saati 10 dakikadan fazla geri alınan eşin başlattığı etkileşimli turlar reddedilir; mektuplar yine gider (posta alışverişi bu pencereden geçmez). Bu cihazın başlattığı tur iki yöne de veri taşır ve eşin bugünkü saatini oturuma bağlı cevaptan öğretir: ret orada biter.
 - **Turlar:** fark mesaj başına kayıt sınırını (varsayılan 500) aşarsa `needsAnotherRound(B)` true olur ve başlatan yeni tur açar.
   - Kayıtlar eskiden yeniye sıralı gönderilir.
+  - Tur bir şey taşımadıysa yenisi açılmaz (inceleme bulgusu S4): başlatan hiçbir şey almadı ve eşin istekleri bir önceki turdakiyle aynı (gönderdikleri alınmadı; örneğin saat farkı yüzünden). Önceden aynı fark her eşitlemede 50 kez gidip geliyordu.
   - Her iki taraf da kendi sınırına uyar: cevaplayan, bir turda sınırından fazla kayıt istemez; başlatan, sığmayanlar için yeni tur ister.
-- **Saat farkı bildirimi:** her mesaj gönderenin saatini taşır; fark yalnız oturuma bağlı mesajdan ölçülür (özet yeniden gönderilebilir, G6). `clockOffsetWith(cihazId)` iki cihaz arasındaki farkı verir; arayüz "Bu cihazın saati X dakika farklı" uyarısı gösterebilir. Bu değer güvenlik kararlarında kullanılmaz.
+- **Saat farkı bildirimi:** her mesaj gönderenin saatini taşır; fark yalnız oturuma bağlı mesajdan ölçülür (özet yeniden gönderilebilir, G6). `clockOffsetWith(cihazId)` iki cihaz arasındaki farkı verir. Arayüz iki dakikayı aşan farkı gösterir ("Saati 7 dk ileri"), bir günü aşanı günle. Bu değer güvenlik kararlarında kullanılmaz.
+  - Yerel ağdaki posta alışverişi de ölçer (inceleme bulgusu S15, 10 Aralık 2026). Posta cevabı cevaplayanın saatini taşır (`at`, isteğe bağlı, POSTA_VE_BULUT.md 3.8). Cevap isteğe bağlıdır, yeniden oynatılamaz. Ölçümü koordinatör tutar (`SyncCoordinator.clockOffsetWith`), kasa kilitliyken de.
+  - Önceden fark yalnız etkileşimli turdan ölçülüyordu; E2'den beri tur seyrek olduğu için gösterge pratikte boştu.
+  - Mektuptan ölçülmez: bulut yolunda mektubun yolda geçen süresi bilinmez.
 - **Bozuk kayıt:**
   - Kayıtlar açılışta doğrulanır. Çözülemeyen kayıt listeden ve özetten çıkar (`unreadableRecordIds()`).
-  - Özette görünmediği için karşı cihaz sağlam kopyasını gönderir ve kayıt kendiliğinden onarılır; kullanıcı isterse silebilir.
+  - Özette görünmediği için karşı cihaz sağlam kopyasını gönderir ve kayıt kendiliğinden onarılır; kullanıcı isterse silebilir. Kasa ekranı böyle kayıt varken bir satırla söyler (`AppState.unreadable`, inceleme bulgusu S17, 10 Aralık 2026: tek cihazlı kasada kayıt listeden sessizce düşüyordu): kasada başka cihaz varsa kopyası olan kaydın eşitlenince onarılacağını, yoksa onarılamayacağını; "Sil" sorduktan sonra silme işareti yazar (`deleteUnreadable`), işaret diğer cihazlardaki kopyayı da siler.
   - Uygulama açıkken bozulan kayıt da aynı şekilde ele alınır.
 - **Yerel yazmalar:** önce cihaza yazılır, ağ yokken de çalışır. Motor tüm işlemleri sıraya alır, böylece eşitleme sırasında yapılan yazmalar kaybolmaz.
   - Geçersiz kayıt kimliği (boş ya da 200 karakterden uzun) veya nesne olmayan içerik kaydedilemez.
+- **Kapanış** (kasa kilitlendi; inceleme bulgusu S11, 10 Aralık 2026): `SyncEngine.close` sonraki işleri reddeder (`EngineClosedError`, "Kasa kilitli."), sürmekte olan iş biter; sıra boşalınca çözülür. Mektup mühürlemek kapanınca da sürer: diske yazılmış değişikliklerin mektupları kilitte tamamlanır. Koordinatör kilitte önce kasayı bırakır (gelen mektup gelen kutusuna, tur başlamaz), motorun kapanmasını bekler, sonra izlemeyi bırakır ve mühürlemeyi bekler: sürmekte olan işin getirdiği değişiklik de aktarılır. Sonraki açılış eski motorun kapanmasını bekler: yeni motor eskisinin son yazdığını görür. Tur her adımda motora gider; kapanan motorun adımı reddedilir, tur biter, eş ulaşılamaz sayılmaz. Önceden eski motor kilitten sonra 50 tura kadar kayıt çözüp diske yazabiliyordu; hemen açılan kasanın motoru bu kayıtları ne listesinde ne saatinde görüyordu.
 - **Taşıma:** motor taşıma katmanından bağımsızdır; zarflar JSON olarak yerel ağdan ya da bulut posta kutusundan iletilebilir.
 - **Ne zaman:** tur ancak posta alışverişinden (13.4) sonra iki cihazın kısa özeti hâlâ farklıysa ve iki kasa da açıksa
   açılır: kaybolan ya da taşan mektup, onarılacak kayıt. Değişiklikler mektupla gider; boşta tur yapılmaz.
@@ -231,8 +242,15 @@ receive: a'yı tüketir, birleştirir
   - **Listede olmayanın işlemi etkisizdir:** saklanır ve aktarılır (işlem kümesi her cihazda aynı kalır, sırasız gelen
     mektup yeniden istenmez), ama sabitlemeye, çelişkiye ve geçerliliğe girmez; ML-DSA'sı doğrulanmaz. Cihaz üye olunca
     (geçerli bir ekleme gelince) işlemi o anda gelmiş sayılır (etkin sıra): önceden gelmiş sahte duyuru onu ekleyen
-    kefaletten önce sayılmaz. Değerlendirme işlem sayısıyla doğrusaldır (sıralama hariç); önceden her sabitlemede bütün
-    işlemler taranıyordu, üye olmayanın duyurularıyla açılış yavaşlatılabiliyordu.
+    kefaletten önce sayılmaz. Başkasından gelenlerin saklanan toplamı en çok 2 MiB'tır, fazlası alınmaz (inceleme bulgusu
+    S24). Değerlendirmenin her geçişi işlem sayısıyla doğrusaldır (sıralama hariç); geçersiz çıkan işlem geçişi, değişen
+    çıkarmalar turu yineler, saldırıda en kötü durumda karesel (S25). Önceden her sabitlemede bütün işlemler taranıyordu,
+    üye olmayanın duyurularıyla açılış yavaşlatılabiliyordu.
+  - **Boyut ve yakınsama** (inceleme bulguları S24, S25; 10 Aralık 2026): işlem bütünüyle en çok 256 KiB. İlk değerlendirme
+    ve dört yinelemede yakınsamayan değerlendirmede (yalnız saldırıda: kefili çıkarılınca anahtarı değişen cihazın çıkarması kendini geçersiz
+    kılar) çıkarmalar birleştirilerek sürer, bir turda çıkarılan cihaz çıkarılmış kalır; böyle bir sonuçta işlem silinmez
+    (KARMA_MUHUR.md 3.14 › Yakınsamayan değerlendirme). Çıkarılan cihazın çıkarılma anından sonraki işlemleri sınırlanmaz:
+    karşılıklı çıkarma ve anahtar sabitleme onlara bakar, damgasını geriye alan saldırgana karşı da işe yaramazdı.
   - **Aynı işlemin iki kopyası:** ML-DSA imzası işlem kimliğine girmez; saklananın bütün imzalarını taşıyıp en az bir
     fazlası olan kopya saklananın yerini alır (doğrulamayan aktarıcıda da): imzası silinmiş kopya önce gelse de işlem imzalı yayılır.
   - **Doğrulayıcının hatası** (iPhone'da köprünün reddi) geçersiz imza sayılmaz (`DsaUnavailableError`): birleştirme ve
@@ -244,7 +262,12 @@ receive: a'yı tüketir, birleştirir
   - Çıkarma kalıcıdır ve çıkarma anından itibaren geçerlidir. Çıkarılan cihazın o andan sonraki işlemleri
     geçersiz sayılır, önceki işlemleri geçerli kalır.
   - Çıkarılan cihaz yeniden eklenemez; tekrar katılmak için yeni bir kimlikle eşleşmesi gerekir.
-  - Önce çıkarılan bir cihaz, sonradan yaptığı bir çıkarma işlemiyle kimseyi çıkaramaz.
+  - Önce çıkarılan bir cihaz, sonradan yaptığı bir çıkarma işlemiyle kimseyi çıkaramaz. Tek istisna onu çıkaran cihaz:
+    karşılıklı çıkarmada ikisi de çıkar, damgalar ne olursa olsun (inceleme bulgusu S1, 10 Aralık 2026). Damga
+    imzalayanın beyanı olduğundan istisna olmasa anahtarı elde kalan çıkarılmış cihaz, kendisini çıkaranı geriye
+    tarihli bir işlemle "önce" çıkarıp listede kalırdı; hangi tarafın dürüst olduğu damgadan anlaşılamaz. Bedeli:
+    saldırgan, kendisini çıkaran cihazı yanında düşürebilir (o cihaz yeniden eşleşir); listede kalamaz. Önceki sürüm
+    eski kuralı uygular: saldırı altında iki sürümün listesi ayrışabilir, saldırı yokken ayrışmaz.
   - **Kendini çıkarma** (KASA_VE_ANAHTARLAR.md 3.16, 30 Kasım 2026): kasasını silen cihaz, yapan ve hedefi kendisi olan
     olağan çıkarma işlemini imzalar (`SyncEngine.sealLeave`); yeni kural ya da yeni alan yoktur. Çıkarılma anı işlemin
     kendi anıdır: o andaki ve sonraki işlemleri geçersiz, öncekiler geçerlidir; eklediği cihazlar listede kalır (G3'ün
@@ -255,6 +278,8 @@ receive: a'yı tüketir, birleştirir
     sayıp eşlere mühürleyemezdi); mektupta "yolda" listesi olmadığından alan her eş diğerlerine aktarır.
     Önceki sürüm: işlem bugünkü biçimdedir (v1, `remove`), önceki sürüm de onu olağan çıkarma olarak kabul edip aktarır;
     biçimin sürümü artmadı.
+  - Bir cihazın listedeki adı ve türü kendi beyanıdır: imzaladığı en son geçerli eklemedeki kendi bilgisi (işlemin yapanı
+    alanı; eşleşme ya da duyuru), kendi işlemi henüz gelmediyse onu ekleyen en son işlemdeki (inceleme bulgusu S9).
   - Aynı işlem kümesine sahip her cihaz aynı listeye ulaşır.
 - **Bilinen sınır:** zaman damgaları, işlemi imzalayan cihazın kendi beyanıdır. Ele geçirilmiş ama henüz
   listeden çıkarılmamış bir cihaz geriye tarihli işlem imzalayabilir; imza anahtarı elde kaldıkça çıkarıldıktan sonra
@@ -280,7 +305,7 @@ receive: a'yı tüketir, birleştirir
 
 | Saldırı | Sonuç |
 |---|---|
-| Pasif dinleme (ör. kafe Wi-Fi'ı) | Cihaz kimliği, adı ve eş sayısı görünmez; ilanlar dönemler arasında birbirine bağlanamaz. Görünenler: ağda bir CodeyzerPass cihazı olduğu (servis türünden) ve aynı dönemde aynı etiketi ilan eden cihazların eşleşmiş olduğu (bir çiftin etiketi iki yönde aynıdır; ikinci inceleme). Etiketin ilan eden cihaza bağlanması bekleyen işlerde (bölüm 13). |
+| Pasif dinleme (ör. kafe Wi-Fi'ı) | Cihaz kimliği, adı ve eş sayısı görünmez. İlanın adı dönemden döneme değişir ama ilanlar birbirine bağlanabilir (inceleme bulgusu S27, 10 Aralık 2026; önceden "bağlanamaz" yazıyordu): dinleme portu değişmez (masaüstünde süreç boyunca, Apple'da dinleyici yeniden kurulana kadar, Android'de arka plana geçene kadar), IP adresi ve SRV kaydındaki makine adı da aynı kalır; Node eski adın vedasının hemen ardından yenisini aynı adresten duyurur. Değişen ad aynı ağdaki birinden cihazı gizlemez, yalnız ilanın içinde kimlik olmamasını sağlar; güvenlik sayfası da böyle söyler. Görünenler: ağda bir CodeyzerPass cihazı olduğu (servis türünden) ve aynı dönemde aynı etiketi ilan eden cihazların eşleşmiş olduğu (bir çiftin etiketi iki yönde aynıdır; ikinci inceleme). Etiketin ilan eden cihaza bağlanması bekleyen işlerde (bölüm 13). |
 | Sahte ilan ya da yakalanan etiketin tekrar yayınlanması | Bağlantı saldırgana gider, ama saldırgan zarfı açamaz ve geçerli cevap üretemez. Sonuç sadece boşa giden bir deneme olur. |
 | Port taraması | Dinleyici sadece doğrulanan zarfları işler; boyut sınırı ve gönderen kontrolü kimlik doğrulamadan önce uygulanır. |
 | Yakalanan mesajın tekrar gönderilmesi | Tek kullanımlık oturum değeriyle reddedilir. Özet mesajı tekrar gönderilirse cevap üretilir ama o cevabı başlatan cihaz kabul etmez. |
@@ -305,7 +330,7 @@ Platform katmanının ek sorumlulukları:
    - Kullanıcı onaylarsa Mac de iPhone'u ekler (`pairWith`).
 6. Normal eşitleme başlar.
 
-QR'ın içeriği (`qrPayload`) sadece rakamdır: QR rakamları en sıkı kipte yazar (3 rakam 10 bit), kod seyrek olur ve odağı zayıf kameralar (tabletler) de uzaktan okur. Davetiye ikili yazılıp tek bir büyük sayıya çevrilir; baytlar: biçim (2), ECDH anahtarı (33, sıkıştırılmış nokta), imza anahtarı (33), sır (32), son geçerlilik (saniye, 4), platform (1; üst biti 0x80: anahtar özeti var), kuantuma dayanıklı anahtarların özeti (32, yalnız bit varsa; 8.2), ad (UTF-8, kalanı). Cihaz kimliği anahtarlardan türediği için taşınmaz; sıkıştırılmış nokta okunurken eğri denkleminden açılır (`crypto/p256Point.ts`, WebCrypto sıkıştırılmış noktayı her tarayıcıda almaz). Tipik bir adla 300 rakam kadardır: hata düzeltmesi M ile 45–49 modül (önceki `codeyzer-pair:` + JSON biçiminde 81–89); anahtar özetiyle ~77 rakam fazla, 49–53 modül (8.2). Eski biçim hâlâ okunur (güncellenmemiş cihazın QR'ı); araya giren boşluklar atılır.
+QR'ın içeriği (`qrPayload`) sadece rakamdır: QR rakamları en sıkı kipte yazar (3 rakam 10 bit), kod seyrek olur ve odağı zayıf kameralar (tabletler) de uzaktan okur. Davetiye ikili yazılıp tek bir büyük sayıya çevrilir; baytlar: biçim (2), ECDH anahtarı (33, sıkıştırılmış nokta), imza anahtarı (33), sır (32), son geçerlilik (saniye, 4), platform (1; üst biti 0x80: anahtar özeti var), kuantuma dayanıklı anahtarların özeti (32, yalnız bit varsa; 8.2), ad (UTF-8, kalanı). Cihaz kimliği anahtarlardan türediği için taşınmaz; sıkıştırılmış nokta okunurken eğri denkleminden açılır (`crypto/p256Point.ts`, WebCrypto sıkıştırılmış noktayı her tarayıcıda almaz). Tipik bir adla 300 rakam kadardır: hata düzeltmesi M ile 45–49 modül (önceki `codeyzer-pair:` + JSON biçiminde 81–89); anahtar özetiyle ~77 rakam fazla, 49–53 modül (8.2). Geliştirmedeki ilk biçimi (önek ve JSON) yayımlanmış hiçbir sürüm üretmedi, okunmaz (inceleme bulgusu S30, 10 Aralık 2026; anahtar özetini de taşımıyordu); araya giren boşluklar atılır.
 
 Güvenlik özellikleri:
 - **Güvenin kaynağı QR'dır.** Ağdaki bir saldırgan sırrı bilmediği için kanıt üretemez.
@@ -364,10 +389,10 @@ desteklemeyen cihaz) eşleşme bugünkü gibi klasiktir. Önceki sürüm özetli
 | Aynı ağdan hizmet aksatma | Kısmen | İstek ilk 15 sn içinde gelmeli, adres başına 4 yuva (toplam 16), gövde gelen kadar okunur, mDNS önbelleği ve soruları sınırlı, posta isteği doğrulanmadan önce her anahtarla yalnız 16 bayt çözülür (inceleme bulgusu G8). Çok adresten gelen sel ve ağın kendisini tıkamak önlenemez. |
 | Eşleşmemiş sahte cihaz | Evet | Zarf yetkilendirmesi ve imzalı cihaz listesiyle engellenir. |
 | Yakalanan mesajın tekrar gönderilmesi | Evet | Tek kullanımlık oturum değerleri, yeniden başlatmadan sonra da geçerli. Turu açan özetin tekrarı gönderenin saatiyle tanınır (yeniden başlatılan cihaz bir kez daha cevaplayabilir, cevap gerçek eşe mühürlü). |
-| Saati yanlış ayarlı cihaz | Evet | Eşitleme sürer; 24 saati aşan kayma kabul edilmez, arayüz saat farkı uyarısı gösterebilir. |
+| Saati yanlış ayarlı cihaz | Evet | Eşitleme sürer; 24 saati aşan kayma kabul edilmez, saatler uyuşunca gelir. Saati düzelen cihazın yeni değişiklikleri hemen gider. Cihazlar ekranı hangi yönün beklediğini ve saatlerin denetlenmesini söyler (S4). |
 | Kilidi açık cihaz ele geçirildi | Hayır | Hiçbir tasarım önleyemez. Yapılacaklar: cihazı listeden çıkarmak ve sitelerdeki parolaları değiştirmek. |
 | Kasası açık cihaza kısa süre erişip kendi cihazını eklemek | Kısmen | Cihaz eklemek kimliği yeniden sorar; eklenen cihaz ekleyen dahil her cihazda "Tamam" denene kadar bildirilir, ekleyeni ve tarihi görünür (inceleme bulgusu H1). Cihazın parolasını bilen biri yine ekleyebilir; o zaman bildirimi gören sahibi cihazı çıkarır. |
-| Ele geçmiş güvenilir cihazın geriye tarihli işlemleri | Kısmen | Bilinen sınır (bkz. 6 ve 12). Çıkarırken yalnız onun üzerinden tanınan cihazlar gösterilir, birlikte çıkarılabilir. |
+| Ele geçmiş güvenilir cihazın geriye tarihli işlemleri | Kısmen | Bilinen sınır (bkz. 6 ve 12). Çıkarırken yalnız onun üzerinden tanınan cihazlar gösterilir, birlikte çıkarılabilir. Çıkarılınca, kendisini çıkaranı geriye tarihli çıkarıp listede kalamaz: karşılıklı çıkarmada ikisi de çıkar (S1). |
 | Eşitlenmemiş değişiklik ve ardından cihaz kaybı | Hayır | Bilinçli kabul. Arayüz eşitlenmemiş değişiklikleri göstermeli. |
 | Ağ sırları ele geçirildi (cihazın kilidi açıldıktan sonra alınan adli kopya) | Kasa içeriği evet | Ağ sırları kasa anahtarı değildir: saldırgan cihazları ağda tanıyabilir, mühürlü mektupları alabilir ama açamaz; sahte mektup bırakabilir ama açılırken reddedilir (bölüm 13.6). |
 | Mektupları bugün kopyalayıp ileride kuantum bilgisayarla açmak | Karma mühürde evet | İki cihaz da ML-KEM-1024'ü destekliyorsa ECDH kırılsa da mektup açılmaz; desteklemeyen cihaza giden ya da ondan gelen mektup klasik (AGENTS.md 3.14). |
@@ -470,7 +495,9 @@ aynı anda açık olana kadar telefona gitmezdi.
 - **Giden kutusu** (`codeyzer.giden`): bir cihazda kayıt ya da cihaz listesi değişince, kasa açıkken mektuplar mühürlenir
   ve buraya konur: yerel değişiklik her güvenilir eşe, başka cihazdan gelen yalnız mektubu yolda olmayan eşlere (aktarma,
   13.4). Mektupla birlikte içindeki kayıtların `[kimlik, hlc]` listesi ve işlem kimlikleri açık durur; bunlar kayıt
-  deposunda zaten açıktır.
+  deposunda zaten açıktır. Kutu, mektupları kurulan son kendi değişikliğinin damgasını da taşır (`sealedThrough`,
+  isteğe bağlı; inceleme bulgusu S18): mektuplarla aynı yazmada ilerler, eş yoksa da (13.4 › Mühürlenmeden kalan
+  değişiklik).
 - **Gelen kutusu** (`codeyzer.gelen`): kasa kilitliyken gelen mektuplar açılmadan burada bekler; kasa açılınca
   açılıp birleştirilir ve silinir. Kutuya uygulamanın yanında yerel kod da yazar (iPhone'da otomatik doldurma
   uzantısı, iCloud bildirimi ve arka plan yenilemesi; Android'de arka plan işi): yerel kod okuma ve yazmayı kilitle tek
@@ -510,7 +537,12 @@ aynı anda açık olana kadar telefona gitmezdi.
 - **Çerçeve:** AES-256-GCM. İstek `{ id, from, type, ... }` taşır; `id` rastgele 128 bittir. İstek AAD'si
   `["codeyzer-posta-v1", 1, "istek"]`, cevabınki `["codeyzer-posta-v1", 1, "cevap", id]`: cevap isteğe bağlıdır,
   eski bir cevap yeni isteğe yapıştırılamaz. Sunucu, çerçeveyi açan anahtarın eşi ile `from` aynı değilse ya da
-  `from` kendisiyse reddeder (yansıtma).
+  `from` kendisiyse reddeder (yansıtma). Aynı kimlikli istek ikinci kez cevaplanmaz: sunucu eş başına cevapladığı son 256
+  isteğin kimliğini bellekte tutar (inceleme bulgusu S22, 10 Aralık 2026). Aynı ağda kaydedilen bir `birak` yeniden
+  gönderilince kilitli cihazın gelen kutusu eski mektuplarla doluyor, açık cihaz her seferinde 500'e kadar mektubu yeniden
+  çözüyordu. Her istemci her isteği yeni kimlikle mühürler, aynı çerçeveyi yeniden göndermez; biçim değişmedi. Denetim
+  aralığıyla 256 istek yaklaşık bir gündür: daha eski bir istek ve uygulama yeniden başlayınca her istek bir kez daha
+  cevaplanabilir. Gönderim anına bağlı pencere seçilmedi: saati geri alınan eşin mektuplarını da durdururdu (G6).
 - **Alışveriş** (`SyncCoordinator.exchange`): önce bu cihazın bırakılmamış mektupları `birak` ile gider, gerekirse
   ardından kısa `getir`. İki istek de bu cihazın kısa özetini (`digest`) taşır, cevaplar karşı tarafınkini. Özetler aynı
   olunca iki taraf da eşitlenmiş sayar: o eşe giden mektuplar silinir, kayıtların hepsi ulaşmıştır. Değişiklik yokken
@@ -534,24 +566,58 @@ aynı anda açık olana kadar telefona gitmezdi.
   aktarmaz. Kimsenin ulaşamadığı eşin mektubu değişikliği alan her cihazın giden kutusunda bekler, ilk karşılaşan götürür.
   Önceki sürümün mektubunda liste yoktur (önceki sürüm de listeyi okumaz): öyle gelen değişiklik eskisi gibi gönderen
   dışındaki herkese aktarılır; etkileşimli turla gelen de öyle (turlar onarım içindir, seyrektir).
+  Değişiklik onu yazan cihaza geri gitmez (inceleme bulgusu S6, 10 Aralık 2026): mektuplar eş başına süzülür
+  (`changeFor`), eşin yazdığı kayıtlar (damganın düğüm kimliği cihaz kimliğidir) ve yaptığı işlemler ona gitmez; süzülen
+  boşsa o eşe mektup kurulmaz. Önceden iPhone'un değişikliği Mac'e mektupla, Mac'ten Windows'a turla geçince Windows onu
+  iPhone'a yeniden mühürlüyordu. Güvenli: cihaz kimliği anahtarlardan hesaplanır, kasasını silip yeniden katılan cihaz yeni
+  kimlikle gelir, yedekten geri yükleme yeni damgayla yazar. Turla gelen değişiklik için "yolda" listesi kurulmadı: turu
+  veren cihaz hangi eşin neye sahip olduğunu ancak ulaşılan damgadan bilir, o da geç gelen eski kayıtta güvenilmezdir;
+  eksik liste fazladan mektup demektir, fazla liste kayıp. Uzun süre uzakta kalıp turla çok kayıt alan cihaz onları zaten
+  sahip olan eşlere de gönderir (alıcı eldekinden yeni olmayanı yazmaz).
+- **Açılamayan ve işlenemeyen mektup** (inceleme bulgusu S15, 10 Aralık 2026): bir daha denense de açılmayan mektup
+  (zarf bozuk ya da başkasına, gönderen listede değil, içerik beklenen yapıda değil: `EnvelopeError`,
+  `UntrustedDeviceError`, `SyncProtocolError`) alınmış sayılıp atılır. Gerisi geçicidir (imza doğrulayıcısı çalışmadı,
+  kasa kilitlendi, depo yazılamadı): o mektup ve göndericinin sonraki mektupları alınmamış sayılır (`birak`'ın cevabındaki
+  sayı, buluttan silinenler), gelen kutusundaki mektup kutuda kalır; sonra yeniden denenir. Önceden yalnız imza
+  doğrulayıcısının hatası böyleydi; gerisinde mektup atılıyor, gönderen onu bir daha göndermiyordu.
+- **Yeni cihazın mektubu** (inceleme bulgusu S16, 10 Aralık 2026): bulut kutusundan bir bakışta gelen mektuplarda,
+  listede olan göndericilerinki önce açılır (gönderen bilgisi buluttan, yalnız sıra için): yeni cihazın mektubu onu listeye
+  ekleyen işlemden sonra gelir, "güvenilmeyen gönderen" diye düşmez. Kilitliyken ayrı bakışlarda gelen mektuplar gelen
+  kutusunda geliş sırasıyla durur: kasa açılınca güvenilmeyen göndericinin mektupları, başka bir mektup kasayı
+  değiştirdiyse bir kez daha denenir.
+- **Mühürlenmeden kalan değişiklik** (inceleme bulgusu S18, 10 Aralık 2026): kayıt diske yazılır, mektubu sonra
+  mühürlenir; arada uygulama kapanırsa (iOS'ta kaydedip hemen kapatmak) değişiklik buluttan eşitlenen eşe ancak iki kasa
+  aynı ağda açıkken karşılaşınca gidiyordu. Kasa açılınca, giden kutusundaki damgadan (`sealedThrough`, 13.2) yeni kendi
+  kayıtları (silmeler dahil) ve işlemleri yeni yapılmış gibi mühürlenir (`SyncCoordinator.resealOwn`); ağ başlamadan
+  giden kutusundadırlar. Mektuplar yazılamadıysa damga da ilerlemez, o değişiklik de yeniden kurulur. Önceki sürümün
+  kutusunda damga yoktur: ilk açılışta bugünkü en yeni kendi damgası yazılır, mektup kurulmaz. Eşin ulaşılan damgasına
+  göre kurmak (bulgunun önerisi) seçilmedi: o bir önek sınırıdır, eşte tek kayıt eksikse takılır; giden kutusu eşin
+  bildiği mektupları tek tek attığı için eşin zaten aldığı kayıtlar her açılışta yeniden mühürlenirdi.
+- **Cihaz çıkarma her mektupla** (inceleme bulgusu S10, 10 Aralık 2026): eşin henüz bildiğini söylemediği çıkarma
+  işlemleri (giden kutusunda o eşe duran mektupların `removals` etiketleri, `PostOffice.pendingRemovals`) o eşe giden
+  sonraki her mektuba da konur, çıkarılan cihazlar `covered`'a yazılır. Çıkarma mektubu bulut kutusundan silinse de
+  (bulut hesabına giren çıkarılmış cihaz, H7) eş çıkarmayı bu cihazın sonraki mektubuyla öğrenir: işlemler kayıtlardan önce
+  uygulanır, değişiklik çıkarılan cihaza aktarılmaz. Önceki sürüm de işlemleri önce uygular ve `covered`'a uyar. Biçim
+  değişmedi.
 - **Etkileşimli eşitlemeyle birlikte:** alışverişten sonra özetler hâlâ farklıysa ve iki taraf da açıksa bölüm 5.2'deki
   tur yapılır; başarılı turdan sonra o eşin giden kutusu boşaltılır. Cevaptaki "açık" bilgisi, karşı taraf kilitliyken
   boşuna tur açılmamasını sağlar. Posta anahtarı olmayan (çok eski sürüm) eşle eskisi gibi doğrudan tur denenir.
 - **Ulaştı bilgisi:** iki özet aynı olunca bu cihazdaki kayıtların en yeni HLC'ye kadar hepsi o eşe ulaşmıştır
   (`through`); kasa kilitliyken de güncellenir. Kilitli eşin gelen kutusuna bırakılan mektup "ulaştı, kasası açılınca
   işlenecek" sayılır.
-- **Zamanlama:** değişiklikten 1,5 sn sonra yakındaki eşlerle; kilit açılınca, eş bulununca ve elle eşitlemede hemen.
+- **Zamanlama:** değişiklikten 1,5 sn sonra yakındaki eşlerle; kilit açılınca, eş bulununca, bilgisayar uykudan uyanınca (tarama yeniden kurulur, bulut kutusuna bakılır; kasa kilitliyken de, inceleme bulgusu S3) ve elle eşitlemede hemen.
   Bırakılmamış mektubu olan eşle her turda (30 sn). Değişiklik yokken güvenlik yoklaması: bir çiftte cihaz kimliği küçük
   olan 5 dakikada bir, öteki 7 dakika boyunca eşinden ses çıkmazsa (gelen istekler de sayılır). Eş son temastan 10 dakika
   sonra yakında sayılmaz. Gelen kutusundan birleşen mektubun göndericisi aynı ağdaysa ona kısa yoklama yapılır, değilse
   durum mektubu gider (13.8). Yakında sayılan gönderici haber vermeden ağdan çıkmış olabilir (Wi-Fi kapandı): yoklama
   ulaşmazsa ulaştı bilgisi durum mektubuyla buluttan gider (inceleme bulgusu E9).
 - **Uyum:** kısa özet ve cevaplardaki yeni alanlar isteğe bağlıdır, çerçevenin sürümü değişmez; geçersiz özet yok
-  sayılır. Önceki sürüm bilmediği alanları okumaz: kısa `getir`e listeler boş olduğu için bütün mektuplarını verir,
-  cevabında özet yoktur. Cevapta özet yoksa isteyen bütün özetle bir `getir` daha gönderir (`records`, `ops`: önceki yol);
-  önceki sürüm böylece neyin ulaştığını öğrenir, eskiyen mektuplarını atar. Kısa özetsiz istek de önceki yolla karşılanır.
-  Önceki sürüm kısa durum mektubundan neyin ulaştığını çıkaramaz; göstergeleri etkileşimli turdan ve bütün özetli
-  isteklerden güncellenir.
+  sayılır. Kısa özetsiz istek bütün özetle (`records`, `ops`) karşılanır: telefonların arka plan alıcıları böyle sorar.
+  Bu yolda da `have`'deki mektuplar bırakılmış sayılır (inceleme bulgusu S12, 10 Aralık 2026): önceden yalnız
+  atlanıyordu, telefonun gelen kutusunda duran mektup gönderende "bekliyor" kalıyor, buluta da yükleniyordu.
+  Yayımlanmış her sürüm (4.0.0'dan beri) kısa özetle sorar ve cevap verir: istemcinin özetsiz cevaba bütün özetle yeniden
+  sorduğu yol kaldırıldı (inceleme bulgusu S29, 10 Aralık 2026). Öyle bir cevap eşitlenmemiş sayılır: bu kasa açıksa
+  etkileşimli tur denenir, değilse sonraki yoklama yeniden sorar.
 
 ### 13.5. Durumlar
 
@@ -572,7 +638,10 @@ cihaz kaybolursa değişiklik de gider mi?". Bir eşe ulaşan (etkileşimli tur,
 eşin gelen kutusuna `birak` ile ya da bir eşin iCloud kutusuna bırakılan değişiklik sayılmaz; eş mektubu henüz açmamış
 olabilir ama değişiklik artık başka bir yerde de durur. Kayıt ekranı aynı hesapla (`src/app/reach.ts`) kaydın bu
 sürümünün hangi cihazlarda olduğunu gösterir: kaydı yazan cihaz, ulaştığı bilinen cihazlar ve gelen kutusuna bırakılanlar;
-sadece iCloud kutusundaysa "iCloud'da bekliyor". Başka cihazın değişikliği bu cihaz aktarmadıysa (değişikliği yapan cihaz
+sadece iCloud kutusundaysa "iCloud'da bekliyor". Yolda olan (bulut kutusunda, giden kutusunda) ulaşılan damgadan önce
+denetlenir (inceleme bulgusu S15, 10 Aralık 2026): damga ölçüldüğü andaki en yenidir, bu cihaza sonradan eski damgalı bir
+kayıt gelirse (başka cihazın çevrimdışı yaptığı değişiklik) damganın içinde kalır ama eşe henüz gitmemiştir. Damgayı
+ilerleten her yol eşin bildiği mektupları giden kutusundan atar: yeni kayıtta ikisi çatışmaz. Başka cihazın değişikliği bu cihaz aktarmadıysa (değişikliği yapan cihaz
 o eşe kendisi ulaşıyordu) eşte "Başka cihazdan gidiyor" görünür: bu cihaz göndermedi, ulaştığını da henüz bilmiyor
 (iki cihaz bir sonraki alışverişte özetlerini karşılaştırınca "Eşitlendi" olur). Cihaz kartı onu bu cihazda bekleyen
 saymaz; bekliyorsa değişikliği yapan cihazın kartı gösterir.
@@ -590,10 +659,22 @@ saymaz; bekliyorsa değişikliği yapan cihazın kartı gösterir.
   açamaz, sahte mektup bırakabilir ama açılırken reddedilir. Kasa içeriği ve bütünlüğü korunur.
 - Gelen kutusu sınırlıdır (500 mektup / 16 MB, en eskisi düşer); mektuplar kimliğine (`epk`) göre tekilleştirilir.
   Giden kutusu eş başına 200 mektup / 8 MB'tır; taşarsa en eskisi düşer ve o eşle bir sonraki etkileşimli tur
-  farkı kapatır. Bulut kutuları da bu sınırla kalır: düşen mektup eşin iCloud ya da Drive kutusuna bırakılmışsa ve
-  alındığı bilinmiyorsa gönderen onu oradan da siler (giden kutusunda `expired` listesi). Kutusuna hiç bakmayan cihazın
-  (kaybolmuş telefon) kutusu her gönderenden en çok 200 mektup tutar. Listeden çıkarılan cihazın Drive kutusu ve okur
-  işareti silinir; iCloud'da her gönderen o cihazın kutusuna bıraktığı mektupları siler (boş bölge kalır).
+  farkı kapatır. Bulut kutuları da bu sınırla kalır: giden kutusundan atılan mektup (taşma, eşin listeden çıkması, eşin
+  artık bildiği ya da etkileşimli turla aldığı mektup) eşin iCloud ya da Drive kutusuna bırakılmışsa ve kutudan alındığı
+  görülmediyse gönderen onu oradan da siler (giden kutusunda `expired` listesi; inceleme bulgusu S13: eşin bildiği
+  mektuplar önceden yalnız giden kutusundan atılıyordu, iCloud eşitlemesini kapatmış eşin kutusunda sonsuza dek
+  kalıyordu). Google Drive'ın bağlantısı kesilince Drive'dan silinecekler unutulur (belirteç olmadan silinemez). Kutusuna
+  hiç bakmayan cihazın (kaybolmuş telefon) kutusu her gönderenden en çok 200 mektup tutar. Listeden çıkarılan cihazın
+  Drive kutusu ve okur işareti silinir; iCloud'da her gönderen o cihazın kutusuna bıraktığı mektupları siler (boş bölge
+  kalır).
+- Büyük değişiklik (yedekten geri yükleme, toplu aktarma) birden çok güncelleme mektubudur (inceleme bulgusu S5,
+  `src/app/letterBatches.ts`): bir mektubun içeriği en çok 256 KB, yaklaşık 550 kayıt; işlemler önce gelir, cihaz
+  çıkarmaları her mektupta. Önceden tek mektuptu: iCloud'un 1 MB'lık kaydına sığmayan mektup o eşin iCloud postasını
+  tıkıyordu. Mektuplar buluta partiyle bırakılır (iCloud: tek işlemde en çok 50 mektup ve 900 KB; Drive: en çok 20
+  mektup, her biri ayrı dosya); parti bırakılınca hemen işaretlenir. Bulutun tek mektup sınırını aşan mektup (çok büyük
+  tek kayıt) buluta gitmez, ötekileri tıkamaz: yerel ağdan gider. Giden kutusunun 8 MB'ı sürer: yaklaşık 17 000 kayıttan
+  büyük bir değişikliğin taşan ilk mektuplarını o eşle etkileşimli tur tamamlar. Biçim değişmedi: önceki sürüm her mektubu
+  ayrı birleştirir.
 - Pasif dinleyen biri çerçevelerin içini (özet, mektup sayısı) göremez; görünen, iki cihazın konuştuğudur.
 - Mektuptaki yolda listesi (`covered`) mühürlü içeriktedir: yalnız alıcı okur, güvenilir bir cihazın imzasıyla gelir.
   Listede sadece cihaz kimlikleri vardır (güvenilir cihazlar zaten bilir), en çok 256 kimlik, metin olmayanlar atılır.

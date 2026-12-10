@@ -106,8 +106,8 @@ function hamSoket(adres: string, port: number) {
   soket.port = port;
   soket.cikis = adres;
   if (port === 5353) soket.uyelik = adres;
-  const gelen: { paket: import('dns-packet').Packet; kimden: RemoteInfo }[] = [];
-  soket.dinleyici = (mesaj, kimden) => gelen.push({ paket: dns.decode(mesaj), kimden });
+  const gelen: { paket: import('dns-packet').Packet; kimden: RemoteInfo; an: number }[] = [];
+  soket.dinleyici = (mesaj, kimden) => gelen.push({ paket: dns.decode(mesaj), kimden, an: Date.now() });
   return { soket, gelen, gonder: (paket: import('dns-packet').Packet, hedef = GRUP, hedefPort = 5353) => soket.send(dns.encode(paket), hedefPort, hedef, () => {}) };
 }
 
@@ -388,6 +388,27 @@ describe('Masaüstü mDNS (Windows, Linux)', () => {
     expect(mac.kaybolan.map((each) => each.host)).toEqual(['192.168.1.13']);
   });
 
+  it('uykudan uyanınca soketler yeniden açılır: uykuda düşen çok noktaya yayın üyeliği yenilenir, ilan yeniden duyulur (inceleme bulgusu S3)', async () => {
+    const windows = cihaz(() => [ev('192.168.1.13')]);
+    const mac = cihaz(() => [ev('192.168.1.17')]);
+    mac.mdns.startBrowsing();
+    windows.mdns.publish(ilan);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(mac.bulunan).toHaveLength(1);
+
+    // Windows uyudu: sistem çok noktaya yayın üyeliğini düşürdü, adres aynı kaldığı için arayüz yeniden açılmaz
+    const soket = [...ag.soketler].find((each) => each.adres === '192.168.1.13');
+    if (!soket) throw new Error('Soket yok');
+    soket.uyelik = undefined;
+    await vi.advanceTimersByTimeAsync(200_000);
+    expect(mac.kaybolan).toHaveLength(1);
+
+    windows.mdns.wake();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(mac.bulunan).toHaveLength(2);
+    expect(mac.mdns.found()).toEqual([{ ...ilan, host: '192.168.1.13' }]);
+  });
+
   it('sorgulara cevap vermeyen ilan kaybolur, cevap veren kalır', async () => {
     const windows = cihaz(() => [ev('192.168.1.13')]);
     const mac = cihaz(() => [ev('192.168.1.17')]);
@@ -408,10 +429,48 @@ describe('Masaüstü mDNS (Windows, Linux)', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(windows.bulunan.map((each) => each.name).sort()).toEqual([ilan.name, 'kapanan']);
 
-    // Wi-Fi'si kapanan cihaz geri çekilme göndermez; iki buçuk dakika cevap vermeyince kaybolur
-    await vi.advanceTimersByTimeAsync(170_000);
+    // Wi-Fi'si kapanan cihaz geri çekilme göndermez: ömrünün sonundaki dört soruya cevap vermez, ömrü (en çok iki dakika;
+    // PTR'si 75 dakika dese de) dolunca kaybolur
+    await vi.advanceTimersByTimeAsync(125_000);
     expect(windows.kaybolan.map((each) => each.name)).toEqual(['kapanan']);
     expect(windows.mdns.found().map((each) => each.name)).toEqual([ilan.name]);
+  });
+
+  it('sorgu aralığı her seferinde en az iki katına çıkmalı, bir saati geçmemeli (RFC 6762 5.2; inceleme bulgusu S31)', async () => {
+    const windows = cihaz(() => [ev('192.168.1.13')]);
+    const dinleyen = hamSoket('192.168.1.30', 5353);
+    windows.mdns.startBrowsing();
+
+    await vi.advanceTimersByTimeAsync(6 * 60 * 60_000);
+
+    const anlar = dinleyen.gelen.filter(({ paket, kimden }) => paket.type === 'query' && kimden.address === '192.168.1.13').map(({ an }) => an);
+    const araliklar = anlar.slice(1).map((an, i) => an - anlar[i]);
+    // Önceden 30 sn'de bir: altı saatte 720 soru
+    expect(anlar.length).toBeLessThan(20);
+    expect(araliklar.slice(0, 2)).toEqual([1_000, 2_000]);
+    araliklar.slice(2).forEach((aralik, i) => expect(aralik).toBeGreaterThanOrEqual(Math.min(2 * araliklar[i + 1], 60 * 60_000)));
+    expect(Math.max(...araliklar)).toBeLessThanOrEqual(60 * 60_000 + 5_000);
+  });
+
+  it('bilinen ilan ömrünün sonuna doğru sorulmalı: cevap veren listede kalmalı, soru eskisinin yarısından az olmalı (inceleme bulgusu S31)', async () => {
+    const windows = cihaz(() => [ev('192.168.1.13')]);
+    const mac = cihaz(() => [ev('192.168.1.17')]);
+    const dinleyen = hamSoket('192.168.1.30', 5353);
+    windows.mdns.startBrowsing();
+    mac.mdns.publish(ilan);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(windows.bulunan.map((each) => each.name)).toEqual([ilan.name]);
+    dinleyen.gelen.splice(0);
+
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+
+    const sorular = dinleyen.gelen.filter(({ paket, kimden }) => paket.type === 'query' && kimden.address === '192.168.1.13');
+    expect(windows.kaybolan).toEqual([]);
+    expect(windows.mdns.found().map((each) => each.name)).toEqual([ilan.name]);
+    // Ömrün %80'inde (yaklaşık 100 sn'de bir) bakım sorusu; önceden 30 sn'de bir, saatte 120
+    expect(sorular.length).toBeGreaterThan(25);
+    expect(sorular.length).toBeLessThan(60);
+    expect(sorular.some(({ paket }) => (paket.questions ?? []).some((soru) => soru.type === 'SRV' && soru.name === `${ilan.name}.${TUR}.local`))).toBe(true);
   });
 
   it('alt ağ dışından gelen paketi yok sayar', async () => {

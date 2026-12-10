@@ -101,6 +101,12 @@ interface OutboxData {
   peers: Record<string, OutgoingLetter[]>;
   /** Giden kutusu taşınca ya da eş listeden çıkınca düşen, eşin bulut kutusunda hâlâ duran mektuplar. */
   expired?: Record<string, ExpiredLetter[]>;
+  /**
+   * Mektupları kurulan son kendi değişikliğinin damgası (inceleme bulgusu S18): mektuplarla aynı yazmada ilerler. Kasa
+   * açılınca bundan yeni kendi değişiklikleri (diske yazıldı, mühürlenmeden uygulama kapandı) yeniden mühürlenir. Önceki
+   * sürüm bu alanı yazmaz; kutuyu değiştirirken korur (bilmediği alanla olduğu gibi yazar).
+   */
+  sealedThrough?: string;
 }
 
 interface InboxData {
@@ -109,13 +115,41 @@ interface InboxData {
 }
 
 const letterId = (envelope: SealedEnvelope): string => envelope.epk;
+
+/** Damga verilenin aynısı ya da ondan yeni mi (bozuk ya da olmayan damga kapsamaz). */
+function covers(have: string | undefined, hlc: string): boolean {
+  if (have === undefined || HybridLogicalClock.nodeIdOf(have) === undefined) return false;
+  return HybridLogicalClock.compare(have, hlc) >= 0;
+}
 /** Eski mektuplarda bulut yazmaz: o zaman yalnızca iCloud vardı. */
 const cloudOf = (letter: OutgoingLetter): CloudKind => letter.cloud ?? 'icloud';
 
-/** Bulut kutusuna bırakılmış ama alındığı bilinmeyen mektuplar silinmek üzere işaretlenir (alınanlar zaten kutuda yok). */
+/**
+ * Giden kutusundan atılan mektuplardan bulut kutusuna bırakılmış olanlar oradan da silinmek üzere işaretlenir: taşma, eşin
+ * listeden çıkması ve eşin artık bildiği mektuplar (inceleme bulgusu S13: kutusuna hiç bakmayan eşin kutusunda, ör. iCloud
+ * eşitlemesini kapatmış iPhone'da, sonsuza dek kalıyordu). Kutudan alındığı görülenler (takenAt) zaten orada yok; yerel
+ * ağdan da bırakılan mektubun kopyası kutuda durabilir, o da silinir.
+ */
 function expire(expired: NonNullable<OutboxData['expired']>, peerId: string, letters: OutgoingLetter[]): void {
-  const stale = letters.filter((letter) => letter.uploaded && !letter.delivered).map((letter) => ({ id: letterId(letter.envelope), cloud: cloudOf(letter) }));
+  const stale = letters
+    .filter((letter) => letter.uploaded && letter.takenAt === undefined)
+    .map((letter) => ({ id: letterId(letter.envelope), cloud: cloudOf(letter) }));
   if (stale.length > 0) expired[peerId] = [...(expired[peerId] ?? []), ...stale];
+}
+
+/** Eşin mektuplarından `keep`'e uymayanlar atılır, bulut kopyaları silinmek üzere işaretlenir (S13). */
+function dropLetters(
+  peers: OutboxData['peers'],
+  expired: NonNullable<OutboxData['expired']>,
+  peerId: string,
+  keep: (letter: OutgoingLetter) => boolean
+): OutgoingLetter[] {
+  const letters = peers[peerId] ?? [];
+  const remaining = letters.filter(keep);
+  expire(expired, peerId, letters.filter((letter) => !remaining.includes(letter)));
+  if (remaining.length > 0) peers[peerId] = remaining;
+  else delete peers[peerId];
+  return remaining;
 }
 const sizeOf = (envelope: SealedEnvelope): number => JSON.stringify(envelope).length;
 
@@ -188,9 +222,14 @@ export class PostOffice {
   }
 
   /** Bir değişikliğin bütün eşlere giden mektupları tek yazmayla girer. */
-  postMany(entries: Array<{ peerId: string; letter: NewLetter }>): Promise<void> {
-    if (entries.length === 0) return Promise.resolve();
-    return this.updateOutbox((peers, expired) => {
+  /**
+   * Yeni mektuplar giden kutusuna, eş başına sınırla (taşarsa en eskisi düşer). sealedThrough: mektupları kurulan kendi
+   * değişikliğinin damgası (S18); mektup olmasa da (eş yok, değişiklik hepsine süzüldü) ilerler, geri gitmez.
+   */
+  postMany(entries: Array<{ peerId: string; letter: NewLetter }>, sealedThrough?: string): Promise<void> {
+    if (entries.length === 0 && sealedThrough === undefined) return Promise.resolve();
+    return this.updateOutbox((peers, expired, data) => {
+      if (sealedThrough !== undefined && !covers(data.sealedThrough, sealedThrough)) data.sealedThrough = sealedThrough;
       for (const { peerId, letter } of entries) {
         const letters = [...(peers[peerId] ?? []), { ...letter, createdAt: this.now() }];
         let chars = letters.reduce((total, item) => total + sizeOf(item.envelope), 0);
@@ -207,21 +246,25 @@ export class PostOffice {
   }
 
   /**
-   * Eşin `getir` isteğine verilecek mektuplar. Eşin zaten sahip olduğu kayıt ve işlemleri taşıyan mektuplar silinir,
-   * gelen kutusunda bekleyenler atlanır; cevap boyutu sınırlıdır (more: kalan var).
+   * Eşin `getir` isteğine verilecek mektuplar (kısa özetsiz istek: telefonların arka plan alıcıları ve önceki sürüm). Eşin
+   * zaten sahip olduğu kayıt ve işlemleri taşıyan mektuplar silinir; gelen kutusunda bekleyenler verilmez, bırakılmış sayılır
+   * (inceleme bulgusu S12: istek eşin kendisinden, posta anahtarıyla; kısa özetli yoldaki gibi). Cevap boyutu sınırlıdır
+   * (more: kalan var).
    */
   collect(peerId: string, knowledge: PeerKnowledge): Promise<{ letters: SealedEnvelope[]; more: boolean }> {
     const theirs = new Map(knowledge.records);
     const ops = new Set(knowledge.ops);
     const have = new Set(knowledge.have);
     const result = { letters: [] as SealedEnvelope[], more: false };
-    return this.updateOutbox((peers) => {
-      const pending = (peers[peerId] ?? []).filter((letter) => !isObsolete(letter, theirs, ops));
-      if (pending.length > 0) peers[peerId] = pending;
-      else delete peers[peerId];
+    return this.updateOutbox((peers, expired) => {
+      const pending = dropLetters(peers, expired, peerId, (letter) => !isObsolete(letter, theirs, ops));
       let chars = 0;
       for (const letter of pending) {
-        if (have.has(letterId(letter.envelope))) continue;
+        if (have.has(letterId(letter.envelope))) {
+          letter.delivered = true;
+          delete letter.takenAt;
+          continue;
+        }
         if (result.letters.length >= MAX_REPLY_LETTERS || (result.letters.length > 0 && chars + sizeOf(letter.envelope) > MAX_REPLY_CHARS)) {
           result.more = true;
           break;
@@ -273,6 +316,16 @@ export class PostOffice {
   async undelivered(peerId: string): Promise<OutgoingLetter[]> {
     const { peers } = await this.readOutbox();
     return (peers[peerId] ?? []).filter((letter) => !letter.delivered);
+  }
+
+  /**
+   * Bu eşe giden mektuplardaki cihaz çıkarmaları: eş onları bildiğini söyleyene kadar giden kutusunda kalırlar. Sonraki her
+   * mektup bunları yeniden taşır (inceleme bulgusu S10): bulut kutusundan çıkarma mektubu silinse de eş, sonraki mektupla
+   * çıkarmayı öğrenir ve çıkarılan cihaza aktarmaz.
+   */
+  async pendingRemovals(peerId: string): Promise<string[]> {
+    const { peers } = await this.readOutbox();
+    return [...new Set((peers[peerId] ?? []).flatMap((letter) => letter.removals ?? []))];
   }
 
   /** Bırakılmamış mektubu olan eşler: aynı ağdaysa beklemeden onlarla eşitlenir. */
@@ -371,6 +424,12 @@ export class PostOffice {
    * Her eş için yolda duran kayıtlar: gelen kutusuna ya da bulut kutusuna bırakılmış mektuplardakiler (eş henüz açmamış
    * olsa da değişiklik artık sadece bu cihazda değildir) ve henüz bırakılmamış mektuplardakiler.
    */
+  /** Mektupları kurulan son kendi değişikliğinin damgası (S18); yazılmadıysa (önceki sürümün kutusu) ya da bozuksa yok. */
+  async sealedThrough(): Promise<string | undefined> {
+    const value = (await this.readOutbox()).sealedThrough;
+    return typeof value === 'string' && HybridLogicalClock.nodeIdOf(value) !== undefined ? value : undefined;
+  }
+
   async inTransit(): Promise<Record<string, InTransit>> {
     const { peers } = await this.readOutbox();
     const result: Record<string, InTransit> = {};
@@ -395,19 +454,15 @@ export class PostOffice {
   prune(peerId: string, knowledge: { records: Array<[string, string]>; ops: string[] }): Promise<void> {
     const theirs = new Map(knowledge.records);
     const ops = new Set(knowledge.ops);
-    return this.updateOutbox((peers) => {
-      const pending = (peers[peerId] ?? []).filter((letter) => !isObsolete(letter, theirs, ops));
-      if (pending.length > 0) peers[peerId] = pending;
-      else delete peers[peerId];
+    return this.updateOutbox((peers, expired) => {
+      dropLetters(peers, expired, peerId, (letter) => !isObsolete(letter, theirs, ops));
     });
   }
 
   /** Etkileşimli tur bitti: tur başlamadan önce yazılmış mektupların hepsi ulaşmıştır. */
   clear(peerId: string, createdBefore: number): Promise<void> {
-    return this.updateOutbox((peers) => {
-      const remaining = (peers[peerId] ?? []).filter((letter) => letter.createdAt >= createdBefore);
-      if (remaining.length > 0) peers[peerId] = remaining;
-      else delete peers[peerId];
+    return this.updateOutbox((peers, expired) => {
+      dropLetters(peers, expired, peerId, (letter) => letter.createdAt >= createdBefore);
     });
   }
 
@@ -432,6 +487,21 @@ export class PostOffice {
       if (ids.length > 0) result[peerId] = ids;
     }
     return result;
+  }
+
+  /**
+   * Bu cihaz bulutla bağını kesti (Google Drive'ın bağlantısı): o buluttan silinecekler unutulur, belirteç olmadan
+   * silinemezler (inceleme bulgusu S13). Kutularındaki mektupları eşler kendileri alıp siler; Drive'ı bırakan eş kendi
+   * kutusunu siler.
+   */
+  forgetCloud(cloud: CloudKind): Promise<void> {
+    return this.updateOutbox((_peers, expired) => {
+      for (const [peerId, letters] of Object.entries(expired)) {
+        const remaining = letters.filter((letter) => letter.cloud !== cloud);
+        if (remaining.length > 0) expired[peerId] = remaining;
+        else delete expired[peerId];
+      }
+    });
   }
 
   /** Buluttan silindi: işaret kalkar. */
@@ -507,17 +577,19 @@ export class PostOffice {
   }
 
   /** Değişiklik okunmuşun bir kopyasında yapılır: yazma düşerse bellekteki hal depodakiyle aynı kalır. */
-  private updateOutbox(change: (peers: OutboxData['peers'], expired: NonNullable<OutboxData['expired']>) => void): Promise<void> {
+  private updateOutbox(
+    change: (peers: OutboxData['peers'], expired: NonNullable<OutboxData['expired']>, data: OutboxData) => void
+  ): Promise<void> {
     return this.exclusive(async () => {
       if (this.closed) return;
       const current = await this.loadOutbox();
       const data = parseOutbox(current.raw);
       const expired = data.expired ?? {};
-      change(data.peers, expired);
+      change(data.peers, expired, data);
       if (Object.keys(expired).length > 0) data.expired = expired;
       else delete data.expired;
       const raw = JSON.stringify(data);
-      const empty = Object.keys(data.peers).length === 0 && !data.expired;
+      const empty = Object.keys(data.peers).length === 0 && !data.expired && data.sealedThrough === undefined;
       if (raw === current.raw || (current.raw === null && empty)) return;
       await this.storage.setItem(this.outboxKey, raw);
       this.outbox = { raw, data };

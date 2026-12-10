@@ -20,7 +20,7 @@ import {
 import type { DevicePublicInfo } from '@/core/types';
 import { BASLANGIC_MS, cihazOlustur, ozet, senkronize, parolaKaydi } from './coreTestHelpers';
 
-/** İlk sürümlerin QR biçimi: önek + JSON. */
+/** Geliştirmedeki ilk QR biçimi (önek + JSON): yayımlanmış hiçbir sürüm üretmedi, okunmaz (inceleme bulgusu S30). */
 const QR_ONEKI = 'codeyzer-pair:';
 
 /**
@@ -114,16 +114,12 @@ describe('Pairing - QR ile güvenli eşleştirme', () => {
       expect(davet.device).toEqual(mac.publicInfo);
     });
 
-    it('eski biçimdeki (JSON) kodu da okumalı ve eşleşme yürümeli', async () => {
+    it('geliştirmedeki ilk biçimi (önek ve JSON) okumamalı (inceleme bulgusu S30)', async () => {
       const oturum = PairingSession.create(mac, saat);
-      const yeni = await parseInvitation(oturum.qrPayload, saat);
-      const eski = QR_ONEKI + bytesToBase64Url(utf8ToBytes(JSON.stringify(yeni)));
+      const davet = await parseInvitation(oturum.qrPayload, saat);
+      const eski = QR_ONEKI + bytesToBase64Url(utf8ToBytes(JSON.stringify(davet)));
 
-      const davet = await parseInvitation(eski, saat);
-      const yeniCihaz = await oturum.acceptRequest(await createPairingRequest(iphone, davet));
-
-      expect(davet).toEqual(yeni);
-      expect(yeniCihaz).toEqual(iphone.publicInfo);
+      await expect(parseInvitation(eski, saat)).rejects.toThrow('Geçersiz eşleştirme kodu.');
     });
 
     it('süresi dolmuşsa reddedilmeli', async () => {
@@ -163,16 +159,6 @@ describe('Pairing - QR ile güvenli eşleştirme', () => {
       baytlar.set([0x02, ...new Uint8Array(31), 1], 1);
 
       await expect(parseInvitation(bayttanRakama(baytlar), saat)).rejects.toThrow(PairingError);
-    });
-
-    it('eski biçimde içindeki cihaz bilgisi değiştirilmişse reddedilmeli', async () => {
-      const oturum = PairingSession.create(mac, saat);
-      const davet = JSON.parse(JSON.stringify(await parseInvitation(oturum.qrPayload, saat)));
-      davet.device.ecdhPublicKey = android.publicInfo.ecdhPublicKey;
-
-      const bozuk = QR_ONEKI + bytesToBase64Url(utf8ToBytes(JSON.stringify(davet)));
-
-      await expect(parseInvitation(bozuk, saat)).rejects.toThrow(PairingError);
     });
   });
 

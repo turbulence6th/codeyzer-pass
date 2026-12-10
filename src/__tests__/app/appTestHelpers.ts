@@ -277,6 +277,10 @@ export class MemoryCloud {
   readonly fetches = new Map<string, number>();
   /** Alıcının kutusunda mektup kaldı mı diye kaç kez sorulduğu (gönderenler). */
   readonly remainingCalls = new Map<string, number>();
+  /** Kendi kutusuna bakışı hiç bitmeyen cihazlar (ağ değişirken takılan istek). */
+  readonly hanging = new Set<string>();
+  /** Cihazın bildirime kaç kez abone olduğu (aynı aboneliği yeniden kurmak zararsızdır). */
+  readonly subscribes = new Map<string, number>();
   /** iCloud bildirimi: kutusuna abone olan cihazın dinleyicileri. */
   private readonly listeners = new Map<string, Set<() => void>>();
 
@@ -290,6 +294,8 @@ export class MemoryCloud {
     const check = () => {
       if (!cloud.available) throw new Error('iCloud kullanılamıyor.');
     };
+    // CloudKit gibi: aynı abonelik yeniden kaydedilince bildirim çoğalmaz
+    const notifyHandlers = () => handlers.forEach((handler) => handler());
     return {
       kind: 'icloud',
       isSupported: () => true,
@@ -305,6 +311,7 @@ export class MemoryCloud {
       },
       async fetch(self) {
         check();
+        if (cloud.hanging.has(self)) return new Promise<never>(() => undefined);
         cloud.fetches.set(self, (cloud.fetches.get(self) ?? 0) + 1);
         return Array.from(box(self).values()).map((letter) => structuredClone(letter));
       },
@@ -319,8 +326,9 @@ export class MemoryCloud {
       },
       async subscribe(self) {
         check();
+        cloud.subscribes.set(self, (cloud.subscribes.get(self) ?? 0) + 1);
         if (!cloud.listeners.has(self)) cloud.listeners.set(self, new Set());
-        cloud.listeners.get(self)?.add(() => handlers.forEach((handler) => handler()));
+        cloud.listeners.get(self)?.add(notifyHandlers);
       },
       onIncoming(handler) {
         handlers.add(handler);
@@ -358,6 +366,8 @@ export class MemoryDrive {
   available = true;
   /** Cihazda Google Drive kullanılabilir mi (Google Play hizmetleri yoksa false: ayar görünmez). */
   usable = true;
+  /** Bu kadar yüklemeden sonra ağ kopar: sonraki yükleme hata verir (bir kez). */
+  failUploadAfter?: number;
   private nextId = 1;
 
   join(): DriveTransport {
@@ -425,6 +435,10 @@ export class MemoryDrive {
     if (request.method === 'GET' && url.pathname === '/drive/v3/about') return json(200, { user: { emailAddress: 'deniz@gmail.com' } });
     if (request.method === 'POST' && url.pathname === '/upload/drive/v3/files') {
       if (this.full) return json(403, { error: { code: 403, message: 'Storage quota exceeded', errors: [{ reason: 'storageQuotaExceeded' }] } });
+      if (this.failUploadAfter !== undefined && this.failUploadAfter-- <= 0) {
+        this.failUploadAfter = undefined;
+        throw new Error('Ağ bağlantısı koptu.');
+      }
       const boundary = /boundary=(.+)$/.exec(request.headers?.['Content-Type'] ?? '')?.[1];
       const [metadata, content] = (request.body ?? '')
         .split(`--${boundary}`)

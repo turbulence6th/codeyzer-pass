@@ -64,6 +64,24 @@ export const CLOUD_FETCH_BYTES = 16 * 1024 * 1024;
 /** Tek mektubun en büyük boyutu: eşitleme motorunun zarf sınırı. Daha büyüğü açılamaz, indirilmeden silinir. */
 export const CLOUD_LETTER_BYTES = 16 * 1024 * 1024;
 
+/** Buluta bırakmanın sınırları (zarfın JSON metni, karakter): tek mektup, bir `send`'in toplamı ve mektup sayısı. */
+export interface CloudSendLimits {
+  letterChars: number;
+  batchChars: number;
+  batchLetters: number;
+}
+
+/**
+ * iCloud: CloudKit kaydı en çok 1 MB (zarf şifreli alanda); bir partinin mektupları tek, atomik işlemde gider ve bir istek
+ * de sınırlıdır: sığmayan tek mektup bütün işlemi düşürürdü (inceleme bulgusu S5). Yeniden gönderim zararsızdır (kaydın
+ * adı mektubun kimliği). Drive: her mektup ayrı dosyadır (çok parçalı yükleme en çok 5 MB); parti başına kutuya bir kez
+ * bakılır, zaten orada olan yeniden yüklenmez (inceleme bulgusu S14).
+ */
+export const CLOUD_SEND_LIMITS: Record<CloudKind, CloudSendLimits> = {
+  icloud: { letterChars: 900 * 1024, batchChars: 900 * 1024, batchLetters: 50 },
+  drive: { letterChars: 4 * 1024 * 1024, batchChars: 4 * 1024 * 1024, batchLetters: 20 },
+};
+
 export const toRaw = (letter: CloudLetter): RawCloudLetter => ({ ...letter, envelope: JSON.stringify(letter.envelope) });
 
 /** Okunamayan kayıt atlanır; zarf açılırken zaten doğrulanır. */

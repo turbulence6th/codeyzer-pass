@@ -26,6 +26,16 @@ describe('Parola kaydının biçimi: eski alan adı (sifre)', () => {
       metadata: { serviceName: 'GitHub' },
     });
   });
+
+  it('v3\'ün simge alanı okurken atılmalı; girdi ve diğer alanlar değişmemeli (inceleme bulgusu S28)', () => {
+    const metadata = { serviceName: 'GitHub', favicon: 'https://www.google.com/s2/favicons?domain=github.com', lastUpdated: '2024-03-01T10:00:00.000Z' };
+
+    expect(normalizeParolaPayload({ data: { kullaniciAdi: 'u', sifre: 'p' }, metadata })).toEqual({
+      data: { kullaniciAdi: 'u', parola: 'p' },
+      metadata: { serviceName: 'GitHub', lastUpdated: '2024-03-01T10:00:00.000Z' },
+    });
+    expect(metadata).toHaveProperty('favicon');
+  });
 });
 
 describe('Bağlı Android uygulamaları: ilki android alanında, diğerleri androidApps alanında (inceleme bulgusu O4)', () => {

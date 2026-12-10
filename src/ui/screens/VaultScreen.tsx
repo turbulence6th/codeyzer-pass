@@ -5,8 +5,9 @@ import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { isReused, isWeak, recordTitle } from '../../app/recordView';
 import type { RecordSummary } from '../../app/recordSummary';
 import { recordIcon } from '../../app/siteIcons';
-import { useAppState, useCopy, useCopyField, useVault } from '../AppContext';
+import { useAppState, useCopy, useCopyField, useRun, useVault } from '../AppContext';
 import { ADD_BUTTON } from '../bottomLayout';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { FilterChip, GhostIconButton, Notice, SearchField } from '../components/Controls';
 import { Icon } from '../components/Icon';
 import { NewDevicesNotice } from '../components/NewDevicesNotice';
@@ -84,6 +85,7 @@ export function VaultScreen() {
       <PermissionNotice />
       {state.selfRemoved && <RemovedNotice />}
       <NewDevicesNotice />
+      <UnreadableNotice />
       <UpdateNotice />
       <SearchField
         value={list.query}
@@ -132,6 +134,60 @@ export function RemovedNotice() {
     <Notice>
       {t('Bu cihaz başka bir cihazdan kasadan çıkarıldı. Buradaki kayıtlar duruyor ama artık diğer cihazlarla eşitlenmiyor.')}
     </Notice>
+  );
+}
+
+/**
+ * Bu cihazda okunamayan kayıtlar (inceleme bulgusu S17): listede görünmezler, satır olmasa tek cihazlı kasada sessizce
+ * kaybolurlardı. Başka cihazda kopyası olan kayıt eşitlemede onarılır; olmayan onarılamaz, silinebilir. Silme diğer
+ * cihazlardaki kopyayı da siler: önce sorulur. Masaüstü listesi de kullanır.
+ */
+export function UnreadableNotice() {
+  const t = useT();
+  const app = useVault();
+  const run = useRun();
+  const { unreadable, devices } = useAppState();
+  const [asking, setAsking] = useState(false);
+  if (unreadable.length === 0) return null;
+  const count = unreadable.length;
+  const paired = devices.some((device) => !device.isSelf);
+  const message = paired
+    ? count === 1
+      ? t('Bir kayıt bu cihazda okunamıyor: diskteki kopyası bozulmuş. Diğer cihazlarında kopyası varsa eşitlenince onarılır.')
+      : t('{count} kayıt bu cihazda okunamıyor: diskteki kopyaları bozulmuş. Diğer cihazlarında kopyaları varsa eşitlenince onarılır.', { count })
+    : count === 1
+      ? t('Bir kayıt bu cihazda okunamıyor: diskteki kopyası bozulmuş ve başka bir cihazda kopyası yok. Silebilirsin.')
+      : t('{count} kayıt bu cihazda okunamıyor: diskteki kopyaları bozulmuş ve başka bir cihazda kopyaları yok. Silebilirsin.', { count });
+  const warning = paired
+    ? count === 1
+      ? t('Diğer cihazlarında kopyası varsa o da silinir. Onarılmasını istiyorsan önce eşitlenmesini bekle.')
+      : t('Diğer cihazlarında kopyaları varsa onlar da silinir. Onarılmalarını istiyorsan önce eşitlenmelerini bekle.')
+    : count === 1
+      ? t('İçeriği okunamadığı için silme geri alınamaz.')
+      : t('İçerikleri okunamadığı için silme geri alınamaz.');
+  return (
+    <>
+      <Notice
+        actions={
+          <Button size="small" variant="outlined" onClick={() => setAsking(true)}>
+            {t('Sil')}
+          </Button>
+        }
+      >
+        {message}
+      </Notice>
+      <ConfirmDialog
+        open={asking}
+        title={count === 1 ? t('Okunamayan kayıt silinsin mi?') : t('Okunamayan kayıtlar silinsin mi?')}
+        message={warning}
+        confirmLabel={t('Sil')}
+        onConfirm={() => {
+          setAsking(false);
+          void run(() => app.deleteUnreadable());
+        }}
+        onClose={() => setAsking(false)}
+      />
+    </>
   );
 }
 

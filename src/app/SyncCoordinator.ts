@@ -1,6 +1,7 @@
 import {
   DISCOVERY_EPOCH_MS,
-  DsaUnavailableError,
+  EngineClosedError,
+  EnvelopeError,
   HybridLogicalClock,
   isPostFrame,
   knowledgeDigest,
@@ -9,6 +10,8 @@ import {
   PeerDiscovery,
   sealPostReply,
   sealPostRequest,
+  SyncProtocolError,
+  UntrustedDeviceError,
 } from '../core';
 import type {
   DeviceIdentity,
@@ -21,14 +24,17 @@ import type {
   PairingSession,
   PostFrame,
   PostReply,
+  PostRequest,
+  RegistryOp,
   SealedEnvelope,
   SyncEngine,
 } from '../core';
 import type { PeerEndpoint, PeerMessage, PeerNetworkService } from '../services/peerNetwork/PeerNetworkService';
-import { cloudIssueOf } from '../services/cloudPost/CloudPostService';
+import { CLOUD_SEND_LIMITS, cloudIssueOf } from '../services/cloudPost/CloudPostService';
 import type { CloudIssue, CloudKind, CloudPostService } from '../services/cloudPost/CloudPostService';
+import { changeFor, cloudBatches, splitChange } from './letterBatches';
 import type { NetworkSecrets, PeerSecret } from './networkSecrets';
-import type { PostOffice } from './postOffice';
+import type { InboxLetter, PostOffice } from './postOffice';
 
 const TICK_MS = 30_000;
 const CHANGE_DEBOUNCE_MS = 1_500;
@@ -46,12 +52,17 @@ const MAX_ROUNDS = 50;
 const MAX_FETCH_ROUNDS = 10;
 const DELIVERY_BATCH = 100;
 /**
- * Kendi kutusuna bakma aralığı (fetchInterval); bırakma, değişiklikten hemen sonra yapılır. iCloud yeni mektubu bildirir:
- * aralık yedektir. Google Drive'ın bildirimi yok (bir sunucu adresi ister): etkinlikten (yerel değişiklik, gelen mektup,
- * açılış ya da öne gelme, kullanıcının dokunuşu) sonraki 10 dakikada yarım dakikada bir, bir saate kadar 2, sonra 5 dakikada
- * bir bakılır (inceleme bulgusu E7: masaüstü bildirim alanında 7/24 yarım dakikada bir, günde ~2 900 istek atıyordu).
+ * Kendi kutusuna bakma aralığı (fetchInterval), son etkinlikten (yerel değişiklik, gelen mektup, açılış ya da öne gelme,
+ * kullanıcının dokunuşu) bu yana geçen süreyle uzar; bırakma, değişiklikten hemen sonra yapılır. iCloud yeni mektubu
+ * bildirir, aralık yedektir (iOS sessiz bildirimleri kısabilir): bir saate kadar 2, sonra 10 dakikada bir (inceleme bulgusu
+ * S31: Mac'te bildirim çalışırken de 7/24 2 dakikada bir, günde 720 istek). Google Drive'ın bildirimi yok (bir sunucu adresi
+ * ister): sonraki 10 dakikada yarım dakikada bir, bir saate kadar 2, sonra 5 dakikada bir (inceleme bulgusu E7: masaüstü
+ * bildirim alanında 7/24 yarım dakikada bir, günde ~2 900 istek atıyordu).
  */
-const ICLOUD_FETCH_MS = 2 * 60_000;
+const ICLOUD_FETCH_STEPS: ReadonlyArray<{ idle: number; every: number }> = [
+  { idle: 60 * 60_000, every: 2 * 60_000 },
+  { idle: Infinity, every: 10 * 60_000 },
+];
 const DRIVE_FETCH_STEPS: ReadonlyArray<{ idle: number; every: number }> = [
   { idle: 10 * 60_000, every: 30_000 },
   { idle: 60 * 60_000, every: 2 * 60_000 },
@@ -63,6 +74,17 @@ const READERS_MS = 5 * 60_000;
 const LAN_FIRST_MS = 60_000;
 /** Yeni bırakılan mektubun alınıp alınmadığına ve mektubu alınan gönderenin kendi kutusuna bakma aralığı. */
 const TAKEN_CHECK_MS = 30_000;
+/**
+ * Bulut bildirimine abonelik bu aralıkla yeniden kurulur (tekrarı zararsızdır; inceleme bulgusu S20): kullanıcı Ayarlar'dan
+ * uygulamanın iCloud verisini silerse kutu da abonelik de gider, bildirim uygulama yeniden başlayana kadar gelmezdi.
+ */
+const SUBSCRIBE_MS = 6 * 60 * 60_000;
+/**
+ * Bir bulutla bir turun en uzun süresi (inceleme bulgusu S14): takılan bir istek (ağ değişirken) o bulutun gönderimini ve
+ * alımını uygulama yeniden başlayana kadar durdurmasın. Yerel katmanların istekleri de ayrıca sürelidir; geç biten tur
+ * zararsızdır (gönderim tekrarlanabilir, alınan mektup bir kez işlenir).
+ */
+const CLOUD_PUMP_MS = 5 * 60_000;
 /**
  * Buluta bırakılan mektubun alınıp alınmadığına bakma aralığı, en yeni bekleyen mektubun yaşına göre: yeni mektup varken
  * sık, sonra seyrek; kutusuna hiç bakmayan cihaz için bir günden sonra saatte bir (inceleme bulgusu E7: süresiz 5 dakikada
@@ -89,6 +111,16 @@ const LEAVE_RETRY_MS = 2_000;
  * ağda görünmüyor, bulut kutusu yok) bundan sonra beklenmez, ulaşılan eş aktarır. Ağ taramasına tanınan pay.
  */
 const LEAVE_GRACE_MS = 3_000;
+/**
+ * Cevaplanan posta isteklerinin kimlikleri, eş başına en yenileri (inceleme bulgusu S22): aynı ağda kaydedilen bir istek
+ * yeniden gönderilirse reddedilir. Yoksa kasa kilitliyken gelen kutusu eski (ama gerçek) mektuplarla dolar, açıkken her
+ * tekrar 500'e kadar mektubun çözülmesini ve imzasının doğrulanmasını yaptırırdı. Her istemci (JS, Swift, Kotlin) her
+ * isteği yeni rastgele kimlikle mühürler ve aynı çerçeveyi yeniden göndermez: gerçek istek reddedilmez; biçim değişmez,
+ * önceki sürümlerin istekleri de korunur. Denetim aralığıyla (5–7 dk) 256 istek yaklaşık bir gündür: daha eski bir istek
+ * ve uygulama yeniden başladıktan sonra her istek bir kez daha cevaplanabilir. Gönderim anıyla pencere seçilmedi: saati
+ * geri alınan eşin mektuplarını da durdururdu (G6'da posta bu yüzden pencereden muaf).
+ */
+const REMEMBERED_REQUESTS = 256;
 
 /** Bir eşle yapılan son eşitleme. */
 export interface PeerSyncInfo {
@@ -150,6 +182,16 @@ function latestOf(knowledge: Knowledge): string | undefined {
   return latest;
 }
 
+/**
+ * Mektup bir daha denense de açılmaz: zarf bozuk ya da bu cihaza değil, gönderen listede değil, içerik beklenen yapıda değil
+ * (inceleme bulgusu S15). Gerisi geçicidir (imza doğrulayıcısı çalışmadı, 3.14; kasa kilitlendi, S11; depo yazılamadı):
+ * mektup yerinde kalır, sonra yeniden denenir. Önceden her hata mektubu alınmış saydırıyordu: gönderen onu bir daha
+ * göndermiyordu.
+ */
+function isPermanent(error: unknown): boolean {
+  return error instanceof EnvelopeError || error instanceof UntrustedDeviceError || error instanceof SyncProtocolError;
+}
+
 /** Kasası açık cihazın açık daveti: QR'ı gösteriyor ya da ters yönde yeni cihazın QR'ını okudu. */
 export interface InviteHandlers {
   /** İstek geldi: kullanıcıya güvenlik kodunu (oturumun hesapladığı) gösterip onay ister. */
@@ -193,6 +235,10 @@ export class SyncCoordinator {
   private epoch = -1;
   /** Eşle yerel ağda son konuşma (bu cihazın ya da eşin isteği): güvenlik yoklaması buna göre. */
   private readonly lastContact = new Map<string, number>();
+  /** Eşin saat farkı (ms, pozitif: eş ileride), posta cevabındaki saatinden ölçülür (yalnız gösterim; S15). */
+  private readonly clockOffsets = new Map<string, number>();
+  /** Eşten gelip cevaplanan posta isteklerinin kimlikleri, eklenme sırasıyla (REMEMBERED_REQUESTS; S22). */
+  private readonly answeredRequests = new Map<string, Set<string>>();
   /** Eşin durum mektubundaki kısa özet bizimkiyle tutmadı: eşten yeni değişiklik gelince yeniden karşılaştırılır. */
   private readonly peerDigests = new Map<string, { digest: string; via?: Route }>();
   /** Gönderilecek durum mektupları (eş → bulut; gelen kutusundaki mektubun yolu bilinmez) ve son gönderilenler. */
@@ -212,7 +258,8 @@ export class SyncCoordinator {
   private cloudRunning = false;
   /** Kontrol sürerken yeni istek geldi (ör. iCloud bildirimi): bitince bir tur daha atılır, kaçırılmaz. */
   private cloudAgain?: { fetch: boolean };
-  private readonly subscribed = new Map<CloudKind, string>();
+  /** Bulut → abone olunan cihaz ve an. */
+  private readonly subscribed = new Map<CloudKind, { selfId: string; at: number }>();
   private readonly cloudIssues = new Map<CloudKind, CloudIssue>();
   /** Bulut kutusundan okuyan cihazlar (Drive'a bağlananlar kendini duyurur); okuyucusu bilinmeyen bulutta yok. */
   private readers?: { ids: Map<CloudKind, Set<string>>; at: number };
@@ -276,6 +323,28 @@ export class SyncCoordinator {
     if (this.supported) await this.options.network.stop();
   }
 
+  /**
+   * Bilgisayar uykudan uyandı (inceleme bulgusu S3): uykuda ağ gider, yakındaki eşler süresi dolunca düşer ve yalnız yeni
+   * bir "bulundu" olayıyla ya da eşin isteğiyle geri gelirdi. Keşif dönemine göre ilan yenilenir, süresi dolan eşler düşer;
+   * tarama yeniden kurulur (ağ katmanı bildiği eşleri yeniden bildirir, bekleyen mektup gider) ve bulut kutusuna bakılır.
+   * Kasa kilitliyken de çalışır. Ağ katmanı da kendini yeniler (masaüstünün ana süreci, DesktopNetwork.wake).
+   */
+  async wake(): Promise<void> {
+    if (!this.started) return;
+    this.activityAt = this.now();
+    await this.tick();
+    if (!this.started) return;
+    this.stopBrowsing?.();
+    this.stopBrowsing = undefined;
+    const stop = await this.options.network.browse(
+      (endpoint) => void this.onFound(endpoint),
+      (address) => this.onLost(address)
+    );
+    if (this.started && !this.stopBrowsing) this.stopBrowsing = stop;
+    else stop();
+    await this.pumpCloud(true);
+  }
+
   /** Kasa açıldı: değişiklikler eşlere mühürlenip giden kutusuna konur, etkileşimli eşitleme mümkün olur. */
   attach(vault: UnlockedVault): void {
     this.stopWatching?.();
@@ -285,12 +354,19 @@ export class SyncCoordinator {
     void this.pumpCloud(true);
   }
 
-  /** Kasa kilitlendi: sıradaki mektuplar mühürlenir, anahtarlar bırakılır. Ağ kilitli kipte sürer. */
+  /**
+   * Kasa kilitlendi: gelen mektup artık gelen kutusuna gider, tur başlamaz; motor kapanır, sürmekte olan işi biter
+   * (inceleme bulgusu S11). O işin getirdiği değişiklik de mühürlenir, sonra anahtarlar bırakılır. Ağ kilitli kipte sürer.
+   * Bu sürerken kasa yeniden açılırsa yeni kasanın izlenmesi durmaz: durdurulan, bu kasanınkidir.
+   */
   async detach(): Promise<void> {
-    this.stopWatching?.();
-    this.stopWatching = undefined;
+    const vault = this.vault;
+    const stopWatching = this.stopWatching;
     this.vault = undefined;
+    this.stopWatching = undefined;
     this.invite = undefined;
+    await vault?.engine.close();
+    stopWatching?.();
     await this.sealing;
   }
 
@@ -301,7 +377,7 @@ export class SyncCoordinator {
     for (const peerId of Array.from(this.nearby.keys())) {
       if (!trusted.has(peerId)) this.nearby.delete(peerId);
     }
-    for (const map of [this.dropped, this.lastContact, this.peerDigests, this.statusDue, this.lastStatus, this.lanConfirms]) {
+    for (const map of [this.dropped, this.lastContact, this.peerDigests, this.statusDue, this.lastStatus, this.lanConfirms, this.clockOffsets]) {
       for (const peerId of Array.from(map.keys())) {
         if (!trusted.has(peerId)) map.delete(peerId);
       }
@@ -315,6 +391,14 @@ export class SyncCoordinator {
 
   isSyncing(deviceId: string): boolean {
     return this.running.has(deviceId);
+  }
+
+  /**
+   * Eşin saatinin bu cihazınkinden farkı (ms, pozitif: eş ileride): yerel ağdaki son posta alışverişinin cevabından, kasa
+   * kilitliyken de ölçülür (inceleme bulgusu S15). Önceki sürümün eşinde yok (etkileşimli tur ölçer, motor).
+   */
+  clockOffsetWith(deviceId: string): number | undefined {
+    return this.clockOffsets.get(deviceId);
   }
 
   /**
@@ -409,7 +493,7 @@ export class SyncCoordinator {
       const readers = await this.cloudReaders(fetch);
       for (const cloud of this.activeClouds()) {
         // Bir bulutun hatası diğerini durdurmaz; bir sonraki turda yeniden denenir
-        await this.pumpOne(cloud, readers, fetch).catch(() => undefined);
+        await within(this.pumpOne(cloud, readers, fetch), CLOUD_PUMP_MS).catch(() => undefined);
       }
     } finally {
       this.cloudRunning = false;
@@ -459,10 +543,14 @@ export class SyncCoordinator {
 
   private async pumpOne(cloud: CloudPostService, readers: Map<CloudKind, Set<string>>, fetch: boolean): Promise<void> {
     const { post, selfId } = this.options;
-    // Kutuya mektup gelince bulut haber verir (iCloud; bir kez yeter, hata olursa bir sonraki turda yeniden denenir)
-    if (this.subscribed.get(cloud.kind) !== selfId) {
-      await this.watchIssue(cloud.kind, () => cloud.subscribe(selfId));
-      this.subscribed.set(cloud.kind, selfId);
+    // Kutuya mektup gelince bulut haber verir (iCloud). Abonelik aralıkla yeniden kurulur (silinen kutu, S20); hata olursa
+    // bir sonraki turda yeniden denenir. Abone olunamaması kutuya bakmayı durdurmaz: bildirim gelmese de aralıkla bakılır.
+    const subscribed = this.subscribed.get(cloud.kind);
+    if (subscribed?.selfId !== selfId || this.now() - subscribed.at >= SUBSCRIBE_MS) {
+      await this.watchIssue(cloud.kind, () => cloud.subscribe(selfId)).then(
+        () => this.subscribed.set(cloud.kind, { selfId, at: this.now() }),
+        () => undefined
+      );
     }
     let waiting = false;
     for (const peer of this.secrets.peers) {
@@ -473,15 +561,26 @@ export class SyncCoordinator {
       const pending = (await post.notUploaded(peerId)).filter(
         (letter) => !letter.delivered && (!viaLan || this.now() - letter.createdAt >= LAN_FIRST_MS)
       );
-      if (pending.length === 0) continue;
+      // Partiler halinde; bulutun sınırını aşan mektup buluta gitmez, ötekileri tıkamaz (inceleme bulguları S5 ve S14)
+      const batches = cloudBatches(pending, CLOUD_SEND_LIMITS[cloud.kind]);
+      if (batches.length === 0) continue;
       waiting = true;
-      await this.watchIssue(cloud.kind, () =>
-        cloud.send(peerId, pending.map((letter) => ({ id: letter.envelope.epk, envelope: letter.envelope, from: selfId })))
-      );
-      await post.markUploaded(peerId, pending.map((letter) => letter.envelope.epk), cloud.kind);
-      this.reportCloudIssue(cloud.kind, undefined);
-      // Değişiklik artık sadece bu cihazda değil
-      this.options.onChange();
+      for (const batch of batches) {
+        try {
+          await this.watchIssue(cloud.kind, () =>
+            cloud.send(peerId, batch.map((letter) => ({ id: letter.envelope.epk, envelope: letter.envelope, from: selfId })))
+          );
+        } catch {
+          // Bir eşe bırakamamak (depolama dolu, ağ) o eşin kalan partilerini bu turda durdurur; diğer eşleri ve kendi kutusuna
+          // bakmayı durdurmaz (inceleme bulgusu S2: iCloud doluyken Mac kendi kutusuna da bakmıyordu)
+          break;
+        }
+        // Bırakılan parti hemen işaretlenir: yarıda kesilen gönderim onu yeniden yüklemez (S14)
+        await post.markUploaded(peerId, batch.map((letter) => letter.envelope.epk), cloud.kind);
+        this.reportCloudIssue(cloud.kind, undefined);
+        // Değişiklik artık sadece bu cihazda değil
+        this.options.onChange();
+      }
     }
     // Depolama dolu yalnız bırakmayı engeller: bırakılacak mektup kalmadıysa uyarı da kalkar
     if (!waiting && this.cloudIssues.get(cloud.kind) === 'full') this.reportCloudIssue(cloud.kind, undefined);
@@ -504,20 +603,24 @@ export class SyncCoordinator {
     this.activityAt = this.now();
     const bySender = new Map<string, typeof letters>();
     letters.forEach((letter) => bySender.set(letter.from, [...(bySender.get(letter.from) ?? []), letter]));
+    // Listede olan göndericiler önce: yeni cihazın mektubu, onu listeye ekleyen işlemden sonra açılsın (inceleme bulgusu
+    // S16; gönderen bilgisi buluttan, yalnız sıra için: zarf açılırken ayrıca doğrulanır)
+    const listed = new Set(this.secrets.peers.map((peer) => peer.info.deviceId));
+    const groups = [...bySender].sort(([a], [b]) => Number(!listed.has(a)) - Number(!listed.has(b)));
     // Kilitli kasanın gelen kutusu doluysa alınmayan mektup bulutta kalır (inceleme bulgusu H7): kasa açılınca gelir
     const received: string[] = [];
-    for (const [from, group] of bySender) {
+    for (const [from, group] of groups) {
       const count = await this.accept(group.map((letter) => letter.envelope), from, cloud.kind);
       received.push(...group.slice(0, count).map((letter) => letter.id));
     }
     if (received.length > 0) await cloud.remove(selfId, received);
   }
 
-  /** Kendi kutusuna bakma aralığı: iCloud'da sabit yedek, Drive'da son etkinlikten bu yana geçen süreyle uzar. */
+  /** Kendi kutusuna bakma aralığı: son etkinlikten bu yana geçen süreyle uzar; bildirimi olan iCloud'da daha seyrek. */
   private fetchInterval(kind: CloudKind): number {
-    if (kind === 'icloud') return ICLOUD_FETCH_MS;
+    const steps = kind === 'icloud' ? ICLOUD_FETCH_STEPS : DRIVE_FETCH_STEPS;
     const idle = this.now() - Math.max(this.activityAt, this.options.userActiveAt?.() ?? 0);
-    return (DRIVE_FETCH_STEPS.find((step) => idle < step.idle) ?? DRIVE_FETCH_STEPS[DRIVE_FETCH_STEPS.length - 1]).every;
+    return (steps.find((step) => idle < step.idle) ?? steps[steps.length - 1]).every;
   }
 
   /** Bulut işlemi kalıcı bir sebeple reddedildiyse (depolama dolu, hesap yok) bildirilir; hata yine yukarı gider. */
@@ -640,6 +743,7 @@ export class SyncCoordinator {
   private async handlePost(frame: PostFrame): Promise<PostFrame> {
     const keys = this.secrets.peers.map((peer) => ({ peerId: peer.info.deviceId, key: peer.post }));
     const { peerId, id, request } = await openPostRequest(keys, this.options.selfId, frame);
+    if (!this.firstAnswer(peerId, id)) throw new SyncProtocolError('Posta isteği yeniden gönderildi.');
     const key = keys.find((entry) => entry.peerId === peerId)?.key as Uint8Array;
     this.markSeen(peerId);
     const unlocked = this.vault !== undefined;
@@ -649,20 +753,30 @@ export class SyncCoordinator {
       if (request.digest !== undefined) {
         const { digest, same } = await this.compare(peerId, request.digest);
         const { letters, more } = same ? { letters: [], more: false } : await this.options.post.collectUndelivered(peerId, request.have);
-        return sealPostReply(key, id, { type: 'getir', letters, more, unlocked, digest });
+        return sealPostReply(key, id, { type: 'getir', letters, more, unlocked, digest, at: this.now() });
       }
       const { letters, more } = await this.options.post.collect(peerId, request);
       // Gelen bağlantı yerel ağdan
       await this.noteReached(peerId, request, 'lan');
-      return sealPostReply(key, id, { type: 'getir', letters, more, unlocked });
+      return sealPostReply(key, id, { type: 'getir', letters, more, unlocked, at: this.now() });
     }
     const accepted = await this.accept(request.letters, peerId, 'lan');
-    if (request.digest === undefined) return sealPostReply(key, id, { type: 'birak', accepted });
+    if (request.digest === undefined) return sealPostReply(key, id, { type: 'birak', accepted, at: this.now() });
     // Bırakılan mektupların yol açtığı aktarmalar mühürlensin: bekleyen mektup bilgisi doğru olsun
     await this.sealing;
     const { digest, same } = await this.compare(peerId, request.digest);
     const pending = !same && (await this.options.post.undelivered(peerId)).length > 0;
-    return sealPostReply(key, id, { type: 'birak', accepted, digest, unlocked, pending });
+    return sealPostReply(key, id, { type: 'birak', accepted, digest, unlocked, pending, at: this.now() });
+  }
+
+  /** İstek bu eşten ilk kez mi geliyor (S22): ilkse kimliği hatırlanır, en eskisi unutulur. */
+  private firstAnswer(peerId: string, id: string): boolean {
+    let answered = this.answeredRequests.get(peerId);
+    if (!answered) this.answeredRequests.set(peerId, (answered = new Set()));
+    if (answered.has(id)) return false;
+    answered.add(id);
+    if (answered.size > REMEMBERED_REQUESTS) answered.delete(answered.values().next().value as string);
+    return true;
   }
 
   /** Bu cihazın bildikleri: kasa açıksa motorun dizininden (okunamayan kayıt sayılmaz, tur onu onarır), kilitliyse depodan. */
@@ -793,20 +907,28 @@ export class SyncCoordinator {
     const fresh = new Set<string>();
     const kept = new Set<string>();
     let accepted = 0;
-    for (const letter of letters) {
+    const untrusted: InboxLetter[] = [];
+    const open = async (letter: InboxLetter): Promise<void> => {
       try {
         const { sender, status, changed } = await vault.engine.receiveLetter(letter.envelope);
         if (status) {
           await this.noteStatus(sender, status);
-          continue;
+          return;
         }
         accepted++;
         if (changed) fresh.add(sender);
       } catch (error) {
-        // Açılamayan ya da artık güvenilmeyen göndericinin mektubu atılır. İmza doğrulayıcısı çalışmadıysa (köprünün
-        // hatası) mektup kalır, bir sonraki bakışta yeniden açılır (KARMA_MUHUR.md 3.14)
-        if (error instanceof DsaUnavailableError) kept.add(letter.envelope.epk);
+        // Açılamayan ya da artık güvenilmeyen göndericinin mektubu atılır. Geçici hatada (imza doğrulayıcısı, köprünün
+        // hatası, KARMA_MUHUR.md 3.14; kasa kilitlendi; depo yazılamadı) kalır, bir sonraki bakışta yeniden açılır (S15)
+        if (error instanceof UntrustedDeviceError) untrusted.push(letter);
+        else if (!isPermanent(error)) kept.add(letter.envelope.epk);
       }
+    };
+    for (const letter of letters) await open(letter);
+    // Yeni cihazın mektubu onu listeye ekleyen işlemden önce açıldıysa: işlem geldi, bir kez daha denenir (inceleme bulgusu
+    // S16; kilitliyken farklı bakışlarda gelen mektuplar gelen kutusunda geliş sırasıyla durur)
+    if (untrusted.length > 0 && fresh.size > 0) {
+      for (const letter of untrusted.splice(0)) await open(letter);
     }
     // Kutu yazılamazsa (yerel kod durmadan yazıyor) mektuplar kalır, bir sonraki bakışta yeniden açılır: değişiklikleri
     // zaten kasada, ikinci kez yazılmaz. Kilit açılışı bunun için düşmez.
@@ -858,6 +980,8 @@ export class SyncCoordinator {
           this.contacted(peerId, entry);
           return;
         } catch (error) {
+          // Kasa tur sürerken kilitlendi (inceleme bulgusu S11): eş ulaşılamaz sayılmaz, kasa açılınca yeniden denenir
+          if (error instanceof EngineClosedError) return;
           if (peerUnlocked === undefined || !secret) throw error;
         }
       }
@@ -896,7 +1020,8 @@ export class SyncCoordinator {
    * (ya da bırakılacak mektup yoksa) kısa yoklama: eş, bu cihazın gelen kutusunda olmayan mektuplarını verir ve kendi kısa
    * özetini söyler; değişiklik yoksa iki küçük mesajdır, kasanın özeti taşınmaz. Verdiği mektuplar birleşince özetler aynı
    * olduysa bir kez daha sorulur: eş de eşitlendiğini öğrenir (yoksa bir sonraki yoklamaya kadar "kasası açılınca
-   * işlenecek" görünürdü). Eş kısa özeti tanımıyorsa (önceki sürüm) bugünkü yol: bütün özetle getir.
+   * işlenecek" görünürdü). Yayımlanmış her sürüm kısa özetle cevap verir: özetsiz cevabın yolu (bütün özetle getir)
+   * kaldırıldı (inceleme bulgusu S29); öyle bir cevap eşitlenmemiş sayılır.
    */
   private async exchange(secret: PeerSecret, endpoint: PeerEndpoint): Promise<PostOutcome> {
     const peerId = secret.info.deviceId;
@@ -904,12 +1029,10 @@ export class SyncCoordinator {
     let digest = await knowledgeDigest(mine);
     let unlocked: boolean | undefined;
     let pending = false;
-    let legacy = false;
     const outgoing = await this.options.post.undelivered(peerId);
     for (let start = 0; start < outgoing.length; start += DELIVERY_BATCH) {
       const batch = outgoing.slice(start, start + DELIVERY_BATCH).map((letter) => letter.envelope);
-      const { frame, id } = await sealPostRequest(secret.post, this.options.selfId, { type: 'birak', letters: batch, digest });
-      const reply = await openPostReply(secret.post, id, 'birak', await this.options.network.exchange(endpoint, frame));
+      const reply = await this.ask(secret, endpoint, { type: 'birak', letters: batch, digest });
       if (reply.digest === digest) {
         await this.settle(peerId, mine, 'lan');
         return { same: true };
@@ -918,33 +1041,16 @@ export class SyncCoordinator {
       // gerisi alınmamıştır (inceleme bulgusu H7): giden kutusunda kalır, sonraki partiler de denenmez
       const taken = Math.min(batch.length, Math.max(0, reply.accepted));
       await this.options.post.markDelivered(peerId, batch.slice(0, taken).map((envelope) => envelope.epk));
-      if (reply.digest === undefined) {
-        legacy = true;
-      } else {
-        unlocked = reply.unlocked;
-        pending = reply.pending === true;
-      }
+      unlocked = reply.unlocked;
+      pending = reply.pending === true;
       if (taken < batch.length) break;
     }
-    if (legacy) return { same: false, unlocked: await this.fetchLetters(secret, endpoint) };
     if (outgoing.length > 0 && !pending && unlocked !== undefined) return { same: false, unlocked };
 
     for (let round = 0; round < MAX_FETCH_ROUNDS; round++) {
       const have = await this.options.post.inboxIds();
-      const { frame, id } = await sealPostRequest(secret.post, this.options.selfId, { type: 'getir', records: [], ops: [], have, digest });
-      const reply: Extract<PostReply, { type: 'getir' }> = await openPostReply(
-        secret.post,
-        id,
-        'getir',
-        await this.options.network.exchange(endpoint, frame)
-      );
+      const reply = await this.ask(secret, endpoint, { type: 'getir', records: [], ops: [], have, digest });
       unlocked = reply.unlocked;
-      if (reply.digest === undefined) {
-        // Önceki sürüm kısa özeti tanımadı: listeler boş olduğu için bütün mektuplarını verdi. Bütün özetle bir kez daha
-        // sorulur: eş neyin ulaştığını öğrenir ve eskiyen mektuplarını atar (bugünkü yol; kalan varsa o da gelir)
-        if (reply.letters.length > 0) await this.accept(reply.letters, peerId, 'lan');
-        return { same: false, unlocked: await this.fetchLetters(secret, endpoint) };
-      }
       if (reply.digest === digest) {
         await this.settle(peerId, mine, 'lan');
         return { same: true };
@@ -961,6 +1067,21 @@ export class SyncCoordinator {
     return { same: false, unlocked };
   }
 
+  /**
+   * Posta isteği ve cevabı. Cevap cevaplayanın saatini taşıyorsa saat farkı ölçülür: cevap kurulurken atılan an ile geldiği
+   * an (yerel ağda gecikme milisaniyeler; yalnız gösterim).
+   */
+  private async ask<T extends PostRequest['type']>(
+    secret: PeerSecret,
+    endpoint: PeerEndpoint,
+    request: Extract<PostRequest, { type: T }>
+  ): Promise<Extract<PostReply, { type: T }>> {
+    const { frame, id } = await sealPostRequest(secret.post, this.options.selfId, request);
+    const reply = await openPostReply(secret.post, id, request.type as T, await this.options.network.exchange(endpoint, frame));
+    if (reply.at !== undefined) this.clockOffsets.set(secret.info.deviceId, reply.at - this.now());
+    return reply;
+  }
+
   private async syncRounds(vault: UnlockedVault, peerId: string, endpoint: PeerEndpoint): Promise<void> {
     const { engine } = vault;
     let rounds = 0;
@@ -975,29 +1096,12 @@ export class SyncCoordinator {
     } while (engine.needsAnotherRound(peerId) && rounds < MAX_ROUNDS);
   }
 
-  /** Önceki sürümün yolu: bütün özetle getir. Eşin bu cihaza bıraktığı mektupları alır; eşin kasası açık mı döner. */
-  private async fetchLetters(secret: PeerSecret, endpoint: PeerEndpoint): Promise<boolean> {
-    let unlocked = false;
-    for (let round = 0; round < MAX_FETCH_ROUNDS; round++) {
-      const { records, ops } = await this.options.knowledge();
-      const have = await this.options.post.inboxIds();
-      const { frame, id } = await sealPostRequest(secret.post, this.options.selfId, { type: 'getir', records, ops, have });
-      const reply = await openPostReply(secret.post, id, 'getir', await this.options.network.exchange(endpoint, frame));
-      unlocked = reply.unlocked;
-      if (reply.letters.length > 0) await this.accept(reply.letters, secret.info.deviceId, 'lan');
-      if (!reply.more) break;
-    }
-    return unlocked;
-  }
-
-  /**
-   * Kasa açıksa mektupları hemen açıp birleştirir, kilitliyse gelen kutusuna koyar. Buluttan gelen ve yeni bir şey getiren
-   * mektubun göndericisi ulaştığını başka yoldan öğrenemez (confirm). Açılan mektup sayısını döner.
-   */
   /**
    * Gelen mektuplar: kasa açıksa birleştirilir, kilitliyse gelen kutusuna (doluysa alınmaz). Dönen: sırayla alınan mektup
-   * sayısı (ilk N alındı, gerisi yerinde kalsın); açık kasada hepsi (açılamayan da düşer, yeniden gelmesin). İmza
-   * doğrulayıcısı çalışmadıysa (köprünün hatası, 3.14) o mektup ve sonrakiler alınmamış sayılır, yerinde kalır.
+   * sayısı (ilk N alındı, gerisi yerinde kalsın); açık kasada hepsi (açılamayan da düşer, yeniden gelmesin). Geçici hatada
+   * (isPermanent; imza doğrulayıcısı, 3.14; kasa kilitlendi, S11; depo yazılamadı, S15) o mektup ve sonrakiler alınmamış
+   * sayılır, yerinde kalır: gönderen yeniden bırakır, bulutta kalan kilitliyse gelen kutusuna alınır. Buluttan gelen ve
+   * yeni bir şey getiren mektubun göndericisi ulaştığını başka yoldan öğrenemez (confirm).
    */
   private async accept(letters: SealedEnvelope[], from: string, via: Route): Promise<number> {
     const vault = this.vault;
@@ -1017,7 +1121,7 @@ export class SyncCoordinator {
         accepted++;
         if (changed) fresh.add(sender);
       } catch (error) {
-        if (error instanceof DsaUnavailableError) {
+        if (!isPermanent(error)) {
           taken = index;
           break;
         }
@@ -1118,31 +1222,86 @@ export class SyncCoordinator {
    * ulaşabildiği eşlere kendisi gönderir, aktarma ancak onun ulaşamadığı eşe gider (ör. evden uzaktaki iPhone'un değişikliği
    * bulutu olmayan tablete Mac üzerinden). Mektuba bu cihazın ulaşabildiği eşler de yazılır: sonraki cihaz onlara aktarmaz.
    * Önceki sürümün mektubunda ve etkileşimli turda liste yoktur: değişiklik gönderen dışındaki herkese aktarılır.
+   * Eşin henüz bildiğini söylemediği cihaz çıkarmaları her mektupla yeniden gider, çıkarılan cihazlar da "yolda" yazılır
+   * (inceleme bulgusu S10): çıkarma mektubu bulut kutusundan silinse de eş çıkarmayı sonraki mektupla öğrenir ve çıkarılan
+   * cihaza aktarmaz; önceki sürüm de listeye uyar.
+   * Eşin kendi yazdığı kayıtlar (damganın düğüm kimliği cihaz kimliğidir) ve kendi yaptığı işlemler ona gitmez (inceleme
+   * bulgusu S6): turla gelen değişiklikte "yolda" listesi yoktur, yazana geri dönüyordu. Ona gidecek bir şey kalmayan eşe
+   * mektup yazılmaz.
    */
   private queueLetters(vault: UnlockedVault, change: EngineChange): void {
     if (change.records.length === 0 && change.ops.length === 0) return;
     this.sealing = this.sealing.then(async () => {
+      // Kendi değişikliğinin damgası mektuplarla aynı yazmada ilerler (inceleme bulgusu S18; eş olmasa da)
+      const sealedThrough = change.from === undefined ? this.ownLatest(change.records, change.ops) : undefined;
       const skip = new Set([this.options.selfId, ...(change.from ? [change.from] : []), ...(change.covered ?? [])]);
       const targets = vault.engine.registry.trustedPeers().filter((peer) => !skip.has(peer.deviceId));
-      if (targets.length === 0) return;
-      const covered = [...skip, ...targets.filter((peer) => this.reachable(peer)).map((peer) => peer.deviceId)];
-      const records = change.records.map((record): [string, string] => [record.id, record.hlc]);
-      const ops = change.ops.map((op) => op.opId);
-      // Cihaz çıkarma: eş bildiğini söyleyene kadar arayüzde görünür, kaybolursa daha sık yeniden bırakılır (H7)
-      const removals = change.ops.filter((op) => op.kind === 'remove').map((op) => op.opId);
+      const reachable = targets.filter((peer) => this.reachable(peer)).map((peer) => peer.deviceId);
+      const known = new Set(change.ops.map((op) => op.opId));
       const entries = [];
       for (const peer of targets) {
+        const { records, ops: changeOps } = changeFor(peer.deviceId, change.records, change.ops);
+        if (records.length === 0 && changeOps.length === 0) continue;
+        // Büyük değişiklik birden çok mektuptur (inceleme bulgusu S5)
+        const parts = splitChange(records, changeOps);
         try {
-          const envelope = await vault.engine.sealUpdate(peer.deviceId, change.records, change.ops, covered);
-          entries.push({ peerId: peer.deviceId, letter: { envelope, records, ops, ...(removals.length > 0 && { removals }) } });
+          const pending = (await this.options.post.pendingRemovals(peer.deviceId)).filter((opId) => !known.has(opId));
+          // Cihaz çıkarma her mektupta: eş bildiğini söyleyene kadar arayüzde görünür, kaybolursa daha sık yeniden bırakılır (H7)
+          const removed = [...changeOps, ...vault.engine.registry.getOpsByIds(pending)].filter(
+            (op) => op.kind === 'remove' && op.actor.deviceId !== peer.deviceId
+          );
+          const covered = [...new Set([...skip, ...removed.map((op) => op.targetId), ...reachable])];
+          for (const part of parts) {
+            const ops = [...new Map([...part.ops, ...removed].map((op) => [op.opId, op])).values()];
+            const envelope = await vault.engine.sealUpdate(peer.deviceId, part.records, ops, covered);
+            const removals = ops.filter((op) => op.kind === 'remove').map((op) => op.opId);
+            const records = part.records.map((record): [string, string] => [record.id, record.hlc]);
+            entries.push({
+              peerId: peer.deviceId,
+              letter: { envelope, records, ops: ops.map((op) => op.opId), ...(removals.length > 0 && { removals }) },
+            });
+          }
         } catch {
           // Eş bu arada listeden çıkarılmış olabilir
         }
       }
-      await this.options.post.postMany(entries).catch(() => undefined);
+      await this.options.post.postMany(entries, sealedThrough).catch(() => undefined);
       // Yoldaki mektuplar arayüze yansısın (cihaz çıkarma uyarısı; inceleme bulgusu H7): görünüm mühürlemeden önce kurulmuştu
       if (entries.length > 0) this.options.onChange();
     });
+  }
+
+  /** Bu cihazın yazdığı kayıtların ve yaptığı işlemlerin en yeni damgası; yoksa undefined. */
+  private ownLatest(records: ReadonlyArray<{ hlc: string }>, ops: readonly RegistryOp[]): string | undefined {
+    const selfId = this.options.selfId;
+    const stamps = [
+      ...records.map((record) => record.hlc).filter((hlc) => HybridLogicalClock.nodeIdOf(hlc) === selfId),
+      ...ops.filter((op) => op.actor.deviceId === selfId).map((op) => op.hlc),
+    ];
+    return stamps.reduce<string | undefined>((latest, hlc) => (latest === undefined || HybridLogicalClock.compare(hlc, latest) > 0 ? hlc : latest), undefined);
+  }
+
+  /**
+   * Diske yazılmış ama mektubu kurulmadan kalan kendi değişiklikleri (inceleme bulgusu S18): kaydedip hemen kapatılan
+   * uygulamada (iOS) mühürleme yarıda kalır; değişiklik buluttan eşitlenen eşe, iki kasa aynı ağda açıkken karşılaşana kadar
+   * gitmezdi. Kasa açılınca, mektupları kurulan son kendi damgasından yeni kayıtlar (silmeler dahil) ve işlemler yeni
+   * yapılmış gibi mühürlenir. Damga yoksa (önceki sürümün kutusu) bugünkü en yeni kendi damgası yazılır, mektup kurulmaz.
+   */
+  async resealOwn(): Promise<void> {
+    const vault = this.vault;
+    if (!vault) return;
+    const selfId = this.options.selfId;
+    const sealed = await this.options.post.sealedThrough();
+    const newer = (hlc: string) => sealed === undefined || HybridLogicalClock.compare(hlc, sealed) > 0;
+    const own = vault.engine.knowledge().records.filter(([, hlc]) => HybridLogicalClock.nodeIdOf(hlc) === selfId && newer(hlc));
+    const ops = vault.engine.registry.getOps().filter((op) => op.actor.deviceId === selfId && newer(op.hlc));
+    if (own.length === 0 && ops.length === 0) return;
+    if (sealed === undefined) {
+      await this.options.post.postMany([], this.ownLatest(own.map(([, hlc]) => ({ hlc })), ops));
+      return;
+    }
+    const records = await vault.engine.recordsByIds(own.map(([id]) => id));
+    if (this.vault === vault) this.queueLetters(vault, { records, ops });
   }
 
   /**
@@ -1190,4 +1349,13 @@ export class SyncCoordinator {
   private currentEpoch(): number {
     return Math.floor(this.now() / DISCOVERY_EPOCH_MS);
   }
+}
+
+/** İş verilen sürede bitmezse hata (iş arka planda sürebilir; sonucu atılır). Zamanlayıcı her durumda temizlenir. */
+function within<T>(task: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('Bulut zamanında cevap vermedi.')), ms);
+  });
+  return Promise.race([task, deadline]).finally(() => clearTimeout(timer));
 }

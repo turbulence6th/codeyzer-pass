@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Electron'un sahtesi: tarayıcı açılmaz, açılan adres kaydedilir; safeStorage'ın deposunu test belirler
-const sahte = vi.hoisted(() => ({ depo: 'keychain', acilan: [] as string[] }));
+const sahte = vi.hoisted(() => ({ depo: 'keychain', acilan: [] as string[], cozulemez: false }));
 
 // İstemci derlemede gömülür (googleConfig.ts, depoda değer yok): testte sahte bir istemci
 vi.mock('../../../desktop/src/googleConfig', () => ({
@@ -17,7 +17,10 @@ vi.mock('../../../desktop/node_modules/electron/index.js', () => ({
     isAsyncEncryptionAvailable: async () => true,
     getSelectedStorageBackend: () => sahte.depo,
     encryptStringAsync: async (value: string) => Buffer.from(`muhurlu:${value}`),
-    decryptStringAsync: async (sealed: Buffer) => ({ shouldReEncrypt: false, result: sealed.toString().replace(/^muhurlu:/, '') }),
+    decryptStringAsync: async (sealed: Buffer) => {
+      if (sahte.cozulemez) throw new Error('Error while decrypting the ciphertext provided to safeStorage.decryptString.');
+      return { shouldReEncrypt: false, result: sealed.toString().replace(/^muhurlu:/, '') };
+    },
   },
   shell: {
     openExternal: async (url: string) => {
@@ -27,6 +30,7 @@ vi.mock('../../../desktop/node_modules/electron/index.js', () => ({
 }));
 
 import { UserError } from '../../core/errors';
+import { cloudIssueOf } from '../../services/cloudPost/CloudPostService';
 import { GoogleDrive } from '../../../desktop/src/googleDrive';
 
 const platform = Object.getOwnPropertyDescriptor(process, 'platform') as PropertyDescriptor;
@@ -37,6 +41,7 @@ beforeEach(() => {
   klasor = mkdtempSync(path.join(os.tmpdir(), 'cp-drive-'));
   sahte.depo = 'keychain';
   sahte.acilan.length = 0;
+  sahte.cozulemez = false;
 });
 
 afterEach(() => {
@@ -84,5 +89,29 @@ describe('Masaüstü Google Drive girişi (inceleme bulgusu G10)', () => {
     await expect(drive.token()).rejects.toThrow();
     expect(sahte.acilan).toEqual([]);
     expect(google).not.toHaveBeenCalled();
+  });
+
+  it('belirteç dosyası yoksa bağlı değil; çözülemiyorsa (anahtarlık kilitli) geçici hata, bağlantı kopmuş sayılmaz (inceleme bulgusu S21)', async () => {
+    const google = vi.fn(async () => new Response(JSON.stringify({ access_token: 'erisim', expires_in: 3600 })));
+    vi.stubGlobal('fetch', google);
+    const dosya = path.join(klasor, 'google-drive');
+    const drive = new GoogleDrive(dosya);
+
+    await expect(drive.token()).rejects.toMatchObject({ code: 'drive-hesap' });
+
+    writeFileSync(dosya, 'muhurlu:uzun');
+    sahte.cozulemez = true;
+    const hata = await drive.token().catch((error: unknown) => error);
+    expect(hata).toBeInstanceOf(Error);
+    expect(cloudIssueOf(hata)).toBeUndefined();
+    expect(google).not.toHaveBeenCalled();
+
+    // Anahtarlık açılınca bağlantı sürer; kesmek çözülemeyen belirteci de siler
+    sahte.cozulemez = false;
+    expect(await drive.token()).toBe('erisim');
+    sahte.cozulemez = true;
+    await drive.disconnect();
+    sahte.cozulemez = false;
+    await expect(drive.token(true)).rejects.toMatchObject({ code: 'drive-hesap' });
   });
 });

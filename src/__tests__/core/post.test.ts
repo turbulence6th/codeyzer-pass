@@ -263,6 +263,21 @@ describe('Posta çerçevesi: ağ sırlarıyla kilitliyken mektup alışverişi',
     expect(await openPostReply(anahtar, birak.id, 'birak', eski)).toEqual({ type: 'birak', accepted: 1 });
   });
 
+  it('cevap cevaplayanın saatini taşıyabilmeli: geçersiz saat yok sayılır, önceki sürümün cevabında yoktur (inceleme bulgusu S15)', async () => {
+    const { iphone, anahtar } = await ikili();
+    const istek = await sealPostRequest(anahtar, iphone.deviceId, { type: 'getir', records: [], ops: [], have: [] });
+    const an = 1_765_000_000_000;
+
+    const getirildi = await sealPostReply(anahtar, istek.id, { type: 'getir', letters: [], unlocked: false, more: false, at: an });
+    expect(await openPostReply(anahtar, istek.id, 'getir', getirildi)).toEqual({ type: 'getir', letters: [], unlocked: false, more: false, at: an });
+    const birakildi = await sealPostReply(anahtar, istek.id, { type: 'birak', accepted: 0, at: an });
+    expect(await openPostReply(anahtar, istek.id, 'birak', birakildi)).toEqual({ type: 'birak', accepted: 0, at: an });
+    for (const bozuk of [-1, 1.5, Number.MAX_VALUE, '1765000000000']) {
+      const cevap = await sealPostReply(anahtar, istek.id, { type: 'birak', accepted: 0, at: bozuk as number });
+      expect(await openPostReply(anahtar, istek.id, 'birak', cevap)).not.toHaveProperty('at');
+    }
+  });
+
   it('isteğin içindeki geçersiz girdiler atlanmalı, mektuplar çerçeveden olduğu gibi geçmeli', async () => {
     const { mac, iphone, anahtar } = await ikili();
     const mektup = await sealEnvelope(iphone, mac.publicInfo, utf8ToBytes('{}'));

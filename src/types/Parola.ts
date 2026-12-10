@@ -55,6 +55,7 @@ export interface ParolaMetadata {
   androidCerts?: Record<string, string[]>;
   /** v3'ten kalan iOS kimliği: arayüzde yok, kayıtta korunur. iOS sağlayıcıya paket kimliği vermez, eşleşme alan adıyla. */
   ios?: string;
+  /** v3'ün simge alanı: okurken atılır (withoutLegacyFavicon), yazılmaz. */
   favicon?: string;
   lastUpdated?: string; // ISO tarih
 }
@@ -142,11 +143,26 @@ export function normalizeParolaData<T>(data: T): T {
   return { ...rest, parola: rest.parola ?? sifre } as T;
 }
 
+/**
+ * v3'ün kayıtta bıraktığı simge alanı (Google'ın simge servisine adres ya da gömülü görsel): v4 simgeyi kayıtta değil
+ * cihazın önbelleğinde tutar (3.11). Okurken atılır, kayıt bunun için yeniden yazılmaz (inceleme bulgusu S28: kilit
+ * açılışında kayda yazarak siliniyordu, başka cihazdaki eşitlenmemiş düzenlemeyi ezebilirdi); kullanıcı kaydı
+ * değiştirince diskten de gider.
+ */
+export function withoutLegacyFavicon<M>(metadata: M): M {
+  if (!metadata || typeof metadata !== 'object' || !('favicon' in metadata)) return metadata;
+  const { favicon: _legacy, ...rest } = metadata as Record<string, unknown>;
+  return rest as M;
+}
+
 /** Kaydın içeriğini (data, metadata) bugünkü biçime getirir; silinmiş kaydın içeriği yoktur. */
 export function normalizeParolaPayload<P extends { data: unknown }>(payload: P): P;
 export function normalizeParolaPayload<P extends { data: unknown }>(payload: P | undefined): P | undefined;
 export function normalizeParolaPayload<P extends { data: unknown }>(payload: P | undefined): P | undefined {
   if (!payload) return payload;
   const data = normalizeParolaData(payload.data);
-  return data === payload.data ? payload : { ...payload, data };
+  const metadata: unknown = (payload as { metadata?: unknown }).metadata;
+  const cleaned = withoutLegacyFavicon(metadata);
+  if (data === payload.data && cleaned === metadata) return payload;
+  return { ...payload, data, ...(cleaned !== metadata && { metadata: cleaned }) };
 }

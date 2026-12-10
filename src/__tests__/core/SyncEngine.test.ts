@@ -11,7 +11,7 @@ import { SyncEngine, type EngineChange } from '@/core/sync/SyncEngine';
 import { DeviceRegistry } from '@/core/sync/DeviceRegistry';
 import { knowledgeDigest, storedKnowledge } from '@/core/sync/knowledge';
 import { HybridLogicalClock } from '@/core/hlc';
-import { EnvelopeError, IdentityError, SyncProtocolError, UntrustedDeviceError } from '@/core/errors';
+import { EngineClosedError, EnvelopeError, IdentityError, SyncProtocolError, UntrustedDeviceError } from '@/core/errors';
 import type { RecordPayload, SealedEnvelope } from '@/core/types';
 import {
   BASLANGIC_MS,
@@ -121,18 +121,30 @@ describe('SyncEngine - Sunucusuz eşitleme motoru', () => {
       const mac = await cihazOlustur('Mac', 'macos');
       const ilk = await mac.engine.save(parolaKaydi('GitHub'));
 
-      // Platform katmanı anahtarları işletim sistemi deposundan geri yükler; cihaz saati geri gitmiş olsun
-      const yeniden = await SyncEngine.open({
-        identity: await DeviceIdentity.restore(mac.exported),
-        cipher: await LocalCipher.fromRawKey(mac.rawKey),
-        records: mac.records,
-        registryStore: mac.registryStore,
-        now: () => 1_000,
-      });
+      // Platform katmanı anahtarları işletim sistemi deposundan geri yükler; cihaz saati bir saat geri gitmiş olsun
+      const ac = async (now: () => number) =>
+        SyncEngine.open({
+          identity: await DeviceIdentity.restore(mac.exported),
+          cipher: await LocalCipher.fromRawKey(mac.rawKey),
+          records: mac.records,
+          registryStore: mac.registryStore,
+          now,
+        });
+      const yeniden = await ac(() => BASLANGIC_MS - 60 * BIR_DAKIKA_MS);
       const ikinci = await yeniden.save(parolaKaydi('GitLab'));
 
       expect(await yeniden.get(ilk.id)).toEqual(ilk);
       expect(HybridLogicalClock.compare(ikinci.hlc, ilk.hlc)).toBeGreaterThan(0);
+
+      // Bir günden çok geri gittiyse yeni kayıt saati izler (ileri tarihli kendi damgasından devam etmez, inceleme bulgusu
+      // S4); var olan kaydın düzenlemesi yine onun damgasını geçer
+      const pilBitti = await ac(() => 1_000);
+      const yeni = await pilBitti.save(parolaKaydi('Gmail'));
+      const {
+        records: [duzenleme],
+      } = await pilBitti.update([ilk.id], () => [{ id: ilk.id, payload: parolaKaydi('GitHub', 'yeni') }]);
+      expect(HybridLogicalClock.parse(yeni.hlc).wallMs).toBe(1_000);
+      expect(HybridLogicalClock.compare(duzenleme.hlc, ilk.hlc)).toBeGreaterThan(0);
     });
 
     it('bozulan bir kayıt listeyi düşürmemeli ve silinebilmeli', async () => {
@@ -1028,6 +1040,213 @@ describe('SyncEngine - Sunucusuz eşitleme motoru', () => {
       const zarf = await mac.engine.startSync(iphone.engine.deviceId);
 
       await expect(iphone.engine.receive({ ...zarf, ct: flipByte(zarf.ct) })).rejects.toThrow(EnvelopeError);
+    });
+  });
+
+  describe('Kapanış: kasa kilitlendi (inceleme bulgusu S11)', () => {
+    it('kapanınca yeni iş reddedilmeli, sürmekte olan iş bitmeli; diske yazılanın mektubu yine mühürlenmeli', async () => {
+      const mac = await cihazOlustur('Mac', 'macos');
+      const iphone = await cihazOlustur('iPhone', 'ios');
+      await eslestir(mac, iphone);
+      // Kayıt diske yazılırken kasa kilitlenir
+      let birak!: () => void;
+      const kapi = new Promise<void>((resolve) => (birak = resolve));
+      const yaz = mac.records.putMany.bind(mac.records);
+      mac.records.putMany = async (records) => {
+        await kapi;
+        return yaz(records);
+      };
+      const suren = mac.engine.save(parolaKaydi('GitHub'));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      let kapandi = false;
+      const kapanis = mac.engine.close().then(() => (kapandi = true));
+      const yeniKayit = mac.engine.save(parolaKaydi('Slack'));
+      const tur = mac.engine.startSync(iphone.engine.deviceId);
+      const mektup = mac.engine.receiveLetter(await iphone.engine.sealUpdate(mac.engine.deviceId, [], []));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(kapandi).toBe(false);
+
+      birak();
+      await kapanis;
+      const kayit = await suren;
+      await expect(yeniKayit).rejects.toBeInstanceOf(EngineClosedError);
+      await expect(tur).rejects.toBeInstanceOf(EngineClosedError);
+      await expect(mektup).rejects.toBeInstanceOf(EngineClosedError);
+      expect((await mac.records.getAll()).map((record) => record.id)).toEqual([kayit.id]);
+      // Kilitten önce yazılan değişikliğin mektubu kilitte tamamlanır
+      const zarf = await mac.engine.sealUpdate(iphone.engine.deviceId, [kayit], []);
+      await expect(iphone.engine.receiveLetter(zarf)).resolves.toMatchObject({ sender: mac.engine.deviceId, changed: true });
+    });
+  });
+
+  describe('Saat kayması (inceleme bulgusu S4)', () => {
+    const duvar = (hlc: string) => HybridLogicalClock.parse(hlc).wallMs;
+    const adlar = async (cihaz: { engine: SyncEngine }) =>
+      (await cihaz.engine.list()).map((kayit) => (kayit.payload as RecordPayload).metadata.serviceName).sort();
+
+    it('saati ileriyken yazan cihazın saati düzelince yeni değişiklikleri eşlerde hemen alınmalı: kendi ileri tarihli damgası saatini çekmemeli', async () => {
+      const mac = await cihazOlustur('Mac', 'macos');
+      const iphone = await cihazOlustur('iPhone', 'ios');
+      await eslestir(mac, iphone);
+
+      // iPhone'un tarihi oyun için iki gün ileri alındı, bir kayıt yazıldı, saat düzeltildi
+      iphone.saat.set(BASLANGIC_MS + 2 * BIR_GUN_MS);
+      await iphone.engine.save(parolaKaydi('Oyun'));
+      iphone.saat.set(BASLANGIC_MS + BIR_DAKIKA_MS);
+      // Uygulama açık kalsa da yeniden açılsa da sonraki yazma bugünün damgasını taşır
+      const acikken = await iphone.engine.save(parolaKaydi('GitHub'));
+      const yeniIphone = await yenidenAc(iphone);
+      const acilinca = await yeniIphone.engine.save(parolaKaydi('Gmail'));
+      expect(duvar(acikken.hlc)).toBeLessThan(BASLANGIC_MS + BIR_GUN_MS);
+      expect(duvar(acilinca.hlc)).toBeLessThan(BASLANGIC_MS + BIR_GUN_MS);
+
+      await senkronize(mac, yeniIphone);
+
+      expect(await adlar(mac)).toEqual(['GitHub', 'Gmail']);
+      // İleri tarihli kayıt saatler uyuşana kadar bekler; Mac neden beklediğini bilir
+      expect(mac.engine.clockRejectionsFrom(iphone.engine.deviceId)).toBe(1);
+      // Saatler uyuşunca gelir; o cihazın yalnız alınabilen girdileri gelince uyarı kalkar
+      mac.saat.set(BASLANGIC_MS + 2 * BIR_GUN_MS);
+      await senkronize(mac, yeniIphone);
+      expect(await adlar(mac)).toEqual(['GitHub', 'Gmail', 'Oyun']);
+      expect(mac.engine.clockRejectionsFrom(iphone.engine.deviceId)).toBe(0);
+    });
+
+    it('açılışta saat kayma sınırı içindeki damgaların hepsini geçmeli, yalnız ileri tarihli olanları atlamalı', async () => {
+      const mac = await cihazOlustur('Mac', 'macos');
+      const iphone = await cihazOlustur('iPhone', 'ios');
+      await eslestir(mac, iphone);
+      // Mac'in saati bir saat ileride: kaydı iPhone'a gelir (sınır içinde)
+      mac.saat.set(BASLANGIC_MS + 60 * BIR_DAKIKA_MS);
+      const macKaydi = await mac.engine.save(parolaKaydi('GitHub'));
+      await senkronize(mac, iphone);
+      // iPhone'un saati iki gün ileriyken bir kayıt yazıldı; saat düzeltildi, uygulama yeniden açıldı
+      iphone.saat.set(BASLANGIC_MS + 2 * BIR_GUN_MS);
+      await iphone.engine.save(parolaKaydi('Oyun'));
+      iphone.saat.set(BASLANGIC_MS);
+      const yeniIphone = await yenidenAc(iphone);
+
+      const kayit = await yeniIphone.engine.save(parolaKaydi('Gmail'));
+
+      expect(HybridLogicalClock.compare(kayit.hlc, macKaydi.hlc)).toBeGreaterThan(0);
+      expect(duvar(kayit.hlc)).toBeLessThan(BASLANGIC_MS + BIR_GUN_MS);
+    });
+
+    it('ileri tarihli kaydın düzenlemesi ve silinmesi onun damgasını geçmeli, saat o damgaya çekilmemeli', async () => {
+      const iphone = await cihazOlustur('iPhone', 'ios');
+      iphone.saat.set(BASLANGIC_MS + 2 * BIR_GUN_MS);
+      const oyun = await iphone.engine.save(parolaKaydi('Oyun'));
+      iphone.saat.set(BASLANGIC_MS);
+
+      const {
+        records: [duzenleme],
+      } = await iphone.engine.update([oyun.id], () => [{ id: oyun.id, payload: parolaKaydi('Oyun', 'yeni') }]);
+      const diger = await iphone.engine.save(parolaKaydi('GitHub'));
+      await iphone.engine.remove(oyun.id);
+      const silme = await iphone.records.get(oyun.id);
+
+      expect(HybridLogicalClock.compare(duzenleme.hlc, oyun.hlc)).toBeGreaterThan(0);
+      expect(HybridLogicalClock.parse(duzenleme.hlc).nodeId).toBe(iphone.engine.deviceId);
+      expect(duvar(diger.hlc)).toBeLessThan(BASLANGIC_MS + BIR_GUN_MS);
+      expect(silme?.deleted).toBe(true);
+      expect(HybridLogicalClock.compare(silme?.hlc ?? '', duzenleme.hlc)).toBeGreaterThan(0);
+    });
+
+    it('saati geride kalan cihazın düzenlemesi eşlerde kaybolmamalı: yeni damga kaydın bildiği damgasını geçmeli', async () => {
+      const mac = await cihazOlustur('Mac', 'macos');
+      const iphone = await cihazOlustur('iPhone', 'ios');
+      await eslestir(mac, iphone);
+      iphone.saat.ilerlet(60 * BIR_DAKIKA_MS);
+      const github = await iphone.engine.save(parolaKaydi('GitHub'));
+      await senkronize(iphone, mac);
+
+      // Mac'in pili bitti: saati üç gün geride açıldı
+      mac.saat.set(BASLANGIC_MS - 3 * BIR_GUN_MS);
+      const yeniMac = await yenidenAc(mac);
+      const {
+        records: [duzenleme],
+      } = await yeniMac.engine.update([github.id], () => [{ id: github.id, payload: parolaKaydi('GitHub', 'yeni') }]);
+      expect(HybridLogicalClock.compare(duzenleme.hlc, github.hlc)).toBeGreaterThan(0);
+
+      await senkronize(iphone, yeniMac);
+
+      expect(((await iphone.engine.get(github.id))?.payload as RecordPayload).data).toMatchObject({ parola: 'yeni' });
+    });
+
+    it('saati geride kalan cihazın çıkarması geriye dönük olmamalı: çıkarılan cihazın eklediği cihaz listede kalmalı', async () => {
+      const mac = await cihazOlustur('Mac', 'macos');
+      const iphone = await cihazOlustur('iPhone', 'ios');
+      const tablet = await cihazOlustur('Tablet', 'android');
+      await eslestir(mac, iphone);
+      iphone.saat.ilerlet(60 * BIR_DAKIKA_MS);
+      tablet.saat.ilerlet(60 * BIR_DAKIKA_MS);
+      await eslestir(iphone, tablet);
+      await senkronize(iphone, mac);
+      expect(mac.engine.registry.isTrusted(tablet.engine.deviceId)).toBe(true);
+
+      // Mac'in saati üç gün geride açıldı; iPhone kayboldu, çıkarılıyor
+      mac.saat.set(BASLANGIC_MS - 3 * BIR_GUN_MS);
+      const yeniMac = await yenidenAc(mac);
+      const cikarma = await yeniMac.engine.removeDevice(iphone.engine.deviceId);
+
+      const iphoneEklemesi = (await mac.registryStore.getAll()).find(
+        (op) => op.actor.deviceId === iphone.engine.deviceId && op.targetId === tablet.engine.deviceId
+      );
+      expect(HybridLogicalClock.compare(cikarma.hlc, iphoneEklemesi?.hlc ?? '')).toBeGreaterThan(0);
+      expect(yeniMac.engine.registry.isTrusted(iphone.engine.deviceId)).toBe(false);
+      expect(yeniMac.engine.registry.isTrusted(tablet.engine.deviceId)).toBe(true);
+    });
+
+    it('saati ileriyken yapılan ad değişikliğinden sonraki ad değişikliği onu geçmeli', async () => {
+      const mac = await cihazOlustur('Mac', 'macos');
+      const iphone = await cihazOlustur('iPhone', 'ios');
+      await eslestir(mac, iphone);
+      iphone.saat.set(BASLANGIC_MS + 2 * BIR_GUN_MS);
+      const ilk = await iphone.engine.announce(iphone.identity.withName('iPhone (oyun)'));
+      iphone.saat.set(BASLANGIC_MS);
+
+      const ikinci = await iphone.engine.announce(iphone.identity.withName('Deniz’in iPhone’u'));
+
+      expect(HybridLogicalClock.compare(ikinci.hlc, ilk.hlc)).toBeGreaterThan(0);
+      expect(iphone.engine.registry.getDevice(iphone.engine.deviceId)?.name).toBe('Deniz’in iPhone’u');
+      // İleri tarihli olsa da kendi işlemi saklanır; saatler uyuşunca eşe son ad gider
+      expect((await iphone.registryStore.getAll()).some((op) => op.opId === ikinci.opId)).toBe(true);
+      mac.saat.set(BASLANGIC_MS + 2 * BIR_GUN_MS);
+      await senkronize(mac, iphone);
+      expect(mac.engine.registry.getDevice(iphone.engine.deviceId)?.name).toBe('Deniz’in iPhone’u');
+      // Saati düzelen cihazın eşleştirmesi bugünün damgasını taşır: eşler hemen alır
+      const tablet = await cihazOlustur('Tablet', 'android');
+      const ekleme = await iphone.engine.pairWith(tablet.identity.publicInfo);
+      expect(duvar(ekleme.hlc)).toBeLessThan(BASLANGIC_MS + BIR_GUN_MS);
+    });
+
+    it('ilerlemeyen tur yeniden açılmamalı: hiçbir şey alınmadı ve eşin istekleri değişmedi', async () => {
+      const mac = await cihazOlustur('Mac', 'macos', { maxRecordsPerMessage: 2 });
+      const iphone = await cihazOlustur('iPhone', 'ios', { maxRecordsPerMessage: 2 });
+      await eslestir(mac, iphone);
+      await senkronize(mac, iphone);
+      // Mesaj sınırından çok ileri tarihli kayıt: iPhone her turda aynılarını verir, Mac hiçbirini alamaz
+      iphone.saat.set(BASLANGIC_MS + 2 * BIR_GUN_MS);
+      await iphone.engine.saveMany(['A', 'B', 'C', 'D', 'E'].map((ad) => ({ payload: parolaKaydi(ad) })));
+      iphone.saat.set(BASLANGIC_MS);
+
+      const turlar = async () => {
+        let tur = 0;
+        do {
+          await tekTur(mac, iphone);
+          tur += 1;
+        } while (mac.engine.needsAnotherRound(iphone.engine.deviceId) && tur < 50);
+        return tur;
+      };
+
+      // İkinci tur da bir şey getirmedi ve eşin istekleri değişmedi: yenisi açılmaz (düzeltmeden önce 50 tur)
+      expect(await turlar()).toBe(2);
+      expect(await mac.engine.list()).toEqual([]);
+      expect(mac.engine.clockRejectionsFrom(iphone.engine.deviceId)).toBe(2);
+      // Bir şey taşıyan tur sürer: saatler uyuşunca kalan kayıtlar turlarla gelir
+      mac.saat.set(BASLANGIC_MS + 2 * BIR_GUN_MS);
+      expect(await turlar()).toBe(3);
+      expect(await adlar(mac)).toEqual(['A', 'B', 'C', 'D', 'E']);
     });
   });
 

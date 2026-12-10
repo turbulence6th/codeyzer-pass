@@ -85,6 +85,15 @@ describe('kaydın liste bilgisi (özet; test-verileri/yerel-kasa)', () => {
     expect(summarizeRecord({ data: { kullaniciAdi: 5, parola: 7 }, metadata: [] } as unknown as RecordPayload)).toMatchObject({ kullaniciAdi: '', parola: false });
     expect(await (await ornekKurali()).summarize({} as RecordPayload)).toEqual({ v: SUMMARY_VERSION, metadata: {}, kullaniciAdi: '', parola: false, otp: false });
   });
+
+  it('v3\'ün simge alanı özete girmemeli, eski özetten de okurken atılmalı (inceleme bulgusu S28)', () => {
+    const favicon = 'https://www.google.com/s2/favicons?domain=github.com';
+    const ozeti = summarizeRecord({ data: { kullaniciAdi: 'u', parola: 'p' }, metadata: { serviceName: 'GitHub', favicon } });
+    const eskiOzet = { ...ozeti, metadata: { serviceName: 'GitHub', favicon } };
+
+    expect(ozeti.metadata).toEqual({ serviceName: 'GitHub' });
+    expect(readRecordInfo(eskiOzet)?.metadata).toEqual({ serviceName: 'GitHub' });
+  });
 });
 
 describe('tekrar eden parolalar (listedeki kayıtlar)', () => {

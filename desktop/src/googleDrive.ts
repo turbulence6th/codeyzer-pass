@@ -86,7 +86,8 @@ export class GoogleDrive {
   }
 
   async disconnect(): Promise<void> {
-    const refreshToken = await this.load();
+    // Okunamayan belirteç de silinir; Google'da geri alınamaz
+    const refreshToken = await this.load().catch(() => undefined);
     // Önce yerelde silinir (ağ takılsa da belirteç kalmasın: kasa silinirken beklenmez, VaultApp.resetDevice), sonra izin
     // Google'da geri alınır; ağ yoksa geri alma düşer, belirteç yine silinmiştir
     await this.forget();
@@ -200,13 +201,20 @@ export class GoogleDrive {
     return (text ? JSON.parse(text) : {}) as TokenResponse;
   }
 
+  /**
+   * Saklanan belirteç. Dosya yoksa bağlı değil (undefined); okunamıyorsa geçici hata (inceleme bulgusu S21, E11'deki kural):
+   * Linux'ta anahtarlık kilitliyken çözme düşer, bu "bağlı değil" sayılsaydı Ayarlar yeniden bağlanmayı isterdi.
+   */
   private async load(): Promise<string | undefined> {
-    if (!(await protectedSafeStorage())) return undefined;
+    let sealed: Buffer;
     try {
-      return (await safeStorage.decryptStringAsync(await readFile(this.file))).result;
-    } catch {
-      return undefined;
+      sealed = await readFile(this.file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      throw error;
     }
+    if (!(await protectedSafeStorage())) throw new Error('Güvenli depo şu an kullanılamıyor.');
+    return (await safeStorage.decryptStringAsync(sealed)).result;
   }
 
   private async store(refreshToken: string): Promise<void> {

@@ -58,8 +58,12 @@ interface DriveFile {
  */
 export class DriveCloudPostService implements CloudPostService {
   readonly kind = 'drive' as const;
-  /** Alınan mektupların dosyaları (mektup kimliği → dosya): silmek için. */
-  private readonly files = new Map<string, string>();
+  /**
+   * Alınan mektupların dosyaları (mektup kimliği → dosyalar): silmek için. Yarıda kesilen gönderim aynı mektubu iki kez
+   * yüklemiş olabilir (inceleme bulgusu S14): silinirken hepsi silinir, yoksa gönderen kalan kopyayı görüp mektubun
+   * alınmadığını sanırdı.
+   */
+  private readonly files = new Map<string, Set<string>>();
 
   constructor(private readonly transport: DriveTransport) {}
 
@@ -76,8 +80,15 @@ export class DriveCloudPostService implements CloudPostService {
     }
   }
 
+  /**
+   * Her mektup ayrı dosyadır. Kutuda zaten olan mektup yeniden yüklenmez (inceleme bulgusu S14): yarıda kesilen gönderim
+   * (beş mektubun üçüncüsünde ağ koptu) tekrarlanınca kopya bırakmaz.
+   */
   async send(recipient: string, letters: CloudLetter[]): Promise<void> {
+    if (letters.length === 0) return;
+    const present = new Set((await this.list(boxQuery(recipient))).map((file) => file.appProperties?.kimlik));
     for (const letter of letters) {
+      if (present.has(letter.id)) continue;
       await this.upload({ tur: 'mektup', alici: recipient, gonderen: letter.from, kimlik: letter.id }, JSON.stringify(letter.envelope));
     }
   }
@@ -85,6 +96,7 @@ export class DriveCloudPostService implements CloudPostService {
   async fetch(self: string): Promise<CloudLetter[]> {
     const raw: RawCloudLetter[] = [];
     const unreadable: string[] = [];
+    const seen = new Set<string>();
     let bytes = 0;
     // Eskiden yeniye, bir bakışın sınırına kadar (inceleme bulgusu H7): gerisi kutuda kalır
     for (const file of await this.list(boxQuery(self), { limit: CLOUD_FETCH_LETTERS, oldestFirst: true })) {
@@ -92,7 +104,10 @@ export class DriveCloudPostService implements CloudPostService {
       const from = file.appProperties?.gonderen;
       if (!id || !from) continue;
       const size = Number(file.size ?? 0);
-      this.files.set(id, file.id);
+      this.track(id, file.id);
+      // Aynı mektubun kopyası bir kez indirilir (S14)
+      if (seen.has(id)) continue;
+      seen.add(id);
       // Açılamayacak kadar büyük mektup indirilmez
       if (size > CLOUD_LETTER_BYTES) {
         unreadable.push(id);
@@ -115,7 +130,7 @@ export class DriveCloudPostService implements CloudPostService {
     if (ids.some((id) => !this.files.has(id))) {
       for (const file of await this.list(boxQuery(self))) {
         const id = file.appProperties?.kimlik;
-        if (id) this.files.set(id, file.id);
+        if (id) this.track(id, file.id);
       }
     }
     for (const id of ids) await this.removeFile(id);
@@ -198,10 +213,17 @@ export class DriveCloudPostService implements CloudPostService {
     await this.call({ method: 'POST', url: UPLOAD, headers: { 'Content-Type': `multipart/related; boundary=${BOUNDARY}` }, body });
   }
 
+  private track(letterId: string, fileId: string): void {
+    this.files.set(letterId, (this.files.get(letterId) ?? new Set<string>()).add(fileId));
+  }
+
   private async removeFile(letterId: string): Promise<void> {
-    const fileId = this.files.get(letterId);
-    if (!fileId) return;
-    await this.deleteFile(fileId);
+    const fileIds = this.files.get(letterId);
+    if (!fileIds) return;
+    for (const fileId of fileIds) {
+      await this.deleteFile(fileId);
+      fileIds.delete(fileId);
+    }
     this.files.delete(letterId);
   }
 

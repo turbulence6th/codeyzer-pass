@@ -427,6 +427,12 @@ function start(): void {
   // Ekran kilitlenince veya bilgisayar uykuya geçince kasa kilitlenir
   powerMonitor.on('lock-screen', requestLock);
   powerMonitor.on('suspend', requestLock);
+  // Uyanınca ağ yeniden kurulur, arayüz eşleri ve bulut kutusunu yeniler (inceleme bulgusu S3: uykudan sonra Mac ağda
+  // kaybolabiliyordu, kilitli Mac değişikliğini vermiyordu)
+  powerMonitor.on('resume', () => {
+    network.wake();
+    if (window && !window.isDestroyed()) window.webContents.send('sistem:uyandi');
+  });
   if (!profile) {
     registerDeepLink();
     void applyLoginItemDefault()

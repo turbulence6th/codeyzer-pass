@@ -81,6 +81,16 @@ export class DsaUnavailableError extends UserError {
   }
 }
 
+/**
+ * Eşitleme motoru kapandı (kasa kilitlendi; inceleme bulgusu S11): kapandıktan sonra başlayan iş yapılmaz, diske bir şey
+ * yazılmaz. Geçicidir: işlenmeyen mektup yerinde kalır, kasa açılınca yeniden gelir.
+ */
+export class EngineClosedError extends UserError {
+  constructor() {
+    super('Kasa kilitli.');
+  }
+}
+
 /** QR eşleştirmesi geçersiz, süresi dolmuş veya zaten kullanılmış. */
 export class PairingError extends UserError {}
 

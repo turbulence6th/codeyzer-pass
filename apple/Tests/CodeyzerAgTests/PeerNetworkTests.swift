@@ -242,6 +242,54 @@ final class PeerNetworkTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(started), PeerNetwork.connectTimeout + 10)
     }
 
+    /// Uykudan uyanınca (inceleme bulgusu S3) dinleyici ilanıyla yeniden kurulur, tarama ağdaki eşleri yeniden bildirir;
+    /// yeni adresle alışveriş çalışır.
+    func testUyanınca_dinleyiciVeTaramaYenidenKurulmalı_eşlerYenidenBildirilmeli() throws {
+        let tag = String(UUID().uuidString.prefix(8)).lowercased()
+        let server = PeerNetwork()
+        let client = PeerNetwork()
+        let lock = NSLock()
+        var addresses: [String] = []
+        defer {
+            server.stop {}
+            client.stop {}
+        }
+
+        server.onRequest = { id, _ in server.reply(id: id, body: "{}") }
+        let ready = expectation(description: "dinleme hazır")
+        server.serve(PeerNetwork.Advertisement(instanceName: "uyan-\(tag)", txt: ["v": "1", "t0": tag])) { error in
+            XCTAssertNil(error)
+            ready.fulfill()
+        }
+        wait(for: [ready], timeout: 10)
+
+        let found = expectation(description: "ilan bulundu")
+        let refound = expectation(description: "uyanınca yeniden bulundu")
+        client.onFound = { _, candidate, txt in
+            guard txt["t0"] == tag else { return }
+            let count = lock.withLock { () -> Int in
+                addresses.append(candidate)
+                return addresses.count
+            }
+            if count == 1 { found.fulfill() }
+            if count == 2 { refound.fulfill() }
+        }
+        client.browse(id: "tarama")
+        wait(for: [found], timeout: 20)
+
+        server.refresh()
+        client.refresh()
+        wait(for: [refound], timeout: 20)
+
+        let replied = expectation(description: "cevap geldi")
+        let target = try XCTUnwrap(lock.withLock { addresses.last })
+        client.exchange(address: target, body: "{}") { result in
+            if case .success = result { replied.fulfill() }
+        }
+        wait(for: [replied], timeout: 20)
+        XCTAssertNotNil(server.listenerPort)
+    }
+
     func testGeçersizAdresHataVermeli() {
         let network = PeerNetwork()
         let failed = expectation(description: "hata")

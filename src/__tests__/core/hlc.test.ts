@@ -115,6 +115,43 @@ describe('HybridLogicalClock - Hibrit mantıksal saat', () => {
     expect(HybridLogicalClock.compare(yeniden.now(), sonDamga)).toBeGreaterThan(0);
   });
 
+  it('saat kayma sınırından ileride kaldıysa fiziksel saatten yeniden başlamalı: ileriyken yazılan damgadan devam etmemeli (inceleme bulgusu S4)', () => {
+    const GUN = 24 * 60 * 60 * 1000;
+    let simdi = 10 * GUN;
+    const hlc = new HybridLogicalClock('cihazA', { now: () => simdi });
+    const ileri = hlc.now();
+    hlc.now();
+
+    // Saat iki gün ileriydi, düzeltildi
+    simdi = 8 * GUN;
+    const sonra = HybridLogicalClock.parse(hlc.now());
+
+    expect(sonra.wallMs).toBe(8 * GUN);
+    expect(sonra.counter).toBe(0);
+    expect(HybridLogicalClock.compare(hlc.now(), ileri)).toBeLessThan(0);
+    // Bir günden az geri gitse saat damgalardan devam eder (olağan HLC)
+    simdi = 8 * GUN - 60_000;
+    expect(HybridLogicalClock.parse(hlc.now()).wallMs).toBe(8 * GUN);
+  });
+
+  it('nowAfter önceki damgayı geçmeli ama saati ona çekmemeli; önceki küçükse olağan damga dönmeli', () => {
+    const hlc = new HybridLogicalClock('cihazA', { now: () => 1_000, maxDriftMs: 60_000 });
+    const ileri = damga(500_000, 7, 'cihazB');
+
+    const sonraki = hlc.nowAfter(ileri);
+
+    expect(HybridLogicalClock.parse(sonraki)).toEqual({ wallMs: 500_000, counter: 8, nodeId: 'cihazA' });
+    expect(HybridLogicalClock.parse(hlc.now()).wallMs).toBe(1_000);
+    expect(HybridLogicalClock.parse(hlc.nowAfter(damga(500_000, 999_999, 'cihazB')))).toEqual({ wallMs: 500_001, counter: 0, nodeId: 'cihazA' });
+    expect(HybridLogicalClock.parse(hlc.nowAfter(damga(10, 0, 'cihazB'))).wallMs).toBe(1_000);
+    expect(HybridLogicalClock.parse(hlc.nowAfter()).wallMs).toBe(1_000);
+  });
+
+  it('on beş haneyi aşan duvar saati biçimlenmemeli: metin sıralaması bozulurdu', () => {
+    expect(() => damga(10 ** 15, 0, 'cihazA')).toThrow();
+    expect(() => damga(10 ** 15 - 1, 0, 'cihazA')).not.toThrow();
+  });
+
   it('geçersiz cihaz kimliğini reddetmeli', () => {
     expect(() => new HybridLogicalClock('a:b')).toThrow();
     expect(() => new HybridLogicalClock('')).toThrow();

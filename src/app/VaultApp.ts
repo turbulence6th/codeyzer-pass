@@ -55,7 +55,7 @@ import { joinShowingCode, joinVault } from './joinVault';
 import { siteOf, sortRecords } from './recordView';
 import { createRecordSummarizer, PASSWORD_FINGERPRINT, toRecordSummaries } from './recordSummary';
 import type { RecordInfo, RecordSummary } from './recordSummary';
-import { ICON_CACHE_VERSION, isIcon, SiteIconCache, SiteIconEntry, withoutLegacyFavicons } from './siteIcons';
+import { ICON_CACHE_VERSION, isIcon, SiteIconCache, SiteIconEntry } from './siteIcons';
 import { androidAppsOf, androidCertsOf, isAndroidPackageName, isPasskeyData, normalizeParolaPayload, PasskeyData, withAndroidApps, withAndroidCerts } from '../types/Parola';
 import type { ParolaData, ParolaMetadata } from '../types/Parola';
 import { passkeyCandidates, passkeyChanges, passkeyMove } from './passkeys';
@@ -111,8 +111,16 @@ export interface DeviceView {
   waiting: InTransit;
   /** Bu cihazdaki kayıtlardan eşe henüz ulaşmayanlar; ikisi de sıfırsa eş güncel (bu cihaz için hep sıfır). */
   behind: PeerBehind;
-  /** Karşı cihazın saat farkı (ms, pozitif: karşı taraf ileride). */
+  /**
+   * Karşı cihazın saat farkı (ms, pozitif: karşı taraf ileride): yerel ağdaki posta alışverişinden ya da etkileşimli turdan
+   * (inceleme bulgusu S15). Bulut yolunda ölçülmez (mektubun yolda geçen süresi bilinmez).
+   */
   clockOffsetMs?: number;
+  /**
+   * Bu cihazdan gelen ve saat farkı yüzünden alınamayan girdi sayısı (damgası bu cihazın saatinden bir günden fazla ileride;
+   * SyncEngine.clockRejectionsFrom, inceleme bulgusu S4). Sıfırdan büyükse Cihazlar ekranı saatleri denetletir.
+   */
+  clockRejected: number;
   nearby: boolean;
   syncing: boolean;
   /**
@@ -251,6 +259,11 @@ export interface AppState {
    * anahtarı ve geçiş anahtarının özel anahtarı kullanılacakları an çözülür (revealRecord, copyField, currentCode).
    */
   records: RecordSummary[];
+  /**
+   * Bu cihazda okunamayan kayıtlar (diskteki kopyası bozulmuş; inceleme bulgusu S17), kimlikleri sıralı: listede ve özette
+   * yoktur. Başka cihazda kopyası varsa eşitlemede onarılır; kasa ekranı söyler, kullanıcı silebilir (deleteUnreadable).
+   */
+  unreadable: string[];
   /** Site → simge (64 px PNG, data adresi); cihazın şifreli önbelleğinden, sadece kasa açıkken (siteIcons.ts). */
   icons: Record<string, string>;
   devices: DeviceView[];
@@ -438,6 +451,7 @@ const UNLOCK_REASON: MsgId = 'Kasanı açmak için kimliğini doğrula';
 const BACKUP_REASON: MsgId = 'Şifreli yedek almak için kimliğini doğrula';
 const PAIRING_REASON: MsgId = 'Yeni cihaz eklemek için kimliğini doğrula';
 const RESET_REASON: MsgId = 'Bu cihazdaki kasayı silmek için kimliğini doğrula';
+const REMOVE_REASON: MsgId = 'Cihazı listeden çıkarmak için kimliğini doğrula';
 /**
  * Kasayı silen cihaz, silmeden önce diğer cihazlara kendini çıkaran işlemi bu süre içinde bırakmaya çalışır (3.16). Hepsine
  * bırakılınca beklemeden silinir (aynı ağda ya da bulutta genelde bir iki saniye). Süre, yerel ağda cevap vermeyen eşin
@@ -479,6 +493,7 @@ const INITIAL_STATE: AppState = {
   unlockMethod: 'none',
   unlockReadiness: UNLOCK_READY,
   records: [],
+  unreadable: [],
   icons: {},
   devices: [],
   newDevices: [],
@@ -505,6 +520,8 @@ export class VaultApp {
   private records: StorageRecordStore;
   private registry: StorageRegistryStore;
   private session?: Session;
+  /** Kilitlenen kasanın motorunun kapanışı (inceleme bulgusu S11): sonraki açılış bunu bekler. */
+  private engineClosing: Promise<void> = Promise.resolve();
   /**
    * Geri alınabilen güncellemeler (inceleme bulguları H11, H16): kaydın önceki hali şifreli (yerel anahtarla, depodaki
    * gibi) ve yeni halin damgası, yalnız bellekte ve UNDO_WINDOW_MS boyunca; kilitte silinir. Kullanıcının kararı: eski
@@ -741,6 +758,9 @@ export class VaultApp {
     const session = this.session;
     if (!session) return;
     this.session = undefined;
+    // Motor kapanır: sürmekte olan işi biter, yenisi başlamaz (inceleme bulgusu S11). Önceden eski motor kilitten sonra da
+    // turları sürdürüp kayıt çözebiliyor, diske yazabiliyordu
+    this.engineClosing = session.engine.close();
     // Panoda bekleyen parola ve kod kilitte silinir (inceleme bulgusu H6); kullanıcı arada başka bir şey kopyaladıysa kalır
     this.clearClipboard();
     this.stopEngineWatch?.();
@@ -760,6 +780,7 @@ export class VaultApp {
     this.setState({
       phase: 'locked',
       records: [],
+      unreadable: [],
       icons: {},
       devices: [],
       newDevices: [],
@@ -769,15 +790,29 @@ export class VaultApp {
     });
   }
 
-  /** Uygulama öne geldi: arka planda gelen mektuplar ve iCloud kutusu beklemeden işlenir. */
+  /**
+   * Uygulama öne geldi: arka planda gelen mektuplar ve iCloud kutusu beklemeden işlenir. Kasa kilitliyken de bulut kutusuna
+   * bakılır (inceleme bulgusu S3): mektuplar gelen kutusuna alınır, kasa açılınca birleşir.
+   */
   onForeground(): void {
     this.checkIdle();
-    if (!this.session) return;
+    if (!this.session) {
+      void this.link?.pumpCloud(true);
+      return;
+    }
     void this.link?.openInbox();
     void this.link?.pumpCloud(true);
     // Uygulama arka plandayken başka bir uygulamada oluşturulan geçiş anahtarı ya da kaydedilen parola
     void this.applyPendingPasskeys();
     void this.applyPendingLogins();
+  }
+
+  /**
+   * Bilgisayar uykudan uyandı (masaüstü; inceleme bulgusu S3): eşitleme taramayı yeniden kurar, eşleri yeniden bulur ve
+   * bulut kutusuna bakar. Kasa kilitliyken de: kilitli Mac'in bekleyen mektubu uyanınca gider.
+   */
+  onWake(): void {
+    void this.link?.wake();
   }
 
   /** Kullanıcı etkinliği: otomatik kilit sayacını sıfırlar. */
@@ -1207,6 +1242,19 @@ export class VaultApp {
   }
 
   /**
+   * Okunamayan kayıtları siler (inceleme bulgusu S17): silme işareti diğer cihazlara da gider, oradaki kopya da silinir
+   * (arayüz önce sorar). Geri alınamaz: içerik okunamıyor.
+   */
+  deleteUnreadable(): Promise<void> {
+    return this.track(async () => {
+      const session = this.requireSession();
+      for (const id of session.engine.unreadableRecordIds()) await session.engine.remove(id);
+      await this.refresh();
+      session.coordinator.changed();
+    });
+  }
+
+  /**
    * Silmeyi geri alır (kayıt ayrıntısındaki "Geri al"): kayıt aynı kimlikle, silmeden yeni bir değişiklik olarak yazılır;
    * silme başka cihazlara ulaştıysa onlarda da geri gelir ("son yazan kazanır"). İçerik silinmeden önceki halidir (bellekte
    * şifreli duran), son değişiklik zamanı da: parola değişmedi. Kayıt arada başka yoldan geri geldiyse yazılmaz.
@@ -1261,10 +1309,13 @@ export class VaultApp {
    */
   removeDevice(deviceId: string, together: readonly string[] = []): Promise<void> {
     return this.track(async () => {
-      const { engine, coordinator } = this.requireSession();
-      if (deviceId === engine.deviceId) {
+      if (deviceId === this.requireSession().engine.deviceId) {
         throw new UserError('Bu cihaz kendini listeden çıkaramaz.');
       }
+      // Geri dönüşü yok (çıkarılan cihaz aynı kimlikle eklenemez): kasa açıkken de kimlik yeniden doğrulanır, reddedilirse
+      // bir şey olmaz (inceleme bulgusu S8)
+      await this.confirmIdentity(REMOVE_REASON);
+      const { engine, coordinator } = this.requireSession();
       const others = together.filter((id) => id !== engine.deviceId && id !== deviceId && engine.registry.isTrusted(id));
       const removed = [deviceId, ...new Set(others)];
       await engine.removeDevices(removed);
@@ -1305,6 +1356,7 @@ export class VaultApp {
       // Bağlantı zaten kopmuşsa (izin Google hesabından kaldırıldı) kutu silinemez; izin yine geri alınır
       await this.drive.clear(selfId).catch(() => undefined);
       await this.platform.drive.disconnect();
+      await this.post.forgetCloud('drive');
       this.setCloudIssue('drive', undefined);
       this.setState({ driveAccount: undefined });
     });
@@ -1572,6 +1624,9 @@ export class VaultApp {
     // anahtarları da (imzaları doğrulamak ve işlemleri imzalamak için)
     const { identity: kemmed, settled } = await this.withKems(named, cipher);
     const identity = await this.withSignatures(kemmed, keys.localKey);
+    // Önceki kilidin motoru kapanmadan açılmaz: yeni motorun saati onun son yazdıklarını görsün, düzenleme eşlerde
+    // reddedilecek küçük bir damga almasın (inceleme bulgusu S11)
+    await this.engineClosing;
     // Kasa açılınca yalnız kayıtların özetleri (liste bilgisi) çözülür; gizli alanlar kullanılacakları an
     const engine = await SyncEngine.open<RecordPayload, RecordInfo>({
       identity,
@@ -1604,9 +1659,11 @@ export class VaultApp {
     coordinator.attach({ identity, engine });
     // Kasa kilitliyken gelen mektuplar şimdi açılır
     await coordinator.openInbox();
+    // Önceki açılışta diske yazılıp mektubu kurulmadan kalan değişiklikler (inceleme bulgusu S18); ağ başlamadan giden
+    // kutusunda olsunlar
+    await coordinator.resealOwn().catch(() => undefined);
     await this.refresh({ phase: 'unlocked', self: identity.publicInfo, icons: iconsOf(this.iconEntries), keysLost: undefined });
     if (settled) void this.announceKeys();
-    void this.cleanLegacyFavicons();
     void this.applyAppLinks();
     void this.applyPendingPasskeys();
     void this.applyPendingLogins();
@@ -1667,10 +1724,13 @@ export class VaultApp {
 
   /** Kilitlenince bekleyen mektuplar mühürlenir; ağ, eş varsa ve otomatik eşitleme açıksa kilitli kipte sürer. */
   private async afterLock(coordinator: SyncCoordinator): Promise<void> {
-    await coordinator.detach();
+    // Ağ (otomatik eşitleme kapalıysa ya da eş yoksa) motorun kapanmasını beklemeden durur: sürmekte olan iş ve onun
+    // mektupları ağsız biter (inceleme bulgusu S11). Beklese, kilitli cihaz birkaç an daha mektup kabul ederdi
+    const detached = coordinator.detach();
     if (!this.session && (!this.state.settings.autoSync || !coordinator.hasPeers)) {
       await coordinator.stop();
     }
+    await detached;
   }
 
   private refreshSecrets(identity: DeviceIdentity, engine: SyncEngine): Promise<void> {
@@ -1751,7 +1811,8 @@ export class VaultApp {
         cloudFix: isSelf || cloudRoute ? undefined : this.cloudFix(info),
         // Silinen kayıtlar da sayılır: silme de eşe ulaşmalı
         behind: isSelf ? { cloud: 0, missing: 0 } : peerBehind(reach, stored),
-        clockOffsetMs: engine.clockOffsetWith(info.deviceId),
+        clockOffsetMs: isSelf ? undefined : (coordinator.clockOffsetWith(info.deviceId) ?? engine.clockOffsetWith(info.deviceId)),
+        clockRejected: isSelf ? 0 : engine.clockRejectionsFrom(info.deviceId),
         nearby: coordinator.isNearby(info.deviceId),
         syncing: coordinator.isSyncing(info.deviceId),
         dependents: engine.registry.dependentsOf(info.deviceId),
@@ -1766,8 +1827,10 @@ export class VaultApp {
     const pendingCount = onlyHere(identity.deviceId, peers, stored);
 
     const sortedDevices = devices.sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || a.info.name.localeCompare(b.info.name, 'tr'));
+    const unreadable = engine.unreadableRecordIds();
     const next = {
       records,
+      unreadable: JSON.stringify(unreadable) === JSON.stringify(this.state.unreadable) ? this.state.unreadable : unreadable,
       recordCount: records.length,
       devices: sortedDevices,
       newDevices: sortedDevices.filter((device) => !device.isSelf && !session.known.has(device.info.deviceId)).map((device) => device.info.deviceId),
@@ -1778,6 +1841,7 @@ export class VaultApp {
     const unchanged =
       Object.keys(patch).length === 0 &&
       next.records === state.records &&
+      next.unreadable === state.unreadable &&
       next.recordCount === state.recordCount &&
       next.selfRemoved === state.selfRemoved &&
       JSON.stringify(next.devices) === JSON.stringify(state.devices) &&
@@ -2374,22 +2438,6 @@ export class VaultApp {
     const targets = Object.fromEntries(Object.entries(later.targets).filter(([id]) => remaining.some((passkey) => passkey.credentialId === id)));
     const store = Object.keys(targets).length > 0 ? { v: 1, passkeys: remaining, targets } : { v: 1, passkeys: remaining };
     await this.writeJson(IOS_PASSKEYS, await session.cipher.encryptBlob(IOS_PASSKEYS, store));
-  }
-
-  /** v3'ten içe aktarılan kayıtlardaki simge alanı (Google'ın simge servisine adres): bir kez temizlenir. */
-  private async cleanLegacyFavicons(): Promise<void> {
-    const session = this.session;
-    if (!session) return;
-    const ids = this.state.records.filter((record) => record.metadata.favicon !== undefined).map((record) => record.id);
-    if (ids.length === 0) return;
-    try {
-      const { records } = await this.rewrite(session, ids, (current) => withoutLegacyFavicons([...current.values()], this.now()));
-      if (records.length === 0 || this.session !== session) return;
-      await this.refresh();
-      session.coordinator.changed();
-    } catch {
-      // Bir sonraki kilit açılışında yeniden denenir
-    }
   }
 
   /** Bağlı Google hesabı (Ayarlar'da gösterilir); öğrenilemezse sorun Ayarlar › İzinler'de görünür. */

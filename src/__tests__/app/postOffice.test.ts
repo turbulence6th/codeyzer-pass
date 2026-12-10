@@ -42,9 +42,11 @@ describe('Giden ve gelen kutuları (kasa kilitliyken eşitleme)', () => {
     await post.post('iphone', { envelope: mektup('c'), records: [['r3', hlc(3)]], ops: [] });
 
     const cevap = await post.collect('iphone', { records: [['r1', hlc(5)], ['r2', hlc(2)]], ops: [], have: ['c'] });
-    // a eskidi (silindi); b'nin kaydı eşte var ama işlemi yok; c gelen kutusunda bekliyor
+    // a eskidi (silindi); b'nin kaydı eşte var ama işlemi yok; c gelen kutusunda bekliyor: bırakılmış sayılır (telefonun arka
+    // plan alıcısı kısa özetsiz sorar; inceleme bulgusu S12)
     expect(cevap).toEqual({ letters: [mektup('b')], more: false });
-    expect((await post.undelivered('iphone')).map((letter) => letter.envelope.epk)).toEqual(['b', 'c']);
+    expect((await post.undelivered('iphone')).map((letter) => letter.envelope.epk)).toEqual(['b']);
+    expect((await post.lettersFor('iphone')).map((letter) => [letter.id, letter.where])).toEqual([['b', 'here'], ['c', 'inbox']]);
   });
 
   it('yoldaki kayıtlar: henüz bırakılmamış mektuptakiler giden kutusunda, bırakılanlar gelen kutusunda, buluta yüklenenler bulutta', async () => {
@@ -119,12 +121,14 @@ describe('Giden ve gelen kutuları (kasa kilitliyken eşitleme)', () => {
   it('giden kutusu taşınca ya da eş güvenilmez olunca bulut kutusunda kalan mektuplar silinmek üzere işaretlenmeli', async () => {
     const { post } = postane();
     for (let i = 0; i < 3; i++) await post.post('tablet', { envelope: mektup(`d${i}`), records: [], ops: [] });
-    await post.markUploaded('tablet', ['d0', 'd1'], 'drive');
+    await post.markUploaded('tablet', ['d0', 'd1', 'd2'], 'drive');
     // d1'i tablet kutusundan aldı: silinecek bir şey yok
-    await post.markDelivered('tablet', ['d1']);
+    await post.markTaken('tablet', ['d1']);
+    // d2 yerel ağdan da bırakıldı: buluttaki kopyası durabilir, o da silinir (inceleme bulgusu S13)
+    await post.markDelivered('tablet', ['d2']);
     for (let i = 0; i < 200; i++) await post.post('tablet', { envelope: mektup(`y${i}`), records: [], ops: [] });
 
-    expect(await post.expired('drive')).toEqual({ tablet: ['d0'] });
+    expect(await post.expired('drive')).toEqual({ tablet: ['d0', 'd2'] });
 
     await post.post('iphone', { envelope: mektup('i0'), records: [], ops: [] });
     await post.post('iphone', { envelope: mektup('i1'), records: [], ops: [] });
@@ -132,8 +136,45 @@ describe('Giden ve gelen kutuları (kasa kilitliyken eşitleme)', () => {
     await post.keepOnly(['tablet']);
 
     expect(await post.expired('icloud')).toEqual({ iphone: ['i0'] });
-    await post.forgetExpired('tablet', ['d0']);
+    await post.forgetExpired('tablet', ['d0', 'd2']);
     expect(await post.expired('drive')).toEqual({});
+  });
+
+  it('eşin artık bildiği ya da turla aldığı mektuplar bulut kutusundan da silinmek üzere işaretlenmeli (inceleme bulgusu S13)', async () => {
+    const { post } = postane();
+    // iCloud eşitlemesi kapalı iPhone kutusuna hiç bakmaz: bırakılan mektuplar orada sonsuza dek kalıyordu
+    await post.post('iphone', { envelope: mektup('a'), records: [['r1', hlc(1)]], ops: [] });
+    await post.post('iphone', { envelope: mektup('b'), records: [['r2', hlc(2)]], ops: [] });
+    await post.post('iphone', { envelope: mektup('c'), records: [['r3', hlc(3)]], ops: [] });
+    await post.post('iphone', { envelope: mektup('d'), records: [['r4', hlc(4)]], ops: [] });
+    await post.markUploaded('iphone', ['a', 'b', 'c', 'd'], 'icloud');
+    await post.markTaken('iphone', ['b']);
+
+    // Durum mektubu: a ve b eşte var (b kutudan zaten alınmış)
+    await post.prune('iphone', { records: [['r1', hlc(1)], ['r2', hlc(2)]], ops: [] });
+    expect(await post.expired('icloud')).toEqual({ iphone: ['a'] });
+
+    // Telefonun arka plan alıcısı: c eşte var
+    await post.collect('iphone', { records: [['r3', hlc(3)]], ops: [], have: [] });
+    expect(await post.expired('icloud')).toEqual({ iphone: ['a', 'c'] });
+
+    // Etkileşimli tur: önce yazılanların hepsi ulaştı
+    await post.clear('iphone', Number.MAX_SAFE_INTEGER);
+    expect(await post.expired('icloud')).toEqual({ iphone: ['a', 'c', 'd'] });
+    expect(await post.lettersFor('iphone')).toEqual([]);
+  });
+
+  it('Google Drive bağlantısı kesilince Drive\'dan silinecekler unutulmalı, iCloud\'unkiler kalmalı (inceleme bulgusu S13)', async () => {
+    const { post } = postane();
+    await post.post('tablet', { envelope: mektup('d'), records: [], ops: [] });
+    await post.post('iphone', { envelope: mektup('i'), records: [], ops: [] });
+    await post.markUploaded('tablet', ['d'], 'drive');
+    await post.markUploaded('iphone', ['i'], 'icloud');
+    await post.keepOnly([]);
+
+    await post.forgetCloud('drive');
+    expect(await post.expired('drive')).toEqual({});
+    expect(await post.expired('icloud')).toEqual({ iphone: ['i'] });
   });
 
   it('artık güvenilmeyen eşin mektupları atılmalı', async () => {
@@ -180,6 +221,28 @@ describe('Giden ve gelen kutuları (kasa kilitliyken eşitleme)', () => {
     expect(storage.yazma.get('test.giden')).toBe(1);
   });
 
+  it('mektupları kurulan son kendi değişikliğinin damgası mektuplarla aynı yazmada ilerlemeli, geri gitmemeli, korunmalı (inceleme bulgusu S18)', async () => {
+    const { storage, post } = postane();
+    expect(await post.sealedThrough()).toBeUndefined();
+    // Eşi olmayan kasada da (mektup yok) ilerler
+    await post.postMany([], hlc(1));
+    expect(await post.sealedThrough()).toBe(hlc(1));
+    await post.postMany([{ peerId: 'iphone', letter: { envelope: mektup('a'), records: [['r1', hlc(2)]], ops: [] } }], hlc(2));
+    expect(storage.yazma.get('test.giden')).toBe(2);
+    expect(await post.sealedThrough()).toBe(hlc(2));
+    // Geri gitmez; kutunun öteki değişiklikleri onu silmez
+    await post.postMany([], hlc(1));
+    await post.prune('iphone', { records: [['r1', hlc(2)]], ops: [] });
+    await post.keepOnly([]);
+    expect(await post.undelivered('iphone')).toEqual([]);
+    expect(await post.sealedThrough()).toBe(hlc(2));
+    // Bozuk damga yok sayılır
+    await storage.setItem('test.giden', JSON.stringify({ v: 1, peers: {}, sealedThrough: 'bozuk' }));
+    expect(await post.sealedThrough()).toBeUndefined();
+    await post.postMany([], hlc(3));
+    expect(await post.sealedThrough()).toBe(hlc(3));
+  });
+
   it('bırakılmamış mektubu olan eşler bilinmeli; kısa yoklamada verilen mektup bırakıldı sayılmalı', async () => {
     const { post } = postane();
     await post.post('iphone', { envelope: mektup('a'), records: [['r1', hlc(1)]], ops: [] });
@@ -223,6 +286,19 @@ describe('Giden ve gelen kutuları (kasa kilitliyken eşitleme)', () => {
     // Alıcı bildiğini söyledi (durum mektubu): mektuplar ve çıkarma uyarısı gider
     await post.prune('ipad', { records: [['r1', hlc(1)]], ops: ['op-c'] });
     expect((await post.inTransit()).ipad).toBeUndefined();
+  });
+
+  it('eşin henüz bildiğini söylemediği cihaz çıkarmaları sorulabilmeli (sonraki mektuplar taşır; inceleme bulgusu S10)', async () => {
+    const { post } = postane();
+    await post.post('ipad', { envelope: mektup('c1'), records: [], ops: ['op-c1'], removals: ['op-c1'] });
+    await post.post('ipad', { envelope: mektup('k'), records: [['r1', hlc(1)]], ops: ['op-c1', 'op-c2'], removals: ['op-c1', 'op-c2'] });
+    await post.post('iphone', { envelope: mektup('k2'), records: [['r1', hlc(1)]], ops: [] });
+
+    expect((await post.pendingRemovals('ipad')).sort()).toEqual(['op-c1', 'op-c2']);
+    expect(await post.pendingRemovals('iphone')).toEqual([]);
+    // Eş çıkarmaları ve kaydı bildiğini söyledi: mektuplar gider, sonraki mektup taşımaz
+    await post.prune('ipad', { records: [['r1', hlc(1)]], ops: ['op-c1', 'op-c2'] });
+    expect(await post.pendingRemovals('ipad')).toEqual([]);
   });
 
   it('giden kutusu taşınca cihaz çıkarma taşıyan mektup düşmemeli (inceleme bulgusu H7)', async () => {

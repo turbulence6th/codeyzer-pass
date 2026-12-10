@@ -1,4 +1,3 @@
-import type { VaultRecord } from '../core';
 import type { ParolaMetadata } from '../types/Parola';
 import { ICON_SIZE, isIconData, MAX_ICON_CHARS, MAX_PAGE_CHARS, publicSiteOf } from '../services/siteIcon/SiteIconService';
 import type { RawImage, SiteIconService } from '../services/siteIcon/SiteIconService';
@@ -17,8 +16,6 @@ export const ICON_REFRESH_MS = 90 * DAY_MS;
 /** Önbelleğin biçimi; simgelerin çizimi değişince artar, eski önbellek atılıp simgeler yeniden hazırlanır. */
 export const ICON_CACHE_VERSION = 3;
 export const ICON_RETRY_MS = 7 * DAY_MS;
-/** Bu kadar yakında değişen kayıtta v3'ün simge adresi bir sonraki kaydedişe bırakılır (eşitleme yarışı). */
-export const LEGACY_FAVICON_QUIET_MS = 7 * DAY_MS;
 const MAX_CANDIDATES = 6;
 const BATCH = 10;
 const CONCURRENCY = 3;
@@ -245,20 +242,4 @@ export function connectSiteIcons(
     unsubscribe();
     clearTimeout(timer);
   };
-}
-
-/**
- * v3'ün kayıtlarda bıraktığı simge alanı (Google'ın simge servisine adres ya da gömülü görsel): v4 simgeyi kayıtta
- * tutmaz. Son değişikliği yakın olan kayıtlar atlanır (başka cihazda eşitlenmemiş düzenleme olabilir); onlar bir sonraki
- * kaydedişte temizlenir. Son değişiklik zamanı korunur.
- */
-export function withoutLegacyFavicons(records: VaultRecord[], now: number): Array<{ id: string; payload: NonNullable<VaultRecord['payload']> }> {
-  return records.flatMap((record) => {
-    const payload = record.payload;
-    if (!payload || payload.metadata.favicon === undefined) return [];
-    const changed = Date.parse(payload.metadata.lastUpdated ?? '');
-    if (Number.isFinite(changed) && now - changed < LEGACY_FAVICON_QUIET_MS) return [];
-    const { favicon: _legacy, ...metadata } = payload.metadata;
-    return [{ id: record.id, payload: { data: payload.data, metadata } }];
-  });
 }

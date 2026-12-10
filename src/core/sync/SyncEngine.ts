@@ -4,7 +4,7 @@ import { LocalCipher } from '../crypto/LocalCipher';
 import { openEnvelope, sealEnvelope } from '../crypto/envelope';
 import { randomBytes } from '../crypto/primitives';
 import { bytesToBase64Url, bytesToUtf8, utf8ToBytes } from '../encoding';
-import { IdentityError, SyncProtocolError, UntrustedDeviceError } from '../errors';
+import { EngineClosedError, IdentityError, SyncProtocolError, UntrustedDeviceError } from '../errors';
 import { HybridLogicalClock } from '../hlc';
 import type { RecordStore, RegistryStore } from '../ports';
 import type { DevicePublicInfo, PriorOps, RecordPayload, RegistryOp, SealedEnvelope, StoredRecord, VaultRecord } from '../types';
@@ -201,9 +201,14 @@ interface EngineState<P, S> {
  */
 export class SyncEngine<P = RecordPayload, S = unknown> {
   private queue: Promise<unknown> = Promise.resolve();
+  private closed = false;
   private readonly sessions = new Map<string, PendingSession>();
   private readonly moreRounds = new Set<string>();
   private readonly clockOffsets = new Map<string, number>();
+  /** Cihaza göre (damgayı atan), kayma sınırını aştığı için alınmayan girdi sayısı: o cihazın girdilerini taşıyan son mesajda. */
+  private readonly clockRejections = new Map<string, number>();
+  /** Başlatılan son turda eşin istedikleri: değişmediyse ve bu cihaz da bir şey almadıysa tur ilerlemiyor (S4). */
+  private readonly lastWants = new Map<string, string>();
   private readonly summaryWindows = new Map<string, SummaryWindow>();
   private readonly changeListeners = new Set<(change: EngineChange<P>) => void>();
 
@@ -253,14 +258,11 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
       backfill.push({ id: record.id, hlc: record.hlc, iv: record.iv, summary: rebuilt });
     }
 
-    // Kendi geçmişimiz saati doğrudan ilerletir; başka cihazların damgaları sadece kayma sınırı içindeyse
-    const hlcs = [...readable.map((record) => record.hlc), ...ops.map((op) => op.hlc)];
-    const clock = new HybridLogicalClock(selfId, {
-      now,
-      maxDriftMs: options.maxDriftMs,
-      last: latest(hlcs.filter((hlc) => nodeIdOf(hlc) === selfId)),
-    });
-    hlcs.filter((hlc) => nodeIdOf(hlc) !== selfId).forEach((hlc) => clock.tryReceive(hlc));
+    // Damgalar, bu cihazınkiler de, saati yalnız kayma sınırı içindeyse ilerletir: saati ileriyken yazdığı kendi damgasından
+    // devam etseydi saat düzeltildikten sonra da her yazma eşlerin reddettiği ileri tarihli damga taşırdı (inceleme bulgusu
+    // S4). Var olan kaydın yeni damgası yine öncekini geçer (`nowAfter`).
+    const clock = new HybridLogicalClock(selfId, { now, maxDriftMs: options.maxDriftMs });
+    [...readable.map((record) => record.hlc), ...ops.map((op) => op.hlc)].forEach((hlc) => clock.tryReceive(hlc));
 
     const engine = new SyncEngine<P, S>({
       identity: options.identity,
@@ -302,6 +304,27 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
    */
   clockOffsetWith(peerId: string): number | undefined {
     return this.clockOffsets.get(peerId);
+  }
+
+  /**
+   * Bu cihazın girdilerinden (kayıt ve cihaz listesi işlemi; damgası onundur, aktaran başka cihaz olsa da) saat farkı
+   * yüzünden alınamayanların sayısı: damgası bu cihazın saatinden kayma sınırından (bir gün) daha ileride. O cihazın
+   * girdilerini taşıyan son mesaja göredir: saatler düzelince ilk mesajla sıfırlanır. Alınamayan girdi kaybolmaz: giden
+   * kutusundaki mektup yeniden bırakılır, tur yeniden verir (inceleme bulgusu S4).
+   */
+  clockRejectionsFrom(deviceId: string): number {
+    return this.clockRejections.get(deviceId) ?? 0;
+  }
+
+  /**
+   * Motoru kapatır (kasa kilitlendi; inceleme bulgusu S11): bundan sonra başlayan iş EngineClosedError'la reddedilir,
+   * sürmekte olan iş biter. Sıra boşalınca çözülür: sonraki açılış bunu bekler, yeni motor eskisinin yazdıklarını görür.
+   * Önceden kilitten sonra eski motor 50 tura kadar kayıt çözüp diske yazmayı sürdürebiliyordu. Mektup mühürlemek
+   * (sealUpdate, sealStatus) kapanınca da sürer: diske yazılmış değişikliklerin mektupları kilitte tamamlanır.
+   */
+  close(): Promise<void> {
+    this.closed = true;
+    return this.queue.then(() => undefined);
   }
 
   /** Kalıcı hale gelen her değişikliği bildirir (giden kutusu buradan beslenir); dönen fonksiyon dinlemeyi bırakır. */
@@ -357,6 +380,14 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
     });
   }
 
+  /**
+   * Verilen kayıtların tam içeriği, silme işaretleri dahil (çözülemeyen atlanır): diske yazılıp mektubu kurulmadan kalan
+   * değişikliğin mektubu yeniden kurulur (inceleme bulgusu S18).
+   */
+  recordsByIds(ids: readonly string[]): Promise<VaultRecord<P>[]> {
+    return this.exclusive(() => this.load([...ids]));
+  }
+
   get(id: string): Promise<VaultRecord<P> | undefined> {
     return this.exclusive(async () => {
       const stored = await this.state.records.get(id);
@@ -383,7 +414,7 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
         }
       }
       const records = entries.map(
-        ({ id = crypto.randomUUID(), payload }): VaultRecord<P> => ({ id, hlc: this.state.clock.now(), deleted: false, payload })
+        ({ id = crypto.randomUUID(), payload }): VaultRecord<P> => ({ id, hlc: this.stampFor(id), deleted: false, payload })
       );
       await this.persist(records);
       return records;
@@ -422,12 +453,12 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
           throw new Error('Var olan kayıt tam içeriği okunmadan yazılamaz.');
         }
       }
-      const records = writes.map(
-        (write): VaultRecord<P> =>
-          'deleted' in write
-            ? { id: write.id, hlc: this.state.clock.now(), deleted: true }
-            : { id: write.id ?? crypto.randomUUID(), hlc: this.state.clock.now(), deleted: false, payload: write.payload }
-      );
+      const records = writes.map((write): VaultRecord<P> => {
+        const id = write.id ?? crypto.randomUUID();
+        return 'deleted' in write
+          ? { id, hlc: this.stampFor(id), deleted: true }
+          : { id, hlc: this.stampFor(id), deleted: false, payload: write.payload };
+      });
       await this.persist(records);
       const previous = new Map(records.flatMap((record) => (stored.has(record.id) ? [[record.id, stored.get(record.id) as StoredRecord] as const] : [])));
       return { records, previous };
@@ -440,7 +471,9 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
       const current = this.state.index.get(id);
       const removable = (current !== undefined && !current.deleted) || this.state.unreadable.has(id);
       if (!removable) return false;
-      await this.persist([{ id, hlc: this.state.clock.now(), deleted: true }]);
+      // Okunamayan kayıt dizinde yok: silme işareti diskteki damgayı da geçmeli
+      const stored = current === undefined ? await this.state.records.get(id) : undefined;
+      await this.persist([{ id, hlc: this.stampFor(id, stored?.hlc), deleted: true }]);
       return true;
     });
   }
@@ -475,7 +508,11 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
         if (digests.length > 0) priorOps.push({ alg, ops: digests });
       }
       const target = priorOps.length > 0 ? { ...identity.listedInfo, priorOps } : identity.listedInfo;
-      const op = await DeviceRegistry.createAddOp(identity, target, this.state.clock.now());
+      // Listede cihazın en son duyurusu geçerlidir: yeni duyuru öncekini geçmeli (saati ileriyken yapılmış olsa da; S4)
+      const previous = latest(
+        ops.filter((op) => op.kind === 'add' && op.actor.deviceId === identity.deviceId && op.targetId === identity.deviceId).map((op) => op.hlc)
+      );
+      const op = await DeviceRegistry.createAddOp(identity, target, this.state.clock.nowAfter(previous));
       this.state.identity = identity;
       this.state.registry = await loadRegistry(identity, ops, this.state.registryStore);
       await this.applyOps([op]);
@@ -511,8 +548,11 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
   removeDevices(deviceIds: readonly string[]): Promise<RegistryOp[]> {
     return this.exclusive(async () => {
       const ops: RegistryOp[] = [];
+      const known = this.state.registry.getOps();
       for (const deviceId of deviceIds) {
-        ops.push(await DeviceRegistry.createRemoveOp(this.state.identity, deviceId, this.state.clock.now()));
+        // Çıkarma geriye dönük değildir: çıkarılan cihazın bilinen işlemlerinden sonra gelmeli (saat geride kaldıysa da; S4)
+        const previous = latest(known.filter((op) => op.actor.deviceId === deviceId).map((op) => op.hlc));
+        ops.push(await DeviceRegistry.createRemoveOp(this.state.identity, deviceId, this.state.clock.nowAfter(previous)));
       }
       await this.applyOps(ops);
       return ops;
@@ -580,20 +620,26 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
         throw new SyncProtocolError('Mesaj bu oturum adımına uymuyor.');
       }
       this.noteSessionMessage(sender.deviceId, message.sentAt);
+      this.noteClockRejections(message.records, message.ops);
 
-      await this.applyOps(message.ops, sender.deviceId);
+      const acceptedOps = await this.applyOps(message.ops, sender.deviceId);
       // Gönderen güvenini kaybettiyse veya bu cihaz kasadan çıkarıldıysa tur burada biter
       if (!this.state.registry.isTrusted(sender.deviceId) || this.state.registry.isSelfRemoved()) {
         this.moreRounds.delete(sender.deviceId);
         return null;
       }
-      await this.applyRecords(message.records, sender.deviceId);
+      const acceptedRecords = await this.applyRecords(message.records, sender.deviceId);
       if (pending.role === 'responder' || next === undefined || want === undefined) {
         return null;
       }
 
-      // Karşı tarafta kalan fark varsa ya da istenenlerin hepsini bu mesaja sığdıramıyorsak yeni tur gerekir
-      if (message.more || want.records.length > this.state.maxRecordsPerMessage) {
+      // Karşı tarafta kalan fark varsa ya da istenenlerin hepsini bu mesaja sığdıramıyorsak yeni tur gerekir. Tur bir şey
+      // taşımadıysa açılmaz: bu cihaz hiçbir şey almadı, eşin istekleri de bir önceki turdakiyle aynı (gönderdiklerimizi
+      // almadı); örneğin saat farkı yüzünden. Yoksa aynı fark her eşitlemede 50 kez gidip gelirdi (inceleme bulgusu S4).
+      const wanted = JSON.stringify(want);
+      const stuck = acceptedOps + acceptedRecords === 0 && this.lastWants.get(sender.deviceId) === wanted;
+      this.lastWants.set(sender.deviceId, wanted);
+      if (!stuck && (message.more || want.records.length > this.state.maxRecordsPerMessage)) {
         this.moreRounds.add(sender.deviceId);
       } else {
         this.moreRounds.delete(sender.deviceId);
@@ -624,7 +670,7 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
         ...(covered && { covered: covered.slice(0, MAX_COVERED) }),
       };
       return sealEnvelope(this.state.identity, peer, utf8ToBytes(JSON.stringify(message)));
-    });
+    }, { whenClosed: true });
   }
 
   /**
@@ -643,7 +689,7 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
         sentAt: this.state.now(),
       };
       return sealEnvelope(this.state.identity, peer, utf8ToBytes(JSON.stringify(message)));
-    });
+    }, { whenClosed: true });
   }
 
   /**
@@ -666,6 +712,7 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
         const { records, ops, digest } = message;
         return { sender: sender.deviceId, status: { records, ops, ...(digest !== undefined && { digest }) }, changed: false };
       }
+      this.noteClockRejections(message.records, message.ops);
       let changed = (await this.applyOps(message.ops, sender.deviceId, message.covered)) > 0;
       if (this.state.registry.isTrusted(sender.deviceId) && !this.state.registry.isSelfRemoved()) {
         changed = (await this.applyRecords(message.records, sender.deviceId, message.covered)) > 0 || changed;
@@ -676,8 +723,12 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
 
   // --- İç işleyiş ---
 
-  private exclusive<T>(task: () => Promise<T>): Promise<T> {
-    const run = this.queue.then(task);
+  /** İşler sırayla; motor kapandıysa (close) yalnız whenClosed işler (mühürleme) çalışır. */
+  private exclusive<T>(task: () => Promise<T>, { whenClosed = false } = {}): Promise<T> {
+    const run = this.queue.then(() => {
+      if (this.closed && !whenClosed) throw new EngineClosedError();
+      return task();
+    });
     this.queue = run.catch(() => undefined);
     return run;
   }
@@ -805,12 +856,13 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
   }
 
   /**
-   * Kayma sınırını aşan işlemler saklanmaz; aksi halde açılışta saati ileri atabilirler. from: işlemler başka cihazdan
-   * geldi (kendi adına uydurulmuş işlem alınmaz). Bir cihazın ML-DSA anahtarı sabitlenince geçersiz kalan işlemler depodan
-   * da silinir. Kabul edilen sayısını döner.
+   * Başka cihazdan gelen (from) ve kayma sınırını aşan işlemler alınmaz, saati ileri atamazlar; saatler uyuşunca yeniden
+   * gelir. Bu cihazın kendi işlemi her zaman saklanır: damgası saatin ilerisinde olabilir (çıkarılan cihazın işlemlerini ya
+   * da önceki duyuruyu geçen damga; inceleme bulgusu S4), açılışta saati ilerletmez. from: kendi adına uydurulmuş işlem
+   * alınmaz. Bir cihazın ML-DSA anahtarı sabitlenince geçersiz kalan işlemler depodan da silinir. Kabul edilen sayısını döner.
    */
   private async applyOps(ops: RegistryOp[], from?: string, covered?: string[]): Promise<number> {
-    const acceptable = ops.filter((op) => this.state.clock.isWithinDrift(op.hlc));
+    const acceptable = from === undefined ? ops : ops.filter((op) => this.state.clock.isWithinDrift(op.hlc));
     const { accepted, removed } = await this.state.registry.merge(acceptable, { remote: from !== undefined });
     if (removed.length > 0) await this.state.registryStore.removeMany(removed);
     if (accepted.length === 0 && removed.length === 0) return 0;
@@ -827,6 +879,28 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
     accepted.forEach((record) => this.state.clock.tryReceive(record.hlc));
     await this.persist(accepted, from, covered);
     return accepted.length;
+  }
+
+  /**
+   * Yerel yazmanın damgası: kaydın bu cihazdaki damgasından (silme işareti dahil) büyük. Saat geride kaldıysa ya da kaydın
+   * damgası ileri tarihliyse de yazma eşlerde kaybolmaz (inceleme bulgusu S4).
+   */
+  private stampFor(id: string, stored?: string): string {
+    return this.state.clock.nowAfter(latest([this.state.index.get(id)?.hlc, stored].filter(isString)));
+  }
+
+  /** Mesajın girdileri damgayı atan cihaza göre: kayma sınırını aşan var mı (clockRejectionsFrom). */
+  private noteClockRejections(records: readonly VaultRecord<P>[], ops: readonly RegistryOp[]): void {
+    const counts = new Map<string, number>();
+    for (const hlc of [...records.map((record) => record.hlc), ...ops.map((op) => op.hlc)]) {
+      const author = HybridLogicalClock.nodeIdOf(hlc);
+      if (author === undefined || author === this.deviceId) continue;
+      counts.set(author, (counts.get(author) ?? 0) + (this.state.clock.isWithinDrift(hlc) ? 0 : 1));
+    }
+    counts.forEach((count, author) => {
+      if (count > 0) this.clockRejections.set(author, count);
+      else this.clockRejections.delete(author);
+    });
   }
 
   private async persist(records: VaultRecord<P>[], from?: string, covered?: string[]): Promise<void> {
@@ -920,15 +994,7 @@ async function loadRegistry(identity: DeviceIdentity, ops: RegistryOp[], store: 
   return registry;
 }
 
-function nodeIdOf(hlc: string): string | undefined {
-  try {
-    return HybridLogicalClock.parse(hlc).nodeId;
-  } catch {
-    return undefined;
-  }
-}
-
-function latest(hlcs: string[]): string | undefined {
+function latest(hlcs: readonly string[]): string | undefined {
   return hlcs.reduce<string | undefined>(
     (max, hlc) => (max === undefined || HybridLogicalClock.compare(hlc, max) > 0 ? hlc : max),
     undefined

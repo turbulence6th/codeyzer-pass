@@ -17,8 +17,11 @@ export interface HlcOptions {
 
 const WALL_DIGITS = 15;
 const COUNTER_DIGITS = 6;
+const MAX_WALL = Math.pow(10, WALL_DIGITS) - 1;
 const MAX_COUNTER = Math.pow(10, COUNTER_DIGITS) - 1;
-const DEFAULT_MAX_DRIFT_MS = 24 * 60 * 60 * 1000;
+/** Başka cihazın damgasında izin verilen en fazla ileri kayma: bundan ileri tarihli kayıt ve işlem alınmaz (S4). */
+export const MAX_CLOCK_DRIFT_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_MAX_DRIFT_MS = MAX_CLOCK_DRIFT_MS;
 const NODE_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 const HLC_PATTERN = /^(\d{15}):(\d{6}):([A-Za-z0-9_-]+)$/;
 
@@ -45,9 +48,19 @@ export class HybridLogicalClock {
     }
   }
 
-  /** Yerel bir olay için yeni zaman damgası üretir. */
+  /**
+   * Yerel bir olay için yeni zaman damgası üretir. Saat kayma sınırından daha ileride kaldıysa (cihazın saati ileriyken
+   * yazılan kendi damgaları, ya da saat çalışırken bir günden fazla geri alındı) fiziksel saatten yeniden başlar: o
+   * damgalardan devam etseydi sonraki her yazma eşlerin reddettiği ileri tarihli damga taşırdı (inceleme bulgusu S4). Var
+   * olan bir kaydın sırası `nowAfter` ile korunur.
+   */
   now(): string {
     const physical = this.clock();
+    if (this.wallMs - physical > this.maxDriftMs) {
+      this.wallMs = physical;
+      this.counter = 0;
+      return HybridLogicalClock.format({ wallMs: this.wallMs, counter: this.counter, nodeId: this.nodeId });
+    }
     if (physical > this.wallMs) {
       this.wallMs = physical;
       this.counter = 0;
@@ -59,6 +72,20 @@ export class HybridLogicalClock {
       this.counter += 1;
     }
     return HybridLogicalClock.format({ wallMs: this.wallMs, counter: this.counter, nodeId: this.nodeId });
+  }
+
+  /**
+   * Var olan bir şeyin (kayıt, cihazın kendi duyurusu) yeni damgası: `now()`, ama önceki damgadan küçükse onun hemen
+   * ardından gelen damga. Son yazan kazanır kuralı için kayıt başına sıra yeter: önceki damga ileri tarihliyse (kayma
+   * sınırının ötesinde) saat ona çekilmez, yalnız bu damga onu geçer (inceleme bulgusu S4).
+   */
+  nowAfter(previous?: string): string {
+    const stamp = this.now();
+    if (previous === undefined || HybridLogicalClock.compare(stamp, previous) > 0) return stamp;
+    const { wallMs, counter } = HybridLogicalClock.parse(previous);
+    return counter >= MAX_COUNTER
+      ? HybridLogicalClock.format({ wallMs: wallMs + 1, counter: 0, nodeId: this.nodeId })
+      : HybridLogicalClock.format({ wallMs, counter: counter + 1, nodeId: this.nodeId });
   }
 
   /** Uzak bir damgayı görür; sonraki yerel damgalar ondan büyük olur. Aşırı ileri tarihli damgayı reddeder. */
@@ -99,7 +126,7 @@ export class HybridLogicalClock {
   }
 
   static format({ wallMs, counter, nodeId }: HlcParts): string {
-    if (!Number.isSafeInteger(wallMs) || wallMs < 0 || !Number.isInteger(counter) || counter < 0 || counter > MAX_COUNTER) {
+    if (!Number.isSafeInteger(wallMs) || wallMs < 0 || wallMs > MAX_WALL || !Number.isInteger(counter) || counter < 0 || counter > MAX_COUNTER) {
       throw new Error('Geçersiz HLC değeri.');
     }
     if (!NODE_ID_PATTERN.test(nodeId)) {
@@ -114,6 +141,12 @@ export class HybridLogicalClock {
       throw new Error(`Geçersiz HLC zaman damgası: ${value}`);
     }
     return { wallMs: Number(match[1]), counter: Number(match[2]), nodeId: match[3] };
+  }
+
+  /** Damgayı atan cihaz (HLC'nin düğüm kimliği cihaz kimliğidir); geçersiz damgada undefined. */
+  static nodeIdOf(value: string): string | undefined {
+    const match = typeof value === 'string' ? HLC_PATTERN.exec(value) : null;
+    return match?.[3];
   }
 
   static isValid(value: unknown): value is string {

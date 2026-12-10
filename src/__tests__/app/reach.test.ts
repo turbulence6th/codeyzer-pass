@@ -76,6 +76,19 @@ describe('kaydın eşlere ulaşması', () => {
     expect(reachOf(es(), kayit('b', 100))).toBe('missing');
   });
 
+  it('sınırın içindeki eski damgalı kayıt, mektubu bulutta ya da giden kutusundaysa ulaştı sayılmamalı (inceleme bulgusu S15)', () => {
+    // Sınır ölçüldükten sonra bu cihaza gelen eski damgalı kayıt (iPad çevrimdışıyken yazmıştı): eşe aktaran mektup yolda
+    const eski = kayit('a', 100, 'ipad');
+    const sinir = hlc(200, 'bu-cihaz');
+    expect(reachOf(es({ outbox: { a: eski.hlc } }, sinir), eski)).toBe('missing');
+    expect(reachOf(es({ cloud: { icloud: { a: eski.hlc } } }, sinir), eski)).toBe('icloud');
+    expect(peerBehind(es({ outbox: { a: eski.hlc } }, sinir), [eski])).toEqual({ cloud: 0, missing: 1 });
+    expect(onlyHere('bu-cihaz', [es({ outbox: { b: hlc(100, 'bu-cihaz') } }, sinir)], [kayit('b', 100)])).toBe(1);
+    // Mektup eşe bırakıldıysa onda; mektubu yoksa sınır geçerli
+    expect(reachOf(es({ inbox: { a: eski.hlc } }, sinir), eski)).toBe('reached');
+    expect(reachOf(es({}, sinir), eski)).toBe('reached');
+  });
+
   it('bozuk damga hata vermemeli', () => {
     expect(peerHas(es(), { id: 'a', hlc: 'bozuk' })).toBe(false);
   });

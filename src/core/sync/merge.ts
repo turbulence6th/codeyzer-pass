@@ -30,12 +30,3 @@ export function selectNewer<T extends Versioned>(
   }
   return Array.from(winners.values());
 }
-
-/** selectNewer sonucunu duruma uygular; kabul edilen sürümleri döner. */
-export function mergeInto<T extends Versioned>(state: Map<string, T>, incoming: Iterable<T>): T[] {
-  const accepted = selectNewer(state, incoming);
-  for (const record of accepted) {
-    state.set(record.id, record);
-  }
-  return accepted;
-}

@@ -38,6 +38,10 @@ describe('saat farkı', () => {
     expect(clockOffsetAmount(7 * DAKIKA)).toBe('7 dk ileri');
     expect(clockOffsetAmount(-7 * DAKIKA)).toBe('7 dk geri');
     expect(clockOffsetAmount(3 * 60 * DAKIKA)).toBe('3 sa ileri');
+    expect(clockOffsetAmount(47 * 60 * DAKIKA)).toBe('47 sa ileri');
+    // Bir günden çok fark (eşitleme durur, inceleme bulgusu S4) günle
+    expect(clockOffsetAmount(3 * 24 * 60 * DAKIKA)).toBe('3 gün ileri');
+    expect(clockOffsetAmount(-2 * 24 * 60 * DAKIKA)).toBe('2 gün geri');
     expect(clockOffsetLabel(7 * DAKIKA)).toBe('Saati 7 dk ileri');
     expect(clockOffsetLabel(DAKIKA)).toBeUndefined();
   });

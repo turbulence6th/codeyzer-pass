@@ -5,7 +5,7 @@
  */
 export * from './encoding';
 export * from './errors';
-export { HybridLogicalClock } from './hlc';
+export { HybridLogicalClock, MAX_CLOCK_DRIFT_MS } from './hlc';
 export { BACKUP_FORMAT, BACKUP_ITERATIONS, calibrateBackupIterations, MAX_BACKUP_ITERATIONS, openBackup, parseBackupFile, sealBackup } from './backup';
 export type { BackupContents, BackupFile } from './backup';
 export { base32ToBytes, buildOtpAuth, bytesToBase32, normalizeOtpInput, OtpFormatError, parseOtpAuth, totp } from './otp';
@@ -28,7 +28,7 @@ export { chooseDsaBackend, deriveSignatureSeed, dsaSupported, webCryptoDsa } fro
 export type { DsaBackend, DsaBackendSource, DsaPrivateKey } from './crypto/dsa';
 export { isSealedEnvelope } from './sync/validation';
 export type { OpenedEnvelope, SenderAuthorizer } from './crypto/envelope';
-export { isNewer, mergeInto, selectNewer } from './sync/merge';
+export { isNewer, selectNewer } from './sync/merge';
 export type { Versioned } from './sync/merge';
 export { DeviceRegistry } from './sync/DeviceRegistry';
 export type { SignatureVerifier, Introduction, KeyConflict, MergeResult, RegistryOptions, RegistryView } from './sync/DeviceRegistry';

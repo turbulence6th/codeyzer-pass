@@ -150,6 +150,10 @@ func handle(_ command: [String: Any]) {
     case "yeniden-dene":
         network.recheck()
         done(nil)
+    case "uyandi":
+        // Bilgisayar uykudan uyandı: dinleyici ve taramalar yeniden kurulur (inceleme bulgusu S3)
+        network.refresh()
+        done(nil)
     case "exchange":
         // Yalnız taramada bulunan _codeyzer._tcp servisi: "host:port" ile ağdaki başka bir adrese bağlanılmaz
         guard let address = command["address"] as? String, PeerNetwork.isPeerAddress(address),

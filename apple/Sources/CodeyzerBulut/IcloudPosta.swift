@@ -138,8 +138,9 @@ public final class IcloudPosta {
             }
             operation.modifyRecordsResultBlock = { result in
                 let error = result.error ?? collect.withLock { failure }
-                if (error as? CKError)?.code == .zoneNotFound {
-                    // Bölge başka cihazda silinmiş olabilir: bir sonraki denemede yeniden oluşturulur
+                if let error, Self.isMissingZone(error) {
+                    // Bölge silinmiş (başka cihaz ya da kullanıcı Ayarlar'dan iCloud verisini sildi): bir sonraki denemede
+                    // yeniden oluşturulur. Toplu işlemin hatası kısmi hatadır (inceleme bulgusu S20)
                     self.forget(zoneID)
                 }
                 completion(error)
@@ -201,7 +202,10 @@ public final class IcloudPosta {
                 case .success:
                     completion(.success(letters))
                 case let .failure(error):
-                    completion(missing || Self.isMissingZone(error) ? .success([]) : .failure(error))
+                    let gone = missing || Self.isMissingZone(error)
+                    // Kendi kutusu silinmiş: abonelik yeniden kurulurken bölge de yeniden oluşturulur (S20)
+                    if gone { self.forget(zoneID) }
+                    completion(gone ? .success([]) : .failure(error))
                 }
             }
         }
@@ -270,7 +274,12 @@ public final class IcloudPosta {
             var failure: Error?
             let operation = CKModifySubscriptionsOperation(subscriptionsToSave: [subscription], subscriptionIDsToDelete: nil)
             operation.perSubscriptionSaveBlock = { _, result in failure = failure ?? result.error }
-            operation.modifySubscriptionsResultBlock = { result in completion(result.error ?? failure) }
+            operation.modifySubscriptionsResultBlock = { result in
+                let error = result.error ?? failure
+                // Bölge bu arada silindiyse bir sonraki denemede yeniden oluşturulur (S20)
+                if let error, Self.isMissingZone(error) { self.forget(zoneID) }
+                completion(error)
+            }
             database.add(operation)
         }
     }
@@ -299,7 +308,8 @@ public final class IcloudPosta {
         lock.withLock { _ = knownZones.remove(zoneID.zoneName) }
     }
 
-    private static func isMissingZone(_ error: Error) -> Bool {
+    /// Bölge yok: silinmiş (başka cihaz ya da kullanıcı Ayarlar'dan), hiç oluşmamış; toplu işlemde kısmi hatanın içinde.
+    public static func isMissingZone(_ error: Error) -> Bool {
         guard let error = error as? CKError else { return false }
         if error.code == .zoneNotFound || error.code == .userDeletedZone { return true }
         guard error.code == .partialFailure, let errors = error.partialErrorsByItemID?.values, !errors.isEmpty else { return false }

@@ -8,6 +8,12 @@ import type { LocalNetworkAccess } from '../../../src/services/peerNetwork/PeerN
 
 /** Beklenmedik kapanıştan sonra yeniden başlatmadan önce beklenir (hemen çöken yardımcı döngüye girmesin). */
 const RESTART_DELAY_MS = 2_000;
+/**
+ * iCloud işleminin en uzun süresi (inceleme bulgusu S14): ağ değişirken takılan bir CloudKit isteği koordinatörün o bulutla
+ * gönderimini ve alımını uygulama yeniden başlayana kadar durdurmasın. Geç gelen cevap atılır; gönderim tekrarlanabilir
+ * (kaydın adı mektubun kimliğidir), alınmayan mektup kutuda kalır.
+ */
+const CLOUD_CALL_MS = 120_000;
 
 interface Reply {
   envelope: SealedEnvelope | null;
@@ -70,6 +76,11 @@ export class NativePeerNetwork implements DesktopNetwork {
     if (this.child) void this.call({ op: 'yeniden-dene' }).catch(() => undefined);
   }
 
+  /** Uykudan uyanınca yardımcı dinleyiciyi ve taramaları yeniden kurar (inceleme bulgusu S3). */
+  wake(): void {
+    if (this.child) void this.call({ op: 'uyandi' }).catch(() => undefined);
+  }
+
   async exchange(endpoint: { address: string }, envelope: SealedEnvelope): Promise<SealedEnvelope | null> {
     const { reply } = await this.call({ op: 'exchange', address: endpoint.address, envelope: JSON.stringify(envelope) });
     const parsed = JSON.parse(String(reply)) as Partial<Reply> | null;
@@ -80,39 +91,57 @@ export class NativePeerNetwork implements DesktopNetwork {
   // --- iCloud posta kutusu ---
 
   async cloudAccount(): Promise<CloudAccount> {
-    const { state } = await this.call({ op: 'bulut-durum' });
+    const { state } = await this.call({ op: 'bulut-durum' }, CLOUD_CALL_MS);
     return typeof state === 'string' ? (state as CloudAccount) : 'unknown';
   }
 
   async cloudSend(recipient: string, letters: RawCloudLetter[]): Promise<void> {
-    await this.call({ op: 'bulut-gonder', recipient, letters });
+    await this.call({ op: 'bulut-gonder', recipient, letters }, CLOUD_CALL_MS);
   }
 
   async cloudFetch(self: string): Promise<RawCloudLetter[]> {
-    const { letters } = await this.call({ op: 'bulut-getir', deviceId: self });
+    const { letters } = await this.call({ op: 'bulut-getir', deviceId: self }, CLOUD_CALL_MS);
     return Array.isArray(letters) ? (letters as RawCloudLetter[]) : [];
   }
 
   /** Alıcının kutusunda hâlâ duran mektuplar (verilenler arasından). */
   async cloudRemaining(recipient: string, ids: string[]): Promise<string[]> {
-    const { ids: left } = await this.call({ op: 'bulut-kalan', recipient, ids });
+    const { ids: left } = await this.call({ op: 'bulut-kalan', recipient, ids }, CLOUD_CALL_MS);
     return Array.isArray(left) ? left.map(String) : [];
   }
 
   async cloudRemove(self: string, ids: string[]): Promise<void> {
-    await this.call({ op: 'bulut-sil', deviceId: self, ids });
+    await this.call({ op: 'bulut-sil', deviceId: self, ids }, CLOUD_CALL_MS);
   }
 
   /** Kutuya mektup gelince yardımcı CloudKit bildirimini alır ve "bulut" olayı yayar. */
   async cloudSubscribe(self: string): Promise<void> {
-    await this.call({ op: 'bulut-abone', deviceId: self });
+    await this.call({ op: 'bulut-abone', deviceId: self }, CLOUD_CALL_MS);
   }
 
-  private call(command: Record<string, unknown>): Promise<Record<string, unknown>> {
+  /** timeoutMs: cevap bu sürede gelmezse hata (geç gelen cevap atılır). */
+  private call(command: Record<string, unknown>, timeoutMs?: number): Promise<Record<string, unknown>> {
     const child = this.process();
     const id = ++this.seq;
     return new Promise((resolve, reject) => {
-      this.waiting.set(id, { resolve, reject });
+      const timer =
+        timeoutMs === undefined
+          ? undefined
+          : setTimeout(() => {
+              this.waiting.delete(id);
+              reject(new Error('Ağ yardımcısı zamanında cevap vermedi.'));
+            }, timeoutMs);
+      const done = () => clearTimeout(timer);
+      this.waiting.set(id, {
+        resolve: (value) => {
+          done();
+          resolve(value);
+        },
+        reject: (error) => {
+          done();
+          reject(error);
+        },
+      });
       child.stdin?.write(`${JSON.stringify({ ...command, id })}\n`);
     });
   }

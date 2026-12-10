@@ -25,8 +25,6 @@ import { PairingError } from './errors';
 import type { AlgKey, DevicePlatform, DevicePublicInfo, SealedEnvelope } from './types';
 
 const CONTEXT = 'codeyzer-pair-v1';
-/** İlk sürümlerin QR biçimi (önek + JSON): artık üretilmez, güncellenmemiş cihazın QR'ı okunsun diye ayrıştırılır. */
-const LEGACY_QR_PREFIX = 'codeyzer-pair:';
 const QR_FORMAT = 2;
 /** Ters yönün QR'ı: kamerası olmayan yeni cihaz (bilgisayar) gösterir, kasası açık cihaz okur. */
 const JOINER_QR_FORMAT = 3;
@@ -277,16 +275,23 @@ export class PairingSession {
     if (sender.deviceId === this.identity.deviceId || (this.joiner && sender.deviceId !== this.joiner.deviceId)) {
       throw new PairingError('Eşleştirme kanıtı geçersiz.');
     }
-    if (message.type === 'pair-hello') return this.hello(sender, message.nonce, message.proof, message.keys, message.commit);
-    if (message.type === 'pair-reveal') return this.reveal(sender, message.nonce, message.proof, message.reveal);
-    return this.request(sender, message.proof, message.keys, message.reveal);
+    if (message.type === 'pair-hello') return this.hello(envelope, sender, message.nonce, message.proof, message.keys, message.commit);
+    if (message.type === 'pair-reveal') return this.reveal(envelope, sender, message.nonce, message.proof, message.reveal);
+    return this.request(envelope, sender, message.proof, message.keys, message.reveal);
   }
 
   /**
    * Ters yönün selamı: sayı saklanır, cevap QR'daki cihaza bu cihazın anahtarıyla mühürlenir. Aynı sayıyla tekrarı
    * zararsızdır (cevap kaybolmuş olabilir); başka sayıyla ikinci selam reddedilir, gösterilen kod değişmez.
    */
-  private async hello(sender: DevicePublicInfo, nonce: string, proof: Uint8Array, keys: QuantumKeys, commit?: string): Promise<PairingReceipt> {
+  private async hello(
+    envelope: SealedEnvelope,
+    sender: DevicePublicInfo,
+    nonce: string,
+    proof: Uint8Array,
+    keys: QuantumKeys,
+    commit?: string
+  ): Promise<PairingReceipt> {
     // Bugünkü yönde yeni cihaz QR sahibinin klasik anahtarını QR'dan bilir: selam yalnız kuantuma dayanıklı anahtarları
     // almak içindir, QR anahtar özeti taşımıyorsa yoktur
     if (!this.joiner && !this.quantum) {
@@ -302,6 +307,7 @@ export class PairingSession {
       throw new PairingError('Eşleştirme kanıtı geçersiz.');
     }
     const joiner = await this.learnedJoiner(sender, keys, digest);
+    await this.requireSigned(envelope, joiner);
     if (commit !== undefined) return this.committedHello(joiner, nonce, commit, digest);
     // Sayı yalnız ters yönde güvenlik koduna ve isteğin kanıtına girer: bugünkü yönün kodu QR okununca gösterilir
     if (this.helloNonce !== undefined && this.helloNonce !== nonce) {
@@ -335,14 +341,15 @@ export class PairingSession {
   }
 
   /** Taahhüt edilen değerin açılması: taahhüde uymalı; güvenlik kodu artık hesaplanır. Cevap bir alındı iletisidir. */
-  private async reveal(sender: DevicePublicInfo, nonce: string, proof: Uint8Array, reveal: string): Promise<PairingReceipt> {
+  private async reveal(envelope: SealedEnvelope, sender: DevicePublicInfo, nonce: string, proof: Uint8Array, reveal: string): Promise<PairingReceipt> {
     const exchange = await this.openedExchange(sender, nonce, reveal, proof, revealData);
+    await this.requireSigned(envelope, exchange.joiner);
     exchange.revealed = reveal;
     const reply = await sealEnvelope(this.identity, this.joiner ?? exchange.joiner, utf8ToBytes(JSON.stringify({ type: 'pair-reveal-ack', nonce })));
     return { type: 'reveal', joiner: exchange.joiner, code: await committedCode(this.selfInfo, exchange.joiner, exchange.random, reveal), reply };
   }
 
-  private async request(sender: DevicePublicInfo, proof: Uint8Array, keys: QuantumKeys, reveal?: string): Promise<PairingReceipt> {
+  private async request(envelope: SealedEnvelope, sender: DevicePublicInfo, proof: Uint8Array, keys: QuantumKeys, reveal?: string): Promise<PairingReceipt> {
     if (this.quantum) {
       // Taahhütlü eşleşmede istek selamdan sonra gelir, aynı anahtarları taşır ve taahhüt edilen değeri açar
       const exchange = this.exchange;
@@ -352,6 +359,7 @@ export class PairingSession {
         throw new PairingError('Eşleştirme kanıtı geçersiz.');
       }
       await this.openedExchange(sender, exchange.nonce, reveal, proof, (inviter, joiner, opened) => requestData(inviter, joiner, opened, digest));
+      await this.requireSigned(envelope, exchange.joiner);
       this.used = true;
       return { type: 'request', joiner: exchange.joiner, code: await committedCode(this.selfInfo, exchange.joiner, exchange.random, reveal) };
     }
@@ -365,6 +373,7 @@ export class PairingSession {
       throw new PairingError('Eşleştirme kanıtı geçersiz.');
     }
     const joiner = await this.learnedJoiner(sender, keys, digest);
+    await this.requireSigned(envelope, joiner);
     this.used = true;
     return { type: 'request', joiner, code: await safetyCode(this.selfInfo, joiner, nonce) };
   }
@@ -407,6 +416,11 @@ export class PairingSession {
       throw new PairingError('Eşleştirme kanıtı geçersiz.');
     }
     return joiner;
+  }
+
+  /** Yeni cihazın iletisi, doğrulanan anahtarlarının imzasıyla (S23; signedBy); değilse PairingError (oturum tükenmez). */
+  private async requireSigned(envelope: SealedEnvelope, joiner: DevicePublicInfo): Promise<void> {
+    if (!(await signedBy(this.identity, joiner, envelope))) throw new PairingError('Eşleştirme kanıtı geçersiz.');
   }
 
   private async openRequest(envelope: SealedEnvelope): Promise<OpenedEnvelope> {
@@ -546,14 +560,18 @@ export async function createPairingReveal(
   return sealEnvelope(newDevice, invitation.device, utf8ToBytes(JSON.stringify(message)));
 }
 
-/** Açmanın alındısı: teklif sahibinden, aynı sayıyla gelmeli; değilse PairingError (kod gösterilmez). */
+/**
+ * Açmanın alındısı: teklif sahibinden, aynı sayıyla gelmeli; değilse PairingError (kod gösterilmez). Teklif sahibinin
+ * selamın cevabında doğrulanan anahtarlarıyla açılır: kuantuma dayanıklı imzası da denetlenir (inceleme bulgusu S23).
+ */
 export async function openPairingRevealAck(
   newDevice: DeviceIdentity,
   invitation: PairingInvitation,
   hello: PairingHello,
+  reply: PairingReply,
   ack: SealedEnvelope | null
 ): Promise<void> {
-  const inviter = invitation.device;
+  const inviter = reply.inviter.deviceId === invitation.device.deviceId ? reply.inviter : invitation.device;
   try {
     if (!ack) throw new Error('Alındı yok.');
     const { plaintext } = await openEnvelope(newDevice, (claimed) => (claimed.deviceId === inviter.deviceId ? inviter : undefined), ack);
@@ -666,6 +684,10 @@ export async function openPairingHelloReply(
   if (!(await DeviceIdentity.verifyPublicInfo(info, newDevice.algorithms))) {
     throw unverified();
   }
+  // Cevap ilk açılırken anahtarlar bilinmiyordu: imzası şimdi onlarla denetlenir (S23)
+  if (!reply || !(await signedBy(newDevice, info, reply))) {
+    throw unverified();
+  }
   return { inviter: info, random };
 }
 
@@ -744,11 +766,6 @@ function encodeCode(format: number, device: DevicePublicInfo, secret: Uint8Array
 
 async function decodeCode(qr: string): Promise<{ format: number; invitation: PairingInvitation }> {
   if (typeof qr !== 'string') throw new Error();
-  if (qr.startsWith(LEGACY_QR_PREFIX)) {
-    // İlk sürümlerin biçiminde anahtar özeti yoktu
-    const { v, device, secret, expiresAt } = JSON.parse(bytesToUtf8(base64UrlToBytes(qr.slice(LEGACY_QR_PREFIX.length))));
-    return { format: QR_FORMAT, invitation: { v, device, secret, expiresAt } };
-  }
   // Yapıştırılan kod satırlara bölünmüş olabilir
   const digits = qr.replace(/\s+/g, '');
   if (!/^[1-9]\d*$/.test(digits) || digits.length > MAX_QR_DIGITS) throw new Error();
@@ -937,6 +954,25 @@ const offeredKeys = (identity: DeviceIdentity, invitation: PairingInvitation): {
 const keysDigest = (keys: QuantumKeys): Promise<Uint8Array | undefined> => DeviceIdentity.keysDigest(keys.algKeys);
 
 const withKeys = (device: DevicePublicInfo, keys: QuantumKeys): DevicePublicInfo => ({ ...device, ...keys });
+
+/**
+ * Zarf, eşleşmede doğrulanan anahtarlarla imzalı mı (inceleme bulgusu S23). Eşleştirme iletisi ilk açılırken gönderenin
+ * anahtarları bilinmez (iletinin içinde gelir): zarfın imza döngüsü boş geçiyordu, iletiler imzalı ama imza korumuyordu.
+ * Anahtarlar QR'daki özetle ya da QR'ın sırrıyla doğrulandıktan sonra zarf onlarla yeniden açılır: bu cihazın
+ * doğrulayabildiği her algoritmanın imzası şarttır (mektuptaki kural; imzalanan metin gönderenin anahtarlarını içermez,
+ * gönderen bugünkü gibi imzalar). QR'daki özetin sabitlediği anahtarın imzası, klasik anahtarı kırılmış ve QR'ı görmüş
+ * birinin o cihaz adına ileti üretmesini önler. Yalnız sırla kanıtlanan anahtarı QR'ı gören kendisi seçebilir: ona karşı
+ * güvenlik kodu korur. Anahtarsız (klasik) eşleşmede denetlenecek imza yoktur.
+ */
+async function signedBy(recipient: DeviceIdentity, sender: DevicePublicInfo, envelope: SealedEnvelope): Promise<boolean> {
+  if (!sender.algKeys?.some((key) => recipient.canVerify(key.alg))) return true;
+  try {
+    await openEnvelope(recipient, (claimed) => (claimed.deviceId === sender.deviceId ? sender : undefined), envelope);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Güvenlik koduna giren anahtar özeti: QR'dan gelen özet ya da anahtarların kendisinden; anahtarı yoksa yok. */
 async function partyDigest(party: PairingParty): Promise<string | undefined> {

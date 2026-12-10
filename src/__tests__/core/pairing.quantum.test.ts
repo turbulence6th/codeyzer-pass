@@ -125,7 +125,7 @@ describe('Eşleşmede kuantuma dayanıklı anahtarlar (3.14)', () => {
     if (davet.quantum) {
       const acma = await oturum.receive(await createPairingReveal(yeni, davet, selam, cevap));
       if (acma.type !== 'reveal') throw new Error('Açma kabul edilmedi');
-      await openPairingRevealAck(yeni, davet, selam, acma.reply);
+      await openPairingRevealAck(yeni, davet, selam, cevap, acma.reply);
       telefonKodu = acma.code;
     }
     const yeniKod = await joinerSafetyCode(yeni, davet, selam, cevap);
@@ -478,10 +478,94 @@ describe('Eşleşmede kuantuma dayanıklı anahtarlar (3.14)', () => {
       const acma = await oturum.receive(await createPairingReveal(windows, davet, selam, cevap));
       if (acma.type !== 'reveal') throw new Error('Açma kabul edilmedi');
       expect(acma.code).toBe(await joinerSafetyCode(windows, davet, selam, cevap));
-      await openPairingRevealAck(windows, davet, selam, acma.reply);
-      await expect(openPairingRevealAck(windows, davet, selam, null)).rejects.toThrow(PairingError);
+      await openPairingRevealAck(windows, davet, selam, cevap, acma.reply);
+      await expect(openPairingRevealAck(windows, davet, selam, cevap, null)).rejects.toThrow(PairingError);
       await expect(oturum.receive(await createPairingRequest(windows, davet, baskaDeger, cevap))).rejects.toThrow('Eşleştirme kanıtı geçersiz.');
       expect(await oturum.receive(await createPairingRequest(windows, davet, selam, cevap))).toMatchObject({ type: 'request', code: acma.code });
+    });
+  });
+
+  describe('eşleştirme iletilerinin ML-DSA imzası doğrulanan anahtarla denetlenir (inceleme bulgusu S23)', () => {
+    /** Klasik anahtarı kırılmış (Shor) cihaz adına saldırgan: kendi ML-KEM ve ML-DSA anahtarları. */
+    let iphoneSahte: DeviceIdentity;
+
+    beforeAll(async () => {
+      iphoneSahte = await tam(iphoneKlasik);
+    });
+
+    /**
+     * Gerçek ileti, QR'ı görmüş ve göndericinin klasik anahtarını kırmış saldırganın elinden: aynı içerik (gerçek anahtarlar,
+     * QR'ın sırrıyla kanıt), zarf saldırganın ML-DSA anahtarıyla imzalı. Klasik doğrulama geçer (ECDH anahtarı aynı).
+     */
+    async function sahteImzali(zarf: SealedEnvelope, alici: DeviceIdentity, saldirgan: DeviceIdentity): Promise<SealedEnvelope> {
+      const { plaintext } = await openEnvelope(alici, (iddia) => iddia, zarf);
+      return sealEnvelope(saldirgan, alici.publicInfo, plaintext);
+    }
+
+    /** Aynı zarf, imzası silinmiş. */
+    const imzasiz = (zarf: SealedEnvelope): SealedEnvelope => {
+      const { sg: _imza, ...kalan } = zarf;
+      return kalan;
+    };
+
+    it('bugünkü yön: QR sahibi adına üretilen ya da imzası silinen selam cevabı reddedilmeli', async () => {
+      const oturum = PairingSession.create(mac, saat);
+      const davet = await parseInvitation(oturum.qrPayload, saat);
+      const selam = await createPairingHello(iphone, davet);
+      const alinan = await oturum.receive(selam.envelope);
+      if (alinan.type !== 'hello' || !alinan.reply) throw new Error('Selam kabul edilmedi');
+
+      // İçerik gerçek (Mac'in anahtarları QR'daki özete uyar, kanıt geçerli); imza saldırganın
+      await expect(openPairingHelloReply(iphone, davet, selam, await sahteImzali(alinan.reply, iphone, macSahte))).rejects.toThrow(PairingError);
+      await expect(openPairingHelloReply(iphone, davet, selam, imzasiz(alinan.reply))).rejects.toThrow(PairingError);
+      expect((await openPairingHelloReply(iphone, davet, selam, alinan.reply)).inviter.algKeys).toEqual(mac.algKeys);
+    });
+
+    it('ters yön: QR\'ı gösteren yeni cihaz adına üretilen selam, açma ve istek reddedilmeli; oturum tükenmemeli', async () => {
+      const kod = JoinerCode.create(windows, saat);
+      const oturum = PairingSession.forJoiner(iphone, await parseJoinerCode(kod.qrPayload, saat), saat);
+      const davet = await kod.readAdvertisement(await oturum.advertisementTxt());
+      if (!davet) throw new Error('İlan çözülemedi');
+      const selam = await createPairingHello(windows, davet);
+
+      // Windows'un gerçek anahtarları (QR'daki özete uyar) ve geçerli kanıt; imza saldırganın ya da hiç yok
+      await expect(oturum.receive(await sahteImzali(selam.envelope, iphone, windowsSahte))).rejects.toThrow('Eşleştirme kanıtı geçersiz.');
+      await expect(oturum.receive(imzasiz(selam.envelope))).rejects.toThrow('Eşleştirme kanıtı geçersiz.');
+      const alinan = await oturum.receive(selam.envelope);
+      if (alinan.type !== 'hello') throw new Error('Selam kabul edilmedi');
+      const cevap = await openPairingHelloReply(windows, davet, selam, alinan.reply);
+
+      const acma = await createPairingReveal(windows, davet, selam, cevap);
+      await expect(oturum.receive(await sahteImzali(acma, iphone, windowsSahte))).rejects.toThrow('Eşleştirme kanıtı geçersiz.');
+      await expect(oturum.receive(imzasiz(acma))).rejects.toThrow('Eşleştirme kanıtı geçersiz.');
+      const acildi = await oturum.receive(acma);
+      if (acildi.type !== 'reveal' || !acildi.reply) throw new Error('Açma kabul edilmedi');
+
+      const istek = await createPairingRequest(windows, davet, selam, cevap);
+      await expect(oturum.receive(await sahteImzali(istek, iphone, windowsSahte))).rejects.toThrow('Eşleştirme kanıtı geçersiz.');
+      await expect(oturum.receive(imzasiz(istek))).rejects.toThrow('Eşleştirme kanıtı geçersiz.');
+      expect(await oturum.receive(istek)).toMatchObject({ type: 'request', code: acildi.code });
+    });
+
+    it('ters yön: okutan cihaz adına üretilen ya da imzası silinen açma alındısı reddedilmeli', async () => {
+      const { davet, selam, cevap, oturum } = await (async () => {
+        const kod = JoinerCode.create(windows, saat);
+        const oturum = PairingSession.forJoiner(iphone, await parseJoinerCode(kod.qrPayload, saat), saat);
+        const davet = await kod.readAdvertisement(await oturum.advertisementTxt());
+        if (!davet) throw new Error('İlan çözülemedi');
+        const selam = await createPairingHello(windows, davet);
+        const alinan = await oturum.receive(selam.envelope);
+        if (alinan.type !== 'hello') throw new Error('Selam kabul edilmedi');
+        return { davet, selam, oturum, cevap: await openPairingHelloReply(windows, davet, selam, alinan.reply) };
+      })();
+      const acildi = await oturum.receive(await createPairingReveal(windows, davet, selam, cevap));
+      if (acildi.type !== 'reveal' || !acildi.reply) throw new Error('Açma kabul edilmedi');
+
+      // Telefonun anahtarları selamın cevabında doğrulandı: alındı onlarla imzalı olmalı
+      expect(cevap.inviter.algKeys).toEqual(iphone.algKeys);
+      await expect(openPairingRevealAck(windows, davet, selam, cevap, await sahteImzali(acildi.reply, windows, iphoneSahte))).rejects.toThrow(PairingError);
+      await expect(openPairingRevealAck(windows, davet, selam, cevap, imzasiz(acildi.reply))).rejects.toThrow(PairingError);
+      await openPairingRevealAck(windows, davet, selam, cevap, acildi.reply);
     });
   });
 

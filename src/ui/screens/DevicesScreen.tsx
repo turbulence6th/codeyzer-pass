@@ -11,6 +11,7 @@ import { Pill } from '../components/Pill';
 import { PeerStatusIcon, peerStatus } from '../components/PeerStatus';
 import { Screen } from '../components/Screen';
 import { clockOffsetAmount, clockOffsetLabel, dateTimeLabel, isDesktopPlatform, momentLabel, platformLabel, timeAgo } from '../format';
+import { clockNotice } from '../clockNotice';
 import { keyConflictNotice, quantumNotice } from '../quantumNotice';
 import { LettersDialog } from './LettersDialog';
 import { removeDeviceNotice } from '../removeDeviceNotice';
@@ -129,6 +130,7 @@ function DeviceCard({ device, detail, onOpen }: { device: DeviceView; detail?: s
   const { cloudIssues } = useAppState();
   const offset = clockOffsetLabel(device.clockOffsetMs);
   const status = device.isSelf ? undefined : peerStatus(device, cloudIssues);
+  const clock = clockNotice(device);
   // Kuantuma dayanıklı eşitlemeye hazır olmayan eş (3.14; desteklemiyor ya da uygulaması eski): sakin bir not ve ne
   // yapılacağı; bu cihazınki Ayarlar'da. Anahtar çelişkisi varsa önce o
   const quantum = device.isSelf ? undefined : (keyConflictNotice(device.keyConflict) ?? quantumNotice(device.quantum, device.info.platform));
@@ -171,6 +173,16 @@ function DeviceCard({ device, detail, onOpen }: { device: DeviceView; detail?: s
           <Pill tone="warning" icon="uyari" size="sm">
             {offset}
           </Pill>
+        )}
+        {clock && (
+          // Saat farkı eşitlemeyi durdurdu: ne olduğu ve ne yapılacağı (ayrıntıda açıklamasıyla)
+          <Box component="span" sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75, fontSize: 12, lineHeight: '17px', color: colors.muted }}>
+            <Icon name="uyari" size={14} style={{ marginTop: 1.5 }} />
+            <Box component="span" sx={{ display: 'flex', flexDirection: 'column' }}>
+              <span>{clock.title}</span>
+              <span>{clock.fix}</span>
+            </Box>
+          </Box>
         )}
         {quantum && (
           <Box component="span" sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75, fontSize: 12, lineHeight: '17px', color: colors.muted }}>
@@ -276,6 +288,7 @@ function DeviceDialog({ device, onClose }: { device?: DeviceView; onClose(): voi
   const [together, setTogether] = useState<ReadonlySet<string>>(new Set());
   const notice = device ? removeDeviceNotice(device, devices) : undefined;
   const quantum = device ? (keyConflictNotice(device.keyConflict) ?? quantumNotice(device.quantum, device.info.platform)) : undefined;
+  const clock = device ? clockNotice(device) : undefined;
   const chosen = notice?.dependents.filter((dependent) => together.has(dependent.deviceId)).map((dependent) => dependent.deviceId) ?? [];
 
   const toggle = (deviceId: string) =>
@@ -402,6 +415,14 @@ function DeviceDialog({ device, onClose }: { device?: DeviceView; onClose(): voi
               })()}
             </Box>
           </Box>
+          {clock && (
+            <Notice>
+              <Box component="strong" sx={{ display: 'block', color: colors.text, fontWeight: 600 }}>
+                {clock.title}
+              </Box>
+              {clock.detail} {clock.fix}
+            </Notice>
+          )}
           {quantum && (
             <Notice tone="neutral" icon="kalkan">
               <Box component="strong" sx={{ display: 'block', color: colors.text, fontWeight: 600 }}>

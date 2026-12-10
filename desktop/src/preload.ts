@@ -78,6 +78,11 @@ const lockListeners = new Set<() => void>();
 // Ekran kilidi, uyku, menü çubuğu veya kısayoldan gelen kilit isteği
 ipcRenderer.on('kasa:kilitle', () => lockListeners.forEach((onLock) => onLock()));
 
+const wakeListeners = new Set<() => void>();
+
+// Bilgisayar uykudan uyandı
+ipcRenderer.on('sistem:uyandi', () => wakeListeners.forEach((onWake) => onWake()));
+
 const visibleListeners = new Set<() => void>();
 const cloudListeners = new Set<() => void>();
 
@@ -229,6 +234,12 @@ const bridge: CodeyzerDesktopBridge = {
       lockListeners.add(onLock);
       return () => {
         lockListeners.delete(onLock);
+      };
+    },
+    onWake: (onWake) => {
+      wakeListeners.add(onWake);
+      return () => {
+        wakeListeners.delete(onWake);
       };
     },
   },

@@ -30,6 +30,36 @@ describe('Google Drive posta kutusu (gizli uygulama klasörü)', () => {
     expect(drive.letters('telefon')).toBe(0);
   });
 
+  it('yarıda kesilen gönderim tekrarlanınca kutuda olan yeniden yüklenmemeli (inceleme bulgusu S14)', async () => {
+    const { drive, posta } = await bagli();
+    // Beş mektubun üçüncüsünde ağ koptu
+    drive.failUploadAfter = 2;
+    const mektuplar = ['a', 'b', 'c', 'd', 'e'].map((id) => mektup(id));
+    await expect(posta.send('telefon', mektuplar)).rejects.toThrow();
+    expect(drive.letters('telefon')).toBe(2);
+
+    await posta.send('telefon', mektuplar);
+    expect(drive.letters('telefon')).toBe(5);
+  });
+
+  it('aynı mektubun kopyaları bir kez alınmalı, silinince hepsi silinmeli; gönderen alındığını görmeli (inceleme bulgusu S14)', async () => {
+    const { drive, posta } = await bagli();
+    const telefon = (await bagli(drive)).posta;
+    // Önceki sürümün yarıda kesilen gönderimi aynı mektubu iki kez yüklemiş
+    await posta.send('telefon', [mektup('a')]);
+    const kopya = Array.from(drive.files.entries()).find(([, file]) => file.appProperties.kimlik === 'a');
+    if (!kopya) throw new Error('Mektup yüklenmedi');
+    drive.files.set('kopya', structuredClone(kopya[1]));
+    expect(drive.letters('telefon')).toBe(2);
+
+    const alinan = await telefon.fetch('telefon');
+    expect(alinan.map((letter) => letter.id)).toEqual(['a']);
+    await telefon.remove('telefon', ['a']);
+
+    expect(drive.letters('telefon')).toBe(0);
+    expect(await posta.remaining('telefon', ['a'])).toEqual([]);
+  });
+
   it('alıcı kutusundaki mektubu aldıysa gönderen bunu kutuda kalmamasından öğrenmeli', async () => {
     const { posta } = await bagli();
     await posta.send('telefon', [mektup('a'), mektup('b')]);
@@ -89,7 +119,8 @@ describe('Google Drive posta kutusu (gizli uygulama klasörü)', () => {
 
     await posta.send('telefon', [mektup('a')]);
 
-    expect(istenen).toEqual([false, true]);
+    // Her istek (kutuya bakış, yükleme) bir kez yenisini ister
+    expect(istenen).toEqual([false, true, false, true]);
     expect(drive.letters('telefon')).toBe(1);
   });
 
