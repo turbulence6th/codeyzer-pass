@@ -6,6 +6,7 @@ import {
   canonicalJson,
   chooseDsaBackend,
   chooseKemBackend,
+  conflictKey,
   deriveSignatureSeed,
   DeviceIdentity,
   generateKemKeyPair,
@@ -44,7 +45,8 @@ import type { CloudIssue, CloudKind } from '../services/cloudPost/CloudPostServi
 import { DriveCloudPostService } from '../services/cloudPost/DriveCloudPostService';
 import { AppSettings, DEFAULT_SETTINGS, normalizeSettings } from './settings';
 import { BACKUP_RULE_PARAMS, backupFileName, backupPasswordProblem, RestorePlan, restorePlan } from './backup';
-import { StorageRecordStore, StorageRegistryStore } from './storageStores';
+import { StorageConflictStore, StorageRecordStore, StorageRegistryStore } from './storageStores';
+import { conflictInfo, type RecordConflictInfo } from './recordConflicts';
 import { PeerSyncInfo, SyncCoordinator } from './SyncCoordinator';
 import { deriveNetworkSecrets, emptySecrets, NetworkSecrets, parseSecrets, serializeSecrets } from './networkSecrets';
 import { peerQuantum, selfQuantum } from './quantum';
@@ -296,6 +298,12 @@ export interface AppState {
    */
   newDevices: string[];
   /**
+   * Bu cihazda yapılıp başka cihazın aynı anda yaptığı değişiklikle (ya da silmeyle) ezilen değişiklikler (inceleme
+   * bulgusu S7), en yeniden eskiye: ezilen hal saklı, kullanıcı karşılaştırıp geri yükler (restoreConflict) ya da
+   * kasadakini seçer (keepCurrent). Gizli alan taşımaz.
+   */
+  conflicts: RecordConflictInfo[];
+  /**
    * Otomatik doldurmada kaydedilip kasa açılınca yazılan parolalar (savedLogins.ts): yazılan ve kayıt sonradan değiştiği
    * için yazılmayan kayıtlar, kimlikleriyle (arayüz adlarıyla bildirir; inceleme bulgusu H11). seq her uygulamada artar;
    * arayüz değişince bir kez bildirir.
@@ -467,10 +475,16 @@ const KEYS_MISSING: MsgId =
   'Bu cihazın anahtarları bulunamadı: kasa bu cihazda artık açılamaz. Kasası açık başka bir cihazda bu cihazı listeden çıkar, sonra bu cihazı yeniden bağla ya da şifreli yedekten geri yükle.';
 /** Bu cihazın tanıdığı cihazlar (yeni cihaz bildirimi, inceleme bulgusu H1): { v: 1, ids }. */
 const KNOWN_DEVICES = 'bilinen-cihazlar';
+/**
+ * Bu cihazda yapılıp başka cihazın aynı anda yaptığı değişiklikle ezilen kayıt halleri (inceleme bulgusu S7): RecordConflict
+ * listesi, ezilen hal yerel anahtarla şifreli. Kullanıcı geri yükleyene ya da kasadakini seçene kadar durur.
+ */
+const CONFLICTS = 'cakismalar';
 const STORAGE_NAMES = [
   'cihaz',
   KNOWN_DEVICES,
   'kayitlar',
+  CONFLICTS,
   'cihaz-listesi',
   'esitleme',
   'giden',
@@ -497,6 +511,7 @@ const INITIAL_STATE: AppState = {
   icons: {},
   devices: [],
   newDevices: [],
+  conflicts: [],
   savedLoginQuestions: [],
   sync: { kind: 'alone', pendingCount: 0 },
   settings: DEFAULT_SETTINGS,
@@ -519,6 +534,9 @@ export class VaultApp {
   private readonly now: () => number;
   private records: StorageRecordStore;
   private registry: StorageRegistryStore;
+  /** Bu cihazda ezilen değişiklikler (inceleme bulgusu S7). */
+  private conflicts: StorageConflictStore;
+  private conflictQueue: Promise<void> = Promise.resolve();
   private session?: Session;
   /** Kilitlenen kasanın motorunun kapanışı (inceleme bulgusu S11): sonraki açılış bunu bekler. */
   private engineClosing: Promise<void> = Promise.resolve();
@@ -609,6 +627,7 @@ export class VaultApp {
     this.lastActivity = this.now();
     this.records = new StorageRecordStore(platform.storage, this.key('kayitlar'));
     this.registry = new StorageRegistryStore(platform.storage, this.key('cihaz-listesi'));
+    this.conflicts = new StorageConflictStore(platform.storage, this.key(CONFLICTS));
     this.post = new PostOffice(platform.storage, this.key('giden'), this.key('gelen'), this.now);
     this.drive = new DriveCloudPostService(platform.drive);
     // Servis bekleyen kayıt ekledi: kasa açıksa hemen yazılır, kilitliyse kilit açılınca
@@ -784,6 +803,7 @@ export class VaultApp {
       icons: {},
       devices: [],
       newDevices: [],
+      conflicts: [],
       savedLoginQuestions: [],
       pairing: undefined,
       sync: { kind: 'alone', pendingCount: 0 },
@@ -870,6 +890,7 @@ export class VaultApp {
       ]);
       this.records = new StorageRecordStore(this.platform.storage, this.key('kayitlar'));
       this.registry = new StorageRegistryStore(this.platform.storage, this.key('cihaz-listesi'));
+      this.conflicts = new StorageConflictStore(this.platform.storage, this.key(CONFLICTS));
       this.post = new PostOffice(this.platform.storage, this.key('giden'), this.key('gelen'), this.now);
       clearTimeout(this.syncMetaTimer);
       this.syncMetaTimer = undefined;
@@ -1065,6 +1086,91 @@ export class VaultApp {
       session.coordinator.changed();
       return outcome;
     });
+  }
+
+  // --- Aynı anda düzenleme (inceleme bulgusu S7) ---
+
+  /**
+   * Bu cihazdaki (ezilen) hali geri yükler: kasadakinin üstüne yeni bir değişiklik olarak yazılır, bütün cihazlara
+   * eşitlenir; kasadaki hal birkaç dakika geri alınabilir (undoUpdate). Kayıt başka cihazda silindiyse geri gelir.
+   */
+  restoreConflict(key: string): Promise<void> {
+    return this.track(async () => {
+      const session = this.requireSession();
+      const conflict = await this.findConflict(session, key);
+      const lost = normalizeParolaPayload((await session.engine.openConflict(conflict))?.payload);
+      if (!lost) throw new UserError('Bu cihazdaki hali okunamadı.');
+      const { favicon: _legacy, ...metadata } = lost.metadata ?? {};
+      const id = conflict.lost.id;
+      const { records, previous } = await this.rewrite(session, [id], () => [
+        { id, payload: { data: lost.data, metadata: { ...metadata, lastUpdated: new Date(this.now()).toISOString() } } },
+      ]);
+      await session.engine.dropConflicts([key]);
+      await this.refresh();
+      const before = previous.get(id);
+      if (before) this.rememberUndo(id, before, records[0].hlc);
+      session.coordinator.changed();
+      await this.refreshConflicts();
+    });
+  }
+
+  /** Kasadaki hal kalır: bu cihazdaki (ezilen) hal silinir. */
+  keepCurrent(key: string): Promise<void> {
+    return this.track(async () => {
+      const session = this.requireSession();
+      await session.engine.dropConflicts([key]);
+      await this.refreshConflicts();
+    });
+  }
+
+  /**
+   * Karşılaştırmada iki halin parolası ("Göster"e basınca): ezilen halin ve kasadakinin (yoksa undefined). Arayüz
+   * gizleyince bırakır.
+   */
+  async conflictPasswords(key: string): Promise<{ lost?: string; current?: string }> {
+    const session = this.requireSession();
+    const conflict = await this.findConflict(session, key);
+    const lost = normalizeParolaPayload((await session.engine.openConflict(conflict))?.payload);
+    const current = normalizeParolaPayload((await session.engine.get(conflict.lost.id))?.payload);
+    return { lost: lost?.data.parola || undefined, current: current?.data.parola || undefined };
+  }
+
+  private async findConflict(session: Session, key: string) {
+    const conflict = (await session.engine.conflicts()).find((candidate) => conflictKey(candidate) === key);
+    if (!conflict) {
+      void this.refreshConflicts();
+      throw new UserError('Bu değişiklik artık saklı değil.');
+    }
+    return conflict;
+  }
+
+  private refreshConflicts(): Promise<void> {
+    this.conflictQueue = this.conflictQueue.then(() => this.loadConflicts()).catch(() => undefined);
+    return this.conflictQueue;
+  }
+
+  /**
+   * Saklanan çakışmalar arayüz için çözülür; durumda yalnız gizli alansız bilgi kalır. İçeriği kasadakiyle aynı olan
+   * (aynı değişiklik iki cihazda yapıldı ya da kullanıcı elle birleştirdi) sessizce atılır. Açılamayan ezilen hal ve
+   * okunamayan kayıt gösterilmez, saklı kalır.
+   */
+  private async loadConflicts(): Promise<void> {
+    const session = this.session;
+    if (!session) return;
+    const infos: RecordConflictInfo[] = [];
+    const same: string[] = [];
+    const unreadable = new Set(session.engine.unreadableRecordIds());
+    for (const conflict of await session.engine.conflicts()) {
+      const lost = normalizeParolaPayload((await session.engine.openConflict(conflict))?.payload);
+      if (!lost || unreadable.has(conflict.lost.id)) continue;
+      const current = normalizeParolaPayload((await session.engine.get(conflict.lost.id))?.payload);
+      const info = conflictInfo(conflictKey(conflict), conflict, lost, current);
+      if (info) infos.push(info);
+      else same.push(conflictKey(conflict));
+    }
+    if (same.length > 0) await session.engine.dropConflicts(same);
+    if (this.session !== session || JSON.stringify(infos) === JSON.stringify(this.state.conflicts)) return;
+    this.setState({ conflicts: infos });
   }
 
   /**
@@ -1633,6 +1739,7 @@ export class VaultApp {
       cipher,
       records: this.records,
       registryStore: this.registry,
+      conflicts: this.conflicts,
       now: this.now,
       summarizer: createRecordSummarizer(fingerprint),
     });
@@ -1647,6 +1754,10 @@ export class VaultApp {
     this.stopEngineWatch = engine.onChange((change) => {
       // Motor özetleri kendisi tutar: liste bir sonraki yenilemede onlardan kurulur
       if (change.records.length > 0) session.sorted = undefined;
+      // Yeni çakışma ya da çakışması olan kayıt değişti (aynı hale geldiyse çakışma atılır)
+      if (change.conflicts || change.records.some((record) => this.state.conflicts.some((conflict) => conflict.id === record.id))) {
+        void this.refreshConflicts();
+      }
       // Ağ sırları kasa açıkken türetilir; cihaz listesi değişince yenilenir (geçersiz kalan işlem atılınca da)
       if (change.ops.length > 0 || (change.removedOps?.length ?? 0) > 0) void this.refreshSecrets(identity, engine);
     });
@@ -1663,6 +1774,7 @@ export class VaultApp {
     // kutusunda olsunlar
     await coordinator.resealOwn().catch(() => undefined);
     await this.refresh({ phase: 'unlocked', self: identity.publicInfo, icons: iconsOf(this.iconEntries), keysLost: undefined });
+    await this.refreshConflicts();
     if (settled) void this.announceKeys();
     void this.applyAppLinks();
     void this.applyPendingPasskeys();

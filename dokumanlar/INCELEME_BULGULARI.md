@@ -1417,7 +1417,7 @@ Sonuç: zarf, karma mühür, eşleştirmenin taahhüdü, ML-DSA sabitleme ve son
 | S4 | Orta | Saati 24 saatten fazla kayan cihaz: ileri gittiyse değişiklikleri sessizce reddediliyor, geride kaldıysa hiçbir şey alamıyor | doğrulandı (test) | çözüldü |
 | S5 | Orta | Büyük değişiklik tek mektup; iCloud'un 1 MB sınırını aşan mektup o eşin iCloud postasını tıkıyor | kod yolu doğrulandı (CloudKit'in reddi olası) | çözüldü |
 | S6 | Orta | Değişiklik onu yazan cihaza geri aktarılıyor; turla gelen değişiklik "yolda" listesi olmadan herkese aktarılıyor | doğrulandı | çözüldü (yazana geri; turla gelenin aktarması kalan bölümde) |
-| S7 | Orta | Aynı anda düzenlemede kaybeden değişiklik iz bırakmadan gidiyor | doğrulandı | kullanıcının kararını bekliyor |
+| S7 | Orta | Aynı anda düzenlemede kaybeden değişiklik iz bırakmadan gidiyor | doğrulandı | çözüldü (b: kaybeden hal saklanır, bir kez bildirilir) |
 | S8 | Orta | Başka bir cihazı listeden çıkarmak kimliği yeniden sormuyor | doğrulandı | çözüldü |
 | S9 | Orta | Listedeki herhangi bir cihaz başka bir cihazın adını ve türünü değiştirebiliyor | doğrulandı (test) | çözüldü |
 | S10 | Orta | Çıkarmayı henüz duymamış cihaz, çıkarılan cihaza iki yönde köprü oluyor | doğrulandı (aktarma yolu) | çözüldü (bir yönde; kalan bölümde) |
@@ -1495,7 +1495,7 @@ Sonuç: zarf, karma mühür, eşleştirmenin taahhüdü, ML-DSA sabitleme ve son
   - **Gösterge:** saat farkı yüzünden alınmayan girdiler, damgayı atan cihaza göre sayılır (`SyncEngine.clockRejectionsFrom`). Cihazlar ekranı bundan ya da ölçülen saat farkından (bir günü aşan) bir not çıkarır (`src/ui/clockNotice.ts`): hangi yönün beklediğini ve iki cihazda da tarihin ve saatin otomatik ayarlandığının denetlenmesini söyler. Fark bir günü aşınca günle gösterilir ("3 gün ileri").
   - **Turlar:** bir şey taşımayan tur (başlatan hiçbir şey almadı, eşin istekleri değişmedi) yenisini açmaz.
 - **Kalan:**
-  - Saati ileriyken yazılan kayıt eşlerde ancak damgası sınıra girince alınır. Alınınca arada başka cihazda yapılmış düzenlemeyi ezer: S7'nin sınırı.
+  - Saati ileriyken yazılan kayıt eşlerde ancak damgası sınıra girince alınır. Alınınca arada başka cihazda yapılmış düzenlemeyi ezer; S7'den beri ezilen düzenleme onu yapan cihazda saklanır ve bildirilir.
   - Saati bir günden çok geride kalan cihaz eşlerinin değişikliklerini saati düzelene kadar alamaz (not bunu söyler).
   - Bir günden çok geri giden saatle yazılan yeni kayıt eski tarihli damga taşır. "N cihazda eşitlendi" göstergesi onu, ulaşılan damgaya bakarak, eşe ulaşmış sayabilir (S15'in ikinci maddesi; çözümü 5. grupta).
   - Gösterge bellektedir: kasa yeniden açılınca, o cihazdan alınamayan bir girdi yeniden gelene kadar not çıkmaz (yerel ağda tur 5 dakikada bir, bulutta yeniden bırakma 12 saatte bir). Ölçülen saat farkı (yerel ağ) kilitte de sürer.
@@ -1535,6 +1535,15 @@ Sonuç: zarf, karma mühür, eşleştirmenin taahhüdü, ML-DSA sabitleme ve son
 - **Yer:** `src/core/sync/merge.ts`: birleştirme kayıt düzeyinde, son yazan kazanır. `VaultApp` › `applyPendingLogins` ve `applyPendingPasskeys`: kilitliyken kaydedilenler kilidin açıldığı anın damgasını alır.
 - **Sorun:** telefon çevrimdışıyken sitede yeni parola belirlenip kaydediliyor; Mac'te sonra aynı kayda doğrulama kodu ekleniyor. Mac'in sürümü kazanıyor, yeni parola her yerde kayboluyor. Gelen sürüm için geri alma yok. Ertelenen yazmalar bunu büyütüyor.
 - **Seçenekler (kullanıcının kararı):** (a) alan düzeyinde birleştirme: parola ve kod ayrı alanlar sayılır, ikisi de kalır; (b) kaybeden hal şifreli saklanır ve bir kez "Bu kayıt iki cihazda aynı anda değişti" bildirilir (isteğe bağlı `base` alanıyla gerçek çakışma tanınır); (c) böyle kalır.
+- **Karar (kullanıcı, 10 Aralık 2026):** (b).
+- **Çözüm (10 Aralık 2026; mimari 4.2 ve 5.1 › Aynı anda düzenleme, KASA_VE_ANAHTARLAR.md 3.6 › Aynı anda düzenleme):**
+  - **Geçmiş:** önerideki tek `base` alanı yerine her hal isteğe bağlı bir geçmiş taşır (`history`: değişiklik yapan her cihazın en son değişikliğinin damgası; damgalı sürüm vektörü, `src/core/sync/history.ts`). Tek önceki damga, turun atladığı ara halleri görmeyen cihazda sıralı düzenlemeyi çakışma sanardı. Mesajlarda kayıtla gider, diskte ayrı şifreli durur (`historyIv`, `history`); tam içerik ve özet değişmedi.
+  - **Saklama:** gelen hal kazanınca, bu cihazdaki hal bu cihazın değişikliğiyse ve gelen halin geçmişinde yoksa, şifreli hal üstüne yazılmadan önce ayrı depoya konur (`ConflictStore`, `codeyzer.cakismalar`). Yalnız değişikliği yapan cihaz saklar, bildirim bir kez çıkar. Silmeyle ezilen düzenleme de saklanır.
+  - **Arayüz:** kasanın listesinde ve kaydın ayrıntısında not; "Karşılaştır" farklı alanları yan yana gösterir, parolalar istenince çözülür. "Kasadakini koru" ya da "Bu cihazdakini geri yükle" (kullanıcının yeni değişikliği olarak; her cihaza gider, birkaç dakika geri alınabilir); silinen kayıtta "Geri getir". İçeriği aynı olan çakışma gösterilmeden atılır.
+  - **Ertelenen yazmalar** (kilitliyken kaydedilen parolalar ve geçiş anahtarları kilidin açıldığı anın damgasını alır) da yerel yazmadır, geçmiş taşır: başka cihazın arada yaptığı değişikliği ezerlerse o cihaz saklar ve bildirir, kendileri ezilirse bu cihaz.
+  - **Önceki sürümle:** geçmişi olmayan hal "bilinmiyor" sayılır, çakışma bildirilmez. 4.0.5 gelen kayıttaki bilinmeyen alanı kabul eder, saklarken düşürür (kodunda denetlendi). Biçimin sürümü artmadı.
+- **Kalan:** mimari 5.1 › Aynı anda düzenleme › Kalan: karışık dönemde kaçan ya da nadiren yanlış çakışma, ezilen değişikliği yapan cihaz kaybolursa bildirimin çıkmaması, saklanan halin yalnız o cihazda olması. İki sürümün gerçek uygulamalarla yan yana denemesi (TEST_STRATEJISI.md 9.5'in üçüncü testi, 9.6) henüz koşturulmadı.
+- Testler: `core/history.test.ts`; `core/SyncEngine.conflicts.test.ts` › "iki cihaz birbirini görmeden değiştirince ezilen hal, değişikliği yapan cihazda saklanmalı ve bildirilmeli", "art arda yapılan değişikliklerde çakışma olmamalı (ara halleri görmeyen cihazda da)", "üç cihazda yalnız değişikliği ezilen cihaz bildirmeli; aktaran bildirmemeli", "önceki sürümden yerinde yükseltilen cihazlar geçmişsiz kayıtta da çakışmayı tanımalı", "halin damgasından yeni girdi kapsamaz: geleceğe damgalı girdiyle bu cihazın değişikliği gizlenemez" ve diğerleri; `core/LocalCipher.test.ts` › "Halin ayrı şifreli geçmişi"; ortak örnek `test-verileri/yerel-kasa/` (geçmişli kayıt; TypeScript, Swift ve Kotlin okur); `app/recordConflicts.test.ts` (iki gerçek `VaultApp`). Korumalar tek tek bozularak denendi: tanıma, saklama, silme işaretinin ayrımı, geçmişsiz halin kendi damgasıyla sayılması, aynı içeriğin atılması, kasadakini koruma, kilit, açılış ve kasanın silinmesi bozulunca testler kırılıyor. Arayüz başsız Chromium'da iki sekmeyle (`?profil=`) gerçek eşleşme ve çakışmayla denetlendi: macOS ve iOS görünümü, Türkçe ve İngilizce; not, karşılaştırma, parolalar, geri yükleme, geri getirme. Deneme bir hata da yakaladı: son çakışma çözülünce notun pencere durumu açık kalıyordu, sonra gelen çakışmada karşılaştırma penceresi kendiliğinden açılıyordu (düzeltildi, yeniden denendi).
 
 #### S8. Başka bir cihazı listeden çıkarmak kimliği yeniden sormuyor
 - **Güven:** doğrulandı
@@ -1749,4 +1758,4 @@ Sonuç: zarf, karma mühür, eşleştirmenin taahhüdü, ML-DSA sabitleme ve son
 5. **Aktarma ve kilit:** S6, S11 (S15'in kalanı, S16, S18 ile; yapıldı, 10 Aralık 2026).
 6. **Temizlik ve belgeler:** S26–S32; S17, S19, S22–S25.
 
-S7 kullanıcının kararını bekliyor.
+S7 kullanıcının kararıyla (b) 10 Aralık 2026'da çözüldü.

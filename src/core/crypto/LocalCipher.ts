@@ -5,6 +5,7 @@ import type { StoredRecord, VaultRecord } from '../types';
 
 const LOCAL_CONTEXT = 'codeyzer-local-v1';
 const SUMMARY_CONTEXT = 'codeyzer-local-summary-v1';
+const HISTORY_CONTEXT = 'codeyzer-local-history-v1';
 const BLOB_CONTEXT = 'codeyzer-local-blob-v1';
 const KEY_BYTES = 32;
 
@@ -19,7 +20,8 @@ export interface StoredBlob {
  * Cihazın kendi kasasını diskte şifreleyen yerel anahtar (AES-256-GCM).
  * id, hlc ve deleted eşitleme özeti için açık durur ama AAD ile şifreli içeriğe bağlıdır; bu alanlar
  * değiştirilirse deşifre başarısız olur. Silme işaretleri de şifrelenir ve doğrulanır. Kaydın liste bilgisi (özet) tam
- * içerikten ayrı şifrelenir: kasa açılınca yalnız özetler çözülür, gizli alanlar kullanılacakları an (mimari 4.2).
+ * içerikten ayrı şifrelenir: kasa açılınca yalnız özetler çözülür, gizli alanlar kullanılacakları an (mimari 4.2). Halin
+ * geçmişi de (VaultRecord.history) ayrı şifrelenir: önceki sürüm tam içeriği bugünkü gibi okur.
  * Ham anahtar platform katmanında işletim sistemi anahtar deposuyla sarılarak saklanır.
  */
 export class LocalCipher {
@@ -36,7 +38,7 @@ export class LocalCipher {
 
   /**
    * summary: kaydın liste bilgisi (özet; gizli alan taşımaz). Verilirse tam içerikten ayrı şifrelenir (summaryIv,
-   * summary). Silme işaretinin özeti yoktur.
+   * summary). Silme işaretinin özeti yoktur. Halin geçmişi varsa o da ayrı şifrelenir (historyIv, history).
    */
   async encryptRecord<P>(record: VaultRecord<P>, summary?: unknown): Promise<StoredRecord> {
     if (!record.deleted && record.payload === undefined) {
@@ -49,7 +51,7 @@ export class LocalCipher {
     } finally {
       plaintext.fill(0);
     }
-    const stored: StoredRecord = {
+    const sealedRecord: StoredRecord = {
       v: 1,
       id: record.id,
       hlc: record.hlc,
@@ -57,6 +59,7 @@ export class LocalCipher {
       iv: bytesToBase64Url(sealed.iv),
       ciphertext: bytesToBase64Url(sealed.ciphertext),
     };
+    const stored = record.history && record.history.length > 0 ? await this.withHistory(sealedRecord, record.history) : sealedRecord;
     return summary === undefined || record.deleted ? stored : this.withSummary(stored, summary);
   }
 
@@ -117,6 +120,33 @@ export class LocalCipher {
     }
   }
 
+  /**
+   * Halin geçmişi (VaultRecord.history); kayıtta yoksa undefined. AAD özetinki gibi kaydın kimliğine, damgasına, silme
+   * işaretine ve tam içeriğin IV'sine bağlıdır: başka hale taşınan geçmiş açılmaz (DecryptionError). Değer doğrulanmaz:
+   * okuyan halin damgasına göre süzer (historyOf).
+   */
+  async decryptHistory(stored: StoredRecord): Promise<unknown> {
+    if (stored.history === undefined && stored.historyIv === undefined) return undefined;
+    try {
+      if (stored.v !== 1 || typeof stored.history !== 'string' || typeof stored.historyIv !== 'string') {
+        throw new Error('Geçmiş eksik.');
+      }
+      const plaintext = await aesGcmDecrypt(
+        this.key,
+        { iv: base64UrlToBytes(stored.historyIv), ciphertext: base64UrlToBytes(stored.history) },
+        historyAad(stored)
+      );
+      return JSON.parse(bytesToUtf8(plaintext));
+    } catch {
+      throw new DecryptionError(`Kaydın geçmişi çözülemedi: ${stored.id}`);
+    }
+  }
+
+  private async withHistory(stored: StoredRecord, history: readonly string[]): Promise<StoredRecord> {
+    const { iv, ciphertext } = await aesGcmEncrypt(this.key, utf8ToBytes(JSON.stringify(history)), historyAad(stored));
+    return { ...stored, historyIv: bytesToBase64Url(iv), history: bytesToBase64Url(ciphertext) };
+  }
+
   /** Şifreli kayda özetini ekler (ya da yenisiyle değiştirir); tam içeriğe ve damgaya dokunmaz. */
   async withSummary(stored: StoredRecord, summary: unknown): Promise<StoredRecord> {
     const { iv, ciphertext } = await aesGcmEncrypt(this.key, utf8ToBytes(JSON.stringify(summary)), summaryAad(stored));
@@ -158,3 +188,5 @@ const recordAad = ({ id, hlc, deleted }: { id: string; hlc: string; deleted: boo
   utf8ToBytes(canonicalJson([LOCAL_CONTEXT, id, hlc, deleted]));
 
 const summaryAad = ({ id, hlc, deleted, iv }: StoredRecord): Uint8Array => utf8ToBytes(canonicalJson([SUMMARY_CONTEXT, id, hlc, deleted, iv]));
+
+const historyAad = ({ id, hlc, deleted, iv }: StoredRecord): Uint8Array => utf8ToBytes(canonicalJson([HISTORY_CONTEXT, id, hlc, deleted, iv]));

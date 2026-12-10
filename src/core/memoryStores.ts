@@ -1,5 +1,6 @@
-import type { RecordStore, RegistryStore } from './ports';
-import type { RegistryOp, StoredRecord } from './types';
+import { conflictKey } from './ports';
+import type { ConflictStore, RecordStore, RegistryStore } from './ports';
+import type { RecordConflict, RegistryOp, StoredRecord } from './types';
 
 /** Kalıcı depoyu taklit etmek için değerler kopyalanarak saklanır (paylaşılan referans kalmaz). */
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -40,5 +41,22 @@ export class MemoryRegistryStore implements RegistryStore {
 
   async removeMany(opIds: string[]): Promise<void> {
     opIds.forEach((opId) => this.ops.delete(opId));
+  }
+}
+
+/** Bellek içi çakışma deposu (testler ve geliştirme için). */
+export class MemoryConflictStore implements ConflictStore {
+  private readonly conflicts = new Map<string, RecordConflict>();
+
+  async getAll(): Promise<RecordConflict[]> {
+    return Array.from(this.conflicts.values()).map(copy);
+  }
+
+  async putMany(conflicts: RecordConflict[]): Promise<void> {
+    conflicts.forEach((conflict) => this.conflicts.set(conflictKey(conflict), copy(conflict)));
+  }
+
+  async removeMany(keys: string[]): Promise<void> {
+    keys.forEach((key) => this.conflicts.delete(key));
   }
 }

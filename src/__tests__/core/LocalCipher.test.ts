@@ -178,12 +178,65 @@ describe('LocalCipher - Kaydın ayrı şifreli özeti (liste bilgisi, mimari 4.2
   });
 });
 
+describe('LocalCipher - Halin ayrı şifreli geçmişi (inceleme bulgusu S7)', () => {
+  const ONCEKI = HybridLogicalClock.format({ wallMs: 500, counter: 0, nodeId: 'cihazB' });
+  const gecmisli = (): VaultRecord => ({ ...ornekKayit(), history: [HLC, ONCEKI] });
+
+  it('geçmiş tam içerikten ayrı şifrelenmeli, açık görünmemeli; tam içerik bugünkü gibi çözülmeli', async () => {
+    const { cipher } = await LocalCipher.create();
+
+    const saklanan = await cipher.encryptRecord(gecmisli(), { v: 1, kullaniciAdi: 'deniz' });
+
+    expect(saklanan.history).toBeDefined();
+    expect(saklanan.historyIv).toBeDefined();
+    expect(JSON.stringify(saklanan)).not.toContain('cihazB');
+    expect(await cipher.decryptHistory(saklanan)).toEqual([HLC, ONCEKI]);
+    // Önceki sürümün okuduğu tam içerik ve özet değişmez: geçmiş onların AAD'sine girmez
+    expect(await cipher.decryptRecord(saklanan)).toEqual(ornekKayit());
+    expect(await cipher.decryptSummary(saklanan)).toEqual({ v: 1, kullaniciAdi: 'deniz' });
+  });
+
+  it('geçmişsiz kayıtta (önceki sürümün yazdığı) geçmiş yok sayılmalı; silme işaretinin geçmişi yazılmalı', async () => {
+    const { cipher } = await LocalCipher.create();
+
+    expect(await cipher.decryptHistory(await cipher.encryptRecord(ornekKayit()))).toBeUndefined();
+    const silme = await cipher.encryptRecord({ id: 'kayit-1', hlc: HLC, deleted: true, history: [HLC] });
+    expect(await cipher.decryptHistory(silme)).toEqual([HLC]);
+  });
+
+  const tasimalar: Array<[string, (s: StoredRecord, baska: StoredRecord) => StoredRecord]> = [
+    ['başka kayda', (s, baska) => ({ ...baska, historyIv: s.historyIv, history: s.history })],
+    ['başka damgaya', (s) => ({ ...s, hlc: HybridLogicalClock.format({ wallMs: 2_000, counter: 0, nodeId: 'cihazA' }) })],
+    ['başka şifreli içeriğe (iv)', (s, baska) => ({ ...s, iv: baska.iv, ciphertext: baska.ciphertext })],
+    ['bozulmuş haliyle', (s) => ({ ...s, history: flipByte(s.history as string) })],
+    ['özetin yerine', (s) => ({ ...s, historyIv: s.summaryIv, history: s.summary })],
+  ];
+
+  it.each(tasimalar)('geçmiş %s taşınırsa açılmamalı', async (_ad, tasi) => {
+    const { cipher } = await LocalCipher.create();
+    const saklanan = await cipher.encryptRecord(gecmisli(), { v: 1 });
+    const baska = await cipher.encryptRecord({ ...gecmisli(), id: 'kayit-2' });
+
+    await expect(cipher.decryptHistory(tasi(saklanan, baska))).rejects.toThrow(DecryptionError);
+  });
+
+  it('özet sonradan eklenince (geri doldurma) geçmiş kalmalı', async () => {
+    const { cipher } = await LocalCipher.create();
+
+    const ozetli = await cipher.withSummary(await cipher.encryptRecord(gecmisli()), { v: 1 });
+
+    expect(await cipher.decryptHistory(ozetli)).toEqual([HLC, ONCEKI]);
+  });
+});
+
 describe('LocalCipher - Ortak örnekler (test-verileri/yerel-kasa, 9.5)', () => {
   interface Ornek {
     name: string;
     stored: StoredRecord;
     summaryUsed: boolean;
     summary: unknown;
+    /** Halin geçmişi (inceleme bulgusu S7); yoksa kayıtta geçmiş yok. */
+    history?: string[];
     payload: unknown;
   }
   const dosya = testVerisi<{ localKey: string; cases: Ornek[] }>('yerel-kasa/ornekler.json');
@@ -204,5 +257,6 @@ describe('LocalCipher - Ortak örnekler (test-verileri/yerel-kasa, 9.5)', () => 
     } else {
       expect((await cipher.decryptRecord(ornek.stored)).payload).toEqual(ornek.payload);
     }
+    expect(await cipher.decryptHistory(ornek.stored)).toEqual(ornek.history);
   });
 });

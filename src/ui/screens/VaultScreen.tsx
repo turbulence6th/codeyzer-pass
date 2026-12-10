@@ -10,6 +10,7 @@ import { ADD_BUTTON } from '../bottomLayout';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { FilterChip, GhostIconButton, Notice, SearchField } from '../components/Controls';
 import { Icon } from '../components/Icon';
+import { ConflictNotice } from '../components/ConflictNotice';
 import { NewDevicesNotice } from '../components/NewDevicesNotice';
 import { UpdateNotice } from '../components/UpdateNotice';
 import { Pill } from '../components/Pill';
@@ -85,6 +86,7 @@ export function VaultScreen() {
       <PermissionNotice />
       {state.selfRemoved && <RemovedNotice />}
       <NewDevicesNotice />
+      <ConflictNotice />
       <UnreadableNotice />
       <UpdateNotice />
       <SearchField

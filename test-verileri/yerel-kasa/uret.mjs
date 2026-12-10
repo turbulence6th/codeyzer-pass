@@ -1,6 +1,7 @@
 // Yerel kasa deposunun (codeyzer.kayitlar) örneklerini üretir: node test-verileri/yerel-kasa/uret.mjs
 //
-// Kayıt ve ayrı şifreli özeti (liste bilgisi; KASA_VE_ANAHTARLAR.md 3.6, mimari 4.2) burada node:crypto ile, uygulamanın
+// Kayıt, ayrı şifreli özeti (liste bilgisi; KASA_VE_ANAHTARLAR.md 3.6, mimari 4.2) ve halin ayrı şifreli geçmişi (inceleme
+// bulgusu S7: iPhone ve Android okumaz, yok sayar) burada node:crypto ile, uygulamanın
 // (src/core/crypto/LocalCipher.ts, WebCrypto), iPhone'un (apple/Sources/CodeyzerKasa/VaultCrypto.swift, CryptoKit) ve
 // Android'in (android/…/vault/VaultCrypto.kt, javax.crypto) kodundan bağımsız yazılır: üçü de ornekler.json'u okur,
 // biçimden kayan taraf hemen kırmızı olur (TEST_STRATEJISI.md 9.5). Yeniden çalıştırmak yeni anahtar ve IV üretir:
@@ -10,6 +11,7 @@ import { writeFileSync } from 'node:fs';
 
 const RECORD_CONTEXT = 'codeyzer-local-v1';
 const SUMMARY_CONTEXT = 'codeyzer-local-summary-v1';
+const HISTORY_CONTEXT = 'codeyzer-local-history-v1';
 const FINGERPRINT_CONTEXT = 'codeyzer-local-fingerprint-v1';
 const FINGERPRINT_PURPOSE = 'parola';
 /** Uygulamanın özet kuralının sürümü (src/app/recordSummary.ts › SUMMARY_VERSION). */
@@ -25,6 +27,7 @@ const iz = (parola) => createHmac('sha256', fingerprintKey).update(parola, 'utf8
 // AAD'ler JSON dizisi, boşluksuz (çekirdekte canonicalJson)
 const recordAad = (id, hlc, deleted) => Buffer.from(JSON.stringify([RECORD_CONTEXT, id, hlc, deleted]), 'utf8');
 const summaryAad = (id, hlc, deleted, iv) => Buffer.from(JSON.stringify([SUMMARY_CONTEXT, id, hlc, deleted, iv]), 'utf8');
+const historyAad = (id, hlc, deleted, iv) => Buffer.from(JSON.stringify([HISTORY_CONTEXT, id, hlc, deleted, iv]), 'utf8');
 
 function seal(plaintext, aad) {
   const iv = randomBytes(12);
@@ -42,6 +45,11 @@ function stored(id, hlc, deleted, payload) {
 function withSummary(record, summary, { hlc = record.hlc, iv = record.iv } = {}) {
   const sealed = seal(JSON.stringify(summary), summaryAad(record.id, hlc, record.deleted, iv));
   return { ...record, summaryIv: sealed.iv, summary: sealed.ciphertext };
+}
+
+function withHistory(record, history) {
+  const sealed = seal(JSON.stringify(history), historyAad(record.id, record.hlc, record.deleted, record.iv));
+  return { ...record, historyIv: sealed.iv, history: sealed.ciphertext };
 }
 
 const hlc = (n) => `0017644608${String(n).padStart(5, '0')}:000000:cihazA`;
@@ -120,6 +128,11 @@ const isKaydi = withSummary(stored('kayit-ayni-parola', hlc(10), false, isPayloa
 // içerikten yeniden kurar (aynı damgayla); iPhone ve Android sürüme bakmaz, liste bilgisini özetten alır
 const eskiKuralSummary = { v: 1, metadata: eskiKuralPayload.metadata, kullaniciAdi: 'oya', parola: true, guc: 'guclu', otp: false };
 const eskiKural = withSummary(stored('kayit-eski-kural', hlc(11), false, eskiKuralPayload), eskiKuralSummary);
+// Halin geçmişi de ayrı şifreli (sonraki sürüm, S7): tam içerik ve özet bugünkü gibi okunur, iPhone ve Android geçmişe bakmaz
+const gecmisPayload = { data: { kullaniciAdi: 'deniz', parola: 'Gecmisli-Parola-9' }, metadata: { serviceName: 'Geçmişli' } };
+const gecmisSummary = { v: SUMMARY_VERSION, metadata: gecmisPayload.metadata, kullaniciAdi: 'deniz', parola: true, guc: 'cok-guclu', iz: iz('Gecmisli-Parola-9'), otp: false };
+const gecmisHistory = [hlc(12), '001764460800000:000003:cihazB'];
+const gecmisli = withSummary(withHistory(stored('kayit-gecmisli', hlc(12), false, gecmisPayload), gecmisHistory), gecmisSummary);
 
 const cases = [
   { name: 'özetli kayıt', stored: github, summaryUsed: true, summary: githubSummary, payload: githubPayload },
@@ -163,12 +176,20 @@ const cases = [
     rebuilt: { v: SUMMARY_VERSION, metadata: eskiKuralPayload.metadata, kullaniciAdi: 'oya', parola: true, guc: 'zayif', iz: iz('Parola1!'), otp: false },
     payload: eskiKuralPayload,
   },
+  {
+    name: 'halin geçmişi ayrı şifreli (S7): tam içerik ve özet değişmeden okunur',
+    stored: gecmisli,
+    summaryUsed: true,
+    summary: gecmisSummary,
+    history: gecmisHistory,
+    payload: gecmisPayload,
+  },
 ];
 
 const file = {
   description: [
     'Yerel kasa deposu (codeyzer.kayitlar; KASA_VE_ANAHTARLAR.md 3.6, mimari 4.2): kayıtların JSON dizisi. Kayıt',
-    '{ v: 1, id, hlc, deleted, iv, ciphertext, summaryIv?, summary? }. ciphertext tam içerik: AES-256-GCM(kasa anahtarı, iv,',
+    '{ v: 1, id, hlc, deleted, iv, ciphertext, summaryIv?, summary?, historyIv?, history? }. ciphertext tam içerik: AES-256-GCM(kasa anahtarı, iv,',
     'JSON(payload) ya da silmede "null", aad = UTF-8 JSON ["codeyzer-local-v1", id, hlc, deleted]); şifreli metin ve etiket',
     '(16) birlikte, base64url. summary liste bilgisi (özet): AES-256-GCM(aynı anahtar, summaryIv, JSON(özet), aad = UTF-8 JSON',
     '["codeyzer-local-summary-v1", id, hlc, deleted, iv]); başka kayda, başka damgaya ve başka şifreli içeriğe taşınamaz.',
@@ -179,10 +200,12 @@ const file = {
     'ya da alanlar değişince artar); alanlar yalnız genişler, okuyan bilmediği v\'yi ve alanı da okur. Uygulama eski v\'yi',
     'tam içerikten yeniden kurar (rebuilt), iPhone ve Android sürüme bakmaz. Özet yoksa ya da açılmıyorsa okuyan tam',
     'içerikten çıkarır (summaryUsed false). Silme işaretinin özeti yoktur. Bozuk tam içerik listede özetle görünür, açılınca',
-    'okunamaz (payload null).',
+    'okunamaz (payload null). history halin geçmişi (inceleme bulgusu S7; cihaz başına son değişikliğin damgası, kendi',
+    'damgası dahil): AES-256-GCM(aynı anahtar, historyIv, JSON(damgalar), aad = UTF-8 JSON ["codeyzer-local-history-v1", id,',
+    'hlc, deleted, iv]); isteğe bağlı, yalnız uygulama okur (beklenen: history), iPhone ve Android yok sayar.',
   ].join(' '),
   generator: 'test-verileri/yerel-kasa/uret.mjs (node:crypto; uygulamanın, Swift ve Kotlin kodunun dışında)',
-  contexts: { record: RECORD_CONTEXT, summary: SUMMARY_CONTEXT, fingerprint: FINGERPRINT_CONTEXT },
+  contexts: { record: RECORD_CONTEXT, summary: SUMMARY_CONTEXT, history: HISTORY_CONTEXT, fingerprint: FINGERPRINT_CONTEXT },
   fingerprintPurpose: FINGERPRINT_PURPOSE,
   summaryVersion: SUMMARY_VERSION,
   localKey: b64url(key),

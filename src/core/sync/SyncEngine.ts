@@ -6,13 +6,14 @@ import { randomBytes } from '../crypto/primitives';
 import { bytesToBase64Url, bytesToUtf8, utf8ToBytes } from '../encoding';
 import { EngineClosedError, IdentityError, SyncProtocolError, UntrustedDeviceError } from '../errors';
 import { HybridLogicalClock } from '../hlc';
-import type { RecordStore, RegistryStore } from '../ports';
-import type { DevicePublicInfo, PriorOps, RecordPayload, RegistryOp, SealedEnvelope, StoredRecord, VaultRecord } from '../types';
+import type { ConflictStore, RecordStore, RegistryStore } from '../ports';
+import type { DevicePublicInfo, PriorOps, RecordConflict, RecordPayload, RegistryOp, SealedEnvelope, StoredRecord, VaultRecord } from '../types';
 import { DeviceRegistry, RegistryView } from './DeviceRegistry';
 import { isDigest, knowledgeDigest } from './knowledge';
 import type { Knowledge } from './knowledge';
+import { covers, historyOf, nextHistory } from './history';
 import { selectNewer } from './merge';
-import { isObject, isRecordId, isString, isSummaryEntry, isVaultRecord } from './validation';
+import { isObject, isRecordConflict, isRecordId, isString, isSummaryEntry, isVaultRecord } from './validation';
 
 const DEFAULT_SESSION_TIMEOUT_MS = 2 * 60 * 1000;
 const DEFAULT_MAX_ENVELOPE_LENGTH = 16 * 1024 * 1024;
@@ -57,6 +58,11 @@ export interface SyncEngineOptions<P = RecordPayload, S = unknown> {
   registryStore: RegistryStore;
   /** Verilirse kayıtların özetleri ayrıca şifreli yazılır ve açılışta yalnız onlar çözülür. */
   summarizer?: RecordSummarizer<P, S>;
+  /**
+   * Verilirse bu cihazda yapılıp başka cihazın onu görmeden yaptığı değişiklikle ezilen haller burada saklanır (inceleme
+   * bulgusu S7; conflicts). Yoksa çakışma aranmaz.
+   */
+  conflicts?: ConflictStore;
   /** Fiziksel saat (varsayılan Date.now). */
   now?: () => number;
   /** Gelen kayıt ve işlemlerde izin verilen en fazla ileri saat kayması (varsayılan 24 saat). */
@@ -85,6 +91,11 @@ export interface EngineChange<P = RecordPayload> {
    * değişti ama aktarılacak işlem yok.
    */
   removedOps?: string[];
+  /**
+   * Gelen kayıtların ezdiği, bu cihazda yapılmış değişikliklerin kayıtları (inceleme bulgusu S7): ezilen hal çakışma
+   * deposunda saklandı.
+   */
+  conflicts?: string[];
 }
 
 interface IndexEntry {
@@ -173,6 +184,7 @@ interface EngineState<P, S> {
   index: Map<string, IndexEntry>;
   unreadable: Set<string>;
   summarizer?: RecordSummarizer<P, S>;
+  conflicts?: ConflictStore;
   /** Silinmemiş, okunabilen kayıtların özetleri (summarizer varsa). */
   summaries: Map<string, S>;
   now: () => number;
@@ -274,6 +286,7 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
       index: new Map(readable.map((record) => [record.id, { hlc: record.hlc, deleted: record.deleted }])),
       unreadable,
       summarizer,
+      conflicts: options.conflicts,
       summaries,
       now,
       sessionTimeoutMs: options.sessionTimeoutMs ?? DEFAULT_SESSION_TIMEOUT_MS,
@@ -413,9 +426,11 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
           throw new Error('Kayıt içeriği bir nesne olmalı.');
         }
       }
-      const records = entries.map(
-        ({ id = crypto.randomUUID(), payload }): VaultRecord<P> => ({ id, hlc: this.stampFor(id), deleted: false, payload })
-      );
+      const records: VaultRecord<P>[] = [];
+      for (const { id, payload } of entries) {
+        const base = id === undefined ? [] : await this.baseHistory(id);
+        records.push(this.localWrite(id ?? crypto.randomUUID(), base, { payload }));
+      }
       await this.persist(records);
       return records;
     });
@@ -453,12 +468,12 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
           throw new Error('Var olan kayıt tam içeriği okunmadan yazılamaz.');
         }
       }
-      const records = writes.map((write): VaultRecord<P> => {
-        const id = write.id ?? crypto.randomUUID();
-        return 'deleted' in write
-          ? { id, hlc: this.stampFor(id), deleted: true }
-          : { id, hlc: this.stampFor(id), deleted: false, payload: write.payload };
-      });
+      const records: VaultRecord<P>[] = [];
+      for (const write of writes) {
+        const known = write.id === undefined ? undefined : current.get(write.id);
+        const base = known?.history ?? (write.id === undefined ? [] : await this.baseHistory(write.id));
+        records.push(this.localWrite(write.id ?? crypto.randomUUID(), base, write));
+      }
       await this.persist(records);
       const previous = new Map(records.flatMap((record) => (stored.has(record.id) ? [[record.id, stored.get(record.id) as StoredRecord] as const] : [])));
       return { records, previous };
@@ -473,8 +488,33 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
       if (!removable) return false;
       // Okunamayan kayıt dizinde yok: silme işareti diskteki damgayı da geçmeli
       const stored = current === undefined ? await this.state.records.get(id) : undefined;
-      await this.persist([{ id, hlc: this.stampFor(id, stored?.hlc), deleted: true }]);
+      await this.persist([this.localWrite(id, await this.baseHistory(id), { deleted: true }, stored?.hlc)]);
       return true;
+    });
+  }
+
+  // --- Aynı anda düzenleme (inceleme bulgusu S7) ---
+
+  /**
+   * Bu cihazda yapılıp başka cihazın onu görmeden yaptığı değişiklikle ezilen haller, en yeniden eskiye (biçimi bozuk olan
+   * atlanır). Kullanıcı birini geri yükleyene ya da kasadakini seçene kadar saklanır.
+   */
+  conflicts(): Promise<RecordConflict[]> {
+    return this.exclusive(async () => {
+      const stored = this.state.conflicts ? await this.state.conflicts.getAll() : [];
+      return stored.filter(isRecordConflict).sort((a, b) => b.at - a.at);
+    });
+  }
+
+  /** Ezilen halin tam içeriği; açılmıyorsa undefined. */
+  openConflict(conflict: RecordConflict): Promise<VaultRecord<P> | undefined> {
+    return this.exclusive(() => this.state.cipher.decryptRecord<P>(conflict.lost).catch(() => undefined));
+  }
+
+  /** Saklanan çakışmaları siler (conflictKey): geri yüklendi ya da kasadaki hal seçildi. */
+  dropConflicts(keys: readonly string[]): Promise<void> {
+    return this.exclusive(async () => {
+      if (keys.length > 0) await this.state.conflicts?.removeMany([...keys]);
     });
   }
 
@@ -875,10 +915,53 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
   /** Sadece eldekinden yeni kayıtlar yazılır; yazılan sayısını döner. */
   private async applyRecords(records: VaultRecord<P>[], from: string, covered?: string[]): Promise<number> {
     const acceptable = records.filter((record) => this.state.clock.isWithinDrift(record.hlc));
-    const accepted = selectNewer(this.state.index, acceptable);
+    const accepted = selectNewer(this.state.index, acceptable).map(withCheckedHistory);
     accepted.forEach((record) => this.state.clock.tryReceive(record.hlc));
-    await this.persist(accepted, from, covered);
+    const conflicts = await this.overwrittenEdits(accepted);
+    // Ezilen hal, üstüne yazılmadan önce saklanır: arada kapanan uygulama onu kaybettirmez (yeniden gelen hal yine bulur)
+    if (conflicts.length > 0) await this.state.conflicts?.putMany(conflicts);
+    await this.persist(accepted, from, covered, conflicts.map(({ lost }) => lost.id));
     return accepted.length;
+  }
+
+  /**
+   * Gelen hallerin ezeceği, bu cihazda yapılmış ve gelen halin üstüne kurulmadığı değişiklikler (inceleme bulgusu S7):
+   * iki cihaz kaydı birbirini görmeden değiştirdi, son yazan kazandı. Yalnız değişikliği yapan cihaz saklar ve bildirir
+   * (onu aktaran değil): bir çakışma bir kez bildirilir. Geçmişi olmayan gelen hal (önceki sürüm) bilinmiyor sayılır.
+   * Ezilen silme işareti saklanmaz: kayıt geri gelir, kaybolan içerik yok.
+   */
+  private async overwrittenEdits(incoming: readonly VaultRecord<P>[]): Promise<RecordConflict[]> {
+    if (!this.state.conflicts) return [];
+    const found: RecordConflict[] = [];
+    for (const record of incoming) {
+      const current = this.state.index.get(record.id);
+      if (!record.history || !current || current.deleted) continue;
+      if (HybridLogicalClock.nodeIdOf(current.hlc) !== this.deviceId || covers(record.history, current.hlc)) continue;
+      const lost = await this.state.records.get(record.id);
+      if (lost && lost.hlc === current.hlc) found.push({ lost, winner: record.hlc, at: this.state.now() });
+    }
+    return found;
+  }
+
+  /**
+   * Yerel yazma: kaydın bu cihazdaki damgasını geçen damga ve üstüne yazdığı halin geçmişine (base) eklenen yeni damga.
+   * stored: dizinde olmayan (okunamayan) kaydın diskteki damgası.
+   */
+  private localWrite(id: string, base: readonly string[], write: { payload: P } | { deleted: true }, stored?: string): VaultRecord<P> {
+    const hlc = this.stampFor(id, stored);
+    const history = nextHistory(base, hlc);
+    return 'deleted' in write ? { id, hlc, deleted: true, history } : { id, hlc, deleted: false, payload: write.payload, history };
+  }
+
+  /**
+   * Yerel yazmanın üstüne yazdığı halin geçmişi, diskteki halden (silme işareti ve okunamayan kayıt dahil): geçmişi yoksa
+   * ya da açılmıyorsa yalnız onun damgası (önceki sürümün yazdığı hal). Kayıt yoksa boş.
+   */
+  private async baseHistory(id: string): Promise<string[]> {
+    const stored = await this.state.records.get(id);
+    if (!stored) return [];
+    const history = await this.state.cipher.decryptHistory(stored).catch(() => undefined);
+    return historyOf(history, stored.hlc) ?? [stored.hlc];
   }
 
   /**
@@ -903,7 +986,7 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
     });
   }
 
-  private async persist(records: VaultRecord<P>[], from?: string, covered?: string[]): Promise<void> {
+  private async persist(records: VaultRecord<P>[], from?: string, covered?: string[], conflicts: string[] = []): Promise<void> {
     if (records.length === 0) return;
     const { summarizer } = this.state;
     const summaries = await Promise.all(
@@ -920,7 +1003,7 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
       if (summary === undefined) this.state.summaries.delete(record.id);
       else this.state.summaries.set(record.id, summary);
     });
-    this.emit({ records, ops: [], from, ...(covered && { covered }) });
+    this.emit({ records, ops: [], from, ...(covered && { covered }), ...(conflicts.length > 0 && { conflicts }) });
   }
 
   /** Geri doldurma (open): kayıt diskte ve dizinde hâlâ aynı damga ve şifreli içerikteyse özeti eklenir; olay yayılmaz. */
@@ -944,6 +1027,7 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
     });
   }
 
+  /** Gönderilecek kayıtlar: halin geçmişiyle (yoksa geçmişsiz gider: alıcı bilinmiyor sayar). */
   private async load(ids: string[]): Promise<VaultRecord<P>[]> {
     const result: VaultRecord<P>[] = [];
     for (const id of ids) {
@@ -954,16 +1038,22 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
     return result;
   }
 
-  /** Çözülemeyen kayıt bozuk sayılır ve dizinden çıkarılır; böylece eşitlemede karşı taraftan yeniden istenir. */
+  /**
+   * Çözülemeyen kayıt bozuk sayılır ve dizinden çıkarılır; böylece eşitlemede karşı taraftan yeniden istenir. Halin
+   * geçmişi de çözülür; açılmayan geçmiş kaydı bozmaz, yok sayılır (hal yalnız kendi damgasıyla sayılır).
+   */
   private async decrypt(stored: StoredRecord): Promise<VaultRecord<P> | undefined> {
+    let record: VaultRecord<P>;
     try {
-      return await this.state.cipher.decryptRecord<P>(stored);
+      record = await this.state.cipher.decryptRecord<P>(stored);
     } catch {
       this.state.unreadable.add(stored.id);
       this.state.index.delete(stored.id);
       this.state.summaries.delete(stored.id);
       return undefined;
     }
+    const history = historyOf(await this.state.cipher.decryptHistory(stored).catch(() => undefined), stored.hlc);
+    return history ? { ...record, history } : record;
   }
 }
 
@@ -973,6 +1063,13 @@ interface SummaryBackfill<S> {
   /** Tam içeriğin IV'si: kayıt arada yeniden yazıldıysa özet eklenmez. */
   iv: string;
   summary: S;
+}
+
+/** Gelen halin geçmişi halin damgasına göre süzülür; geçersizse düşer (hal bilinmiyor sayılır). */
+function withCheckedHistory<P>(record: VaultRecord<P>): VaultRecord<P> {
+  const { history: given, ...rest } = record;
+  const history = historyOf(given, record.hlc);
+  return history ? { ...rest, history } : rest;
 }
 
 async function summarizeSafely<P, S>(summarizer: RecordSummarizer<P, S>, payload: P): Promise<S | undefined> {

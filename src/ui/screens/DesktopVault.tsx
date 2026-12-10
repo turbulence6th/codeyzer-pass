@@ -8,6 +8,7 @@ import { recordIcon } from '../../app/siteIcons';
 import { useAppState } from '../AppContext';
 import { SearchField } from '../components/Controls';
 import { Icon } from '../components/Icon';
+import { ConflictNotice } from '../components/ConflictNotice';
 import { NewDevicesNotice } from '../components/NewDevicesNotice';
 import { RecordAvatar } from '../components/RecordAvatar';
 import { useVaultList } from '../hooks';
@@ -99,6 +100,7 @@ export function DesktopVault() {
           </Box>
           {state.selfRemoved && <RemovedNotice />}
           <NewDevicesNotice />
+          <ConflictNotice />
           <UnreadableNotice />
           <SearchField
             value={list.query}

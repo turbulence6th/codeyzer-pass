@@ -58,8 +58,10 @@ export {
   safetyCode,
 } from './pairing';
 export type { PairingHello, PairingInvitation, PairingOptions, PairingParty, PairingReceipt, PairingReply } from './pairing';
-export { MemoryRecordStore, MemoryRegistryStore } from './memoryStores';
-export type { RecordStore, RegistryStore } from './ports';
+export { MemoryConflictStore, MemoryRecordStore, MemoryRegistryStore } from './memoryStores';
+export { conflictKey } from './ports';
+export type { ConflictStore, RecordStore, RegistryStore } from './ports';
+export { covers, historyOf, MAX_HISTORY, nextHistory } from './sync/history';
 export type {
   AlgKey,
   AlgSignature,
@@ -68,6 +70,7 @@ export type {
   ExportedDeviceIdentity,
   KemCiphertext,
   PriorOps,
+  RecordConflict,
   RecordPayload,
   RegistryOp,
   RegistryOpKind,

@@ -10,6 +10,7 @@ import { hostOf, isReused, recordTitle, sortRecords } from '../../app/recordView
 import { recordIcon } from '../../app/siteIcons';
 import { useAppState, useCopy, useCopyField, useRun, useVault } from '../AppContext';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { ConflictNotice } from '../components/ConflictNotice';
 import { BackLink, GhostIconButton } from '../components/Controls';
 import { Icon } from '../components/Icon';
 import { Pill } from '../components/Pill';
@@ -147,6 +148,7 @@ export function RecordDetail({ record, variant, onDeleted }: { record: RecordSum
   return (
     <>
       {header}
+      <ConflictNotice recordId={record.id} />
 
       <Box sx={{ ...surface.card, display: 'flex', flexDirection: 'column' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, p: '12px 8px 12px 16px', borderBottom: `1px solid ${colors.border}` }}>

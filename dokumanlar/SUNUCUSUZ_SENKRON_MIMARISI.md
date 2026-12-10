@@ -99,14 +99,15 @@ const cevap = await engine.receive(gelenZarf);          // null dönerse oturum 
 
 ### 4.2. Yerel kasa şifrelemesi (`LocalCipher`)
 - Cihaza özel, rastgele 256 bitlik bir AES-GCM anahtarı kullanılır. Platform katmanı ham anahtarı işletim sistemi deposunda saklar.
-- Saklanan kayıt: `{ v, id, hlc, deleted, iv, ciphertext, summaryIv?, summary? }`.
+- Saklanan kayıt: `{ v, id, hlc, deleted, iv, ciphertext, summaryIv?, summary?, historyIv?, history? }`.
   - `id`, `hlc` ve `deleted` eşitleme özeti için açıkta durur.
   - Bu alanlar AAD ile şifreli içeriğe bağlıdır (`["codeyzer-local-v1", id, hlc, deleted]`); biri değiştirilirse çözme başarısız olur.
   - `ciphertext` tam içeriktir (önceki sürüm, iPhone ve Android okumaya devam eder).
   - `summary` kaydın liste bilgisidir (özet, gizli alan taşımaz; KASA_VE_ANAHTARLAR.md 3.6), aynı anahtarla ayrı şifreli: AAD `["codeyzer-local-summary-v1", id, hlc, deleted, iv]` (`iv` tam içeriğinki). Başka kayda, başka damgaya ya da başka şifreli içeriğe taşınan özet açılmaz. İsteğe bağlıdır: önceki sürüm yazmaz, okuyan yoksa tam içerikten çıkarır; silme işaretinde yoktur. Özette parolanın yerel izi de durur (`iz`; aynı parolalı kayıtları parolaları çözmeden bulmak için, KASA_VE_ANAHTARLAR.md 3.6 › "Tekrar eden parolalar"): HMAC-SHA256, anahtarı kasa anahtarından HKDF'yle ayrı bağlamda (`["codeyzer-local-fingerprint-v1", "parola"]`) türer (`LocalFingerprint`); özetle şifreli durur, eşitlenmez, her cihaz kendininkini hesaplar. Özet kuralı eşzamansız olabilir (`RecordSummarizer.summarize`: iz WebCrypto'yla hesaplanır).
-  - Ortak örnekler: `test-verileri/yerel-kasa/` (üreteci node:crypto; TypeScript, Swift ve Kotlin testleri okur).
+  - `history` halin geçmişidir (5.1 › Aynı anda düzenleme; damgaların JSON dizisi), aynı anahtarla ayrı şifreli: AAD `["codeyzer-local-history-v1", id, hlc, deleted, iv]`. Başka kayda, başka damgaya ya da başka şifreli içeriğe taşınan geçmiş açılmaz; açılmayan geçmiş yok sayılır (hal geçmişsiz sayılır, çakışma bildirilmez). İsteğe bağlıdır: önceki sürüm yazmaz ve sakladığı kayıtta düşürür, iPhone ve Android okumaz; tam içerik ve özet değişmedi. Silme işaretinde de vardır. Özet sonradan yazılınca (geri doldurma) geçmiş korunur.
+  - Ortak örnekler: `test-verileri/yerel-kasa/` (üreteci node:crypto; TypeScript, Swift ve Kotlin testleri okur; geçmişli örnek dahil).
 - Silme işaretleri de şifrelenir ve doğrulanır.
-- Açılışta (`SyncEngine.open`) tam içerik okunmadan doğrulanır (çözülen baytlar sıfırlanır), yalnız özetler çözülür; özeti olmayan ya da eski kuralla (özetin sürümü `v`; güç kuralı ya da alanlar değişince artar) yazılmış kaydın özeti bir kez aynı damgayla yazılır (geri doldurma; mektup ve olay yok). Tam içerik kullanılacağı an yalnız o kayıt için çözülür (`get`, `update`). Mektup ve eşitleme biçimi değişmedi: kayıtlar mesajlarda tam içerikleriyle gider.
+- Açılışta (`SyncEngine.open`) tam içerik okunmadan doğrulanır (çözülen baytlar sıfırlanır), yalnız özetler çözülür; özeti olmayan ya da eski kuralla (özetin sürümü `v`; güç kuralı ya da alanlar değişince artar) yazılmış kaydın özeti bir kez aynı damgayla yazılır (geri doldurma; mektup ve olay yok). Tam içerik kullanılacağı an yalnız o kayıt için çözülür (`get`, `update`). Özet mektup ve eşitleme biçimini değiştirmedi: kayıtlar mesajlarda tam içerikleriyle gider (S7'den beri yanlarında isteğe bağlı geçmişleriyle, 5.1).
 
 ### 4.3. Zarf (`envelope`)
 Noise protokolünün "X" tek yönlü desenine benzer:
@@ -144,7 +145,7 @@ Sonuçlar:
 ## 5. Eşitleme
 
 ### 5.1. Veri modeli
-- Kayıt yapısı: `{ id, hlc, deleted, payload }`. `hlc` son değişikliğin damgasıdır ve değişikliği yapan cihazın kimliğini içerir.
+- Kayıt yapısı: `{ id, hlc, deleted, payload, history? }`. `hlc` son değişikliğin damgasıdır ve değişikliği yapan cihazın kimliğini içerir; `history` halin geçmişidir (aşağıda Aynı anda düzenleme).
 - **Birleştirme kuralı:** her kayıt için son yazan kazanır (HLC sırası).
   - Mesajlar hangi sırayla ve kaç kez gelirse gelsin sonuç aynıdır.
   - Bu özellik tohumlu rastgele testle doğrulanıyor.
@@ -160,8 +161,20 @@ Sonuçlar:
     - Böylece saati geride kalan cihazın düzenlemesi eşlerde kaybolmaz; önceden, kaydın eşteki damgasından küçük kalıp sessizce düşüyordu.
     - Cihaz listesinde de iki sıra korunur. Cihazın duyurusu (ad, anahtarlar) kendi önceki duyurusunu geçer. Çıkarma, çıkarılan cihazın bilinen işlemlerini geçer: geriye dönük olmaz, o cihazın eklediği cihazlar listede kalır.
     - Bir günden çok geri giden saatle yazılan yeni kayıt fiziksel saati izler (eski tarihli damga): son yazan kazanır kuralını bozmaz.
-    - **Kalan:** saati ileriyken yazılan kayıt eşlerde ancak damgası kayma sınırına girince alınır. Alınınca, arada başka cihazda o kayda yapılmış (ileri tarihli hali görülmeden) düzenlemeyi ezer: eşzamanlı düzenlemenin bilinen sınırı (S7).
+    - **Kalan:** saati ileriyken yazılan kayıt eşlerde ancak damgası kayma sınırına girince alınır. Alınınca, arada başka cihazda o kayda yapılmış (ileri tarihli hali görülmeden) düzenlemeyi ezer; ezilen düzenleme onu yapan cihazda saklanır ve bildirilir (aşağıda Aynı anda düzenleme, S7).
     - **Gösterge:** eşin, saat farkı yüzünden alınamayan girdileri sayılır (`clockRejectionsFrom`). Sayım girdinin damgasını atan cihaza göredir (aktaran başka olsa da) ve o cihazın girdilerini taşıyan son mesaja göredir. Cihazlar ekranı bu sayıdan ya da ölçülen saat farkından (bir günü aşan) bir not çıkarır: hangi yönün beklediğini ve iki cihazda da tarihin ve saatin otomatik ayarlandığının denetlenmesini söyler (`src/ui/clockNotice.ts`). Saatler ölçülüp uyuşuyorsa not çıkmaz: eski ileri tarihli değişikliklerin beklemesi için yapılacak bir şey yoktur.
+- **Aynı anda düzenleme** (inceleme bulgusu S7, 10 Aralık 2026; kullanıcının kararı: kaybeden hal saklanır, bir kez bildirilir). Birleştirme kuralı değişmedi: son yazan kazanır. Kazanan hal kaybeden değişikliği görmeden yapıldıysa, kaybeden değişikliği yapan cihaz onu saklar ve kullanıcıya gösterir (KASA_VE_ANAHTARLAR.md 3.6 › Aynı anda düzenleme). Önceden kaybeden değişiklik iz bırakmadan gidiyordu.
+  - **Geçmiş** (`history`, isteğe bağlı; `src/core/sync/history.ts`): her hal, üstüne kurulduğu değişiklikleri taşır: değişiklik yapan her cihazın en son değişikliğinin damgası, halin kendi damgası dahil (damgalı sürüm vektörü; en yeniden eskiye, en çok 16 cihaz). Yerel yazma (kaydetme, silme) üstüne yazdığı halin geçmişini alır, kendi girdisini yeni damgayla değiştirir (`nextHistory`). Kayıtla eşitlenir (tur ve mektup), diskte ayrı şifreli durur (4.2).
+  - **Tanıma:** gelen hal kazanınca, bu cihazdaki hal bu cihazın değişikliğiyse (damganın düğüm kimliği) ve gelen halin geçmişinde o değişiklik yoksa (o cihazın aynı ya da daha yeni damgası; `covers`), iki değişiklik birbirini görmeden yapılmıştır. Bu cihazdaki şifreli hal üstüne yazılmadan önce ayrı depoya konur (`ConflictStore`: ezilen hal, onu ezen damga, an; arada kapanan uygulama onu kaybettirmez), değişiklik olayı çakışan kayıtları taşır (`EngineChange.conflicts`). Silme işaretiyle ezilen düzenleme de saklanır; ezilen silme saklanmaz (geri getirilecek içerik yok).
+  - **Bir kez:** yalnız ezilen değişikliği yapan cihaz saklar ve bildirir; aktaran cihaz bildirmez. Değişikliği yapan onu kesin bilir, diğerleri hiç görmemiş olabilir; üç cihazlı kasada aynı çakışma iki yerde çıkmaz.
+  - **Neden tek önceki damga değil** (incelemenin önerisi `base` alanıydı): tur her kaydın yalnız son halini verir, aradaki haller görülmez. Araya üçüncü bir cihazın düzenlemesi girince tek önceki damga sıralı değişikliği çakışma sanardı; geçmiş, aradakileri görmeyen cihaza da kendi değişikliğinin içerildiğini söyler.
+  - **Doğrulama** (`historyOf`; gelen ve diskten okunan): halin kendi damgası yoksa geçmiş geçersizdir (başka hale ait ya da bozuk), hal geçmişsiz sayılır. Halin damgasından yeni girdiler atılır: sonraki değişiklik geçmişte olamaz, ileri tarihli girdiyle çakışma gizlenemez. 256'dan uzun liste geçersizdir; cihaz başına en yenisi kalır.
+  - **Önceki sürümle:** önceki sürüm geçmişi yazmaz, gelen kayıtta kabul eder ama saklarken düşürür (4.0.5'in `isVaultRecord`'u bilmediği alana bakmaz), göndermez. Geçmişi olmayan gelen hal "bilinmiyor" sayılır, çakışma bildirilmez (önceki davranış). Geçmişi olmayan halin üstüne yazan cihaz onu yalnız kendi damgasıyla sayar (`baseHistory`): yerinde yükseltilen cihazlar önceki sürümün yazdığı kayıtta da gerçek çakışmayı tanır, sırayla düzenlemeyi çakışma saymaz.
+  - **Kalan:**
+    - Karışık dönemde önceki sürümden geçen hal geçmişini kaybeder: gerçek çakışma kaçabilir (önceki davranış: sessizce ezilir). Nadiren yanlış bildirim de çıkar: bu cihazın değişikliğinin üstüne önceki sürüm yazdıysa ve bu cihaz o hali görmeden onun üstüne kurulan yeni hali aldıysa, yeni halin geçmişinde bu cihazın değişikliği görünmez. Yanlış bildirim veri kaybettirmez: "Kasadakini koru" saklanan hali siler, içerik aynıysa bildirim hiç çıkmaz.
+    - Ezilen değişikliği yapan cihaz kazanan hali almadan kaybolursa ya da kasası silinirse çakışmayı kimse bildirmez.
+    - Saklanan hal yalnız o cihazdadır: eşitlenmez, başka cihazdan görülmez.
+    - Kaydı 16'dan çok cihaz değiştirirse en eskisinin girdisi düşer: o cihaz kendi eski değişikliğini tutarken yeni hali alırsa yanlış bildirim görür.
 
 ### 5.2. Protokol
 
@@ -175,7 +188,7 @@ receive: a'yı tüketir, birleştirir
 ```
 
 - **Özet:** her kayıt için `[kayıtId, hlc]` ve cihaz listesindeki işlemlerin kimlikleri.
-- **Delta:** karşı tarafta eksik ya da daha eski olan kayıtlar (zarfın içinde açık halleriyle) ve eksik imzalı işlemler.
+- **Delta:** karşı tarafta eksik ya da daha eski olan kayıtlar (zarfın içinde açık halleriyle ve isteğe bağlı geçmişleriyle, 5.1) ve eksik imzalı işlemler.
 - **Oturum değerleri (tekrar koruması):**
   - Her oturum değeri rastgele 128 bittir, tek kullanımlıktır ve sadece açıldığı cihazla geçerlidir; 2 dakika içinde kullanılmazsa düşer.
   - Bu değerler bellekte tutulur. Yeniden başlatmadan sonra eski oturumlara ait mesajlar zaten tanınmaz.
@@ -443,6 +456,7 @@ desteklemeyen cihaz) eşleşme bugünkü gibi klasiktir. Önceki sürüm özetli
   - Tekrar oynatma (yeniden başlatma sonrası dahil; turu açan özetin penceresi, G6), oturum zaman aşımı, saat farkı ve boyut sınırı.
   - Parçalı aktarım, bozuk kaydın onarılması, geçersiz girdilerin atlanması.
   - Çok cihazlı eşitleme, çatışma, silme ve geçişli güven.
+  - Aynı anda düzenleme (5.1, S7): geçmişin kuralları (`history.test.ts`), diskte ayrı şifreli geçmiş ve taşınmaması (`LocalCipher.test.ts`), çakışmanın yalnız değişikliği yapan cihazda bir kez saklanması; sıralı ve aradakileri görmeyen düzenlemede, aktaran cihazda ve aynı içerikte bildirilmemesi; silmeyle ezilen düzenleme; önceki sürümle yan yana, ondan aktarma ve yerinde yükseltme; geçersiz ve ileri tarihli geçmiş (`SyncEngine.conflicts.test.ts`). Uygulama katmanında iki gerçek `VaultApp`: bildirim, karşılaştırma, geri yükleme ve geri alma, silinen kaydı geri getirme, kilit ve kasanın silinmesi (`app/recordConflicts.test.ts`).
   - Cihaz çıkarma.
   - QR eşleştirmesinin uçtan uca akışı.
   - mDNS gizliliği.
@@ -475,6 +489,7 @@ desteklemeyen cihaz) eşleşme bugünkü gibi klasiktir. Önceki sürüm özetli
 - [ ] Kurtarma anahtarıyla bulut yedeği (AGENTS.md 3.13)
 - [ ] Çıkarılan cihaza "çıkarıldın" bildirimi gönderilmesi; cihaz bunu alınca yerel veriyi silebilsin
 - [x] Kasa kilitliyken eşitleme: mühürlü mektuplar (bölüm 13)
+- [x] Aynı anda düzenlemede kaybeden hal saklanır ve bildirilir (5.1, inceleme bulgusu S7)
 - [x] iPhone: otomatik doldurma uzantısının bekleyen mektupları o an çekmesi, arka plan yenilemesinde önceden çekmesi (bölüm 13.8)
 - [x] Evden uzakta eşitleme: bulut posta kutusu (iCloud; Android ve Windows'ta isteğe bağlı Google Drive)
 - [x] Sağlamlaştırma: iCloud posta kutusu ve bildirimiyle her yerde teslim (bölüm 13.8)

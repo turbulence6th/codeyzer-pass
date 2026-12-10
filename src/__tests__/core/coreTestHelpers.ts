@@ -2,7 +2,7 @@ import { base64UrlToBytes, bytesToBase64Url } from '@/core/encoding';
 import { DeviceIdentity } from '@/core/crypto/DeviceIdentity';
 import { LocalCipher } from '@/core/crypto/LocalCipher';
 import { SyncEngine, SyncEngineOptions } from '@/core/sync/SyncEngine';
-import { MemoryRecordStore, MemoryRegistryStore } from '@/core/memoryStores';
+import { MemoryConflictStore, MemoryRecordStore, MemoryRegistryStore } from '@/core/memoryStores';
 import type { DevicePlatform, ExportedDeviceIdentity, RecordPayload, SealedEnvelope } from '@/core/types';
 
 export const BASLANGIC_MS = 1_700_000_000_000;
@@ -29,6 +29,8 @@ export interface TestCihazi {
   rawKey: Uint8Array;
   records: MemoryRecordStore;
   registryStore: MemoryRegistryStore;
+  /** Bu cihazda ezilen değişikliklerin deposu (inceleme bulgusu S7). */
+  conflicts: MemoryConflictStore;
   now: () => number;
   secenekler: MotorSecenekleri;
   saat: { set(ms: number): void; ilerlet(ms: number): void };
@@ -46,7 +48,8 @@ export async function cihazOlustur(
   const { cipher, rawKey } = await LocalCipher.create();
   const records = new MemoryRecordStore();
   const registryStore = new MemoryRegistryStore();
-  const engine = await SyncEngine.open({ identity, cipher, records, registryStore, now, ...secenekler });
+  const conflicts = new MemoryConflictStore();
+  const engine = await SyncEngine.open({ identity, cipher, records, registryStore, conflicts, now, ...secenekler });
   return {
     engine,
     identity,
@@ -54,6 +57,7 @@ export async function cihazOlustur(
     rawKey,
     records,
     registryStore,
+    conflicts,
     now,
     secenekler,
     saat: {
@@ -70,6 +74,7 @@ export async function yenidenAc(cihaz: TestCihazi): Promise<TestCihazi> {
     cipher: await LocalCipher.fromRawKey(cihaz.rawKey),
     records: cihaz.records,
     registryStore: cihaz.registryStore,
+    conflicts: cihaz.conflicts,
     now: cihaz.now,
     ...cihaz.secenekler,
   });

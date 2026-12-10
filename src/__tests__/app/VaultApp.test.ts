@@ -2627,6 +2627,9 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
     // Telefon evden çıktı: yerel ağ yok, sadece iCloud. Kasası kilitli ama uygulama iCloud'a bakıyor.
     hub.connected = false;
     b.lock();
+    // Mac'e bildirim gelmez: eşleşmenin yoldaki son mektubu (telefonun duyurusu) Mac'i kutulara erken baktırırsa Mac mektubun
+    // alındığını adım 'icloud' görünmeden öğreniyordu (test arada bir takılıyordu); Mac yalnız aralıkla ya da öne gelince bakar
+    bulut.muted.add(a.getState().self?.deviceId as string);
 
     await a.saveRecord(kayit('Slack', 'deniz-is', 's2', 'slack.com'));
     await waitFor(() => (telefon.storage.items.get('test.gelen') ?? '').includes('epk'));

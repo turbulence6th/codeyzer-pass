@@ -1,4 +1,5 @@
-import type { RecordStore, RegistryOp, RegistryStore, StoredRecord } from '../core';
+import { conflictKey } from '../core';
+import type { ConflictStore, RecordConflict, RecordStore, RegistryOp, RegistryStore, StoredRecord } from '../core';
 import type { StorageService } from '../services/storage/StorageService';
 
 /**
@@ -89,5 +90,26 @@ export class StorageRegistryStore implements RegistryStore {
 
   removeMany(opIds: string[]): Promise<void> {
     return this.list.remove(opIds);
+  }
+}
+
+/** Bu cihazda ezilen değişiklikler (inceleme bulgusu S7): ezilen hal yerel anahtarla şifreli, eşitlenmez. */
+export class StorageConflictStore implements ConflictStore {
+  private readonly list: StorageListStore<RecordConflict>;
+
+  constructor(storage: StorageService, key: string) {
+    this.list = new StorageListStore(storage, key, conflictKey);
+  }
+
+  getAll(): Promise<RecordConflict[]> {
+    return this.list.values();
+  }
+
+  putMany(conflicts: RecordConflict[]): Promise<void> {
+    return this.list.put(conflicts);
+  }
+
+  removeMany(keys: string[]): Promise<void> {
+    return this.list.remove(keys);
   }
 }

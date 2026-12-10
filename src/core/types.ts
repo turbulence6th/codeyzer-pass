@@ -81,6 +81,12 @@ export interface VaultRecord<P = RecordPayload> {
   /** Silme işareti (tombstone); silinen kayıt diğer cihazlardan geri gelmesin diye saklanır. */
   deleted: boolean;
   payload?: P;
+  /**
+   * Halin geçmişi (sync/history.ts; inceleme bulgusu S7): üstüne kurulduğu değişiklikler, cihaz başına en son damga,
+   * kendi damgası dahil. İsteğe bağlı: önceki sürüm yazmaz ve sakladığı kayıtta düşürür; yoksa gelen hal için çakışma
+   * bildirilmez.
+   */
+  history?: string[];
 }
 
 /**
@@ -100,6 +106,25 @@ export interface StoredRecord {
    */
   summaryIv?: string;
   summary?: string;
+  /**
+   * Halin geçmişi (VaultRecord.history), tam içerikten ayrı şifreli (AAD: id, hlc, deleted ve iv). İsteğe bağlı: önceki
+   * sürüm yazmaz ve kaydı yeniden yazınca düşer; yoksa ya da açılmıyorsa hal yalnız kendi damgasıyla sayılır.
+   */
+  historyIv?: string;
+  history?: string;
+}
+
+/**
+ * Bu cihazda yapılan ve başka cihazın onu görmeden yaptığı değişiklikle (ya da silmeyle) ezilen kayıt hali (inceleme
+ * bulgusu S7): kullanıcı ona bakıp geri yükleyebilsin diye saklanır. Cihaza özeldir, eşitlenmez.
+ */
+export interface RecordConflict {
+  /** Ezilen hal, depodaki gibi bu cihazın yerel anahtarıyla şifreli (özeti ve geçmişi dahil). */
+  lost: StoredRecord;
+  /** Onun yerine geçen halin damgası (yapan cihazın kimliği içinde). */
+  winner: string;
+  /** Fark edildiği an (ms). */
+  at: number;
 }
 
 export type RegistryOpKind = 'add' | 'remove';

@@ -962,6 +962,47 @@ export const en = {
   '{name} kullanıcı adını kopyala': 'Copy the username for {name}',
   '“{name}” adıyla yeni kayıt': 'New item named “{name}”',
 
+  // --- Uygulama: aynı anda düzenleme (inceleme bulgusu S7; src/ui/components/ConflictNotice.tsx, screens/ConflictDialog.tsx) ---
+  'Bu cihazdaki hali okunamadı.': "This device's version couldn't be read.",
+  'Bu değişiklik artık saklı değil.': 'This change is no longer kept.',
+  'Bu kayıt iki cihazda aynı anda değişti: bu cihazdaki hali saklandı.':
+    "This item was changed on two devices at the same time: this device's version was kept.",
+  '{count} kayıt iki cihazda aynı anda değişti. Bu cihazdaki halleri saklandı.':
+    "{count} items were changed on two devices at the same time. This device's versions were kept.",
+  '{name} kaydı iki cihazda aynı anda değişti: kasada {device} cihazındaki hali var, bu cihazdaki hali saklandı.':
+    "{name} was changed on two devices at the same time: the vault has the version from {device}, and this device's version was kept.",
+  '{name} kaydı iki cihazda aynı anda değişti: kasada başka bir cihazdaki hali var, bu cihazdaki hali saklandı.':
+    "{name} was changed on two devices at the same time: the vault has the version from another device, and this device's version was kept.",
+  '{name} kaydı bu cihazda değişirken {device} cihazında silindi. Bu cihazdaki hali saklandı.':
+    "{name} was deleted on {device} while it was being changed on this device. This device's version was kept.",
+  '{name} kaydı bu cihazda değişirken başka bir cihazda silindi. Bu cihazdaki hali saklandı.':
+    "{name} was deleted on another device while it was being changed on this device. This device's version was kept.",
+  Karşılaştır: 'Compare',
+  '{name} iki cihazda aynı anda değişti': '{name} changed on two devices at the same time',
+  '{name} başka bir cihazda silindi': '{name} was deleted on another device',
+  'Bu cihazdaki değişiklik ({lost}) ile {device} cihazındaki değişiklik ({winner}) birbirini görmeden yapıldı. Kasada {device} cihazındaki hali var; bu cihazdaki hali saklandı.':
+    "The change on this device ({lost}) and the change on {device} ({winner}) were made without seeing each other. The vault has the version from {device}; this device's version was kept.",
+  'Bu cihazdaki değişiklik ({lost}) ile başka bir cihazdaki değişiklik ({winner}) birbirini görmeden yapıldı. Kasada diğer cihazdaki hali var; bu cihazdaki hali saklandı.':
+    "The change on this device ({lost}) and the change on another device ({winner}) were made without seeing each other. The vault has the other device's version; this device's version was kept.",
+  'Kayıt bu cihazda değişirken ({lost}) {device} cihazında silindi ({winner}). Bu cihazdaki hali saklandı; istersen geri getirebilirsin.':
+    "The item was deleted on {device} ({winner}) while it was being changed on this device ({lost}). This device's version was kept; you can bring it back.",
+  'Kayıt bu cihazda değişirken ({lost}) başka bir cihazda silindi ({winner}). Bu cihazdaki hali saklandı; istersen geri getirebilirsin.':
+    "The item was deleted on another device ({winner}) while it was being changed on this device ({lost}). This device's version was kept; you can bring it back.",
+  'İki halin farkları': 'Differences between the two versions',
+  Kasadaki: 'In the vault',
+  'Bu cihazdaki': 'On this device',
+  Var: 'Set up',
+  'Başka bir anahtar': 'A different key',
+  'Görünmeyen ayrıntılar da farklı (örneğin bağlı uygulamanın imzası).': "Hidden details differ too (for example, a linked app's signature).",
+  'Parolaları göster': 'Show passwords',
+  'Parolaları gizle': 'Hide passwords',
+  'Kasadakini koru': "Keep the vault's version",
+  'Bu cihazdakini geri yükle': "Restore this device's version",
+  'Silinmiş kalsın': 'Leave it deleted',
+  'Geri getir': 'Bring it back',
+  'Bu cihazdaki hali geri yüklendi.': "This device's version was restored.",
+  'Kayıt geri getirildi.': 'The item was brought back.',
+
   // --- Uygulama: yeni cihaz ekleme (src/ui/screens/AddDeviceScreen.tsx) ---
   'İki cihaz aynı Wi-Fi ağında olsun.': 'Both devices should be on the same Wi-Fi network.',
   'Kod tek kullanımlıktır; ekranı kimseye gösterme.': "The code works only once; don't show the screen to anyone.",

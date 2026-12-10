@@ -1,5 +1,5 @@
 import { HybridLogicalClock } from '../hlc';
-import type { SealedEnvelope } from '../types';
+import type { RecordConflict, SealedEnvelope } from '../types';
 
 /** Kayıt kimliği sınırı; daha uzun kimlikler kaydedilmez ve mesajlarda atlanır. */
 export const MAX_RECORD_ID_LENGTH = 200;
@@ -20,6 +20,20 @@ export function isVaultRecord(value: unknown): boolean {
   if (!isObject(value) || !isRecordId(value.id) || !HybridLogicalClock.isValid(value.hlc)) return false;
   if (typeof value.deleted !== 'boolean') return false;
   return value.deleted ? value.payload === undefined : isObject(value.payload);
+}
+
+/** Diskten okunan çakışma (RecordConflict) biçiminde mi; şifreli hal açılırken doğrulanır. */
+export function isRecordConflict(value: unknown): value is RecordConflict {
+  if (!isObject(value) || !HybridLogicalClock.isValid(value.winner) || typeof value.at !== 'number') return false;
+  const { lost } = value;
+  return (
+    isObject(lost) &&
+    isRecordId(lost.id) &&
+    HybridLogicalClock.isValid(lost.hlc) &&
+    typeof lost.deleted === 'boolean' &&
+    isString(lost.iv) &&
+    isString(lost.ciphertext)
+  );
 }
 
 /**
