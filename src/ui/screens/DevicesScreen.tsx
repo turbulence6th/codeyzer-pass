@@ -326,7 +326,7 @@ function DeviceDialog({ device, onClose }: { device?: DeviceView; onClose(): voi
                   </Box>
                   <Box component="dd" sx={{ m: 0, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
                     <Box component="span" sx={{ color: status.icon === 'onay' ? colors.text : status.color, fontWeight: status.icon === 'onay' ? 400 : 600 }}>
-                      {status.icon === 'onay' ? t('Güncel') : status.text}
+                      {status.icon === 'onay' ? status.label : status.text}
                     </Box>
                     {status.hint && (
                       <Box component="span" sx={{ fontSize: 13, lineHeight: '18px', color: colors.muted }}>

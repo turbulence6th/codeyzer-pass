@@ -747,6 +747,7 @@ export const en = {
   '{count} değişiklik bulutta bekliyor': '{count} changes waiting in the cloud',
   'Aynı ağda': 'On the same network',
   'Güncel': 'Up to date',
+  'Bu cihazdan gidecek değişiklik yok': 'Nothing to send from this device',
   'O cihaz internete bağlanınca alır.': "That device gets it once it's online.",
   'Aynı ağda, birazdan gider.': 'On the same network; it goes out shortly.',
   "iCloud'a bırakılamıyor: Ayarlar › İzinler'e bak.": "Can't be sent to iCloud: check Settings › Permissions.",

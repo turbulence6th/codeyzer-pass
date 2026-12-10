@@ -19,9 +19,12 @@ export interface PeerStatus {
 }
 
 /**
- * Eşin bu cihaza göre durumu: güncel, eşitleniyor, bulut kutusunda bekleyen ya da bu cihazdan hiç çıkmamış değişiklik var.
+ * Eşin bu cihaza göre durumu: bu cihazdan ona gidecek değişiklik yok, eşitleniyor, bulut kutusunda bekleyen ya da bu
+ * cihazdan hiç çıkmamış değişiklik var.
  * İkisi de "bekliyor"dur, fark yeridir: bulut kutusundaki yoldadır (eş alınca gelir), bu cihazdaki ancak aynı ağda ya da
- * açılacak bir bulutla gider. Güncelse metin bağlantıyı söyler (aynı ağda ya da son eşitlemenin yolu ve zamanı).
+ * açılacak bir bulutla gider. Gidecek değişiklik yoksa metin bağlantıyı söyler (aynı ağda ya da son eşitlemenin yolu ve
+ * zamanı). Bu durum "Güncel" demez (kullanıcının isteği, 9 Aralık 2026): bu cihaz yalnız kendi değişikliklerinin eşe
+ * ulaştığını bilir, eşte bekleyen bir değişikliği onunla konuşmadan bilemez; "Güncel" iki yönlü eşitlenmiş gibi okunuyordu.
  */
 export function peerStatus(peer: DeviceView, issues: AppState['cloudIssues']): PeerStatus {
   const { cloud, missing } = peer.behind;
@@ -62,8 +65,9 @@ export function peerStatus(peer: DeviceView, issues: AppState['cloudIssues']): P
       hint: waitingHint(peer, 'cloud', issues),
     };
   }
-  const text = peer.nearby ? t('Aynı ağda') : peer.lastSyncAt ? `${VIA[peer.via ?? 'lan']}${timeAgo(peer.lastSyncAt)}` : t('Güncel');
-  return { icon: 'onay', color: colors.successText, label: t('Güncel'), text };
+  const nothing = t('Bu cihazdan gidecek değişiklik yok');
+  const text = peer.nearby ? t('Aynı ağda') : peer.lastSyncAt ? `${VIA[peer.via ?? 'lan']}${timeAgo(peer.lastSyncAt)}` : nothing;
+  return { icon: 'onay', color: colors.successText, label: nothing, text };
 }
 
 /**
