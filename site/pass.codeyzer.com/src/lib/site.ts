@@ -32,7 +32,7 @@ export const SITE = {
   privacyUpdated: '2026-12-10',
 
   /** Güvenlik sayfasının tarihi (ISO): uygulamanın korumasını anlatan metin değişince güncellenir (TANITIM_SITESI.md 12.8). */
-  securityUpdated: '2026-12-17',
+  securityUpdated: '2026-12-18',
 
   /** `sitemap.xml`'deki `lastmod`: içerik gerçekten değişince güncellenir. */
   contentUpdated: '2026-12-10',

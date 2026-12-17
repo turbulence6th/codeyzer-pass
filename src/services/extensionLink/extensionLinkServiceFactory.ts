@@ -1,4 +1,4 @@
-import { ExtensionLinkService } from './ExtensionLinkService';
+import { ExtensionConnection, ExtensionLinkService } from './ExtensionLinkService';
 import { DesktopExtensionLinkService } from './DesktopExtensionLinkService';
 import { getPlatformType, PlatformType } from '../../utils/platformUtil';
 
@@ -8,9 +8,11 @@ class NoExtensionLinkService implements ExtensionLinkService {
 
   onApproval(): void {}
 
-  async clientCount(): Promise<number> {
-    return 0;
+  async clients(): Promise<ExtensionConnection[]> {
+    return [];
   }
+
+  async removeClient(): Promise<void> {}
 
   async resetClients(): Promise<void> {}
 }

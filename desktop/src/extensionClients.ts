@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import type { ExtensionClient } from '../../src/services/desktopLink/protocol';
+import type { ExtensionConnection } from '../../src/services/extensionLink/ExtensionLinkService';
 
 interface ApprovedClient {
   id: string;
@@ -33,10 +34,22 @@ export class ExtensionClients {
     await this.save(next);
   }
 
-  async count(): Promise<number> {
-    return (await this.load()).length;
+  /** Ayarlarda tek tek gösterilen onaylar, en yenisi önce; anahtarın özeti arayüze gitmez. */
+  async list(): Promise<ExtensionConnection[]> {
+    return (await this.load())
+      .map(({ id, name, approvedAt }) => ({ id: String(id), name: String(name), approvedAt: Number(approvedAt) || 0 }))
+      .sort((a, b) => b.approvedAt - a.approvedAt);
   }
 
+  /** Tek bir tarayıcının onayını kaldırır: o eklenti yeniden eşleştirme ister, ötekiler etkilenmez. */
+  async remove(id: unknown): Promise<void> {
+    if (typeof id !== 'string') return;
+    const clients = await this.load();
+    const next = clients.filter((entry) => entry.id !== id);
+    if (next.length !== clients.length) await this.save(next);
+  }
+
+  /** Bütün onaylar; yalnız bu cihazdaki kasa silinince (3.16). */
   async clear(): Promise<void> {
     await this.save([]);
   }

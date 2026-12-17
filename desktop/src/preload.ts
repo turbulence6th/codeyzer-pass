@@ -211,7 +211,8 @@ const bridge: CodeyzerDesktopBridge = {
     onApproval: (handler) => {
       approvalHandler = handler;
     },
-    clientCount: () => call('eklenti:istemci-sayisi'),
+    clients: () => call('eklenti:istemciler'),
+    removeClient: (id) => call('eklenti:istemciyi-kaldir', id),
     resetClients: () => call('eklenti:istemcileri-sifirla'),
   },
   loginItem: {

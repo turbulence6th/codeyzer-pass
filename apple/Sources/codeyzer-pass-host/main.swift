@@ -46,7 +46,38 @@ func startedByBrowser() -> Bool {
     }
 }
 
-if !startedByBrowser() {
+/// Chrome'la konuşulan kanallar (standart giriş ve çıkış) köprüyü başlatan tarayıcının boruları mı (CHROME_EKLENTISI.md 6.8).
+/// Başlatıcı betik kullanıcının dosyasıdır: onu değiştiren program köprüyü yine tarayıcının çocuğu olarak açıp girişini ve
+/// çıkışını kendi borusuna ya da dosyasına yönlendirebilir (`exec köprü … < boru`); imza ve üst süreç denetimleri geçer. Chrome
+/// köprüyü iki adsız boruyla başlatır ve öbür uçlarını kendisi tutar: iki kanal da adsız boru olmalı (adlı FIFO, dosya ve soket
+/// değil) ve öbür uçları üst sürecin açık tanıtıcıları arasında olmalı. Uçların kimliği çekirdeğin verdiği karmadır.
+func heldByBrowser() -> Bool {
+    let parent = getppid()
+    let pipeInfoSize = Int32(MemoryLayout<pipe_fdinfo>.stride)
+    func pipeInfo(_ pid: pid_t, _ fd: Int32) -> pipe_info? {
+        var info = pipe_fdinfo()
+        guard proc_pidfdinfo(pid, fd, PROC_PIDFDPIPEINFO, &info, pipeInfoSize) == pipeInfoSize else { return nil }
+        return info.pipeinfo
+    }
+    let fdSize = MemoryLayout<proc_fdinfo>.stride
+    let needed = proc_pidinfo(parent, PROC_PIDLISTFDS, 0, nil, 0)
+    guard needed > 0 else { return false }
+    // Liste okunurken tarayıcı yeni tanıtıcı açabilir: payla ayrılır
+    var fds = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(needed) / fdSize + 64)
+    let filled = fds.withUnsafeMutableBytes { proc_pidinfo(parent, PROC_PIDLISTFDS, 0, $0.baseAddress, Int32($0.count)) }
+    guard filled > 0 else { return false }
+    var browserEnds = Set<UInt64>()
+    for fd in fds.prefix(Int(filled) / fdSize) where fd.proc_fdtype == UInt32(PROX_FDTYPE_PIPE) {
+        if let info = pipeInfo(parent, fd.proc_fd) { browserEnds.insert(info.pipe_handle) }
+    }
+    for channel in [STDIN_FILENO, STDOUT_FILENO] {
+        guard let info = pipeInfo(getpid(), channel), info.pipe_peerhandle != 0, browserEnds.contains(info.pipe_peerhandle) else { return false }
+    }
+    // Denetim sürerken üst süreç değiştiyse (tarayıcı kapandı) güvenilmez
+    return getppid() == parent
+}
+
+if !startedByBrowser() || !heldByBrowser() {
     FileHandle.standardError.write(Data("Codeyzer Pass Bridge yalnız bir tarayıcı tarafından başlatılabilir.\n".utf8))
     exit(78)
 }

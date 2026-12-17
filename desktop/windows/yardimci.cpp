@@ -371,11 +371,13 @@ static bool is_our_helper(DWORD processId) {
  * writeWindowsLauncher) cmd.exe üzerinden açar: üst süreç sistemin cmd.exe'si (katalogla imzalı, korunan klasörde: yoluna
  * bakılır), onun üstü tarayıcı. Tarayıcının dosyası Authenticode'la imzalı ve imzacısı bilinen bir tarayıcı üreticisi
  * olmalı. Geliştirme derlemesi uçtan uca testin imzasız Chrome for Testing'ini de kabul eder (sürüm bilgisindeki adıyla).
+ * Tarayıcının süreç numarasını döner (kanalların denetimi için: held_by_browser).
  */
-static bool started_by_browser() {
+static std::optional<DWORD> started_by_browser() {
   const HANDLE shell = open_parent(GetCurrentProcess(), GetCurrentProcessId());
-  if (!shell) return false;
+  if (!shell) return std::nullopt;
   bool trusted = false;
+  DWORD browserId = 0;
   wchar_t system[MAX_PATH];
   const UINT systemLength = GetSystemDirectoryW(system, MAX_PATH);
   const auto shellImage = image_of(shell);
@@ -388,11 +390,29 @@ static bool started_by_browser() {
         if (!trusted) trusted = product_name(*browserImage) == L"Google Chrome for Testing";
 #endif
       }
+      browserId = GetProcessId(browser);
       CloseHandle(browser);
     }
   }
   CloseHandle(shell);
-  return trusted;
+  if (!trusted || browserId == 0) return std::nullopt;
+  return browserId;
+}
+
+/**
+ * Chrome'la konuşulan kanallar (standart giriş ve çıkış) tarayıcının boruları mı (CHROME_EKLENTISI.md 6.8). Başlatıcı
+ * kullanıcının dosyasıdır: onu değiştiren program köprüyü yine tarayıcının cmd.exe'si üzerinden açıp girişini ve çıkışını
+ * kendi borusuna ya da dosyasına yönlendirebilir; imza ve üst süreç denetimleri geçer. Chrome iki adlı boru açar (sunucusu
+ * kendisidir) ve cmd.exe'ye köprünün girişini ve çıkışını onlara yönlendirtir: iki kanal da boru olmalı, sunucusu tarayıcı.
+ */
+static bool held_by_browser(DWORD browserId) {
+  for (const DWORD channel : {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE}) {
+    const HANDLE handle = GetStdHandle(channel);
+    ULONG serverId = 0;
+    if (handle == nullptr || handle == INVALID_HANDLE_VALUE || GetFileType(handle) != FILE_TYPE_PIPE) return false;
+    if (!GetNamedPipeServerProcessId(handle, &serverId) || serverId != browserId) return false;
+  }
+  return true;
 }
 
 /** Borunun sunucusu bizim imzalı yardımcımız mı (uygulamanın başlattığı sunucu kipi; inceleme bulgusu H23). */
@@ -520,7 +540,8 @@ static void forward(const std::wstring& pipe, const std::string& origin, const s
 
 static int bridge(const std::wstring& pipe, const std::string& origin) {
   // Başka bir program başlattıysa açılmaz (inceleme bulgusu H23)
-  if (!started_by_browser()) {
+  const auto browserId = started_by_browser();
+  if (!browserId || !held_by_browser(*browserId)) {
     print_error("Codeyzer Pass köprüsü yalnız bir tarayıcı tarafından başlatılabilir.");
     return 78;
   }

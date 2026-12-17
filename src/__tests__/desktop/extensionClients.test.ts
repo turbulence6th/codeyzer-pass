@@ -40,14 +40,43 @@ describe('Onaylı tarayıcılar', () => {
     expect(await new ExtensionClients(dosya).isApproved(chrome)).toBe(true);
   });
 
-  it('sıfırlanınca bütün onaylar kalkmalı', async () => {
+  const brave = { ...chrome, id: '11111111-1111-4111-8111-111111111111', key: 'c'.repeat(43), name: 'Brave' };
+
+  it('liste her tarayıcıyı adı ve onay zamanıyla, en yenisi önce vermeli; anahtarın özeti listeye girmemeli', async () => {
     const { istemciler } = depo();
     await istemciler.approve(chrome);
-    await istemciler.approve({ ...chrome, id: '11111111-1111-4111-8111-111111111111', name: 'Brave' });
-    expect(await istemciler.count()).toBe(2);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await istemciler.approve(brave);
+
+    const liste = await istemciler.list();
+    expect(liste.map((istemci) => istemci.name)).toEqual(['Brave', 'Chrome']);
+    expect(liste[0].approvedAt).toBeGreaterThan(liste[1].approvedAt);
+    expect(Object.keys(liste[0]).sort()).toEqual(['approvedAt', 'id', 'name']);
+  });
+
+  it('tek tarayıcı kaldırılınca yalnız onun onayı kalkmalı, dosyaya da yazılmalı', async () => {
+    const { dosya, istemciler } = depo();
+    await istemciler.approve(chrome);
+    await istemciler.approve(brave);
+
+    await istemciler.remove(chrome.id);
+    expect(await istemciler.isApproved(chrome)).toBe(false);
+    expect(await istemciler.isApproved(brave)).toBe(true);
+    expect((await new ExtensionClients(dosya).list()).map((istemci) => istemci.id)).toEqual([brave.id]);
+
+    // Bilinmeyen ya da metin olmayan kimlik bir şey değiştirmez
+    await istemciler.remove('00000000-0000-4000-8000-000000000000');
+    await istemciler.remove({ id: brave.id });
+    expect(await istemciler.isApproved(brave)).toBe(true);
+  });
+
+  it('kasa silinince bütün onaylar kalkmalı', async () => {
+    const { istemciler } = depo();
+    await istemciler.approve(chrome);
+    await istemciler.approve(brave);
 
     await istemciler.clear();
-    expect(await istemciler.count()).toBe(0);
+    expect(await istemciler.list()).toEqual([]);
     expect(await istemciler.isApproved(chrome)).toBe(false);
   });
 

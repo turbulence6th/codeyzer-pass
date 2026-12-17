@@ -3,6 +3,7 @@ import { Box, Button, ButtonBase, Menu, MenuItem } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import type { PermissionId, PermissionItem, PermissionItemStatus } from '../../app/permissions';
 import { AUTO_LOCK_OPTIONS, CLIPBOARD_CLEAR_OPTIONS } from '../../app/settings';
+import type { ExtensionConnection } from '../../services/extensionLink/ExtensionLinkService';
 import type { LoginItemStatus } from '../../services/loginItem/LoginItemService';
 import type { UiPlatform } from '../../services/uiPlatform';
 import { getPlatformType, PlatformType } from '../../utils/platformUtil';
@@ -16,7 +17,7 @@ import { Icon, IconName } from '../components/Icon';
 import { Screen } from '../components/Screen';
 import { UpdateNotice } from '../components/UpdateNotice';
 import { useIsDesktop } from '../hooks';
-import { minutesLabel, percentLabel, platformLabel, secondsLabel, unlockIcon, unlockLabel } from '../format';
+import { minutesLabel, momentLabel, percentLabel, platformLabel, secondsLabel, unlockIcon, unlockLabel } from '../format';
 import { quantumNotice } from '../quantumNotice';
 import { resetNotice } from '../resetNotice';
 import { text } from '../theme/styles';
@@ -345,70 +346,79 @@ function updateRowValue(status: UpdateStatus | null): string | undefined {
 /** Ayarlar › Dil: sistemin dili ya da arayüzün dillerinden biri (AGENTS.md 16.3). */
 const LANGUAGE_OPTIONS: readonly LanguageMode[] = ['system', ...LOCALES];
 
-/** Masaüstü: menü çubuğunda arka planda çalışma ve tarayıcı eklentisi bağlantıları. */
+/**
+ * Masaüstü: menü çubuğunda arka planda çalışma ve tarayıcı eklentisi bağlantıları. Bağlı tarayıcılar tek tek görünür ve
+ * tek tek kaldırılır (CHROME_EKLENTISI.md 6.6): toplu sıfırlama, kullanılan tarayıcıyı da gereksiz yere yeniden eşleştirirdi.
+ */
 function DesktopGroup() {
   const t = useT();
   const { loginItem, extensionLink } = usePlatform();
   const run = useRun();
   const [login, setLogin] = useState<LoginItemStatus>();
-  const [clients, setClients] = useState(0);
-  const [confirmReset, setConfirmReset] = useState(false);
+  const [clients, setClients] = useState<ExtensionConnection[]>([]);
+  /** Bağlantısı kaldırılacak tarayıcı (onay penceresi açık). */
+  const [removing, setRemoving] = useState<ExtensionConnection>();
 
   useEffect(() => {
     void loginItem.status().then(setLogin, () => undefined);
-    void extensionLink.clientCount().then(setClients, () => undefined);
+    void extensionLink.clients().then(setClients, () => undefined);
   }, [loginItem, extensionLink]);
 
   return (
-    <Group title={t('Masaüstü')}>
-      <Row icon="dizustu" title={t('Girişte başlat')}>
-        {login?.supported ? (
-          <ToggleSwitch
-            checked={login.enabled}
-            label={t('Girişte başlat')}
-            onChange={(enabled) =>
-              void run(async () => {
-                await loginItem.setEnabled(enabled);
-                setLogin(await loginItem.status());
-              })
-            }
-          />
+    <>
+      <Group title={t('Masaüstü')}>
+        <Row icon="dizustu" title={t('Girişte başlat')}>
+          {login?.supported ? (
+            <ToggleSwitch
+              checked={login.enabled}
+              label={t('Girişte başlat')}
+              onChange={(enabled) =>
+                void run(async () => {
+                  await loginItem.setEnabled(enabled);
+                  setLogin(await loginItem.status());
+                })
+              }
+            />
+          ) : (
+            <Box component="span" sx={{ fontSize: 14, fontWeight: 600, color: colors.muted, whiteSpace: 'nowrap' }}>
+              {t('Paketlenmiş sürümde')}
+            </Box>
+          )}
+        </Row>
+      </Group>
+      <Group title={t('Tarayıcı bağlantıları')}>
+        {clients.length === 0 ? (
+          <Row icon="ag" title={t('Bağlı tarayıcı yok')} />
         ) : (
-          <Box component="span" sx={{ fontSize: 14, fontWeight: 600, color: colors.muted, whiteSpace: 'nowrap' }}>
-            {t('Paketlenmiş sürümde')}
-          </Box>
+          clients.map((client) => (
+            <ActionRow
+              key={client.id}
+              icon="ag"
+              title={client.name}
+              hint={t('{when} bağlandı', { when: momentLabel(client.approvedAt) })}
+              value={t('Kaldır')}
+              onClick={() => setRemoving(client)}
+            />
+          ))
         )}
-      </Row>
-      <Box component="li">
-        <ButtonBase
-          onClick={() => setConfirmReset(true)}
-          disabled={clients === 0}
-          sx={{ width: '100%', minHeight: 48, py: 0.75, justifyContent: 'flex-start', gap: 1.5, pl: '14px', pr: '12px', color: colors.text, textAlign: 'left' }}
-        >
-          <Icon name="ag" color={colors.muted} />
-          <Box component="span" sx={{ flex: 1, fontSize: 15, fontWeight: 600 }}>
-            {t('Tarayıcı bağlantıları')}
-          </Box>
-          <Box component="span" sx={{ fontSize: 14, fontWeight: 600, color: colors.muted, whiteSpace: 'nowrap' }}>
-            {clients === 0 ? t('Yok') : tCount(clients, '{count} tarayıcı·tekil', '{count} tarayıcı')}
-          </Box>
-        </ButtonBase>
-      </Box>
-      <ConfirmDialog
-        open={confirmReset}
-        title={t('Tarayıcı bağlantıları sıfırlansın mı?')}
-        message={t('Eşleştirilmiş tarayıcı eklentileri kasaya erişemez; yeniden bağlanmak için bu bilgisayarda tekrar onay ister.')}
-        confirmLabel={t('Bağlantıları sıfırla')}
-        onConfirm={() => {
-          setConfirmReset(false);
-          void run(async () => {
-            await extensionLink.resetClients();
-            setClients(0);
-          });
-        }}
-        onClose={() => setConfirmReset(false)}
-      />
-    </Group>
+        <ConfirmDialog
+          open={removing !== undefined}
+          title={t('{browser} bağlantısı kaldırılsın mı?', { browser: removing?.name ?? '' })}
+          message={t('Bu tarayıcıdaki eklenti kasaya erişemez; yeniden bağlanmak için bu bilgisayarda tekrar onay ister. Diğer tarayıcılar etkilenmez.')}
+          confirmLabel={t('Bağlantıyı kaldır')}
+          onConfirm={() => {
+            const client = removing;
+            setRemoving(undefined);
+            if (client)
+              void run(async () => {
+                await extensionLink.removeClient(client.id);
+                setClients(await extensionLink.clients());
+              });
+          }}
+          onClose={() => setRemoving(undefined)}
+        />
+      </Group>
+    </>
   );
 }
 

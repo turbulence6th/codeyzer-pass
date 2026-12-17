@@ -207,7 +207,7 @@ function NotConnected() {
         )}
       </Box>
       <Box component="p" sx={{ m: 0, mt: 2, fontSize: 12, lineHeight: '18px', color: colors.muted }}>
-        {/* Tarayıcı bağlantısı uygulama açılırken kaydedilir; ayarlardaki sıfırlama yalnız onayları siler (inceleme bulgusu A11) */}
+        {/* Tarayıcı bağlantısı uygulama açılırken kaydedilir; ayarlarda bir tarayıcının bağlantısını kaldırmak yalnız onayını siler (inceleme bulgusu A11) */}
         {place.t(
           "Uygulama açık ama bağlanmıyorsa Codeyzer Pass'i menü çubuğundaki simgesinden kapatıp yeniden aç, sonra tarayıcıyı yeniden başlat.",
           "Uygulama açık ama bağlanmıyorsa Codeyzer Pass'i bildirim alanındaki simgesinden kapatıp yeniden aç, sonra tarayıcıyı yeniden başlat.",

@@ -1,6 +1,6 @@
 import type { ExtensionRequestHandler } from '../desktopLink/protocol';
 import { getDesktopBridge } from '../desktop/desktopBridge';
-import { ExtensionApproval, ExtensionLinkService } from './ExtensionLinkService';
+import { ExtensionApproval, ExtensionConnection, ExtensionLinkService } from './ExtensionLinkService';
 
 /** Masaüstü: istekler Electron ana sürecindeki yerel soketten köprü üzerinden gelir. */
 export class DesktopExtensionLinkService implements ExtensionLinkService {
@@ -12,8 +12,12 @@ export class DesktopExtensionLinkService implements ExtensionLinkService {
     getDesktopBridge().extension.onApproval(handler);
   }
 
-  clientCount(): Promise<number> {
-    return getDesktopBridge().extension.clientCount();
+  clients(): Promise<ExtensionConnection[]> {
+    return getDesktopBridge().extension.clients();
+  }
+
+  removeClient(id: string): Promise<void> {
+    return getDesktopBridge().extension.removeClient(id);
   }
 
   resetClients(): Promise<void> {

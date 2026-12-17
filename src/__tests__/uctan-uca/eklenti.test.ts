@@ -1,5 +1,7 @@
 // @vitest-environment node
 import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import { connect } from 'node:net';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -258,6 +260,30 @@ describe(`Chrome eklentisi ve masaüstü uygulaması (${NAME})`, () => {
     } else {
       expect(bridge.status).toBe(78);
       expect(bridge.stderr).toContain('yalnız bir tarayıcı');
+    }
+  });
+
+  it('başlatıcı köprünün girişini tarayıcının borusundan başka yere yönlendirirse köprü çalışmaz (CHROME_EKLENTISI.md 6.8)', async () => {
+    // Başlatıcı kullanıcının dosyasıdır: onu değiştiren program köprüyü yine tarayıcının çocuğu olarak açar ama girişini kendi
+    // dosyasına bağlar. İmza ve üst süreç denetimleri geçer; köprü kanallarının tarayıcının elinde olmadığını görüp kapanmalı.
+    const original = readFileSync(desktop.launcher, 'utf8');
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'cz-baslatici-'));
+    const input = path.join(dir, 'girdi');
+    const log = path.join(dir, 'hata.log');
+    writeFileSync(input, '');
+    const tampered =
+      process.platform === 'win32'
+        ? original.replace(/%\*\r\n/, `%* < "${input}" 2> "${log}"\r\n`)
+        : original.replace(/"\$@"\n/, `"$@" < '${input}' 2> '${log}'\n`);
+    expect(tampered).not.toBe(original);
+    writeFileSync(desktop.launcher, tampered);
+    try {
+      page = await browser.open(`chrome-extension://${EXTENSION_ID}/index.html`);
+      const refused = await waitFor(() => existsSync(log) && readFileSync(log, 'utf8'), 'köprünün hata iletisi');
+      expect(refused).toContain('yalnız bir tarayıcı');
+    } finally {
+      writeFileSync(desktop.launcher, original);
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 

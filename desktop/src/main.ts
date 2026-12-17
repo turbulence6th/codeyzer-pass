@@ -946,7 +946,8 @@ function registerIpc(): void {
   handle('drive:belirtec', (refresh: unknown) => drive.token(refresh === true));
   handle('drive:istek', (request: DriveRequest) => drive.request(request));
   handle('pencere:gorunur', () => window?.isVisible() ?? false);
-  handle('eklenti:istemci-sayisi', () => extensionClients.count());
+  handle('eklenti:istemciler', () => extensionClients.list());
+  handle('eklenti:istemciyi-kaldir', (id: unknown) => extensionClients.remove(id));
   handle('eklenti:istemcileri-sifirla', () => extensionClients.clear());
   handle('giris:durum', () => ({
     supported: loginItemSupported(),
