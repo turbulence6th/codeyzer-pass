@@ -1,11 +1,12 @@
 #!/bin/bash
 
-# Codeyzer Pass: electron-builder'ın after-install.tpl'si (26.18), iki farkla (MASAUSTU_LINUX.md 7.10, süreçlerin belleği):
+# Codeyzer Pass: electron-builder'ın after-install.tpl'si (26.18), üç farkla (MASAUSTU_LINUX.md 7.10):
 # - chrome-sandbox'ın izni: electron-builder onu yalnız kullanıcı ad alanı çalışmayan sistemde setuid yapar; uygulamanın
 #   süreçleri dökülemez olabilsin diye her sistemde setuid root'tur (desktop/linux/dokulemez.c). Ad alanındaki süreci ad
 #   alanını kuran kullanıcı her zaman okuyabilir; Chromium'un setuid korumalı alanı ad alanı kurmaz.
 # - 1 Aralık 2026'ya kadarki klasörün (/opt/Codeyzer Pass) /usr/bin kaydı silinir: eski sürümün kaldırma betiği güncellemede
 #   çalışmaz (after-remove.tpl), kaydı kalınca bağlantı silinen programı gösteriyordu (Fedora'da görüldü).
+# - Chrome köprüsünün grubu ve setgid izni (aşağıda).
 
 if type update-alternatives >/dev/null 2>&1; then
     update-alternatives --remove '${executable}' '/opt/Codeyzer Pass/${executable}' >/dev/null 2>&1 || true
@@ -20,6 +21,12 @@ fi
 
 # Codeyzer Pass: setuid korumalı alan her sistemde (yukarıda)
 chmod 4755 '/opt/${sanitizedProductName}/chrome-sandbox' || true
+
+# Codeyzer Pass: Chrome köprüsü root'un ve kendi grubunun setgid programı (desktop/linux/kopru.c, MASAUSTU_LINUX.md 7.10 ›
+# Chrome köprüsü): uygulama sokete bağlananın köprü olduğunu bağlantıdaki gruptan anlar. Grup kurulumdan önce açılır
+# (before-install.sh); burada yine denetlenir. chgrp setgid işaretini sildiği için izin ondan sonra verilir.
+getent group codeyzer-pass >/dev/null 2>&1 || groupadd --system codeyzer-pass || true
+chgrp codeyzer-pass '/usr/libexec/codeyzer-pass/kopru' && chmod 2755 '/usr/libexec/codeyzer-pass/kopru' || true
 
 if hash update-mime-database 2>/dev/null; then
     update-mime-database /usr/share/mime || true

@@ -18,7 +18,8 @@ export const UNDUMPABLE_LIBRARY = 'libcodeyzer-dokulemez.so';
  * polkit kuralı da out/linux'a 644 izinle kopyalanır, paket oradan alır (build.deb/rpm › fpm): git dosyayı umask'la
  * yazar, Ubuntu'da 002 olduğu için 664. Kasanın anahtarını bağlayan yardımcı (kasa-anahtari, 7.10) 755 izinle kopyalanır:
  * pkexec onu root olarak çalıştırır, kullanıcı yazabilseydi root'un kodunu değiştirirdi. electron-builder'ın kendi
- * yazdığı .desktop dosyası ve simgeler için paket komutu umask 022 ile çalışır (paket:linux).
+ * yazdığı .desktop dosyası ve simgeler için paket komutu umask 022 ile çalışır (paket:linux). Chrome köprüsü de (kopru)
+ * aynı nedenle 755 olur.
  */
 export default async function afterPack(context) {
   if (context.electronPlatformName !== 'linux') return;
@@ -36,6 +37,9 @@ export default async function afterPack(context) {
   const helper = path.join(target, 'kasa-anahtari');
   await copyFile(path.join(desktop, 'linux', 'kasa-anahtari'), helper);
   await chmod(helper, 0o755);
+  // Chrome köprüsü (linux/kopru.c; derleme/build.mjs derler): pakette 755, kurulum betiği grubunu verip setgid yapar
+  // (linux/after-install.tpl; rpm izni kendisi de taşır: package.json › rpm.fpm › --rpm-attr)
+  await chmod(path.join(target, 'kopru'), 0o755);
 }
 
 /**

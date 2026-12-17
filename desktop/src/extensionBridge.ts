@@ -115,8 +115,8 @@ export interface ExtensionBridgeHandlers {
   /** Yeni bir tarayıcı için kullanıcıdan onay ister (iki tarafta aynı kod gösterilir). */
   approve(client: ExtensionClient, code: string): Promise<boolean>;
   /**
-   * Bağlanan süreç bizim imzalı köprü programımız mı (inceleme bulgusu H23; codeSignatures.ts). Verilmezse denetlenmez:
-   * Linux'ta köprü programı ve kod imzası yok.
+   * Bağlanan süreç bizim köprü programımız mı (inceleme bulgusu H23): macOS'ta imzası (codeSignatures.ts), Linux'ta
+   * bağlantıdaki setgid grubu (linux/bridgePeer.ts). Verilmezse denetlenmez: Linux'un geliştirme çalıştırması ve testler.
    */
   verifyPeer?(socket: Socket): Promise<boolean>;
 }

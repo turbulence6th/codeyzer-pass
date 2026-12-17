@@ -1,5 +1,5 @@
-// Masaüstü uygulamasının yardımcı programlarını derleyip out/ altına koyar. Windows'ta Windows yardımcısı, Linux'ta (yalnız
-// paket için) süreçleri dökülemez yapan kütüphane, macOS'ta:
+// Masaüstü uygulamasının yardımcı programlarını derleyip out/ altına koyar. Windows'ta Windows yardımcısı, Linux'ta Chrome
+// köprüsü, bağlananın kimliğini okuyan yerel modül ve (yalnız paket için) süreçleri dökülemez yapan kütüphane, macOS'ta:
 // - Codeyzer Pass Bridge (Chrome köprüsü): ortak Swift paketinin codeyzer-pass-host ürünü (apple/), `swift build` ile.
 //   Burada imzalanır, pakette de (electron-builder ona dokunmaz: package.json › mac.signIgnore): imzasında başlatma kısıtı
 //   var, üst süreci imzalı bir tarayıcı olmalı (baslatma-kisitlari.mjs).
@@ -58,18 +58,31 @@ if (process.platform === 'win32') {
   process.exit(0);
 }
 if (process.platform === 'linux') {
+  const target = path.join(out, 'linux');
+  mkdirSync(target, { recursive: true });
+  const hardening = ['-O2', '-Wall', '-Wextra', '-Werror', '-fstack-protector-strong', '-D_FORTIFY_SOURCE=2', '-Wl,-z,relro,-z,now'];
+  // Chrome köprüsü (linux/kopru.c, CHROME_EKLENTISI.md 6.3): paket root'un setgid programı olarak kurar (package.json ›
+  // deb/rpm, linux/after-install.tpl). Geliştirme derlemesi uçtan uca testin Chrome for Testing'ini de kabul eder.
+  // prettier-ignore
+  execFileSync('cc', [
+    '-std=c11', ...hardening, '-fPIE', '-pie', '-pthread', ...(development ? ['-DGELISTIRME'] : []), '-o', path.join(target, 'kopru'),
+    path.join(desktop, 'linux', 'kopru.c'),
+  ], { stdio: 'inherit' });
+  // Köprünün soketine bağlananın kimlik bilgisi (linux/kimlik.c; src/linux/bridgePeer.ts): N-API, Electron'a bağlı değil
+  // prettier-ignore
+  execFileSync('cc', [
+    '-std=c11', ...hardening, '-fPIC', '-shared', '-I', createRequire(import.meta.url)('node-api-headers').include_dir, '-o',
+    path.join(target, 'codeyzer-linux.node'), path.join(desktop, 'linux', 'kimlik.c'),
+  ], { stdio: 'inherit' });
   // Süreçleri dökülemez yapan kütüphane (linux/dokulemez.c, MASAUSTU_LINUX.md 7.10): paket adımı (linux/linux-paket.mjs)
   // onu programın yanına koyar ve bağımlılıklarına ekler. Geliştirme çalıştırması kullanmaz, derlenmez.
   if (development) {
     console.log('Linux: süreçleri dökülemez yapan kütüphane yalnız pakette; atlandı.');
     process.exit(0);
   }
-  const target = path.join(out, 'linux');
-  mkdirSync(target, { recursive: true });
   // prettier-ignore
   execFileSync('cc', [
-    '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-fPIC', '-shared', '-fstack-protector-strong', '-D_FORTIFY_SOURCE=2',
-    '-Wl,-z,relro,-z,now', '-o', path.join(target, 'libcodeyzer-dokulemez.so'), path.join(desktop, 'linux', 'dokulemez.c'),
+    '-std=c11', ...hardening, '-fPIC', '-shared', '-o', path.join(target, 'libcodeyzer-dokulemez.so'), path.join(desktop, 'linux', 'dokulemez.c'),
   ], { stdio: 'inherit' });
   process.exit(0);
 }

@@ -229,6 +229,12 @@
         }
       ],
       "executableName": "codeyzer-pass",
+      "extraResources": [
+        {
+          "from": "out/linux/codeyzer-linux.node",
+          "to": "codeyzer-linux.node"
+        }
+      ],
       "icon": "mac/icon.icns",
       "syncDesktopName": true,
       "category": "Utility;Security",
@@ -264,8 +270,11 @@
       "afterInstall": "linux/after-install.tpl",
       "afterRemove": "linux/after-remove.tpl",
       "fpm": [
+        "--before-install",
+        "linux/before-install.sh",
         "out/linux/com.codeyzer.pass.policy=/usr/share/polkit-1/actions/com.codeyzer.pass.policy",
-        "out/linux/kasa-anahtari=/usr/libexec/codeyzer-pass/kasa-anahtari"
+        "out/linux/kasa-anahtari=/usr/libexec/codeyzer-pass/kasa-anahtari",
+        "out/linux/kopru=/usr/libexec/codeyzer-pass/kopru"
       ]
     },
     "rpm": {
@@ -291,8 +300,13 @@
         "/opt/codeyzer-pass",
         "--directories",
         "/usr/libexec/codeyzer-pass",
+        "--before-install",
+        "linux/before-install.sh",
+        "--rpm-attr",
+        "2755,root,codeyzer-pass:/usr/libexec/codeyzer-pass/kopru",
         "out/linux/com.codeyzer.pass.policy=/usr/share/polkit-1/actions/com.codeyzer.pass.policy",
-        "out/linux/kasa-anahtari=/usr/libexec/codeyzer-pass/kasa-anahtari"
+        "out/linux/kasa-anahtari=/usr/libexec/codeyzer-pass/kasa-anahtari",
+        "out/linux/kopru=/usr/libexec/codeyzer-pass/kopru"
       ]
     },
     "afterPack": "./derleme/paket-kancasi.mjs",

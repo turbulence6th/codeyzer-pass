@@ -247,9 +247,9 @@ export const tr: SiteContent = {
             ['iPhone ve iPad', 'Sistemin otomatik doldurma sağlayıcısı: Safari’de ve uygulamalarda parola ve geçiş anahtarı; iOS 18 ve sonrasında doğrulama kodu.'],
             ['Android', 'Sistemin otomatik doldurma hizmeti: uygulamalarda ve tarayıcılarda parola; girdiğin yeni parolayı kaydetmeyi önerir. Doğrulama kodu alanını henüz doldurmaz.'],
             ['Mac', 'Otomatik doldurma uzantısı: Safari’de ve uygulamalarda parola; macOS 15 ve sonrasında doğrulama kodu.'],
-            ['Chrome eklentisi (Mac, Windows)', 'Giriş alanının altında sitenin hesapları, kod alanında doğrulama kodu; girişten sonra yeni parolayı kaydetmeyi ya da değişeni güncellemeyi önerir. Chrome, Edge, Brave ve Opera’da çalışır.'],
+            ['Chrome eklentisi (Mac, Windows, Linux)', 'Giriş alanının altında sitenin hesapları, kod alanında doğrulama kodu; girişten sonra yeni parolayı kaydetmeyi ya da değişeni güncellemeyi önerir. Chrome, Edge, Brave ve Opera’da çalışır.'],
             ['Windows', 'Tarayıcıda Chrome eklentisiyle; diğer uygulamalarda otomatik doldurma yok, parola uygulamadan kopyalanır.'],
-            ['Linux', 'Henüz yok: Chrome eklentisi Linux’ta çalışmıyor. Parola uygulamadan kopyalanır.'],
+            ['Linux', 'Tarayıcıda Chrome eklentisiyle (Chrome, Edge, Brave ve Chromium’un dağıtım paketlerinde; Snap ve Flatpak sürümlerinde değil); diğer uygulamalarda otomatik doldurma yok, parola uygulamadan kopyalanır.'],
           ],
         },
       },
@@ -428,7 +428,7 @@ export const tr: SiteContent = {
           {
             id: 'devices',
             q: 'Hangi cihazlarda çalışır?',
-            a: 'iPhone ve iPad (iOS ve iPadOS 17 ve sonrası), Android (8 ve sonrası), Mac (macOS 13 ve sonrası, Apple silikon işlemcili), Windows 10 ve 11 (x64) ve Linux (Ubuntu 24.04, Debian 12, Fedora 40 ve sonraki sürümler; x64, .deb ve .rpm). Chrome eklentisi Mac’te ve Windows’ta Chrome, Edge, Brave ve Opera’da çalışır; Linux’ta henüz yok. Hangi cihazda ne olduğu [özellikler sayfasında]({featuresPath}).',
+            a: 'iPhone ve iPad (iOS ve iPadOS 17 ve sonrası), Android (8 ve sonrası), Mac (macOS 13 ve sonrası, Apple silikon işlemcili), Windows 10 ve 11 (x64) ve Linux (Ubuntu 24.04, Debian 12, Fedora 40 ve sonraki sürümler; x64, .deb ve .rpm). Chrome eklentisi Mac’te ve Windows’ta Chrome, Edge, Brave ve Opera’da, Linux’ta Chrome, Edge, Brave ve Chromium’un dağıtım paketlerinde (Snap ve Flatpak sürümlerinde değil) çalışır. Hangi cihazda ne olduğu [özellikler sayfasında]({featuresPath}).',
           },
           {
             id: 'account',
@@ -602,7 +602,7 @@ export const tr: SiteContent = {
           'Kayıt formundaki **Üret** düğmesi büyük ve küçük harf, rakam ve sembolden 20 karakterlik rastgele bir parola yazar; telefonda **Üretici** ekranında uzunluğu 8 ile 64 karakter arasında seçersin. Chrome eklentisi de tek tıkla parola üretip kopyalar.',
           'Kasa listesinde zayıf parolalar **Zayıf** etiketiyle görünür; **Zayıf** süzgeci onları bir arada gösterir, değiştirmeye oradan başlarsın.',
           'Aynı parolayı birden çok hesapta kullanıyorsan bu hesaplar **Tekrar eden** etiketiyle görünür, **Tekrar eden** süzgeci onları bir arada gösterir; kaydın ayrıntısı parolanın kaç hesapta kullanıldığını söyler ve o hesaplara götürür. Uygulama bunun için parolaları açmaz: her parolanın, cihazın kendi anahtarıyla hesaplanan bir izini karşılaştırır.',
-          'Otomatik doldurma hesabını kaydın sitesine göre önerir ve parolayı senin yerine yazar: iPhone’da, Android’de, Mac’te ve Chrome eklentisiyle tarayıcıda; Linux’ta henüz yok. Chrome eklentisi ve Android yeni girdiğin parolayı kasaya kaydetmeyi önerir. Hangi cihazda ne olduğu [özellikler sayfasında]({featuresPath}).',
+          'Otomatik doldurma hesabını kaydın sitesine göre önerir ve parolayı senin yerine yazar: iPhone’da, Android’de, Mac’te ve Chrome eklentisiyle tarayıcıda (Windows’ta ve Linux’ta da). Chrome eklentisi ve Android yeni girdiğin parolayı kasaya kaydetmeyi önerir. Hangi cihazda ne olduğu [özellikler sayfasında]({featuresPath}).',
           'Ezberlenecek bir ana parola da yok: kasayı Face ID, Touch ID, parmak izi, Windows Hello ya da cihazının parolası açar. Ayrıntısı: [ana parolasız parola yöneticisi]({noMasterPasswordPath}).',
         ],
         note: 'Eski parolalarını değiştirirken en önemli hesaplarından başla: e-posta, banka, telefonunun hesabı.',
@@ -760,7 +760,7 @@ export const tr: SiteContent = {
         id: 'browser',
         title: 'Bilgisayardaki tarayıcı',
         body: [
-          'Chrome eklentisi ayrı bir kasa tutmaz ve ayrıca eşitlenmez: aynı bilgisayardaki Codeyzer Pass uygulamasına bağlanır ve onun kasasından doldurur. Mac’te ve Windows’ta Chrome, Edge, Brave ve Opera’da çalışır.',
+          'Chrome eklentisi ayrı bir kasa tutmaz ve ayrıca eşitlenmez: aynı bilgisayardaki Codeyzer Pass uygulamasına bağlanır ve onun kasasından doldurur. Mac’te ve Windows’ta Chrome, Edge, Brave ve Opera’da, Linux’ta Chrome, Edge, Brave ve Chromium’un dağıtım paketlerinde çalışır.',
         ],
       },
     ],
@@ -811,11 +811,10 @@ export const tr: SiteContent = {
         table: {
           head: ['Nerede', 'Doğrulama kodu'],
           rows: [
-            ['Chrome eklentisi (Mac, Windows)', 'Sitenin kod alanında önerir.'],
+            ['Chrome eklentisi (Mac, Windows, Linux)', 'Sitenin kod alanında önerir.'],
             ['iPhone ve iPad', 'iOS 18 ve sonrasında otomatik doldurmayla.'],
             ['Mac', 'macOS 15 ve sonrasında otomatik doldurmayla.'],
             ['Android', 'Otomatik doldurma kod alanını henüz doldurmaz; kodu Kodlar ekranından kopyalarsın.'],
-            ['Linux', 'Otomatik doldurma yok; kodu Kodlar ekranından kopyalarsın.'],
           ],
         },
       },
@@ -1100,7 +1099,7 @@ export const tr: SiteContent = {
         {
           status: 'partial',
           threat: 'Bilgisayarında senin hesabınla çalışan zararlı program',
-          detail: 'Mac’te, Windows’ta ve Linux’ta kasanın anahtarını sorusuz alamaz. Chrome eklentisinin eşleşme anahtarını okusa da onunla doğrudan parola isteyemez: uygulama yalnız kendi imzalı köprü programımızla konuşur, köprü de yalnız imzalı bir tarayıcı başlatınca çalışır (macOS 14 ve sonrasında bunu işletim sistemi de denetler). Ama bir tarayıcıyı kendi denetiminde çalıştırarak bu engeli aşabilir; Windows’ta köprüyü başlatan süreci taklit edebilir ve kendi adına bir Windows Hello penceresi açtırabilir; uygulamanın belleğini doğrudan okuyamaz, değiştiremez, ama uygulamanın açılışını bekleyip ilk anda araya girebilir, pencerelerine kendi kodunu yükletebilir ya da uygulamanın değiştirilmiş bir kopyasını kendi kısayoluyla açtırabilir (kurulu uygulamanın dosyaları Program Files’ta, onları yönetici yetkisi olmadan değiştiremez). Linux’ta kasanın doğrulama penceresini açtırabilir (metnini değiştiremez); kasa açıkken uygulamanın belleğini okuyamaz, çünkü uygulamanın süreçleri bellek okumasına kapalıdır. Ama uygulamanın bir sonraki açılışına karışabilir (örneğin onu kendi kısayoluyla açtırarak); o açılışta bu koruma da kalkar. Kasa açıkken bellekte kayıtların yalnız liste bilgisi durur, parola yalnız kullanıldığı an çözülür; ama belleği okuyabilen o anı da görebilir.',
+          detail: 'Mac’te, Windows’ta ve Linux’ta kasanın anahtarını sorusuz alamaz. Chrome eklentisinin eşleşme anahtarını okusa da onunla doğrudan parola isteyemez: uygulama yalnız kendi köprü programımızla konuşur (Mac’te ve Windows’ta onu imzasından, Linux’ta paketin ona verdiği sistem grubundan tanır), köprü de yalnız bir tarayıcı başlatınca çalışır (Mac’te ve Windows’ta imzalı, Linux’ta sistemin kurduğu bir tarayıcı; macOS 14 ve sonrasında bunu işletim sistemi de denetler). Ama bir tarayıcıyı kendi denetiminde çalıştırarak bu engeli aşabilir; Windows’ta ve Linux’ta köprüyü başlatan süreci taklit edebilir; Windows’ta kendi adına bir Windows Hello penceresi açtırabilir; uygulamanın belleğini doğrudan okuyamaz, değiştiremez, ama uygulamanın açılışını bekleyip ilk anda araya girebilir, pencerelerine kendi kodunu yükletebilir ya da uygulamanın değiştirilmiş bir kopyasını kendi kısayoluyla açtırabilir (kurulu uygulamanın dosyaları Program Files’ta, onları yönetici yetkisi olmadan değiştiremez). Linux’ta kasanın doğrulama penceresini açtırabilir (metnini değiştiremez); kasa açıkken uygulamanın belleğini okuyamaz, çünkü uygulamanın süreçleri bellek okumasına kapalıdır. Ama uygulamanın bir sonraki açılışına karışabilir (örneğin onu kendi kısayoluyla açtırarak); o açılışta bu koruma da kalkar. Kasa açıkken bellekte kayıtların yalnız liste bilgisi durur, parola yalnız kullanıldığı an çözülür; ama belleği okuyabilen o anı da görebilir.',
         },
         {
           status: 'partial',

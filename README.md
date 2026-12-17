@@ -23,7 +23,7 @@ Website: [pass.codeyzer.com](https://pass.codeyzer.com) · [Privacy policy](http
 | Mac | macOS 13 and later, Mac with Apple silicon | Touch ID, Apple Watch or the Mac's password |
 | Windows | Windows 10 and 11 (x64) | Windows Hello: face, fingerprint or PIN |
 | Linux | x64, `.deb` and `.rpm`; Ubuntu 24.04, Debian 12, Fedora 40 or later (tested on Ubuntu 26.04 and Fedora 44) | The desktop's authentication dialog (polkit): your account password, or a fingerprint if set up |
-| Chrome extension | Chrome, Edge, Brave and Opera; on Mac and Windows | The vault is in the app on the computer, which unlocks it |
+| Chrome extension | Chrome, Edge, Brave and Opera on Mac and Windows; on Linux the distribution packages of Chrome, Edge, Brave and Chromium (not Snap or Flatpak) | The vault is in the app on the computer, which unlocks it |
 
 The app is available in Turkish and English.
 
@@ -41,8 +41,8 @@ Each device generates its own keys and keeps them in the operating system's secu
 | iPhone and iPad | The system's AutoFill provider: passwords and passkeys in Safari and in apps, and verification codes on iOS 18 and later. Settings › General › AutoFill & Passwords › Codeyzer Pass. |
 | Android | The system's autofill service: passwords in apps and browsers; offers to save a new password you enter. In Chrome, "Autofill using another service" must be selected (the app shows this in Settings › Permissions). |
 | Mac | The AutoFill extension: passwords in Safari and in apps, and verification codes on macOS 15 and later. System Settings › General › AutoFill & Passwords (on macOS 13, Privacy & Security › Extensions). |
-| Chrome extension (Mac, Windows) | The site's accounts below the login field, the verification code in the code field, the password step in multi-step logins; after you log in, it offers to save a new password or update a changed one (an update can be undone for 5 minutes). |
-| Linux | Not yet: the Chrome extension's bridge program isn't available on Linux. Copy passwords from the app. |
+| Chrome extension (Mac, Windows, Linux) | The site's accounts below the login field, the verification code in the code field, the password step in multi-step logins; after you log in, it offers to save a new password or update a changed one (an update can be undone for 5 minutes). |
+| Linux | In the browser with the Chrome extension; in other apps, copy passwords from the app. |
 
 Accounts are suggested by the item's site (its registrable domain): your account isn't suggested on a fake page at a different address, and if you pick another site's account from search, you're asked before it's filled. The Chrome extension and Android also ask first on an unencrypted (http) page. The system's suggestion list gets the site and username, never the password; the password is handed over only for the account you choose.
 
@@ -223,7 +223,7 @@ In the vault's storage, items and the device list are encrypted with the vault k
 
 ### Requirements
 - Node.js 24.7 or later. Dependencies: `npm ci`; for the desktop app also `npm --prefix desktop ci`.
-- Mac: Xcode and an Apple developer account. Windows: Visual Studio's C++ workload and the Windows SDK. Linux: `rpmbuild` for `.rpm` (the `rpm` package on Ubuntu). iPhone: Xcode and CocoaPods. Android: JDK 21 and the Android SDK.
+- Mac: Xcode and an Apple developer account. Windows: Visual Studio's C++ workload and the Windows SDK. Linux: a C compiler (`cc`), and `rpmbuild` for `.rpm` (the `rpm` package on Ubuntu). iPhone: Xcode and CocoaPods. Android: JDK 21 and the Android SDK.
 
 ### Commands
 
@@ -249,6 +249,8 @@ npm run build:android        # builds the UI and copies it into the Android proj
 ```bash
 sudo install -m 644 desktop/linux/com.codeyzer.pass.policy /usr/share/polkit-1/actions/
 ```
+
+The build compiles the Chrome bridge (`desktop/linux/kopru.c`) and a small native module with `cc`. The package installs the bridge as a setgid program of its own group (`codeyzer-pass`), and the app answers only connections that carry that group. The development build's bridge isn't setgid, so the development app doesn't check it.
 
 Ubuntu 24.04 and later restrict unprivileged user namespaces with AppArmor, so the development Electron can't open its sandbox. `--no-sandbox` isn't used: a profile that grants Electron the namespace permission is installed once (like the profile the package installs; its path is the development Electron with the repository's full path). Write it to `/etc/apparmor.d/codeyzer-pass-gelistirme` and load it with `sudo apparmor_parser -r /etc/apparmor.d/codeyzer-pass-gelistirme`:
 
@@ -389,7 +391,7 @@ Tanıtım: [pass.codeyzer.com](https://pass.codeyzer.com) · [Gizlilik politikas
 | Mac | macOS 13 ve sonrası, Apple silikon işlemcili Mac | Touch ID, Apple Watch ya da Mac'in parolası |
 | Windows | Windows 10 ve 11 (x64) | Windows Hello: yüz, parmak izi ya da PIN |
 | Linux | x64, `.deb` ve `.rpm`; Ubuntu 24.04, Debian 12, Fedora 40 ve sonraki sürümler (Ubuntu 26.04 ve Fedora 44'te denendi) | Masaüstünün yetki penceresi (polkit): hesabının parolası, kuruluysa parmak izi |
-| Chrome eklentisi | Chrome, Edge, Brave ve Opera; Mac'te ve Windows'ta | Kasa bilgisayardaki uygulamadadır, kilidini o açar |
+| Chrome eklentisi | Mac'te ve Windows'ta Chrome, Edge, Brave ve Opera; Linux'ta Chrome, Edge, Brave ve Chromium'un dağıtım paketleri (Snap ve Flatpak değil) | Kasa bilgisayardaki uygulamadadır, kilidini o açar |
 
 Arayüz Türkçe ve İngilizce.
 
@@ -407,8 +409,8 @@ Her cihaz kendi anahtarlarını üretir ve işletim sisteminin güvenli deposund
 | iPhone ve iPad | Sistemin otomatik doldurma sağlayıcısı: Safari'de ve uygulamalarda parola ve geçiş anahtarı, iOS 18 ve sonrasında doğrulama kodu. Ayarlar › Genel › Otomatik Doldurma ve Parolalar › Codeyzer Pass. |
 | Android | Sistemin otomatik doldurma hizmeti: uygulamalarda ve tarayıcılarda parola; girdiğin yeni parolayı kaydetmeyi önerir. Chrome'da "Başka bir hizmet kullanarak otomatik doldur" seçili olmalı (uygulama Ayarlar › İzinler'de gösterir). |
 | Mac | Otomatik doldurma uzantısı: Safari'de ve uygulamalarda parola, macOS 15 ve sonrasında doğrulama kodu. Sistem Ayarları › Genel › Otomatik Doldurma ve Parolalar (macOS 13'te Gizlilik ve Güvenlik › Uzantılar). |
-| Chrome eklentisi (Mac, Windows) | Giriş alanının altında sitenin hesapları, kod alanında doğrulama kodu, çok adımlı girişte parola adımı; girişten sonra yeni parolayı kaydetmeyi ya da değişeni güncellemeyi önerir (güncelleme 5 dakika içinde geri alınabilir). |
-| Linux | Henüz yok: Chrome eklentisinin köprü programı Linux'ta yok. Parola uygulamadan kopyalanır. |
+| Chrome eklentisi (Mac, Windows, Linux) | Giriş alanının altında sitenin hesapları, kod alanında doğrulama kodu, çok adımlı girişte parola adımı; girişten sonra yeni parolayı kaydetmeyi ya da değişeni güncellemeyi önerir (güncelleme 5 dakika içinde geri alınabilir). |
+| Linux | Tarayıcıda Chrome eklentisiyle; diğer uygulamalarda parola uygulamadan kopyalanır. |
 
 Hesaplar kaydın sitesine (kayıt edilebilir alan adına) göre önerilir: adresi farklı bir sahte sayfada hesabın önerilmez, aramadan başka bir sitenin hesabını seçersen doldurmadan önce sorulur. Chrome eklentisinde ve Android'de şifrelenmemiş (http) bir sayfada da önce sorulur. Sistemin öneri listesine site ve kullanıcı adı yazılır, parola yazılmaz; parola yalnız seçtiğin hesap için verilir.
 
@@ -588,7 +590,7 @@ Kasanın deposunda kayıtlar ve cihaz listesi kasa anahtarıyla şifrelidir: sit
 
 #### Gerekenler
 - Node.js 24.7 ve sonrası. Bağımlılıklar: `npm ci`; masaüstü için ayrıca `npm --prefix desktop ci`.
-- Mac: Xcode ve Apple geliştirici hesabı. Windows: Visual Studio'nun C++ iş yükü ve Windows SDK. Linux: `.rpm` için `rpmbuild` (Ubuntu'da `rpm` paketi). iPhone: Xcode ve CocoaPods. Android: JDK 21 ve Android SDK.
+- Mac: Xcode ve Apple geliştirici hesabı. Windows: Visual Studio'nun C++ iş yükü ve Windows SDK. Linux: C derleyicisi (`cc`), `.rpm` için `rpmbuild` (Ubuntu'da `rpm` paketi). iPhone: Xcode ve CocoaPods. Android: JDK 21 ve Android SDK.
 
 #### Komutlar
 
@@ -614,6 +616,8 @@ npm run build:android        # arayüzü derler, Android projesine aktarır
 ```bash
 sudo install -m 644 desktop/linux/com.codeyzer.pass.policy /usr/share/polkit-1/actions/
 ```
+
+Derleme Chrome köprüsünü (`desktop/linux/kopru.c`) ve küçük bir yerel modülü `cc` ile derler. Paket köprüyü kendi grubunun (`codeyzer-pass`) setgid programı olarak kurar; uygulama yalnız o grubu taşıyan bağlantılara cevap verir. Geliştirme sürümünün köprüsü setgid değildir, geliştirme uygulaması onu denetlemez.
 
 Ubuntu 24.04 ve sonrası ayrıcalıksız kullanıcı ad alanlarını AppArmor'la kısıtlar, geliştirme Electron'u korumalı alanını açamaz. `--no-sandbox` kullanılmaz: Electron'a ad alanı izni veren bir profil bir kez kurulur (paketin kurduğu profil gibi; yolu, deponun tam yoluyla geliştirme Electron'u). `/etc/apparmor.d/codeyzer-pass-gelistirme` dosyasına yazıp `sudo apparmor_parser -r /etc/apparmor.d/codeyzer-pass-gelistirme` ile yükle:
 

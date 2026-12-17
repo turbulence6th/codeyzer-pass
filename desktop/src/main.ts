@@ -45,6 +45,7 @@ import { FileStorage } from './fileStorage';
 import { openFile, saveFile } from './files';
 import { sendFeedback } from './feedback';
 import { ExtensionBridge, extensionOrigins, extensionSocketPath } from './extensionBridge';
+import { LINUX_BRIDGE, type LinuxNative, trustedBridgePeer } from './linux/bridgePeer';
 import { ExtensionClients } from './extensionClients';
 import { registerNativeHost, registerWindowsNativeHost, writeLauncher, writeWindowsLauncher } from './nativeHost';
 import { NativePeerNetwork } from './mac/nativeNetwork';
@@ -95,8 +96,18 @@ const ASSETS_DIR = path.resolve(__dirname, '../assets');
 const WINDOWS_HELPER = app.isPackaged
   ? path.join(process.resourcesPath, 'Codeyzer Pass Helper.exe')
   : path.join(__dirname, 'yardimci', 'Codeyzer Pass Helper.exe');
-/** Eklenti köprü programı (Codeyzer Pass Bridge; kaynağı apple/Sources/codeyzer-pass-host); pakette uygulamanın yanında, Contents/MacOS altında. */
-const NATIVE_HOST = app.isPackaged ? path.join(path.dirname(process.execPath), 'Codeyzer Pass Bridge') : path.join(__dirname, 'Codeyzer Pass Bridge');
+/**
+ * Eklenti köprü programı. macOS: Codeyzer Pass Bridge (kaynağı apple/Sources/codeyzer-pass-host), pakette uygulamanın
+ * yanında, Contents/MacOS altında. Linux: desktop/linux/kopru.c, pakette root'un setgid programı (bridgePeer.ts).
+ */
+const NATIVE_HOST =
+  process.platform === 'linux'
+    ? app.isPackaged
+      ? LINUX_BRIDGE
+      : path.join(__dirname, 'linux', 'kopru')
+    : app.isPackaged
+      ? path.join(path.dirname(process.execPath), 'Codeyzer Pass Bridge')
+      : path.join(__dirname, 'Codeyzer Pass Bridge');
 /** Ağ ve iCloud yardımcısı (desktop/mac/ag): kendi imza profili olan uygulama paketi, pakette Contents/Helpers altında. */
 const NATIVE_NETWORK = path.join(
   app.isPackaged ? path.join(path.dirname(process.execPath), '..', 'Helpers') : __dirname,
@@ -273,11 +284,13 @@ function autofillModule(): AutofillNative | undefined {
 }
 
 /**
- * Chrome köprüsünün soketine bağlanan, bizim imzalı köprü programımız mı (inceleme bulgusu H23; codeSignatures.ts).
- * macOS'ta yerel modül bağlantının belirteciyle imzaya bakar; modül yüklenemezse hiçbir bağlantı kabul edilmez. Linux'ta
- * köprü programı ve kod imzası yok.
+ * Chrome köprüsünün soketine bağlanan, bizim köprü programımız mı (inceleme bulgusu H23; codeSignatures.ts). macOS'ta yerel
+ * modül bağlantının belirteciyle imzaya bakar. Linux'ta imza yoktur: paketteki köprü root'un setgid programıdır, bağlantının
+ * kimlik bilgisindeki grup onun grubu olmalı (linux/bridgePeer.ts); geliştirme çalıştırmasının köprüsü setgid değildir,
+ * denetlenmez. Modül yüklenemezse hiçbir bağlantı kabul edilmez.
  */
 function bridgePeerCheck(): ((socket: Socket) => Promise<boolean>) | undefined {
+  if (process.platform === 'linux') return app.isPackaged ? linuxBridgePeerCheck : undefined;
   if (!mac) return undefined;
   const requirement = ownCodeRequirement(BRIDGE_IDENTIFIER, development);
   return async (socket) => {
@@ -285,6 +298,30 @@ function bridgePeerCheck(): ((socket: Socket) => Promise<boolean>) | undefined {
     const fd = socketDescriptor(socket);
     return native !== undefined && fd !== undefined && native.verifyPeer(fd, requirement);
   };
+}
+
+let linuxNativeModule: LinuxNative | null | undefined;
+
+/** Linux'un yerel modülü (desktop/linux/kimlik.c): pakette kaynaklar klasöründe. */
+function linuxNative(): LinuxNative | undefined {
+  if (linuxNativeModule === undefined) {
+    linuxNativeModule = null;
+    try {
+      linuxNativeModule = require(path.join(process.resourcesPath, 'codeyzer-linux.node')) as LinuxNative;
+    } catch (error) {
+      console.error('[yerel modül]', error);
+    }
+  }
+  return linuxNativeModule ?? undefined;
+}
+
+async function linuxBridgePeerCheck(socket: Socket): Promise<boolean> {
+  const native = linuxNative();
+  const fd = socketDescriptor(socket);
+  if (!native || fd === undefined) return false;
+  const file = await fs.stat(LINUX_BRIDGE).catch(() => undefined);
+  const groups = [process.getgid?.(), process.getegid?.(), ...(process.getgroups?.() ?? [])].filter((id): id is number => id !== undefined);
+  return trustedBridgePeer(native.peerCredentials(fd), file, { uid: process.getuid?.() ?? -1, groups });
 }
 
 /** Arayüzün henüz almadığı doğrulama kodu kurulum bağlantısı (en sonuncusu). */

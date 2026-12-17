@@ -18,11 +18,6 @@ import { browserArgs, EXTENSION_ID, prepareTestExtension, registerBridge, saveSh
  * aynı testi Mac'te, Ubuntu'da ve Windows'ta koşturur. TEST_STRATEJISI.md 9.6.
  */
 const NAME = process.env.UCTAN_UCA_AD ?? ({ darwin: 'mac', linux: 'lnx', win32: 'win' } as Record<string, string>)[process.platform] ?? 'pc';
-/**
- * Linux'ta Chrome köprü programı yok (bölüm 13, Masaüstü › Linux): uygulama tarayıcı kaydını yazar ama başlatıcının
- * çağırdığı program derlenmez, eklenti masaüstüne bağlanamaz. Test atlanır; Linux masaüstü eşitleme testinde sınanır.
- */
-const NO_BRIDGE = process.platform === 'linux';
 const USER = 'deniz@ornek.com';
 const PASSWORD = 'Uctan-Uca-1';
 
@@ -79,7 +74,6 @@ const records = () =>
   revealedRecords<{ user: string; password: string; url?: string }>(desktop, `(_id, p) => ({ user: p.data.kullaniciAdi, password: p.data.parola, url: p.metadata.url })`);
 
 beforeAll(async () => {
-  if (NO_BRIDGE) return;
   site = await startTestSite();
   desktop = await startDesktop(NAME);
   await createVault(desktop, 'Uçtan uca');
@@ -116,7 +110,7 @@ afterAll(async () => {
   await site?.stop();
 });
 
-describe.skipIf(NO_BRIDGE)(`Chrome eklentisi ve masaüstü uygulaması (${NAME})${NO_BRIDGE ? ": Linux'ta Chrome köprü programı yok (bölüm 13)" : ''}`, () => {
+describe(`Chrome eklentisi ve masaüstü uygulaması (${NAME})`, () => {
   it('eklenti masaüstüne bağlanır: iki tarafta aynı kod, onaylanınca eşleşir', async () => {
     page = await browser.open(`chrome-extension://${EXTENSION_ID}/index.html`);
     const popupText = () => page!.evaluate<string>('document.body.innerText', 'sayfa');
@@ -229,8 +223,17 @@ describe.skipIf(NO_BRIDGE)(`Chrome eklentisi ve masaüstü uygulaması (${NAME})
     expect((await records()).find((r) => r.user === USER)?.password).toBe(PASSWORD);
   });
 
-  it.runIf(process.platform === 'darwin' || process.platform === 'win32')('köprü soketine imzalı köprü dışından bağlanan cevap alamaz; köprü tarayıcı dışından başlatılınca çalışmaz (inceleme bulgusu H23)', async () => {
+  it('köprü soketine imzalı köprü dışından bağlanan cevap alamaz; köprü tarayıcı dışından başlatılınca çalışmaz (inceleme bulgusu H23)', async () => {
     const socketPath = extensionSocketPath(desktop.userData);
+    const origin = `chrome-extension://${EXTENSION_ID}/`;
+    if (process.platform === 'linux') {
+      // Linux'ta soketin denetimi paketteki setgid köprünün grubuna bakar (MASAUSTU_LINUX.md 7.10): geliştirme
+      // çalıştırmasının köprüsü setgid değildir, uygulama onu denetlemez. Burada yalnız köprünün kendi denetimi.
+      const bridge = spawnSync(path.join(ROOT, 'desktop', 'out', 'linux', 'kopru'), [socketPath, origin], { input: '', timeout: 10_000, encoding: 'utf8' });
+      expect(bridge.status).toBe(78);
+      expect(bridge.stderr).toContain('yalnız bir tarayıcı');
+      return;
+    }
     // Test süreci (Node) aynı kullanıcı ama bizim imzalı köprümüz değil: bağlantı istek okunmadan kapanır
     const outcome = await new Promise<string>((resolve) => {
       const connection = connect(socketPath, () =>
@@ -244,7 +247,6 @@ describe.skipIf(NO_BRIDGE)(`Chrome eklentisi ve masaüstü uygulaması (${NAME})
     });
     expect(outcome).toBe('kapandı');
     // İmzalı köprü programını tarayıcı yerine başka bir program başlatır: açılmaz (Windows'ta yardımcının köprü kipi)
-    const origin = `chrome-extension://${EXTENSION_ID}/`;
     const [program, args] =
       process.platform === 'win32'
         ? [path.join(ROOT, 'desktop', 'out', 'yardimci', 'Codeyzer Pass Helper.exe'), ['kopru', socketPath, origin]]

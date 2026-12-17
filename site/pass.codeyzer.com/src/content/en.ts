@@ -247,9 +247,9 @@ export const en: SiteContent = {
             ['iPhone and iPad', 'The system’s AutoFill provider: passwords and passkeys in Safari and apps; verification codes on iOS 18 or later.'],
             ['Android', 'The system’s autofill service: passwords in apps and browsers; offers to save a new password you type. It doesn’t fill verification code fields yet.'],
             ['Mac', 'The AutoFill extension: passwords in Safari and apps; verification codes on macOS 15 or later.'],
-            ['Chrome extension (Mac, Windows)', 'The site’s accounts under the login field and the verification code in the code field; after you sign in, it offers to save a new password or update a changed one. Works in Chrome, Edge, Brave and Opera.'],
+            ['Chrome extension (Mac, Windows, Linux)', 'The site’s accounts under the login field and the verification code in the code field; after you sign in, it offers to save a new password or update a changed one. Works in Chrome, Edge, Brave and Opera.'],
             ['Windows', 'In the browser with the Chrome extension; there’s no autofill in other apps, where you copy the password from the app.'],
-            ['Linux', 'Not yet: the Chrome extension doesn’t work on Linux. You copy the password from the app.'],
+            ['Linux', 'In the browser with the Chrome extension (in the distribution packages of Chrome, Edge, Brave and Chromium; not in their Snap or Flatpak versions); there’s no autofill in other apps, where you copy the password from the app.'],
           ],
         },
       },
@@ -428,7 +428,7 @@ export const en: SiteContent = {
           {
             id: 'devices',
             q: 'Which devices does it run on?',
-            a: 'iPhone and iPad (iOS and iPadOS 17 or later), Android (8 or later), Mac (macOS 13 or later, Apple silicon), Windows 10 and 11 (x64) and Linux (Ubuntu 24.04, Debian 12, Fedora 40 and later; x64, .deb and .rpm). The Chrome extension works in Chrome, Edge, Brave and Opera on Mac and Windows; not on Linux yet. What works on each device is on the [features page]({featuresPath}).',
+            a: 'iPhone and iPad (iOS and iPadOS 17 or later), Android (8 or later), Mac (macOS 13 or later, Apple silicon), Windows 10 and 11 (x64) and Linux (Ubuntu 24.04, Debian 12, Fedora 40 and later; x64, .deb and .rpm). The Chrome extension works in Chrome, Edge, Brave and Opera on Mac and Windows, and in the distribution packages of Chrome, Edge, Brave and Chromium on Linux (not in their Snap or Flatpak versions). What works on each device is on the [features page]({featuresPath}).',
           },
           {
             id: 'account',
@@ -602,7 +602,7 @@ export const en: SiteContent = {
           'The **Generate** button in an entry’s form fills in a random 20-character password of upper and lower case letters, digits and symbols; on your phone, the **Generator** screen lets you pick any length from 8 to 64 characters. The Chrome extension also generates and copies a password in one click.',
           'Weak passwords are marked **Weak** in your vault list; the **Weak** filter shows them together, so you know where to start.',
           'If you use the same password for several accounts, those accounts are marked **Reused** and the **Reused** filter shows them together; the entry’s details say how many accounts use the password and take you to them. The app doesn’t open your passwords for this: it compares a fingerprint of each password, computed with your device’s own key.',
-          'Autofill suggests your account based on the entry’s site and types the password for you: on iPhone, Android and Mac, and in your browser with the Chrome extension; not on Linux yet. The Chrome extension and Android offer to save a new password you type into your vault. What works on which device: [features page]({featuresPath}).',
+          'Autofill suggests your account based on the entry’s site and types the password for you: on iPhone, Android and Mac, and in your browser with the Chrome extension (on Windows and Linux too). The Chrome extension and Android offer to save a new password you type into your vault. What works on which device: [features page]({featuresPath}).',
           'There’s no master password to memorize either: Face ID, Touch ID, your fingerprint, Windows Hello or your device passcode opens the vault. More: [password manager without a master password]({noMasterPasswordPath}).',
         ],
         note: 'When you replace old passwords, start with your most important accounts: email, bank, your phone’s account.',
@@ -760,7 +760,7 @@ export const en: SiteContent = {
         id: 'browser',
         title: 'The browser on your computer',
         body: [
-          'The Chrome extension keeps no vault of its own and doesn’t sync separately: it connects to the Codeyzer Pass app on the same computer and fills from its vault. It works in Chrome, Edge, Brave and Opera on Mac and Windows.',
+          'The Chrome extension keeps no vault of its own and doesn’t sync separately: it connects to the Codeyzer Pass app on the same computer and fills from its vault. It works in Chrome, Edge, Brave and Opera on Mac and Windows, and in the distribution packages of Chrome, Edge, Brave and Chromium on Linux.',
         ],
       },
     ],
@@ -811,11 +811,10 @@ export const en: SiteContent = {
         table: {
           head: ['Where', 'Verification code'],
           rows: [
-            ['Chrome extension (Mac, Windows)', 'Suggested in the site’s code field.'],
+            ['Chrome extension (Mac, Windows, Linux)', 'Suggested in the site’s code field.'],
             ['iPhone and iPad', 'With AutoFill on iOS 18 or later.'],
             ['Mac', 'With AutoFill on macOS 15 or later.'],
             ['Android', 'Autofill doesn’t fill code fields yet; copy the code from the Codes screen.'],
-            ['Linux', 'No autofill; copy the code from the Codes screen.'],
           ],
         },
       },
@@ -1100,7 +1099,7 @@ export const en: SiteContent = {
         {
           status: 'partial',
           threat: 'Malware running under your account on your computer',
-          detail: 'On Mac, Windows and Linux it can’t take the vault’s key without a prompt. Even if it reads the Chrome extension’s pairing key, it can’t use it to ask for passwords directly: the app only talks to our own signed bridge program, and the bridge only runs when a signed browser starts it (on macOS 14 and later the operating system checks this too). But it can get past this by running a browser under its own control; on Windows it can fake the process that starts the bridge and trigger a Windows Hello prompt of its own; it can’t read or change the app’s memory directly, but it can wait for the app to start and get in at that first moment, load its own code into the app’s windows, or have a modified copy of the app opened through its own shortcut (the installed app’s files are in Program Files, which it can’t change without administrator rights). On Linux it can make the vault’s authentication dialog appear (it can’t change its text); it can’t read the app’s memory while the vault is unlocked, because the app’s processes are closed to memory reads. But it can tamper with the app’s next launch (for example by having it opened through its own shortcut); that launch loses this protection too. While the vault is open only the entries’ list details are kept in memory and a password is decrypted only when it’s used; but something that can read memory can catch that moment too.',
+          detail: 'On Mac, Windows and Linux it can’t take the vault’s key without a prompt. Even if it reads the Chrome extension’s pairing key, it can’t use it to ask for passwords directly: the app only talks to our own bridge program (it recognizes it by its signature on Mac and Windows, and by the system group the package gives it on Linux), and the bridge only runs when a browser starts it (a signed one on Mac and Windows, one installed by the system on Linux; on macOS 14 and later the operating system checks this too). But it can get past this by running a browser under its own control; on Windows and Linux it can fake the process that starts the bridge; on Windows it can trigger a Windows Hello prompt of its own; it can’t read or change the app’s memory directly, but it can wait for the app to start and get in at that first moment, load its own code into the app’s windows, or have a modified copy of the app opened through its own shortcut (the installed app’s files are in Program Files, which it can’t change without administrator rights). On Linux it can make the vault’s authentication dialog appear (it can’t change its text); it can’t read the app’s memory while the vault is unlocked, because the app’s processes are closed to memory reads. But it can tamper with the app’s next launch (for example by having it opened through its own shortcut); that launch loses this protection too. While the vault is open only the entries’ list details are kept in memory and a password is decrypted only when it’s used; but something that can read memory can catch that moment too.',
         },
         {
           status: 'partial',
