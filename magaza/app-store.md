@@ -22,7 +22,7 @@ API'de olmayan ya da kararı sende olan işler:
 - Uygulama kaydını açmak: App Store Connect › Apps › "+" › New App: iOS, ad "Codeyzer Pass", birincil dil, paket kimliği `com.codeyzer.pass`, SKU (ör. `codeyzer-pass`).
 - App Privacy: "Data Not Collected" (`dokumanlar/LISANS_VE_GUVEN.md`: hesap, analitik ve çökme raporu yok). Yeni sürüm denetimi GitHub'dan yalnız bir sürüm dosyası indirir, kimlik göndermez; push yok (`dokumanlar/DUYURU_BILDIRIMLERI.md` 17.6): etiket değişmez.
 - Fiyat ve bulunabilirlik, içerik hakları beyanı.
-- AB Dijital Hizmetler Yasası (DSA): tacir beyanı verildi (2 Aralık 2026, Google Play'deki gibi); Apple doğrular, adres, telefon ve e-posta AB'deki App Store sayfasında görünür. "Paid Apps Agreement" ve tüzel kişi bilgisi yalnız ücretli uygulama ya da uygulama içi satın alma için; şimdilik gerekmez.
+- AB Dijital Hizmetler Yasası (DSA): tacir beyanı verildi (2 Aralık 2026, Google Play'deki gibi); Apple doğrular, adres, telefon ve e-posta AB'deki App Store sayfasında görünür. 16 Aralık 2026'da hâlâ "In Review"daydı (27 ülke ya da bölge, onaylanana kadar uygulama AB'de yayımlanamaz): Contact Us'tan soruldu, Apple Media Services Finance Support kaydı aldı (Case-ID: 24173411; takipte bu satır ve aynı konu satırı kullanılır, yanıt gecikebilir). 17 Aralık 2026'da onaylandı (kullanıcı iletti); TestFlight gönderimi o gün yine 422 verdi (bölüm 13 › iOS). "Paid Apps Agreement" ve tüzel kişi bilgisi yalnız ücretli uygulama ya da uygulama içi satın alma için; şimdilik gerekmez. Business'ta (17 Aralık 2026): Free Apps Agreement Active (18 Kasım 2026'dan); Paid Apps Agreement 7 Aralık 2026'dan "Pending User Info", banka hesabı ve ABD vergi formu eksik (ücretsiz uygulamaya gerekmez).
 - İçerik hakları: üçüncü taraf içerik gösteriyor (site simgeleri), hakları var (`USES_THIRD_PARTY_CONTENT`, 2 Aralık 2026; API alanı yazmadı, App Store Connect'ten girildi).
 - Derlemenin yüklenmesi ve incelemeye gönderme (bu araç henüz yapmıyor). Şifreleme beyanı `Info.plist`'te (`ITSAppUsesNonExemptEncryption = NO`, `dokumanlar/IOS_UYGULAMASI.md` 8.4).
 - İnceleme iletişim bilgisi depoya girmez (depo açılacak, bölüm 15). `npm run magaza -- iletisim app-store …` bu bilgisayara yazar, araç oradan gönderir; ya da App Store Connect'te bir kez elle girilir.
@@ -271,7 +271,7 @@ Codeyzer Pass sunucusuz ve hesapsız bir parola yöneticisi. Kasan yalnız kendi
 ### Ne denenmeli: English (`en-US`)
 
 ```text
-First open test of Codeyzer Pass 4.0.0. Please try:
+First open test of Codeyzer Pass 4.0.6. Please try:
 - Creating a vault and adding items (website, username, password).
 - AutoFill in Safari and other apps: Settings › General › AutoFill & Passwords › Codeyzer Pass.
 - Two-step verification codes: in an item, add one by scanning a QR code or pasting a setup key.
@@ -282,7 +282,7 @@ Send feedback with a TestFlight screenshot or to support@codeyzer.com.
 ### Ne denenmeli: Türkçe (`tr`)
 
 ```text
-Codeyzer Pass 4.0.0'ın ilk açık testi. Şunları denemeni isteriz:
+Codeyzer Pass 4.0.6'nın ilk açık testi. Şunları denemeni isteriz:
 - Kasa oluşturmak ve kayıt eklemek (site, kullanıcı adı, parola).
 - Safari'de ve uygulamalarda otomatik doldurma: Ayarlar › Genel › Otomatik Doldurma ve Parolalar › Codeyzer Pass.
 - Doğrulama kodları: bir kayıtta QR kod okutarak ya da kurulum anahtarını yapıştırarak ekle.
