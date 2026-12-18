@@ -1,13 +1,16 @@
-## Codeyzer Pass v4.0.5
+## Codeyzer Pass v4.0.6
 
 <!-- summary -->
-- Ayarlar › Destek'ten bize geri bildirim gönderebilirsin: bir metin, istersen cevap için e-posta adresin ve bir ekran görüntüsü.
-- Eşitleme kuantum bilgisayarlara karşı en yüksek düzeyde korunuyor (ML-KEM-1024 ve ML-DSA-87).
-- Bütün cihazlarını güncelle: 4.0.3 ve önceki sürümlerdeki cihazlarla eşitleme, onlar da güncellenene kadar bekler.
+- Linux'ta da Chrome eklentisi uygulamaya bağlanıyor.
+- Bir kayıt iki cihazda aynı anda değişirse ezilen değişiklik kaybolmuyor: o cihazda saklanıyor, karşılaştırıp geri yükleyebilirsin.
+- Cihaz penceresinde o cihaza giden ve yolda bekleyen mektupları görebilirsin.
+- Eşitleme daha sağlam: bulut posta kutularında, cihaz çıkarmada ve saat farkında birçok düzeltme.
 <!-- /summary -->
 
-- Geri bildirimle kasandan hiçbir şey gitmez. Ekran görüntüsü yalnızca sen eklersen gönderilir; uygulama ekranı kendisi çekmez. Neyin gönderildiği ve nereye gittiği gizlilik politikasında yazılı.
-- Kuantuma dayanıklı eşitleme NIST'in en yüksek güvenlik düzeyine (kategori 5) çıktı. Algoritmalar artık adlarıyla duyuruluyor; ileride yenisi bir güncellemeyle eklenebilir.
-- Eski sürümdeki bir cihaz Cihazlar'da "Bu cihaz güncel değil" diye görünür. O cihaz güncellenene kadar onunla eşitleme bekler; hiçbir kayıt kaybolmaz, güncelleyince bekleyen değişiklikler gider.
-- Gizlilik politikasını kabul etmeden önce uygulama hiçbir yere bağlanmıyor; yeni sürüm denetimi kasa kurulunca başlıyor.
-- Site simgeleri alınırken sitelere giden istek sıradan bir tarayıcınınki gibi; cihazının dili artık gönderilmiyor.
+- Linux'ta tarayıcı köprüsü paketle kurulur; Ubuntu'da Google Chrome'la, Fedora'da Chromium'la denendi.
+- Tarayıcı köprüsü Mac'te, Windows'ta ve Linux'ta yalnızca tarayıcı başlatınca ve tarayıcıyla konuşurken çalışıyor; başka bir program onun yerine geçemiyor.
+- Ayarlar › Tarayıcı bağlantıları'nda her tarayıcı adıyla ve bağlandığı zamanla ayrı satırda; istediğini tek başına kaldırabilirsin.
+- Aynı anda değişen kayıtta kasada ve kaydın ayrıntısında not çıkar: "Karşılaştır" iki hali yan yana gösterir; "Bu cihazdakini geri yükle" ya da "Kasadakini koru" ile seçersin. Silinen bir kayıtta ezilen düzenleme "Geri getir"le döner.
+- Cihaz durumu "Güncel" yerine "Bu cihazdan gidecek değişiklik yok" diyor: bir cihaz yalnızca kendi değişikliklerinin karşıya ulaştığını bilebilir.
+- Büyük değişiklikler buluttan birden çok mektupla gidiyor; buluta gönderim hatası gelen mektupları almayı durdurmuyor. Okunamayan bir kayıt artık gösteriliyor ve silinebiliyor.
+- 4.0.5'teki cihazlarınla eşitleme sürer. Aynı anda değişiklik notu iki cihaz da 4.0.6'dayken çıkar.

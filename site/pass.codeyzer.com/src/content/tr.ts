@@ -209,7 +209,7 @@ export const tr: SiteContent = {
           {
             icon: 'birlestir',
             title: 'Çakışmalar',
-            body: 'Aynı kayıt iki cihazda değişirse son değişiklik kazanır; silinen bir kayıt eski bir kopyadan geri gelmez.',
+            body: 'Aynı kayıt iki cihazda değişirse son değişiklik kazanır; öbür değişiklik onu yapan cihazda saklanır, karşılaştırıp geri yükleyebilirsin. Silinen bir kayıt eski bir kopyadan geri gelmez.',
           },
           {
             icon: 'cihazlar',
@@ -753,7 +753,9 @@ export const tr: SiteContent = {
         id: 'conflicts',
         title: 'Aynı kayıt iki cihazda değişirse',
         body: [
-          'Son değişiklik kazanır; silinen bir kayıt başka bir cihazdaki eski kopyasından geri gelmez (eski bir yedeği geri yüklemek ise ondan sonra sildiğin kayıtları geri getirir). Kaydın ayrıntısında değişikliğin kaç cihaza ulaştığını ya da nerede beklediğini görürsün; Cihazlar ekranı her cihazın durumunu gösterir.',
+          'Son değişiklik kazanır; silinen bir kayıt başka bir cihazdaki eski kopyasından geri gelmez (eski bir yedeği geri yüklemek ise ondan sonra sildiğin kayıtları geri getirir).',
+          'İki cihaz aynı kaydı birbirinin değişikliğini görmeden değiştirdiyse ezilen değişikliği yapan cihaz onun halini kendinde saklar ve bir kez bildirir: “Karşılaştır” iki hali yan yana gösterir, istersen o cihazdaki hali geri yüklersin; kayıt başka bir cihazda silindiyse düzenlemeni geri getirebilirsin. Bunun için iki cihaz da 4.0.6 ya da sonraki bir sürümde olmalı.',
+          'Kaydın ayrıntısında değişikliğin kaç cihaza ulaştığını ya da nerede beklediğini görürsün; Cihazlar ekranı her cihazın durumunu gösterir.',
         ],
       },
       {

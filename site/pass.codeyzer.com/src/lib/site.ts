@@ -35,7 +35,7 @@ export const SITE = {
   securityUpdated: '2026-12-18',
 
   /** `sitemap.xml`'deki `lastmod`: içerik gerçekten değişince güncellenir. */
-  contentUpdated: '2026-12-10',
+  contentUpdated: '2026-12-19',
 } as const;
 
 /**

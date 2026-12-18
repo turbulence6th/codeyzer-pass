@@ -209,7 +209,7 @@ export const en: SiteContent = {
           {
             icon: 'birlestir',
             title: 'Conflicts',
-            body: 'If the same entry changes on two devices, the latest change wins; a deleted entry never comes back from an old copy.',
+            body: 'If the same entry changes on two devices, the latest change wins; the other change is kept on the device that made it, where you can compare and restore it. A deleted entry never comes back from an old copy.',
           },
           {
             icon: 'cihazlar',
@@ -753,7 +753,9 @@ export const en: SiteContent = {
         id: 'conflicts',
         title: 'If the same entry changes on two devices',
         body: [
-          'The latest change wins; a deleted entry never comes back from an old copy on another device (restoring an older backup, however, brings back entries you deleted after it). An entry’s details show how many devices a change has reached or where it’s waiting, and the Devices screen shows the status of each device.',
+          'The latest change wins; a deleted entry never comes back from an old copy on another device (restoring an older backup, however, brings back entries you deleted after it).',
+          'If two devices changed the same entry without seeing each other’s change, the device whose change was overwritten keeps its version and tells you once: “Compare” shows both versions side by side, and you can restore the version on that device; if the entry was deleted on another device, you can bring your edit back. Both devices need version 4.0.6 or later.',
+          'An entry’s details show how many devices a change has reached or where it’s waiting, and the Devices screen shows the status of each device.',
         ],
       },
       {

@@ -1,13 +1,16 @@
-## Codeyzer Pass v4.0.5
+## Codeyzer Pass v4.0.6
 
 <!-- summary -->
-- You can now send us feedback from Settings › Support: a message and, if you like, your email address for a reply and a screenshot.
-- Sync is now protected against quantum computers at the highest level (ML-KEM-1024 and ML-DSA-87).
-- Update all your devices: sync with devices on 4.0.3 or earlier waits until they're updated too.
+- The Chrome extension now connects to the app on Linux too.
+- If an entry changes on two devices at the same time, the overwritten change isn't lost: it's kept on that device, and you can compare and restore it.
+- The device window now shows the letters heading to that device and waiting on the way.
+- Sturdier sync: many fixes for cloud mailboxes, removing devices and clock differences.
 <!-- /summary -->
 
-- Feedback never includes anything from your vault. A screenshot is sent only if you add one; the app never captures your screen itself. The privacy policy says what's sent and where it goes.
-- Quantum-resistant sync now uses NIST's highest security level (category 5). Algorithms are now announced by name, so a new one can be added in a future update.
-- A device on an older version shows as "This device is out of date" in Devices. Until it's updated, sync with it waits; nothing is lost, and the waiting changes go through once you update.
-- Before you accept the privacy policy, the app connects nowhere; checking for new versions starts once your vault is set up.
-- When fetching website icons, the request looks like an ordinary browser's; your device's language is no longer sent.
+- On Linux the browser bridge is installed with the package; tested with Google Chrome on Ubuntu and Chromium on Fedora.
+- On Mac, Windows and Linux the browser bridge only runs when the browser starts it and is talking to the browser; another program can't take its place.
+- Settings › Browser connections lists each browser on its own line with its name and when it connected; you can remove any one of them.
+- An entry that changed at the same time gets a note in the vault and in the entry's details: "Compare" shows both versions side by side, and you choose with "Restore this device's version" or "Keep the vault's version". For a deleted entry, "Bring it back" restores the overwritten edit.
+- A device's status now says "Nothing to send from this device" instead of "Up to date": a device can only know that its own changes reached the other side.
+- Large changes go through the cloud in several letters, and a failed upload no longer stops incoming letters. An entry that can't be read is now shown and can be deleted.
+- Sync with your devices on 4.0.5 keeps working. The same-time change note appears once both devices are on 4.0.6.
