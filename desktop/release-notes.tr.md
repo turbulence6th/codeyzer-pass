@@ -1,16 +1,17 @@
-## Codeyzer Pass v4.0.6
+## Codeyzer Pass v4.1.0
 
 <!-- summary -->
-- Linux'ta da Chrome eklentisi uygulamaya bağlanıyor.
-- Bir kayıt iki cihazda aynı anda değişirse ezilen değişiklik kaybolmuyor: o cihazda saklanıyor, karşılaştırıp geri yükleyebilirsin.
-- Cihaz penceresinde o cihaza giden ve yolda bekleyen mektupları görebilirsin.
-- Eşitleme daha sağlam: bulut posta kutularında, cihaz çıkarmada ve saat farkında birçok düzeltme.
+- Chrome, Brave, Edge ve Safari'den parolalarını aktarabilirsin: tarayıcının dışa aktardığı dosyayı seçmen yeter.
+- Aynı hesabı kullanan siteler (Apple'ın bağlı siteler listesi) birbirinin hesabını önerir.
+- Sildiğin kayıtlar 30 gün Son silinenler'de durur, geri getirebilirsin.
+- Değişikliklerin hangi cihazda beklediğini ve neden beklediğini Cihazlar'da görebilirsin.
 <!-- /summary -->
 
-- Linux'ta tarayıcı köprüsü paketle kurulur; Ubuntu'da Google Chrome'la, Fedora'da Chromium'la denendi.
-- Tarayıcı köprüsü Mac'te, Windows'ta ve Linux'ta yalnızca tarayıcı başlatınca ve tarayıcıyla konuşurken çalışıyor; başka bir program onun yerine geçemiyor.
-- Ayarlar › Tarayıcı bağlantıları'nda her tarayıcı adıyla ve bağlandığı zamanla ayrı satırda; istediğini tek başına kaldırabilirsin.
-- Aynı anda değişen kayıtta kasada ve kaydın ayrıntısında not çıkar: "Karşılaştır" iki hali yan yana gösterir; "Bu cihazdakini geri yükle" ya da "Kasadakini koru" ile seçersin. Silinen bir kayıtta ezilen düzenleme "Geri getir"le döner.
-- Cihaz durumu "Güncel" yerine "Bu cihazdan gidecek değişiklik yok" diyor: bir cihaz yalnızca kendi değişikliklerinin karşıya ulaştığını bilebilir.
-- Büyük değişiklikler buluttan birden çok mektupla gidiyor; buluta gönderim hatası gelen mektupları almayı durdurmuyor. Okunamayan bir kayıt artık gösteriliyor ve silinebiliyor.
-- 4.0.5'teki cihazlarınla eşitleme sürer. Aynı anda değişiklik notu iki cihaz da 4.0.6'dayken çıkar.
+- Kasa ekranında tek bir ipucu: eklentiyi kur ya da bağla, otomatik doldurmayı aç, ikinci cihaz ekle ya da yedek al.
+- Tarayıcı bağlanmak istediğinde pencere öne fırlamaz: Dock simgesi zıplar ya da görev çubuğundaki düğme yanıp söner, bildirim çıkar.
+- Menü çubuğundaki ve bildirim alanındaki simge kasa açıkken kilidi açık gösterir. Uygulama her sistemin yazısını ve köşelerini kullanır.
+- "Uygulamadan çıkınca" kilit seçeneği: pencereyi kapatınca ya da küçültünce kasa hemen kilitlenir.
+- Kayıt düzenlerken başka cihazdan gelen değişiklik silinmez; kaydedince yalnız değiştirdiğin alanlar yazılır.
+- Parola üretici PIN de üretir, son seçeneklerini hatırlar; zayıf parolada "Sitede değiştir" çıkar.
+- Eklenti daha çok giriş formunu tanır, kilitli kasada da simgesini gösterir; giriş listesi büyüdüğünde yanlışlıkla "yer değiştirdi" demez.
+- 4.0.6'daki cihazlarınla eşitleme sürer.

@@ -1,16 +1,17 @@
-## Codeyzer Pass v4.0.6
+## Codeyzer Pass v4.1.0
 
 <!-- summary -->
-- The Chrome extension now connects to the app on Linux too.
-- If an entry changes on two devices at the same time, the overwritten change isn't lost: it's kept on that device, and you can compare and restore it.
-- The device window now shows the letters heading to that device and waiting on the way.
-- Sturdier sync: many fixes for cloud mailboxes, removing devices and clock differences.
+- You can import your passwords from Chrome, Brave, Edge and Safari: just pick the file your browser exported.
+- Sites that share the same account (Apple's list of associated sites) suggest each other's accounts.
+- Entries you delete stay in Recently deleted for 30 days, so you can bring them back.
+- Devices shows which device your changes are waiting for, and why.
 <!-- /summary -->
 
-- On Linux the browser bridge is installed with the package; tested with Google Chrome on Ubuntu and Chromium on Fedora.
-- On Mac, Windows and Linux the browser bridge only runs when the browser starts it and is talking to the browser; another program can't take its place.
-- Settings › Browser connections lists each browser on its own line with its name and when it connected; you can remove any one of them.
-- An entry that changed at the same time gets a note in the vault and in the entry's details: "Compare" shows both versions side by side, and you choose with "Restore this device's version" or "Keep the vault's version". For a deleted entry, "Bring it back" restores the overwritten edit.
-- A device's status now says "Nothing to send from this device" instead of "Up to date": a device can only know that its own changes reached the other side.
-- Large changes go through the cloud in several letters, and a failed upload no longer stops incoming letters. An entry that can't be read is now shown and can be deleted.
-- Sync with your devices on 4.0.5 keeps working. The same-time change note appears once both devices are on 4.0.6.
+- One hint at a time on the vault screen: install or connect the extension, turn on autofill, add a second device or make a backup.
+- When a browser asks to connect, the window doesn't jump to the front: the Dock icon bounces or the taskbar button flashes, and a notification appears.
+- The menu bar and notification area icon shows the lock open while the vault is unlocked. The app uses each system's font and corners.
+- New "When I leave the app" lock option: the vault locks as soon as you close or minimize the window.
+- A change arriving from another device while you edit an entry is no longer lost; saving writes only the fields you changed.
+- The password generator also makes PINs and remembers your last options; weak passwords get a "Change on site" button.
+- The extension recognizes more sign-in forms and shows its icon even when the vault is locked; a growing account list no longer triggers a false "moved" warning.
+- Sync with your devices on 4.0.6 keeps working.
