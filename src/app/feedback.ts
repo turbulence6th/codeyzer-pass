@@ -165,7 +165,7 @@ export async function sendFeedbackRequest(fetch: FeedbackFetch, draft: FeedbackD
       signal: AbortSignal.timeout(FEEDBACK_TIMEOUT_MS),
     });
   } catch (error) {
-    throw new UserError('Geri bildirim gönderilemedi. İnternet bağlantını denetleyip yeniden dene.', { cause: error });
+    throw new UserError('Geri bildirim gönderilemedi. İnternet bağlantını kontrol edip yeniden dene.', { cause: error });
   }
   if (response.status >= 200 && response.status < 300) return;
   const detail = await response.text().catch(() => '');

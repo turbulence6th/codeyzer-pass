@@ -16,6 +16,7 @@ import type { FileFilter, OpenedFile, SavedFile } from '../files/FileService';
 import type { UpdateService } from '../update/UpdateService';
 import type { FeedbackDraft } from '../../app/feedback';
 import { withPageErrors } from './bridgeErrors';
+import type { ClipboardClearResult } from '../qrScanner/QrScannerService';
 
 export type DesktopOs = 'macos' | 'windows' | 'linux';
 
@@ -36,7 +37,8 @@ export type DesktopOs = 'macos' | 'windows' | 'linux';
  * - siteIcons: site simgesi istekleri (ana süreç; sayfa kaynaklar arası kısıtla kendisi okuyamaz)
  * - permissions: güvenlik duvarı ve Sistem Ayarları'nın izin sayfaları (Ayarlar › İzinler; bilgisayarda kamera yok)
  * - files: sistemin kaydetme ve açma pencereleriyle kullanıcının seçtiği dosya (şifreli yedek)
- * - clipboard: parola ve kodun panosu; ana süreç yazar ve siler (desktop/src/clipboard.ts, inceleme bulgusu H6)
+ * - clipboard: parola ve kodun panosu; ana süreç yazar ve siler (desktop/src/clipboard.ts, inceleme bulgusu H6); QR'ın
+ *   ekran görüntüsü panodan okunur
  * - updates: GitHub Releases'tan güncelleme; denetim, indirme ve kurulum ana süreçte (desktop/src/updater.ts, 7.11)
  * - feedback: kullanıcının geri bildirimi; ana süreç sabit adrese gönderir, sürüm ve sistem bilgisini ekler
  *   (desktop/src/feedback.ts, 7.12)
@@ -49,7 +51,7 @@ export interface CodeyzerDesktopBridge {
   setLocale(locale: Locale): Promise<void>;
   secrets: SecretStore;
   network: Omit<PeerNetworkService, 'isSupported'>;
-  extension: ExtensionLinkService;
+  extension: Omit<ExtensionLinkService, 'isSupported'>;
   loginItem: LoginItemService;
   updates: UpdateService;
   lockSignal: LockSignalService;
@@ -65,10 +67,14 @@ export interface CodeyzerDesktopBridge {
   /**
    * Pano: ana süreç yazar ve siler (odak istemez). concealed: parola ve kod (bu cihazda kalır, pano geçmişine ve pano
    * yöneticilerine gitmez); clearAfterSeconds: dolunca pano hâlâ yazılanı taşıyorsa silinir. clear: kilitte, hemen.
+   * readImage: panodaki görselin baytları (doğrulama kodunun QR'ı, DOGRULAMA_KODLARI.md 3.10); görsel yoksa null.
+   * clearImage: pano hâlâ okunan görseli taşıyorsa temizler (kullanıcı isteyince) ve yeniden okuyarak sonucu söyler.
    */
   clipboard: {
     write(text: string, copy: { concealed: boolean; clearAfterSeconds?: number }): Promise<void>;
     clear(): Promise<void>;
+    readImage(): Promise<Uint8Array | null>;
+    clearImage(): Promise<ClipboardClearResult>;
   };
   /** Kalıcı depo: kullanıcı veri klasöründe dosyalar (ana süreç, desktop/src/fileStorage.ts). */
   storage: StorageService;

@@ -254,7 +254,7 @@ Genel: telefonda ve Mac'te otomatik doldurmanın hiçbir bileşeni zamanlayıcı
     - iPhone önerileri: mektup gelince kasadaki hal ile birleşik hal karşılaştırılır (`SuggestionUpdate`): değişen kaydın eski önerisi silinip yenisi yazılır, mektupla silinenin önerisi kalkar, yeni kaydınki eklenir. Kaldırılan öneri uygulamanın yazdığıyla aynı biçimde kurulur (kayıt edilebilir alan adı, kullanıcı adı, kayıt kimliği). Test: `OneriGuncellemeTests` (2), yalnız ekleyen eski kuralla düştü.
     - Android klavye şeridi: şeritte tek yer varsa yalnız "Codeyzer Pass ile doldur" (uyan tek hesabı sormadan doldurur, değilse liste açar; `Suggestions.offers`). Test: `SuggestionsTest`, eski kuralla düştü.
     - İmza her istekte sorulur, önbelleğe alınmadı: önbellek kaldırılıp aynı adla yeniden kurulan uygulamaya bir süre eski imzayı verirdi (O11'in koruması); sormak birkaç ms.
-    - Kod küçültme (R8) değiştirilmedi: açmak ölçüm (soğuk açılış, paket boyu) ve bütün eklentilerin (ağ, posta işi, Drive, QR, otomatik doldurma, kilit) cihazda yeniden denenmesini ister; bekleyen işlerde (Android).
+    - Kod küçültme (R8) değiştirilmedi: açmak ölçüm (soğuk açılış, paket boyu) ve bütün eklentilerin (ağ, posta işi, Drive, QR, otomatik doldurma, kilit) cihazda yeniden denenmesini ister; bekleyen işlerde (Android). 25 Aralık 2026'da açıldı (Play'in DEX optimizasyonu uyarısı; ANDROID_UYGULAMASI.md 14.4).
     - Android'in 95, Swift paketinin (CodeyzerKasa) 86 testi geçti; iOS uygulaması uzantısıyla derlendi.
     - Tablette denendi (20 Kasım 2026, Redmi Pad 2): kasanın kilidi açıldı (mühürlü sır yeni yazıcıyla okundu), klavyenin şeridinde hesap önerisi çıktı ve doldu. Sırrın yazılması cihazda ayrıca denenmedi, birim testiyle sınandı.
 
@@ -723,7 +723,7 @@ Yöntem: başsız Chrome'da iOS, Android, macOS ve Windows görünümleri (`?ara
 - **Önem:** Düşük · **Güven:** doğrulandı
 - **Yer:** `src/ui/extension/ExtensionApp.tsx:170` ("Masaüstü › Ayarlar › Tarayıcı bağlantısı"; doğrusu "Ayarlar › Masaüstü › Tarayıcı bağlantıları", `SettingsScreen.tsx:143`, `:170`). O satır da yalnız onayları sıfırlar, köprüye ulaşılamıyorsa işe yaramaz.
 - **Öneri:** uygulamayı yeniden açmayı (köprü kaydı açılışta yazılır) ve tarayıcıyı yeniden başlatmayı önersin.
-- **Çözüm (20 Kasım 2026):** öneri uygulandı: "Codeyzer Pass'i menü çubuğundaki (Windows ve Linux'ta bildirim alanındaki) simgesinden kapatıp yeniden aç, sonra tarayıcıyı yeniden başlat." (`desktopPlace`).
+- **Çözüm (20 Kasım 2026):** öneri uygulandı: "Codeyzer Pass'i menü çubuğundaki (Windows ve Linux'ta bildirim alanındaki) simgesinden kapatıp yeniden aç, sonra tarayıcıyı yeniden başlat." (`desktopPlace`). 25 Aralık 2026'da kayıt uygulama çalışırken de yenilenmeye başlayınca metin değişti: "penceresini … simgesinden aç; bağlantı kendiliğinden tamamlanır. Yine olmazsa uygulamayı kapatıp yeniden aç." (CHROME_EKLENTISI.md 6.3 › Kaydın zamanı).
 
 #### A12. Platforma uymayan metinler
 - **Önem:** Düşük · **Güven:** doğrulandı

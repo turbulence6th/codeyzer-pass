@@ -32,6 +32,9 @@ const PATHS = {
   bulut: 'M7 19h10.5a4.5 4.5 0 0 0 .4-9a6.5 6.5 0 0 0-12.3 1.2A4 4 0 0 0 7 19z',
   geri: 'M15 6l-6 6 6 6',
   ileri: 'M9 6l6 6-6 6',
+  asagi: 'M6 9l6 6 6-6',
+  // Üç nokta (⋯): diğer işlemler menüsü
+  daha: 'M5 11a1 1 0 1 0 0 2a1 1 0 0 0 0-2zM12 11a1 1 0 1 0 0 2a1 1 0 0 0 0-2zM19 11a1 1 0 1 0 0 2a1 1 0 0 0 0-2z',
   duzenle: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
   sil: 'M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13',
   kapat: 'M6 6l12 12M18 6L6 18',

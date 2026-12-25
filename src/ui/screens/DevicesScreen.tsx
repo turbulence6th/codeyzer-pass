@@ -14,9 +14,10 @@ import { clockOffsetAmount, clockOffsetLabel, dateTimeLabel, isDesktopPlatform, 
 import { clockNotice } from '../clockNotice';
 import { keyConflictNotice, quantumNotice } from '../quantumNotice';
 import { LettersDialog } from './LettersDialog';
+import { mobileOnlyNotice } from '../mobileOnlyNotice';
 import { removeDeviceNotice } from '../removeDeviceNotice';
-import { text, touchArea } from '../theme/styles';
-import { colors } from '../theme/tokens';
+import { radius, text, touchArea } from '../theme/styles';
+import { accent, colors } from '../theme/tokens';
 import { formatLocale, t, tCount } from '../../i18n/locale';
 import { useT } from '../i18n';
 
@@ -56,6 +57,16 @@ export function DevicesScreen() {
         ))}
       </Box>
 
+      {/* Yalnız telefon ve tabletlerden oluşan kasada: kapalıyken birbirine eşitlenmezler (mobileOnlyNotice) */}
+      {(() => {
+        const notice = mobileOnlyNotice(state.devices, state.settings);
+        return notice ? (
+          <Box component="p" sx={{ m: 0, mt: -1, fontSize: 13, lineHeight: '18px', color: colors.muted }}>
+            {notice}
+          </Box>
+        ) : null;
+      })()}
+
       {state.networkSupported ? (
         <Button component={RouterLink} to="/cihazlar/ekle" variant="outlined" size="large">
           <Icon name="qr" />
@@ -85,7 +96,7 @@ function DeviceIcon({ device }: { device: DeviceView }) {
         width: 46,
         height: 46,
         flex: 'none',
-        borderRadius: '12px',
+        borderRadius: radius('small', 12),
         bgcolor: device.isSelf ? colors.primaryTint : colors.elevated,
         color: device.isSelf ? colors.primaryLight : colors.text,
         display: 'flex',
@@ -203,7 +214,7 @@ function DeviceCard({ device, detail, onOpen }: { device: DeviceView; detail?: s
     alignItems: 'center',
     gap: 1.75,
     p: '14px',
-    borderRadius: '18px',
+    borderRadius: radius('card', 18),
     bgcolor: colors.surface,
     border: `1px solid ${colors.border}`,
     boxSizing: 'border-box',
@@ -219,7 +230,7 @@ function DeviceCard({ device, detail, onOpen }: { device: DeviceView; detail?: s
   );
 }
 
-const dialogPaper = { m: 2, p: 3, borderRadius: '20px', bgcolor: colors.surface, border: `1px solid ${colors.border}` };
+const dialogPaper = { m: 2, p: 3, borderRadius: radius('dialog', 20), bgcolor: colors.surface, border: `1px solid ${colors.border}` };
 
 /** Bu cihaz: adı değiştirilebilir (ad kimlik değildir); yeni ad eşitlemeyle diğer cihazlara gider. */
 function SelfDialog({ device, onClose }: { device?: DeviceView; onClose(): void }) {
@@ -353,24 +364,26 @@ function DeviceDialog({ device, onClose }: { device?: DeviceView; onClose(): voi
                 </>
               );
             })()}
-            {/* Bu cihaza giden mektuplar: nerede bekliyorlar, hangi kayıtların hangi hali (POSTA_VE_BULUT.md 3.8 › Mektuplar) */}
-            <Box component="dt" sx={{ color: colors.muted }}>
-              {t('Mektuplar')}
-            </Box>
-            <Box component="dd" sx={{ m: 0 }}>
-              {(device.waiting.letters ?? 0) > 0 ? (
-                <ButtonBase
-                  onClick={() => setLetters(true)}
-                  aria-haspopup="dialog"
-                  sx={{ ...touchArea(20), gap: 0.5, borderRadius: '8px', fontSize: 14, fontWeight: 600, color: colors.primaryLight }}
-                >
-                  {tCount(device.waiting.letters ?? 0, '{count} mektup·tekil', '{count} mektup')}
-                  <Icon name="ileri" size={14} />
-                </ButtonBase>
-              ) : (
-                t('Giden mektup yok')
-              )}
-            </Box>
+            {/* Bu cihaza giden mektuplar: nerede bekliyorlar, hangi kayıtların hangi hali (POSTA_VE_BULUT.md 3.8 › Mektuplar). Yalnız
+                bir şey beklerken: "Durum" zaten söyler, boşken "Bekleyen değişiklik yok" onu tekrarlıyordu; sayı da kartınkiyle
+                (kayıt başına) çelişiyordu (ajan incelemesi, 25 Aralık 2026) */}
+            {(device.waiting.letters ?? 0) > 0 && (
+              <>
+                <Box component="dt" sx={{ color: colors.muted }}>
+                  {t('Bekleyen değişiklikler')}
+                </Box>
+                <Box component="dd" sx={{ m: 0 }}>
+                  <ButtonBase
+                    onClick={() => setLetters(true)}
+                    aria-haspopup="dialog"
+                    sx={{ ...touchArea(20), gap: 0.5, borderRadius: radius('control', 8), fontSize: 14, fontWeight: 600, color: colors.primaryLight }}
+                  >
+                    {t('Göster')}
+                    <Icon name="ileri" size={14} />
+                  </ButtonBase>
+                </Box>
+              </>
+            )}
             <Box component="dt" sx={{ color: colors.muted }}>
               {t('Son eşitleme')}
             </Box>
@@ -476,11 +489,11 @@ function DeviceDialog({ device, onClose }: { device?: DeviceView; onClose(): voi
                         alignItems: 'center',
                         gap: 1.5,
                         p: 1.25,
-                        borderRadius: '14px',
+                        borderRadius: radius('control', 14),
                         textAlign: 'left',
                         bgcolor: colors.elevated,
                         border: `1px solid ${checked ? colors.danger : colors.border}`,
-                        '&.Mui-focusVisible': { outline: `2px solid ${colors.primaryText}`, outlineOffset: 2 },
+                        '&.Mui-focusVisible': { outline: `2px solid ${accent.ring}`, outlineOffset: 2 },
                       }}
                     >
                       <Box
@@ -489,7 +502,7 @@ function DeviceDialog({ device, onClose }: { device?: DeviceView; onClose(): voi
                           width: 22,
                           height: 22,
                           flex: 'none',
-                          borderRadius: '7px',
+                          borderRadius: radius('small', 7),
                           boxSizing: 'border-box',
                           display: 'flex',
                           alignItems: 'center',

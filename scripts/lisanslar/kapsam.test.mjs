@@ -96,6 +96,12 @@ describe('lisans bildiriminin kapsamı', () => {
     expect([...groups].filter((group) => !covered(group)), 'bilesenler.mjs’e bileşen ya da maven grubu eklenmeli').toEqual([]);
   });
 
+  it('pakete giren npm dışı veri bildirimde: Apple’ın bağlı siteler listesi, lisansının tam metniyle (CHROME_EKLENTISI.md 6.15)', () => {
+    const component = COMPONENTS.find((item) => item.name === 'Apple Password Manager Resources');
+    expect(component).toMatchObject({ license: 'MIT', where: 'all', url: 'https://github.com/apple/password-manager-resources' });
+    expect(component.text).toBe(readFileSync(path.join(ROOT, 'veri/bagli-siteler/LICENSE.md'), 'utf8').trim());
+  });
+
   it('bildirim derlemeyle üretilir ve git’e girmez', () => {
     const { scripts } = readJson('package.json');
     expect(scripts.prebuild).toContain('build:lisanslar');

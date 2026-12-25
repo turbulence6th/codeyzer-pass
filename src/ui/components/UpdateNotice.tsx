@@ -6,6 +6,7 @@ import type { MsgId } from '../../i18n';
 import { useRun, useUpdateMonitor, useUpdates } from '../AppContext';
 import { percentLabel } from '../format';
 import { colors } from '../theme/tokens';
+import { radius } from '../theme/styles';
 import { GhostIconButton } from './Controls';
 import { Icon } from './Icon';
 import { useT } from '../i18n';
@@ -139,7 +140,7 @@ function UpdateCard({ view }: { view: ShownUpdate }) {
         gap: 1.5,
         p: '14px',
         pr: '6px',
-        borderRadius: '14px',
+        borderRadius: radius('card', 14),
         textAlign: 'left',
         bgcolor: failed ? colors.warningPanel : colors.surface,
         border: `1px solid ${failed ? colors.warningPanelBorder : colors.border}`,
@@ -147,7 +148,7 @@ function UpdateCard({ view }: { view: ShownUpdate }) {
     >
       <UpdateIcon view={view} />
       <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 }}>
-        <Box component="p" sx={{ m: 0, fontSize: 14, lineHeight: '20px', fontWeight: 700, color: failed ? colors.warningPanelText : colors.text }}>
+        <Box component="p" sx={{ m: 0, fontSize: 14, lineHeight: '20px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: failed ? colors.warningPanelText : colors.text }}>
           {title}
         </Box>
         {view.kind === 'available' && view.notes.length > 0 && (
@@ -208,7 +209,7 @@ export function UpdateStrip({ view }: { view: ShownUpdate }) {
     >
       <UpdateIcon view={view} />
       <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
-        <Box component="p" sx={{ m: 0, fontSize: 14, lineHeight: '20px', fontWeight: 700, color: failed ? colors.warningPanelText : colors.text }}>
+        <Box component="p" sx={{ m: 0, fontSize: 14, lineHeight: '20px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: failed ? colors.warningPanelText : colors.text }}>
           {title}
         </Box>
         {notes.length > 0 ? (

@@ -13,3 +13,24 @@ export function privacyPolicyUrl(locale: Locale): string {
 export function supportPageUrl(locale: Locale): string {
   return locale === 'tr' ? 'https://pass.codeyzer.com/tr/destek/' : 'https://pass.codeyzer.com/en/support/';
 }
+
+/**
+ * Tanıtım sitesinin indirme bölümü (ana sayfa › `platforms`; sitenin başlığındaki "İndir" düğmesinin hedefi), arayüzün
+ * dilinde: Yeni cihaz ekle ekranı öbür cihazın nereden kurulacağını söylerken gösterir ve kopyalar (ARAYUZ_KURALLARI.md 5.13).
+ */
+export function downloadPageUrl(locale: Locale): string {
+  return `https://pass.codeyzer.com/${locale}/#platforms`;
+}
+
+/** Ekranda görünen kısa adres (bağlantının hedefi downloadPageUrl). */
+export const SITE_HOST = 'pass.codeyzer.com';
+
+/**
+ * Codeyzer Pass eklentisinin Chrome Web Store sayfası, arayüzün dilinde (`hl`). Masaüstünde bağlı tarayıcı yokken İlk
+ * adımlar, kasa ekranının şeridi, Ayarlar › Tarayıcı bağlantıları ve Chrome'dan aktarmanın sonucu gösterir
+ * (ARAYUZ_KURALLARI.md 5.14); sayfayı sistemin tarayıcısı açar, uygulama bu adrese bağlanmaz. Kimlik masaüstünün hizmet
+ * verdiği mağaza eklentisininkidir (desktop/src/extensionBridge.ts › STORE_EXTENSION_ORIGIN; testle kilitli).
+ */
+export function extensionStoreUrl(locale: Locale): string {
+  return `https://chromewebstore.google.com/detail/dbbjgbbdbfjpckknlppoalklnmkohhln?hl=${locale}`;
+}

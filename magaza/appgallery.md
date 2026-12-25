@@ -53,6 +53,7 @@ Codeyzer Pass uses the camera only to scan QR codes, and only when the user taps
 - Pairing the user's own devices: Welcome screen › "Connect from my other device" › "Scan with the camera" reads the pairing QR code shown on the user's other device. On a phone that already has the vault, Devices › Add new device › "Scan the code on the new computer's screen" does the same for a new computer.
 - Two-step verification codes: Codes › Add code › "Scan QR code" reads the setup QR code a website shows.
 - Codes › "Import from Google Authenticator" reads that app's transfer QR codes.
+- Settings › Backup › import passwords reads the passwords CSV file a browser exports, on the device only.
 The image is decoded on the device; no photo or video is saved or sent anywhere, and the app has no server. The camera is optional: the pairing code and setup keys can be pasted instead, and the app works without camera access.
 ```
 
@@ -122,6 +123,8 @@ Thank you.
 - Varsayılan dil: `en-US`
 - Gizlilik politikası adresi: `https://pass.codeyzer.com/en/privacy/`
 - Uygulama kimliği: `120092289`
+- Tanıtım videosu: `calisma/video/codeyzer-pass-tanitim.mp4`
+- Video kapağı: `calisma/video/kapak.jpg`
 
 ## Türkçe (`tr-TR`)
 
@@ -134,13 +137,17 @@ Codeyzer Pass
 ### Kısa tanıtım (80)
 
 ```text
-Sunucusuz parola yöneticisi. Hesap yok, ana parola yok; kasan sadece sende.
+Google hizmetleri gerekmez. Sunucusuz parola yöneticisi; hesap, ana parola yok.
 ```
 
 ### Açıklama (8000)
 
 ```text
-Codeyzer Pass, sunucusu olmayan bir parola yöneticisi. Kasan bir sunucuda değil, kendi cihazlarında durur. Hesap açmazsın, e-posta vermezsin, hatırlaman gereken bir ana parola da yoktur: kasayı parmak izin ya da ekran kilidin açar. Google Mobil Hizmetleri (GMS) gerekmez.
+Codeyzer Pass, sunucusu olmayan bir parola yöneticisi. Kasan bizim bir sunucumuzda değil, yalnızca kendi cihazlarında durur: bizde olmayan bir şey bizden çalınamaz. Hesap açmazsın, e-posta vermezsin, hatırlaman gereken bir ana parola da yoktur: kasayı parmak izin ya da ekran kilidin açar. Google Mobil Hizmetleri (GMS) gerekmez.
+
+SÖYLEDİKLERİMİZE İNANMAK ZORUNDA DEĞİLSİN
+• Kaynak kodu GitHub’da açık: uygulamanın ne yaptığını herkes inceleyebilir.
+• Neye karşı koruduğu ve neye karşı korumadığı güvenlik sayfasında: pass.codeyzer.com/tr/guvenlik/
 
 UYGULAMALARDA DOLDURUR
 • Codeyzer Pass’i otomatik doldurma hizmeti olarak seç; giriş alanına dokununca hesapların klavyenin öneri şeridinde ya da alanın altında çıkar.
@@ -150,9 +157,10 @@ UYGULAMALARDA DOLDURUR
 İKİ ADIMLI DOĞRULAMA KODLARI
 • Sitenin QR kodunu okut ya da kurulum anahtarını yapıştır; kod, hesabın parolasıyla aynı kayıtta durur.
 • Google Authenticator’daki kodlarını “Hesapları aktar” QR’larıyla tek seferde taşı. QR’lar cihazın içinde okunur.
+• Parolalarını, bilgisayarındaki tarayıcının dışa aktardığı parola dosyasıyla (CSV) tek seferde taşı. Dosya yalnız cihazında okunur; kasandaki kayıtlar değişmez.
 
 DİĞER CİHAZLARINLA EŞİTLENİR
-• Mac uygulamasındaki ya da iPhone’daki QR kodunu okut; iki ekranda aynı güvenlik kodunu gördüğünde onayla.
+• Bilgisayarındaki (Mac, Windows ya da Linux) ya da iPhone’undaki Codeyzer Pass’in gösterdiği QR kodunu okut; iki ekranda aynı güvenlik kodunu gördüğünde onayla.
 • Aynı Wi-Fi’dayken cihazların birbirini bulur ve doğrudan eşitlenir, internet bile gerekmez. Uygulama kapalıyken de bekleyen değişiklikler arka planda alınır.
 • Ağdan uzaktaki cihaza giden değişiklikler bu cihazda mühürlü bekler, aynı ağa dönünce gider.
 
@@ -167,6 +175,23 @@ YEDEK
 
 VERİN SENDE KALIR
 Hesap yok, analitik yok, reklam yok. Kayıtların ve cihazının bilgileri bize ya da başka birine gönderilmez. Kayıtlarındaki sitelerin simgeleri aracı bir servisten değil, doğrudan sitelerin kendisinden alınır.
+
+BİLMEN GEREKENLER
+• Erken erişimdeyiz: bütün özellikler ücretsiz. Tam sürüm çıktığında bazı özellikler ücretli olacak; erken erişimde kasasını kuranlar için hepsi ücretsiz kalır.
+• Başka bir parola yöneticisinden içe aktarma yok; tarayıcının parola dosyası (CSV) ve Google Authenticator kodları taşınır. Dosyadaki notlar da kayıtların notuna aktarılır.
+• Bu cihazda eşitleme aynı Wi-Fi ağında olur; uzaktaki cihaza giden değişiklikler aynı ağa dönünce gider.
+• Uygulama Türkçe ve İngilizce.
+• Kasanın bizde kopyası yok: tek cihaz kullanıyorsan şifreli yedek al.
+• Uygulama bağımsız bir güvenlik denetiminden geçmedi; kaynak kodu incelemeye açık.
+```
+
+### Yenilikler (500)
+
+```text
+• Bir kayıt iki cihazda aynı anda değişirse ezilen değişiklik kaybolmuyor: karşılaştırıp geri yükleyebilirsin.
+• Cihaz penceresinde o cihaza giden ve yolda bekleyen mektupları görebilirsin.
+• Eşitleme kuantum bilgisayarlara karşı en yüksek düzeyde korunuyor (ML-KEM-1024 ve ML-DSA-87).
+• Eşitleme daha sağlam: cihaz çıkarmada ve saat farkında birçok düzeltme.
 ```
 
 ## English (`en-US`)
@@ -180,13 +205,17 @@ Codeyzer Pass
 ### Kısa tanıtım (80)
 
 ```text
-Serverless password manager. No account, no master password, only your devices.
+No Google services needed. Serverless password manager, no master password.
 ```
 
 ### Açıklama (8000)
 
 ```text
-Codeyzer Pass is a password manager without a server. Your vault lives on your own devices, not on a server. There’s no account to create, no email to give and no master password to remember: your fingerprint or screen lock opens the vault. Google Mobile Services (GMS) aren’t needed.
+Codeyzer Pass is a password manager without a server. Your vault lives only on your own devices, not on a server of ours: what we never hold can’t be stolen from us. There’s no account to create, no email to give and no master password to remember: your fingerprint or screen lock opens the vault. Google Mobile Services (GMS) aren’t needed.
+
+SO YOU DON’T HAVE TO TAKE OUR WORD FOR IT
+• The source code is public on GitHub: anyone can check what the app does.
+• What it protects against, and what it doesn’t, is on our security page: pass.codeyzer.com/en/security/
 
 FILLS IN APPS
 • Choose Codeyzer Pass as your autofill service; tap a login field and your accounts appear in the keyboard’s suggestion strip or below the field.
@@ -196,9 +225,10 @@ FILLS IN APPS
 TWO-FACTOR CODES
 • Scan the site’s QR code or paste the setup key; the code lives in the same entry as the account’s password.
 • Move all your codes from Google Authenticator in one go with its “Transfer accounts” QR codes. QR codes are read on the device.
+• Bring over your passwords in one go with the passwords file (CSV) your computer’s browser exports. The file is read only on your device; items already in your vault don’t change.
 
 SYNCS WITH YOUR OTHER DEVICES
-• Scan the QR code in the Mac app or on your iPhone, then confirm when both screens show the same security code.
+• Scan the QR code shown by Codeyzer Pass on your computer (Mac, Windows or Linux) or iPhone, then confirm when both screens show the same security code.
 • On the same Wi-Fi your devices find each other and sync directly; you don’t even need the internet. Pending changes are picked up in the background even when the app is closed.
 • Changes for a device that’s away wait sealed on this device and go out when you’re back on the same network.
 
@@ -214,6 +244,20 @@ BACKUP
 YOUR DATA STAYS WITH YOU
 No account, no analytics, no ads. Your entries and your device’s details are never sent to us or anyone else. The icons of the websites in your entries come straight from the websites themselves, not from a third-party service.
 
-LANGUAGES
-English and Turkish. The app follows your device’s language; you can change it in Settings.
+GOOD TO KNOW
+• We’re in early access: every feature is free. When the full version comes out, some features will be paid; for everyone who set up their vault during early access, they all stay free.
+• There’s no import from other password managers; a browser’s passwords file (CSV) and Google Authenticator codes can be moved. Notes in the file come along to your items.
+• On this device, sync happens on the same Wi-Fi; changes for a device that’s away go out when you’re back on the same network.
+• The app is in English and Turkish; it follows your device’s language, and you can change it in Settings.
+• We have no copy of your vault: if you use a single device, keep an encrypted backup.
+• The app hasn’t had an independent security audit; its source code is open for review.
+```
+
+### Yenilikler (500)
+
+```text
+• If an entry changes on two devices at the same time, the overwritten change isn't lost: you can compare and restore it.
+• The device window now shows the letters heading to that device and waiting on the way.
+• Sync is now protected against quantum computers at the highest level (ML-KEM-1024 and ML-DSA-87).
+• Sturdier sync: many fixes for removing devices and clock differences.
 ```

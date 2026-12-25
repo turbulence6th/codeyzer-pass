@@ -1,6 +1,7 @@
 import type { QuantumStatus } from '../app/quantum';
 import type { DevicePlatform } from '../core';
 import { t } from '../i18n/locale';
+import type { RuntimeUpdate } from '../services/deviceInfo/DeviceInfoService';
 
 export interface QuantumNotice {
   /** Ne olduğu (cihazın satırında ve Ayarlar'da). */
@@ -14,13 +15,15 @@ export interface QuantumNotice {
 /**
  * Kuantuma dayanıklı eşitlemenin notu (KARMA_MUHUR.md 3.14 › gösterge): hazır cihazda hiçbir şey (korumalar normal
  * kullanımda görünmez, ARAYUZ_KURALLARI.md 5.11). Değilse sade dille ne olduğu ve cihazın türüne göre ne yapılacağı; sebep
- * ayırt edilemiyorsa (eski uygulama mı eski işletim sistemi mi) ikisi birden. Eskiyen cihazda başlık "güncel değil" der:
- * kart başlıkla ne yapılacağını gösterir (DevicesScreen), ayrıntı ve Ayarlar açıklamayı da.
+ * ayırt edilemiyorsa (eski uygulama mı eski işletim sistemi mi) ikisi birden. Eskiyen eşin başlığı "Güncelleme gerekiyor"
+ * der (listede kendi cihaza konan "Bu cihaz" etiketiyle karışmasın): kart başlıkla ne yapılacağını gösterir (DevicesScreen), ayrıntı ve Ayarlar açıklamayı da.
  * - Eş (update-app, update-device): anahtarlarının bir kısmını ya da hiçbirini duyurmamış. Uygulaması algoritma
  *   çevikliğinden (Aralık 2026) önceki sürümse eşitleme hiç yapılmaz: açıklama bunu da söyler.
  * - Bu cihaz: eşlerinden eski (outdated), çalışma ortamı desteklemiyor (update-system) ya da imzayı kaybetti (lost).
+ *   runtime: bu cihazın web görünümü nereden güncellenir; system ise (Play'siz, üreticinin web görünümü) yapılamayacak bir
+ *   şey istenmez. Başlık alarm dili kullanmaz: eşitleme bugünkü şifrelemeyle korunuyor, eksik olan ek koruma (23 Aralık 2026).
  */
-export function quantumNotice(status: QuantumStatus, platform: DevicePlatform): QuantumNotice | undefined {
+export function quantumNotice(status: QuantumStatus, platform: DevicePlatform, runtime?: RuntimeUpdate): QuantumNotice | undefined {
   switch (status) {
     case 'ready':
       return undefined;
@@ -28,7 +31,7 @@ export function quantumNotice(status: QuantumStatus, platform: DevicePlatform): 
       return {
         title: t('Bu cihaz kuantuma dayanıklı imzayı artık kullanamıyor'),
         detail: t('Diğer cihazlar bu cihazdaki değişiklikleri şimdilik almıyor; güncelleyince eşitleme kendiliğinden sürer.'),
-        fix: systemFix(platform),
+        fix: runtime === 'system' && platform === 'android' ? t('Sistem güncellemelerini yükle.') : systemFix(platform),
       };
     case 'outdated':
       return {
@@ -38,20 +41,23 @@ export function quantumNotice(status: QuantumStatus, platform: DevicePlatform): 
       };
     case 'update-system':
       return {
-        title: t('Bu cihazla eşitleme kuantuma karşı korunmuyor'),
-        detail: t('Bu cihazla giden değişiklikler klasik şifrelemeyle korunur; ileride çıkacak kuantum bilgisayarlara karşı dayanıklı değildir.'),
-        fix: systemFix(platform),
+        title: t('Kuantuma karşı ek koruma bu cihazda yok'),
+        detail: t('Eşitleme bugünkü şifrelemeyle korunuyor. Ek koruma ileride çıkabilecek kuantum bilgisayarlara karşıdır; bu cihaz onu henüz desteklemiyor.'),
+        fix:
+          runtime === 'system' && platform === 'android'
+            ? t('Yapman gereken bir şey yok; destek sistem güncellemesiyle gelirse kendiliğinden açılır.')
+            : systemFix(platform),
       };
     case 'update-app':
       return {
-        title: t('Bu cihazdaki Codeyzer Pass eski'),
-        detail: t("Güncelleyene kadar bu cihazla eşitleme kuantuma karşı tam korunmaz; Codeyzer Pass'i çok eskiyse eşitleme durur."),
+        title: t('Güncelleme gerekiyor'),
+        detail: t('Güncelleyene kadar bu cihazla eşitleme kuantuma karşı tam korunmaz; Codeyzer Pass sürümü çok eskiyse eşitleme durur.'),
         fix: t("Codeyzer Pass'i güncelle."),
       };
     case 'update-device':
       return {
-        title: t('Bu cihaz güncel değil'),
-        detail: t("Güncelleyene kadar bu cihazla eşitleme kuantuma karşı tam korunmaz; Codeyzer Pass'i çok eskiyse eşitleme durur."),
+        title: t('Güncelleme gerekiyor'),
+        detail: t('Güncelleyene kadar bu cihazla eşitleme kuantuma karşı tam korunmaz; Codeyzer Pass sürümü çok eskiyse eşitleme durur.'),
         fix: deviceFix(platform),
       };
   }

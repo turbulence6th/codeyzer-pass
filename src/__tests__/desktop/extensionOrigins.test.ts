@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { DEVELOPMENT_EXTENSION_ORIGIN, extensionOrigins, STORE_EXTENSION_ORIGIN } from '../../../desktop/src/extensionBridge';
+import { extensionStoreUrl } from '../../ui/links';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
@@ -25,6 +26,12 @@ describe('köprünün tanıdığı eklentiler (bölüm 6.5)', () => {
     const itemId = /^- Öğe kimliği: `([a-p]{32})`$/m.exec(doc)?.[1];
     expect(itemId).toBeDefined();
     expect(STORE_EXTENSION_ORIGIN).toBe(`chrome-extension://${itemId}/`);
+  });
+
+  it('uygulamanın gösterdiği Web Store sayfası köprünün hizmet verdiği mağaza eklentisinin (ARAYUZ_KURALLARI.md 5.14)', () => {
+    const id = STORE_EXTENSION_ORIGIN.slice('chrome-extension://'.length, -1);
+    expect(extensionStoreUrl('tr')).toBe(`https://chromewebstore.google.com/detail/${id}?hl=tr`);
+    expect(extensionStoreUrl('en')).toBe(`https://chromewebstore.google.com/detail/${id}?hl=en`);
   });
 
   it('dağıtılan paket yalnız mağaza eklentisini tanır; geliştirme kurulumu geliştirme eklentisini de (inceleme bulgusu H17)', () => {

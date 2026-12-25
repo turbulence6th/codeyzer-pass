@@ -8,6 +8,7 @@ import { createCaptureHandler, type KeyValueStore, type SavePromptShown } from '
 import { rectInTop, shownInTop } from './frames';
 import { createBackgroundHandler } from './inline';
 import { createSecondStep } from './secondStep';
+import { opensWelcome, welcomePagePath } from '../ui/extensionWelcome';
 
 // Arka plan çalışanı: sayfadaki alan içi doldurmanın ve kaydetme önerisinin masaüstü bağlantısı. Kimliği açılır
 // pencere üretir; burada kimlik yoksa tarayıcı eşleştirilmemiş sayılır. Bağlantı boşta kalınca kapanır.
@@ -123,6 +124,12 @@ void capture.purge().catch(() => undefined);
 // açılınca kapanabilir: istenen özelliği arka plan da kapatır.
 chrome.permissions.onAdded.addListener((permissions) => {
   if (permissions.permissions?.includes('privacy')) void applyPendingTurnOff().catch(() => undefined);
+});
+
+// İlk kurulumda karşılama sekmesi: eşleştirmeyi kendisi başlatır, kodu gösterir (CHROME_EKLENTISI.md 6.6). Dinleyici üst
+// düzeyde, eşzamanlı eklenir: olay çalışanı kuran yüklemede gelir.
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (opensWelcome(reason)) void chrome.tabs.create({ url: chrome.runtime.getURL(welcomePagePath) }).catch(() => undefined);
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

@@ -15,7 +15,7 @@ import { Icon } from '../components/Icon';
 import { Screen } from '../components/Screen';
 import { useIsDesktop } from '../hooks';
 import { CONTENT_SCROLL_ID } from '../layout/DesktopShell';
-import { MIN_TOUCH, text } from '../theme/styles';
+import { MIN_TOUCH, radius, text } from '../theme/styles';
 import { colors, fonts } from '../theme/tokens';
 import type { MsgId } from '../../i18n';
 import { useT } from '../i18n';
@@ -89,7 +89,7 @@ export function LicensesScreen() {
 
   return (
     <Screen gap={2}>
-      <BackLink to="/ayarlar" label={t('Ayarlar')} />
+      <BackLink to="/ayarlar/hakkinda" label={t('Hakkında ve destek')} />
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         <Box component="h1" sx={text.title1}>
           {t('Üçüncü taraf lisansları')}
@@ -256,7 +256,7 @@ function LicenseText({ children }: { children: string }) {
       sx={{
         m: 0,
         p: 1.5,
-        borderRadius: '12px',
+        borderRadius: radius('card', 12),
         bgcolor: colors.ground,
         border: `1px solid ${colors.border}`,
         fontFamily: fonts.mono,

@@ -70,7 +70,7 @@ describe('arka plan: alan içi doldurma', () => {
     it('kilitli, eşleştirilmemiş, masaüstü kapalı: hesapları sorarken gelen hatanın kodundan', async () => {
       link.siteAccounts.mockRejectedValueOnce(new LinkError('Kasa kilitli.', 'kilitli'));
       expect(await handle({ type: 'satir-ici-ozet' }, fromPage)).toEqual({ state: 'kilitli', count: 0, codes: 0 });
-      link.siteAccounts.mockRejectedValueOnce(new LinkError('Bu tarayıcı Codeyzer Pass ile eşleştirilmemiş.', 'eslesmemis'));
+      link.siteAccounts.mockRejectedValueOnce(new LinkError("Bu tarayıcı Codeyzer Pass'e bağlanmamış.", 'eslesmemis'));
       expect(await handle({ type: 'satir-ici-ozet' }, fromPage)).toEqual({ state: 'eslesmemis', count: 0, codes: 0 });
       link.siteAccounts.mockRejectedValueOnce(new Error('Masaüstü uygulaması çalışmıyor.'));
       expect(await handle({ type: 'satir-ici-ozet' }, fromPage)).toEqual({ state: 'kapali', count: 0, codes: 0 });
@@ -119,7 +119,7 @@ describe('arka plan: alan içi doldurma', () => {
       expect(await handle({ type: 'satir-ici-liste', pageId: 'sayfa-1' }, fromFrame)).toEqual({ state: 'uyumsuz' });
       link.siteAccounts.mockRejectedValueOnce(new Error('Masaüstü uygulaması cevap vermedi.'));
       expect(await handle({ type: 'satir-ici-liste', pageId: 'sayfa-1' }, fromFrame)).toEqual({ state: 'kapali' });
-      link.siteAccounts.mockRejectedValueOnce(new LinkError('Bu tarayıcı Codeyzer Pass ile eşleştirilmemiş.', 'eslesmemis'));
+      link.siteAccounts.mockRejectedValueOnce(new LinkError("Bu tarayıcı Codeyzer Pass'e bağlanmamış.", 'eslesmemis'));
       expect(await handle({ type: 'satir-ici-liste', pageId: 'sayfa-1' }, fromFrame)).toEqual({ state: 'eslesmemis' });
       // Sitenin hesapları Chrome'un tek mesajına (1 MB) sığmıyor: masaüstü çalışıyor (inceleme bulgusu C11)
       link.siteAccounts.mockRejectedValueOnce(new LinkError('Cevap tarayıcıya gönderilemeyecek kadar büyük.', 'buyuk'));
@@ -130,6 +130,12 @@ describe('arka plan: alan içi doldurma', () => {
       link.siteAccounts.mockRejectedValueOnce(new LinkError('Kasa kilitli.', 'kilitli'));
       status = { connected: true, paired: true, unlocked: false, deviceName: 'MacBook Air', unlockMethod: 'fingerprint' };
       expect(await handle({ type: 'satir-ici-liste', pageId: 'sayfa-1' }, fromFrame)).toEqual({ state: 'kilitli', deviceName: 'MacBook Air', unlockLabel: 'Touch ID' });
+    });
+
+    it('masaüstünde henüz kasa yoksa kilit açma düğmesi yerine kasa-yok (durumun isteğe bağlı noVault alanından)', async () => {
+      link.siteAccounts.mockRejectedValueOnce(new LinkError('Kasa kilitli.', 'kilitli'));
+      status = { connected: true, paired: true, unlocked: false, deviceName: '', unlockMethod: 'fingerprint', noVault: true };
+      expect(await handle({ type: 'satir-ici-liste', pageId: 'sayfa-1' }, fromFrame)).toEqual({ state: 'kasa-yok' });
     });
 
     it('çerçeveyi açan sayfa artık sekmede değilse liste verilmez', async () => {

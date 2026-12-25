@@ -1,5 +1,5 @@
 {
-  "description": "Yerel kasa deposu (codeyzer.kayitlar; KASA_VE_ANAHTARLAR.md 3.6, mimari 4.2): kayıtların JSON dizisi. Kayıt { v: 1, id, hlc, deleted, iv, ciphertext, summaryIv?, summary?, historyIv?, history? }. ciphertext tam içerik: AES-256-GCM(kasa anahtarı, iv, JSON(payload) ya da silmede \"null\", aad = UTF-8 JSON [\"codeyzer-local-v1\", id, hlc, deleted]); şifreli metin ve etiket (16) birlikte, base64url. summary liste bilgisi (özet): AES-256-GCM(aynı anahtar, summaryIv, JSON(özet), aad = UTF-8 JSON [\"codeyzer-local-summary-v1\", id, hlc, deleted, iv]); başka kayda, başka damgaya ve başka şifreli içeriğe taşınamaz. Özet { v, metadata, kullaniciAdi, parola (var mı), guc? (parolanın güç düzeyi, uygulamanın kuralıyla), iz? (parolanın yerel izi: aynı parolalı kayıtlar için aynı; HMAC-SHA256(HKDF-SHA256(kasa anahtarı, tuz boş, UTF-8 JSON [\"codeyzer-local-fingerprint-v1\", \"parola\"], 32), UTF-8 parola)'nın ilk 16 baytı, base64url), otp (var mı), passkey? (geçiş anahtarının özel anahtarsız alanları) }: gizli alan taşımaz. v uygulamanın özet kuralının sürümüdür (güç kuralı ya da alanlar değişince artar); alanlar yalnız genişler, okuyan bilmediği v'yi ve alanı da okur. Uygulama eski v'yi tam içerikten yeniden kurar (rebuilt), iPhone ve Android sürüme bakmaz. Özet yoksa ya da açılmıyorsa okuyan tam içerikten çıkarır (summaryUsed false). Silme işaretinin özeti yoktur. Bozuk tam içerik listede özetle görünür, açılınca okunamaz (payload null). history halin geçmişi (inceleme bulgusu S7; cihaz başına son değişikliğin damgası, kendi damgası dahil): AES-256-GCM(aynı anahtar, historyIv, JSON(damgalar), aad = UTF-8 JSON [\"codeyzer-local-history-v1\", id, hlc, deleted, iv]); isteğe bağlı, yalnız uygulama okur (beklenen: history), iPhone ve Android yok sayar.",
+  "description": "Yerel kasa deposu (codeyzer.kayitlar; KASA_VE_ANAHTARLAR.md 3.6, mimari 4.2): kayıtların JSON dizisi. Kayıt { v: 1, id, hlc, deleted, iv, ciphertext, summaryIv?, summary?, historyIv?, history? }. ciphertext tam içerik: AES-256-GCM(kasa anahtarı, iv, JSON(payload) ya da silmede \"null\", aad = UTF-8 JSON [\"codeyzer-local-v1\", id, hlc, deleted]); şifreli metin ve etiket (16) birlikte, base64url. summary liste bilgisi (özet): AES-256-GCM(aynı anahtar, summaryIv, JSON(özet), aad = UTF-8 JSON [\"codeyzer-local-summary-v1\", id, hlc, deleted, iv]); başka kayda, başka damgaya ve başka şifreli içeriğe taşınamaz. Özet { v, metadata, kullaniciAdi, parola (var mı), guc? (parolanın güç düzeyi, uygulamanın kuralıyla), iz? (parolanın yerel izi: aynı parolalı kayıtlar için aynı; HMAC-SHA256(HKDF-SHA256(kasa anahtarı, tuz boş, UTF-8 JSON [\"codeyzer-local-fingerprint-v1\", \"parola\"], 32), UTF-8 parola)'nın ilk 16 baytı, base64url), otp (var mı), passkey? (geçiş anahtarının özel anahtarsız alanları), not? (kaydın notu var: yalnız true yazılır; notun kendisi tam içerikte) }: gizli alan taşımaz. v uygulamanın özet kuralının sürümüdür (güç kuralı ya da alanlar değişince artar); alanlar yalnız genişler, okuyan bilmediği v'yi ve alanı da okur. Uygulama eski v'yi tam içerikten yeniden kurar (rebuilt), iPhone ve Android sürüme bakmaz. Özet yoksa ya da açılmıyorsa okuyan tam içerikten çıkarır (summaryUsed false). Silme işaretinin özeti yoktur. Bozuk tam içerik listede özetle görünür, açılınca okunamaz (payload null). history halin geçmişi (inceleme bulgusu S7; cihaz başına son değişikliğin damgası, kendi damgası dahil): AES-256-GCM(aynı anahtar, historyIv, JSON(damgalar), aad = UTF-8 JSON [\"codeyzer-local-history-v1\", id, hlc, deleted, iv]); isteğe bağlı, yalnız uygulama okur (beklenen: history), iPhone ve Android yok sayar.",
   "generator": "test-verileri/yerel-kasa/uret.mjs (node:crypto; uygulamanın, Swift ve Kotlin kodunun dışında)",
   "contexts": {
     "record": "codeyzer-local-v1",
@@ -8,8 +8,8 @@
     "fingerprint": "codeyzer-local-fingerprint-v1"
   },
   "fingerprintPurpose": "parola",
-  "summaryVersion": 2,
-  "localKey": "15DMynaj2sVKQUuy9EoSNhdx9L46EDXs6RxhZa3p3O8",
+  "summaryVersion": 3,
+  "localKey": "DZPZwVkzC7KZTQmJpSO0PoBfy0CwcapmvCUogC0QnKQ",
   "cases": [
     {
       "name": "özetli kayıt",
@@ -18,14 +18,14 @@
         "id": "kayit-ozetli",
         "hlc": "001764460800001:000000:cihazA",
         "deleted": false,
-        "iv": "PbN-i6cNVn51Qp4C",
-        "ciphertext": "UK-D5xo--Q3m9GJCGypyf2MNHkBjDeclg-YPvYGUnhL9ISIsitU8Nh1z03m1XNbNpSXyU1-t8_UqutucDBMosSYC2aHTyaFRwxC5zXtFtY1kfG9661WSMLdFkZwjWp-LVgDZTUIRv2mUdIBFCdhaVIGFpKoCi40SquB5NBUC0qmp-Voft7ykBXgSrwV_1lGW-Pi8seWbJ2IqfpUyM2oUmv56RPWHVNkTAg4mndfhvvgC3TkNKf_neJiYI8mE-GTkU0NskdF1gce9Iowp1eWkAGYJVxYa-xqMDwgAljFEdu2ACNyp6DfJbJJfSBvRyb33jeRhPo8HMkEmJJMwLA37olnmZBJ_hLekZogpVUIz6aS1KeD45ohRtPbeSk8u7N8CWkuctAgkIyUTxxgB7DoZ1k4BdtTm3q6pQ_p0tigDGDOty-7X-W_86qNFMn8lbutKtAta_eMfLCh6XVbM7-SLquVGFSWZaLWMQv_eqnRdyPFEp8tYpNSM2KVKhl2anSK2OQBJ65137kXkhUFXWpvGOj9cs7eEPXmZ2C9YT_lBoGydi2UHwpCQwuce3CHA4rlY1aDdkwFOpTUYw3-EHwuv42BNYL_Y1nnbjn4rXIwNSLssRUlzAjwzh5cm6iZrQNuB6QMo53PHHxYdJnIV3F2VA8U365Ih2s32mO7-SrUqBJ9ZJy-9CZ5MfKGGgLwH2V0cO1sq2-ho2GKVuurPa-tsfnO3OK6mUh9hz-K0GRi3HunzwLJFJ0ofYxBMN5I1R3CqAzr4NqWSWtmzHLYgvVxwbEcuZdRM-w_MSGWU5n8XuaaIhejIeeI",
-        "summaryIv": "YfWf_E_zPslAasrP",
-        "summary": "1xAQkskCHq-OG05KK6BSx35i-SdbZ1eDrVpf3mkDBppUxuZGOtrNcOd8fjzVjzaSQgQt0LJ6Jjkh3QycByARQG2wimnsxUqDX9-Xfd8oVwwu5TFWkewMIH9zNU6uf77Ch4CVpMrmS0AqWCgVyQMKf-g38lClvdfwqpt2czvQ2JiORneBCKg62kya0HO09APJwgzKKt7xW0JUy3dzHhyZdDlWTjx9__5jHiw65f16EPTZzUAxdpORcnN3xGQQbAfmiPDlUw3hjtaNsDgIMGS5G9f-lSlqhqp_5X7ZIK8m7WmVkiYaJ8dQr8Y1xv7LRmPL-DAvJiiruOUnTIhuFFE0_4xFVF4InMm0IA1GVkPmr6R23PoR-bUm3YHqDZaDptjllyF8Zbn9UAjsLIWG1lm0aoT1uT6TrsA2INPp0gQuOXVjKqT8sxInmyV1eX9nXlqwtiZCZSE3MCHSqjd5rySoTJzplMWXGQn2tk91hZ3-7k6veLXxAXW3uTPVP9tmDGNHsFBKHzeFc1ISCrbFsWO9kNhcW7ysc1Yr7h3qhFM0OmWJnRujoUzr8ZN4AoHQJTGTRpAo4_A"
+        "iv": "8FrWgfKL-flTu-7K",
+        "ciphertext": "sgzx3Y7Omu9W-14ehgwYfWaNTqL1owBWLGHaPgA-FYL4_8z0S73Aoh1X0mh8PApYrTSHhXZmyGctw_7x-hU57SjyC6zKcooWkxvzo-tNar3jRToDNqkZTJsoy_ItYzMJSKYjuxLA0yzhJKSpEHRU6Qqc_KIxDJ_e9Cy-v5G95QWqiDxru3sjmwF7o7ioM4vz4RF4gXcce2I_ufFoKjZ4CVkdP9ARctb7k7Lwbj4w3WiH7N3PgqklglZe9uU8kMhyznaz6Q5JT3BjuCK9tlka1hU686eXQnQ2J18-RXBhYtfrIe9b0APj-GoyDkRAd4RjbCZeZXJcrJDrG24H25ukPbQtB1fLCmbAMQpuIhXJ9ezGMw7YSsY4pyoXigBoywfHL5_WqVGM0ZDCGxYACUfIhDKdIPVay1eybZImeiKplDZXXcPPJLPWTdykcaSLQOC7YHSBDtH1qXAAfo8zHC-GM8k3LhRp-8Gw6V0dp1KrBXD2ngMDfveQgeDBKxHvDuZ2YdK-UNAfvq3AlCpXNLBrSXIZuVgyl5L7q0I5jHf4pXJTrue0zhpnCJo72bjNdnN-plOecoFHniD_9eGh0wgyE5Ib0k07yZ53EaKrjQN_TQ5Jyz96ozJW39f5M-H1OKJdFA_ih-VH8ysginAbksqlKDJRK8TTFnhIU3jG377JQ1PBwEoaK_RhAp9qUkvsE88WDSTk8KwWJS9fbcsn8ta-OcrZsqrn17a4fdE_LwppwYBrlEEftK4I_FATwsAJWKIqiHqaRE7CvMASiGF2UeLrQDLWTTyQpZzsROtlQJ2D8I86ScB3GqA3u79VQl0LNWVuR37ne5rwj4v3sDUr73jKcqa28z9hYKq_mYeejVJvyjimArzRz3HQtYSagyRBU6o6RjOz8uLPfXaK0A",
+        "summaryIv": "5n0OO0xSbkwXHXry",
+        "summary": "76bqYi27QvYEcKJy0lzKrpHnGCpgQEHEKbgklXSUwogdR6-wm4TnwcIzVTA0oHR6YSeaayNulqSMa80F2a0xzjWPgcxXiZxVD28j_Ud1cWdaPuaL3fBxA__g7-Q8AMaHtvdur0nJHO08uR2OhRBwBGqt6Q5igjxKkhJ87Psbi7rMKI0vHunjXos3cnSCRG9vJqdFssP2qR6why6d_rEdfTXEc1knaRzjlez-DAfe5p-UzGXwNwRwBkiFdVxqc_ndZAXBqbayzNsZF3DUdXAVi9ZZnm3FtMW97SzqXARDtq2FryF_EcJn-KvagbPkpZzSvhI0MYFR3L0PWiYjH6p2UweFiZQV5OCFCchWdvO85jvJbzF5F8j7yrpgIo5bXM1dGcwkpplWN9Ku9wggZwVgGXv0rJR-8MIjSh4tdT902ovKXr4AV4C6_0FhaggFO86rJK1BUFES7NiMkaZKr5bMZVlGcEw3RNwZM8WuggLotCMTUF9es-rGc0lrRGMHJMMYgL6p8SSjulNwfyTqtG-MvKEoMtQZ32XjUjeSUDMu5VF7moSYxifHxQgH46bwKFLBzjAXdq2mM4YoC9FpknHUBA"
       },
       "summaryUsed": true,
       "summary": {
-        "v": 2,
+        "v": 3,
         "metadata": {
           "serviceName": "GitHub",
           "url": "https://github.com/login",
@@ -38,7 +38,7 @@
         "kullaniciAdi": "deniz@ornek.com",
         "parola": true,
         "guc": "orta",
-        "iz": "uNbK1ZR8SeI7zxHbhUQ2gQ",
+        "iz": "BTWHltVrmFDH7In_6TwZ9A",
         "otp": true,
         "passkey": {
           "credentialId": "q83vEjRWeJA",
@@ -46,7 +46,8 @@
           "userHandle": "dXNlci0x",
           "userName": "deniz",
           "createdAt": 1764460800000
-        }
+        },
+        "not": true
       },
       "payload": {
         "data": {
@@ -61,6 +62,7 @@
             "privateKey": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg-ornek-ozel-anahtar",
             "createdAt": 1764460800000
           },
+          "not": "Kurtarma kodları: 1111-2222, 3333-4444\nMüşteri no: 4411",
           "yeniGizliAlan": "önceki sürümün bilmediği gizli alan"
         },
         "metadata": {
@@ -81,12 +83,12 @@
         "id": "kayit-eski",
         "hlc": "001764460800002:000000:cihazA",
         "deleted": false,
-        "iv": "1RAIIAKj62wbjHFB",
-        "ciphertext": "hLMh-KmaSb-oCsAAew_wxnE-M_RmrBxB1aR2mNpjmTCC_ykfGjL8UunqgomUf8aIjdTDPQbSgj9Rfv9cHrxAQ3T3nhXQvuBM_DSAiTMJOQ9N3jxm0_mrf0fvfutTmXJB2JrZCvWNN-6YnDACCsbna9aaX7hsFNEcG7LonGA9"
+        "iv": "dfCYt2HVOdV7nAbE",
+        "ciphertext": "BreAlAgQdeQDMwF8OyAb2vqdBpJBuDBofiwSFEnLEZxMq-yEkPS-9zYAkiBBmcOjAvEWmUsbRDUPjovI8huAFAGVw3Mr-gYf-lcXqvCu9M4VPrhIX4mGtTuXdorwzMxKi5E23rlE8ZB2jeXcGhjrw1jcgEfrTHzkrxGVlQUC"
       },
       "summaryUsed": false,
       "summary": {
-        "v": 2,
+        "v": 3,
         "metadata": {
           "serviceName": "Eski Site",
           "url": "eski.ornek.com"
@@ -94,7 +96,7 @@
         "kullaniciAdi": "ali",
         "parola": true,
         "guc": "zayif",
-        "iz": "tK1YiK8O3F8x3GTpzX9BAA",
+        "iz": "OkLk3uAtDhHyLIAKKSV73Q",
         "otp": false
       },
       "payload": {
@@ -115,8 +117,8 @@
         "id": "kayit-silinmis",
         "hlc": "001764460800003:000000:cihazA",
         "deleted": true,
-        "iv": "-pLy2tdyI7xicF5c",
-        "ciphertext": "wWLr4a9hFXFjXFH-B-05gq-C72M"
+        "iv": "CKPg_QaMIHVkArj2",
+        "ciphertext": "Y1ulZXYYA-nFl1qgMtJoLJ-JRLc"
       },
       "summaryUsed": false,
       "summary": null,
@@ -129,14 +131,14 @@
         "id": "kayit-tasinmis-ozet",
         "hlc": "001764460800004:000000:cihazA",
         "deleted": false,
-        "iv": "p28eWQnTz2OqrMti",
-        "ciphertext": "yictjl1q7e4gfUcZFxvSwdaykD8Dz-4qy7uBICCffeAi1iaguYLBE-x8Ba-YNkREWB2NmgyEZqPJ_TqHMMRtpOhkZKjVuyP8gpU83ARwbzr4JxRSC9VxV25guAt7HhlmlhKBnq4PAvECjs-7uvQs-tzqu65aWN_lBhSPj_bE_BppCes9LCKXo3QUYDNM8GJ9gkvjtHHlAyLCQCXyBL6RXohTKXf4kg",
-        "summaryIv": "YfWf_E_zPslAasrP",
-        "summary": "1xAQkskCHq-OG05KK6BSx35i-SdbZ1eDrVpf3mkDBppUxuZGOtrNcOd8fjzVjzaSQgQt0LJ6Jjkh3QycByARQG2wimnsxUqDX9-Xfd8oVwwu5TFWkewMIH9zNU6uf77Ch4CVpMrmS0AqWCgVyQMKf-g38lClvdfwqpt2czvQ2JiORneBCKg62kya0HO09APJwgzKKt7xW0JUy3dzHhyZdDlWTjx9__5jHiw65f16EPTZzUAxdpORcnN3xGQQbAfmiPDlUw3hjtaNsDgIMGS5G9f-lSlqhqp_5X7ZIK8m7WmVkiYaJ8dQr8Y1xv7LRmPL-DAvJiiruOUnTIhuFFE0_4xFVF4InMm0IA1GVkPmr6R23PoR-bUm3YHqDZaDptjllyF8Zbn9UAjsLIWG1lm0aoT1uT6TrsA2INPp0gQuOXVjKqT8sxInmyV1eX9nXlqwtiZCZSE3MCHSqjd5rySoTJzplMWXGQn2tk91hZ3-7k6veLXxAXW3uTPVP9tmDGNHsFBKHzeFc1ISCrbFsWO9kNhcW7ysc1Yr7h3qhFM0OmWJnRujoUzr8ZN4AoHQJTGTRpAo4_A"
+        "iv": "3YcgiVvOfRlCFaFC",
+        "ciphertext": "VVxVi82utGTUDQvaRvmf-2-8Q5FeOcbG1esLg9zy8VpZl26xY6RKdvfwaOmx6wbcM36-oJNCDiTkNzYe6FZaIjAY_ODbtjVfBCuCb6esvaaoAC1fsMSJzVqgQoMdANhxAGyTSonwDDexkSN8iewY16nZwKo-uI6FogCtcwfwCzYBE653BP6UccrqJAZnVyBm4f9ylY9TAN7za2rBUK8h_8uawaemXg",
+        "summaryIv": "5n0OO0xSbkwXHXry",
+        "summary": "76bqYi27QvYEcKJy0lzKrpHnGCpgQEHEKbgklXSUwogdR6-wm4TnwcIzVTA0oHR6YSeaayNulqSMa80F2a0xzjWPgcxXiZxVD28j_Ud1cWdaPuaL3fBxA__g7-Q8AMaHtvdur0nJHO08uR2OhRBwBGqt6Q5igjxKkhJ87Psbi7rMKI0vHunjXos3cnSCRG9vJqdFssP2qR6why6d_rEdfTXEc1knaRzjlez-DAfe5p-UzGXwNwRwBkiFdVxqc_ndZAXBqbayzNsZF3DUdXAVi9ZZnm3FtMW97SzqXARDtq2FryF_EcJn-KvagbPkpZzSvhI0MYFR3L0PWiYjH6p2UweFiZQV5OCFCchWdvO85jvJbzF5F8j7yrpgIo5bXM1dGcwkpplWN9Ku9wggZwVgGXv0rJR-8MIjSh4tdT902ovKXr4AV4C6_0FhaggFO86rJK1BUFES7NiMkaZKr5bMZVlGcEw3RNwZM8WuggLotCMTUF9es-rGc0lrRGMHJMMYgL6p8SSjulNwfyTqtG-MvKEoMtQZ32XjUjeSUDMu5VF7moSYxifHxQgH46bwKFLBzjAXdq2mM4YoC9FpknHUBA"
       },
       "summaryUsed": false,
       "summary": {
-        "v": 2,
+        "v": 3,
         "metadata": {
           "serviceName": "Banka"
         },
@@ -162,21 +164,21 @@
         "id": "kayit-eski-damga",
         "hlc": "001764460800006:000000:cihazA",
         "deleted": false,
-        "iv": "gUYseFSxRrq6zKHi",
-        "ciphertext": "bqxtHTNVRtNIf1Wl-_IA7R9-YlpsbLRvOWf8muyIR-PmuJijUvWByxjqTLDTMflA7_35r7AoBUrh7VQn6hajHRY9nsj_x3UwqStDTt8riz2tpiTe1S3KLWDF3tUGLqvANbihI_fWkwXHfdeuBiH-uW7Asg",
-        "summaryIv": "MUVdwDpiQvXxXSle",
-        "summary": "t--HkFGTSmqFEMvvT3M-RCqAwnFt2wAd7Z_zl6is3ZisUryxnulnrnMIzpuiA7-XFMScvLLNi5JSMhFtJXbkb6XjiQq4gv8zfJnyKm-S2m0unWMW2iovHZKTuTxvrf6mMu7ctXhdY2jtlktjoPiBwutwgmHvu0gX448dncKPefl-"
+        "iv": "k9KcKM7lDcMwTgeq",
+        "ciphertext": "498eMuKw8EmOGkLIVih3SCfT4LZI3AA067PTEKsxvae0CB31_KKaczqURFIsgexHNUDGgtpNfrhOaeVtQnONGvhrAp812srhdY87qyPAYT1TB5tzrMyYZMf8EHJagZm1a3U7CW0ijMnwla3Ke-6FFkGnKQ",
+        "summaryIv": "WA7BsEBl7kVfiVHr",
+        "summary": "7lRK85rG2mHvheFmb_cOYBx60FSFZiL8bxll2mCyYuiumKXCuGvpZRKnL5_NmQPzTLldqUV_fj35VWHYBc_3BUiuWneupWV_NAx7itDJphBrFEsYURj554JrB31g70RakYHWoTvJIBKUon7NaeiW0WNVn6a5ZdAO7HY32MeZuJzp"
       },
       "summaryUsed": false,
       "summary": {
-        "v": 2,
+        "v": 3,
         "metadata": {
           "url": "https://ornek.org"
         },
         "kullaniciAdi": "ayse",
         "parola": true,
         "guc": "guclu",
-        "iz": "0Wgf1fr0stRcqImTR68kBw",
+        "iz": "g2wYB5R04zyuLsUrmcInxw",
         "otp": false
       },
       "payload": {
@@ -196,21 +198,21 @@
         "id": "kayit-gelecek-surum",
         "hlc": "001764460800007:000000:cihazA",
         "deleted": false,
-        "iv": "1Wkhcj9V6kBA2vCA",
-        "ciphertext": "Qh-U4U9Sso--MGiV1PkyMyvn70ofJdFqAVTXCADgmaeH7A5N24l_79w7X4wuSxbly50E7XQrp-k34VnkVEfoSK5NXnObMURwqQHg0QGW29tdEPO1DXks_UpX0RexgQcf0IBoDg",
-        "summaryIv": "51Hvv9rG5pIKp_iT",
-        "summary": "T8XiUCn-OHZV5V0-pBtkehTFqfVSa5sNQu_eElNZpjhQ30froVQjv1eblLi1DwYrp_eu-wFh61HHVLF6j54EdH-BhyCcazzjx1_08Kz9na1dN_U2jTnm9Rmr6bFit_sn1-WOIIG_HJYMmQyoxBYdQnpM-YU3TZg7_MuAHaQldmnzUJ68O_RMtfZj1cQ0C9m6CKz48gLf8_TGWlGgJtEhiOaUjG5nv4IbW_EYfiCQ1l7wwrBf"
+        "iv": "7N_YPKu89XmQ6zM_",
+        "ciphertext": "e1gH3Eoe7f-ndPYBBmXlgZE-816c1XOEMU23RL7mEW7Nu2mqcS6jPxJFhj3_-0QvkSpjG8cx6gRyhA3M4Aa7jfYse68kxgWCRMpeGSMTtj2h2XvaPYhGwJh3vGOs7CckJJLvNg",
+        "summaryIv": "7vXTrPxxmRaiWyOk",
+        "summary": "Nczlkm6rf2ZF0wXIF5d2Y5DE62TYZb6Ac-NwzUtnHMyM9L37-ZEYU3syzdS7tkqdFBRnYy5ZUiy-0AyVcz7YcixDrU2rasDr4h10PPHSsxRnp5-qCJ2i8tv0Jzuit0JO202glDoctfcW7DKpOwpDC76_fvzjqqUTbDf9Qqy2n89ixl0yJ2GwVPWl9bvzwcHHZzTbCR8hnWBjfPgmraZHHr6_xKxYxoiGTfPAWVUCIKEXKyDx"
       },
       "summaryUsed": true,
       "summary": {
-        "v": 3,
+        "v": 4,
         "metadata": {
           "serviceName": "Gelecek"
         },
         "kullaniciAdi": "can",
         "parola": true,
         "guc": "zayif",
-        "iz": "t9C6i4GZZBfYLk8NoppYsQ",
+        "iz": "1IsFwabotgLEU9R0AY087w",
         "otp": false,
         "yeniAlan": "sonraki sürüm"
       },
@@ -231,21 +233,21 @@
         "id": "kayit-bozuk-ozet",
         "hlc": "001764460800008:000000:cihazA",
         "deleted": false,
-        "iv": "d9xqyx0qfmcjLiNk",
-        "ciphertext": "4X6uijt6NbGyK2u_SEbccKQi04xomxnvPx3v9JT1ZgMmpccZkExpVtSIzGOQ1WWaRXxHGwVHGlU_031p2l6h8UVCxCNCBXkLnBEu7J1euorn8T7ziSGfrIWCpTVmyv-VrnBo7LZhQVeWmoEDdV8G_d-dzQ",
-        "summaryIv": "tm1ud-dOYuL1_LHM",
-        "summary": "ci09spSysRh2fg715sAgsGLqwKJK4p4xQDDRIrWEGiBEhOsg4_4S_bDNWxKeA-h9YbstJQFa3TwluNfqjrkbARNDZ97GADpqOlOyr8gl1YFee15-nkX-dVXalD2fSEx3TCPRerhEldVv8rIcGOOr6ZNWDVDo978dcWBdcRC0eMQp8xlMJdGgDaFohA7djmAD7hr3flZ5VcSP5A"
+        "iv": "QLRHCNNhCV2LDJ2Q",
+        "ciphertext": "0bklumLzw6mm2lAN0HJ7HTUODU-MVhuzzQ1udiQfykXKEMFvauXYINQUSKyKyytQjHgmccGWmdeeDr6slLIuO_miuaEbstv-qU0rY_pnOVPGlEcv9nyD0xHaUT-NLKQM8SiqA5vSLHkh9GLcyNoUAwVvxg",
+        "summaryIv": "IdqYfjc-YX9LMQ5K",
+        "summary": "gq45HMZdh0sktI92Ga2bCDEWT8lSuA6hjw9oMpMXBBnyN3EQItytFYWXkXM5TNNG3gAive1J-FWTGaL-w-S_pkmUDTFCbsVwCJK5qLm4qp42_vTwPS7gTxA7o1Tpm1YoGQvH_HGirckDP5iwdE9_3PYtATE0XEGZVVuCguvywj6-K13e0Qy9BPuDXh_tOEDqJM7r68RZaar8FA"
       },
       "summaryUsed": false,
       "summary": {
-        "v": 2,
+        "v": 3,
         "metadata": {
           "url": "https://ornek.org"
         },
         "kullaniciAdi": "ayse",
         "parola": true,
         "guc": "guclu",
-        "iz": "0Wgf1fr0stRcqImTR68kBw",
+        "iz": "g2wYB5R04zyuLsUrmcInxw",
         "otp": false
       },
       "payload": {
@@ -265,21 +267,21 @@
         "id": "kayit-bozuk-icerik",
         "hlc": "001764460800009:000000:cihazA",
         "deleted": false,
-        "iv": "-tay1epT7MCs1xri",
-        "ciphertext": "hLhwmQKbh9S87hHCUMSQkktibfKk8O0a2VaqqXooD2GYV1CKSji0W2-fVZ_BB78xfRxyhCCCGyQpkm5dCIoG-FoMz3BOIR5jcHFXYUk9HbTtHxPs0AuK1hTrh3s0PYYRUHF9V7b0ejz7pZPBOkM2rNFdPw",
-        "summaryIv": "T08Tnpr6KiPd61oD",
-        "summary": "lP_rTOIZqaRA4pa7PC1rsMDJVlZUxLUxF5IyqIzMIOTAhMBeVrO2UfPpRk5BqXnnDOJLU5Qodwz5zvouDxikUPkf-bpx0lL2HjkIiHmkrV6ZcpRC_uUnA2HQPGIP-Lrdagg1Lk_rgBKfiDqYXHIEZrVuL7BzIB9MHWop7E_ompZ-m1E5yfHqdlHUmFgz270E7NjAAeCch-Q5gD7IsBPelA"
+        "iv": "qdM-9Hb9OxJ8oC5s",
+        "ciphertext": "GBNBQv_ED2zvtKuHvOMEu8fHCcfcWhnLd3f1-8c_ceRr4Ytyn5cAnXbtQEWb_31ZNOSGoj8Tj8X_wLFtBmGhFQfBhPNcC6tlFRAR_DdyIMZlsczltuBp7ueIxNX6rN1yJynqq94Jl50ViiwKJvwxNOytgg",
+        "summaryIv": "NQCcEHt-9HOB3P7h",
+        "summary": "DmPFv9PNb5YMhE_pghehf56o-MamPLoX2iAUtLEkTkmskZsrTvJR1xKyhjWYcyEzPgOoSs2jw9p-egI2cNVg51EpucvtdV3abiaE54O5qX9tslF9A5ytMWVXUNJZS4pZxM614UFeOjBQptk-VPqE2ozZxJQ7CzwC5sc3wZiwFfsLR8W1W5zX42-hBECaHCAv3OrMF4osYZIrhHG39THSQA"
       },
       "summaryUsed": true,
       "summary": {
-        "v": 2,
+        "v": 3,
         "metadata": {
           "serviceName": "Bozuk Kayıt"
         },
         "kullaniciAdi": "ece",
         "parola": true,
         "guc": "cok-guclu",
-        "iz": "yBzs1YW2snRYiMf9dUV35Q",
+        "iz": "UBYXXkBEwGLsB7B4Ij4ZFQ",
         "otp": false
       },
       "payload": null
@@ -291,21 +293,21 @@
         "id": "kayit-ayni-parola",
         "hlc": "001764460800010:000000:cihazA",
         "deleted": false,
-        "iv": "USw807nhKDt-0rJm",
-        "ciphertext": "k68BHAYnT76djJ5h2Pu7kfw96r_rVG-EeslQFDm6OGfcnDiR6-mRzKoogbziglygVFvFm2UQvp5B9WGQBGWmtrAAIDn42zBssM4fU8DUsD81CXF2l1s5Wzu5TF_V5kc0cBeSOPxPgKJqxNk9EfOgr90",
-        "summaryIv": "VNDgxs9CyPfqOl1s",
-        "summary": "UOd3JfmgBFT4ZLeoPCtjE25OfCRPQXRXznnS52HK47RehdWT_rcGWi_m-89uppMVyD0TXg7DYflXthOuNBlkAtbwD7_CmaFffeW-O456UYy2waXWFL-KA2ZgKu0p2eh9dp7xV7pGCJllZp8PIs5F6WMnXtuyVuuFLGTWzgSLUyBDe4kMM7XC6kSLfJMjdGuPhY7ONUbWrYA"
+        "iv": "4nOi3Hm2g36hiXXO",
+        "ciphertext": "_vdUfhmp8r2HyyyDSHccWuUpTobb-Gyeg2G-sTE_2eKsQipm1EXwgsEf2gJu6JU4d0zkghlmQ5d9_j7XuVYj1-Ixqbcwqifh4l9Iwu-x61EtA0fV-ALnRiRaSkxG47UpNw2imw9Mlo-R4N_Ar001Lug",
+        "summaryIv": "gp4vSbkyi3uupOF8",
+        "summary": "mQf9yUBioutiKqVOP6KdvVi5Oa7LdQvBaKN73wPMYygPSfH4Mk-O214fRFcP9sxsJCS6iAUDWCJLWmS99zqgwYn4SvoFRQHSDfYSaoA9XFXKd-FvJtMZ_GMdpJM9ye4_sxEnNbDgFOUxeFCFOEygXy1UnQ0_Ja0Ddy30RPQFspxxrndwzZlrThLKXYiZacyCaQA56KLiPlQ"
       },
       "summaryUsed": true,
       "summary": {
-        "v": 2,
+        "v": 3,
         "metadata": {
           "serviceName": "İş"
         },
         "kullaniciAdi": "ayse.is",
         "parola": true,
         "guc": "guclu",
-        "iz": "0Wgf1fr0stRcqImTR68kBw",
+        "iz": "g2wYB5R04zyuLsUrmcInxw",
         "otp": false
       },
       "payload": {
@@ -325,10 +327,10 @@
         "id": "kayit-eski-kural",
         "hlc": "001764460800011:000000:cihazA",
         "deleted": false,
-        "iv": "vOHreT69At2wTdZ_",
-        "ciphertext": "9vg39XLgpa3BtmiKPhfgaVUPwNtH97H9fG-VWxknbVKU5gJwKEhkhkNQJpeH-XDx96uQ6i8lK0D96VnseplLErKx197Hgv2l10gPmhmspOCNqrFaw7WlS5zRe0PVzzED7JC-qAnK23rHv1Y",
-        "summaryIv": "sY8fUx9vJxRjK-42",
-        "summary": "1vHDriN7pOF5SmXtzhiQrE9Qh28J-8yB3Fuv173BRdB1MMRlil_zMOpjZQKCn9ekipHgJJscliBeccPepLmPG6YMM-qW-3ZLNfxdLv_dmD9esvT3dKrteyJ_ZPqiK68sNEBtMcvendsXWHXCKbP9NStthEYgUNWXAfEdpw"
+        "iv": "qqxbMGZXMLNI2yhu",
+        "ciphertext": "-okF2MsUJi_Q0X7marsCPprd9HC0hFnlCCOOIu2flRZgHjEW4yQiusyzH6fvvvPHKkdWoZRA8C2prVXMEIhHsTaFTzbnBBdafRKXp8kic17s96_IrfQNOCzaiqEzkCnQde81ihUIOlghbOE",
+        "summaryIv": "BhRUwvkDy670HM2h",
+        "summary": "YuCVQfYuPoh-XbbyFU0nwRm8Id5_Q1J8-mW61QP8vtsyGhHwcoUhFHNgw90ZXiXhWL59NttgyK8WPDQl5hXHP8FR7aF-64M4g1grQPp3MOEnVqs3AZDhN8LrPxd5Qoti7cEI4GVkCZBqvZLg_OEo1sD_KJt46e-7NtozDg"
       },
       "summaryUsed": true,
       "summary": {
@@ -342,14 +344,14 @@
         "otp": false
       },
       "rebuilt": {
-        "v": 2,
+        "v": 3,
         "metadata": {
           "serviceName": "Eski Kural"
         },
         "kullaniciAdi": "oya",
         "parola": true,
         "guc": "zayif",
-        "iz": "3yYG8a4IdH5AqsZpSXkWNQ",
+        "iz": "YoFdfRAhkgIdfbyI9Misvg",
         "otp": false
       },
       "payload": {
@@ -369,23 +371,23 @@
         "id": "kayit-gecmisli",
         "hlc": "001764460800012:000000:cihazA",
         "deleted": false,
-        "iv": "8Hrmw5vmnIlsetIN",
-        "ciphertext": "MwM5auC7oL_-36l1ExIQ6cw0f0n0KJvBVitZbm4ShceCWfnQgY3nBMi1mXhoO2mZK3Zz7TqalJMvn1fq2VoVTEUujtyr0bmuf8j_jU3UjxvNsPoF4gz6LN6P7WlvDHA4c0FMsAaLzo5UbVxecK0G2jVD9OhB8w",
-        "historyIv": "ZtbNTtfyOCqbF1nY",
-        "history": "XjjcAtZKa5qiOPepcwzCimk6umUKu4o49Ts5tMJak1fLrG2NQexjL7uXuqGvDIywxeo6j-YsjjZe6z2-Saky2n6H2nMTADICzTXspzeZ-3bM",
-        "summaryIv": "9YHl7Pmb_2YIAjiz",
-        "summary": "c3xwi_Vh9JIr_0JGhTFXrohKHAwbnS21JhcLFjhZeHB-g_DCSf2xqfhrdeT76vafhrC-WVD1vlqMrrIcpVFOPhOzM780qCXzFYETmiNj-3JAqk09iM62EPMSfPBxZfP4B_sAeD9UYxWMGjNGwWE45C6LAEHHKn4kMKOf7kPNEnpp7veOWhaeDQkx3kv5RAj9A9fCOKvV1xtVe6XlirtPXA"
+        "iv": "2bO3_hwrTEn57NHE",
+        "ciphertext": "0Td2D-3uE5rOA0s_tqF2cHMmRvK-g1lZtzez2NuBCOnz3rJml5YZ4v3sznDmq_l1DWhR03jSRyme4rNozJynBFaylTN2L6J8kTCd_O_mLCrHUdv4U0rfkzCPqXGdtyQ5NFbv9MDdanMGV8FS6LOwAFgzjb6z5Q",
+        "historyIv": "-DREwY0xA7B1Jetw",
+        "history": "6rSAhy7D-bcjiWXxyV3T6NTNA4dtMS0aEOU4FD62a74RbIM313PFNcRiTJidKrL_EUsZvbP9krPA1R_pQU_96ajbReny14aFsaNiaEFEuacu",
+        "summaryIv": "rxftGenlEluHdFOx",
+        "summary": "CId3pmRziRdyiiOspGmIzq1sAnhq2B4-FmPJNZdZQHKcoeyLVN66JwzEysmzgCzmutfwtXFouRx95V5Cs5rfHjDEAYpEJwW9KyBOK3mTct9ZPDoYGvk7qW3MSrbC1KagguODEfLQVLNGPnBl6mTKDYuU2cbcHGR6q-6XuSL87mmEiZmcNXr6etC8L-sB_IrVbwaXJ3csDhyuglMgVt0kTQ"
       },
       "summaryUsed": true,
       "summary": {
-        "v": 2,
+        "v": 3,
         "metadata": {
           "serviceName": "Geçmişli"
         },
         "kullaniciAdi": "deniz",
         "parola": true,
         "guc": "cok-guclu",
-        "iz": "gtUNNHTv4ra15VLCyntA1A",
+        "iz": "sX-m4ZQRv3y3AxdAKfz2Jg",
         "otp": false
       },
       "history": [
@@ -399,6 +401,53 @@
         },
         "metadata": {
           "serviceName": "Geçmişli"
+        }
+      }
+    },
+    {
+      "name": "notlu kayıt, önceki sürümün özeti (v 2, not bayrağı yok): uygulama yeniden kurar, iPhone ve Android özetten okur",
+      "stored": {
+        "v": 1,
+        "id": "kayit-notlu-eski-ozet",
+        "hlc": "001764460800013:000000:cihazA",
+        "deleted": false,
+        "iv": "ltu94Fv6m_Ykd6sd",
+        "ciphertext": "YqQNPtjyt1xbJ9lfktRJ7xE0MUUv2V_2edgZv7V-6sqyw1u4OQEJnj3Ox5gmAW3OYwBGWq4SMpIH8qHX9xQ6MB1htWvMcDbF9JiOCQ6CcY0crwdqciuiDMhsXXTrSNZP6yxVYVIENS3uBUsud9g-EQrv8sllrGz4vi6CQTrIdJGR3q8DAQDFXMDmmgxirgmCEWpwAaYzpMHx",
+        "summaryIv": "-lYBw1VrllC1iiRR",
+        "summary": "XF9krQBXq0CtNEG6XBKWuvdwuYNrB06ocLBa82anoiXfb4MJrChlZ0DZvIA2rZPh_aOj0QwxSJl3iX_rgZEvYnWixmD1wIrApU85Dp_N6swPJgKHMAWvrJLG4aLfqu2FcnSSoEvbfL0cQhBZvpIzxxeh62fz8diQVABQRzf9cdc-_ePODKJcZVOE_sQIE0jza66kqxKUPJiKDMo"
+      },
+      "summaryUsed": true,
+      "summary": {
+        "v": 2,
+        "metadata": {
+          "serviceName": "Notlu"
+        },
+        "kullaniciAdi": "selin",
+        "parola": true,
+        "guc": "cok-guclu",
+        "iz": "xMC1FYgDqD9Gq_3ho1oWnA",
+        "otp": false
+      },
+      "rebuilt": {
+        "v": 3,
+        "metadata": {
+          "serviceName": "Notlu"
+        },
+        "kullaniciAdi": "selin",
+        "parola": true,
+        "guc": "cok-guclu",
+        "iz": "xMC1FYgDqD9Gq_3ho1oWnA",
+        "otp": false,
+        "not": true
+      },
+      "payload": {
+        "data": {
+          "kullaniciAdi": "selin",
+          "parola": "Notlu-Kayit-31",
+          "not": "Güvenlik sorusu: ilk evcil hayvan"
+        },
+        "metadata": {
+          "serviceName": "Notlu"
         }
       }
     }

@@ -4,12 +4,20 @@ import { getPlatformType, PlatformType } from '../../utils/platformUtil';
 
 /** Eklentiye sadece masaüstü uygulaması hizmet verir; diğer platformlarda dinleyici yoktur. */
 class NoExtensionLinkService implements ExtensionLinkService {
+  isSupported(): boolean {
+    return false;
+  }
+
   listen(): void {}
 
   onApproval(): void {}
 
   async clients(): Promise<ExtensionConnection[]> {
     return [];
+  }
+
+  async unpairedSeen(): Promise<boolean> {
+    return false;
   }
 
   async removeClient(): Promise<void> {}

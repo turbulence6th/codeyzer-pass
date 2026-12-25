@@ -49,6 +49,11 @@ export class SystemAutofillService implements AutofillService {
     return this.passkeys;
   }
 
+  /** iPhone ve Mac'in öneri deposu alan adıyla eşleştirir; Android'in doldurma hizmeti bağlı siteleri kendisi bulur. */
+  get linkedSiteIdentities(): boolean {
+    return !this.android;
+  }
+
   get saveLogins(): boolean {
     return this.android;
   }

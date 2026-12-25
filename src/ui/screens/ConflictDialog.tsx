@@ -7,7 +7,7 @@ import { useAppState, useRun, useVault } from '../AppContext';
 import { GhostIconButton } from '../components/Controls';
 import { Icon } from '../components/Icon';
 import { momentLabel } from '../format';
-import { text } from '../theme/styles';
+import { radius, text } from '../theme/styles';
 import { colors, fonts } from '../theme/tokens';
 import { useT } from '../i18n';
 import type { MsgId } from '../../i18n';
@@ -106,12 +106,12 @@ export function ConflictDialog({ conflict, onClose }: { conflict?: RecordConflic
       onClose={onClose}
       aria-labelledby={`${id}-baslik`}
       aria-describedby={`${id}-ileti`}
-      slotProps={{ paper: { sx: { m: 2, p: 3, width: '100%', maxWidth: 520, borderRadius: '20px', bgcolor: colors.surface, border: `1px solid ${colors.border}` } } }}
+      slotProps={{ paper: { sx: { m: 2, p: 3, width: '100%', maxWidth: 520, borderRadius: radius('dialog', 20), bgcolor: colors.surface, border: `1px solid ${colors.border}` } } }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
         <Box
           component="span"
-          sx={{ width: 44, height: 44, flex: 'none', borderRadius: '14px', bgcolor: colors.elevated, color: colors.primaryText, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+          sx={{ width: 44, height: 44, flex: 'none', borderRadius: radius('small', 14), bgcolor: colors.elevated, color: colors.primaryText, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
         >
           <Icon name="esitle" size={22} strokeWidth={1.8} />
         </Box>
@@ -128,7 +128,7 @@ export function ConflictDialog({ conflict, onClose }: { conflict?: RecordConflic
         <Box
           role="table"
           aria-label={t('İki halin farkları')}
-          sx={{ mt: 2, borderRadius: '14px', border: `1px solid ${colors.border}`, overflow: 'hidden' }}
+          sx={{ mt: 2, borderRadius: radius('card', 14), border: `1px solid ${colors.border}`, overflow: 'hidden' }}
         >
           <Box role="row" sx={{ display: 'grid', gridTemplateColumns: current ? '1fr 1fr' : '1fr', gap: 1.5, px: 1.75, py: 1, bgcolor: colors.elevated }}>
             {current && (

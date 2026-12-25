@@ -1,32 +1,37 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { Box, Button, ButtonBase, Menu, MenuItem } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import type { PermissionId, PermissionItem, PermissionItemStatus } from '../../app/permissions';
-import { AUTO_LOCK_OPTIONS, CLIPBOARD_CLEAR_OPTIONS } from '../../app/settings';
+import { backgroundNotice } from '../backgroundNotice';
+import { AUTO_LOCK_CHOICES, autoLockChoice, autoLockUpdate, CLIPBOARD_CLEAR_OPTIONS } from '../../app/settings';
 import type { ExtensionConnection } from '../../services/extensionLink/ExtensionLinkService';
 import type { LoginItemStatus } from '../../services/loginItem/LoginItemService';
 import type { UiPlatform } from '../../services/uiPlatform';
 import { getPlatformType, PlatformType } from '../../utils/platformUtil';
 import { manualCheckNotice } from '../../app/updates';
 import type { UpdateStatus } from '../../services/update/UpdateService';
+import type { RuntimeUpdate } from '../../services/deviceInfo/DeviceInfoService';
 import { useAppState, usePermissionMonitor, usePermissions, usePlatform, useRun, useUpdateMonitor, useUpdates, useVault } from '../AppContext';
 import useNotifier from '../../hooks/useNotifier';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { ToggleSwitch } from '../components/Controls';
+import { BackLink, ToggleSwitch } from '../components/Controls';
 import { Icon, IconName } from '../components/Icon';
 import { Screen } from '../components/Screen';
 import { UpdateNotice } from '../components/UpdateNotice';
 import { useIsDesktop } from '../hooks';
-import { minutesLabel, momentLabel, percentLabel, platformLabel, secondsLabel, unlockIcon, unlockLabel } from '../format';
+import { lastBackupLabel, minutesLabel, momentLabel, percentLabel, platformLabel, secondsLabel, unlockIcon, unlockLabel } from '../format';
 import { quantumNotice } from '../quantumNotice';
 import { resetNotice } from '../resetNotice';
-import { text } from '../theme/styles';
+import { radius, text } from '../theme/styles';
 import { colors } from '../theme/tokens';
-import { privacyPolicyUrl, supportPageUrl } from '../links';
+import { extensionStoreUrl, privacyPolicyUrl, supportPageUrl } from '../links';
+import { browserConnectionRows } from '../../app/browserConnections';
+import { useExtensionClients } from '../extensionClients';
 import { SUPPORT_EMAIL, SupportMailContext, supportMailUrl } from '../../app/supportMail';
 import type { FeedbackService } from '../../services/feedback/FeedbackService';
 import { AuthenticatorImportDialog } from './AuthenticatorImportDialog';
 import { BackupDialog, useSaveBackupOpener } from './BackupDialog';
+import { ChromeImportDialog } from './ChromeImportDialog';
 import { FeedbackDialog } from './FeedbackDialog';
 import { backupRows } from '../backupOpenerNotice';
 import { RestoreDialog } from './RestoreBackup';
@@ -34,52 +39,32 @@ import { LanguageMode, LANGUAGE_NAMES, LOCALES, MsgId } from '../../i18n';
 import { t, tCount } from '../../i18n/locale';
 import { useLocale, useT } from '../i18n';
 
+/**
+ * Ayarlar (ARAYUZ_KURALLARI.md 5.18): üst düzeyde sık değişen ayarlar ve sorun gösteren izinler; yedekleme, aktarma ve son
+ * silinenler "Yedekleme" sayfasında, sürüm, destek ve yasal bağlantılar "Hakkında" sayfasında. Hiçbir ayar iki dokunuştan
+ * uzak değil.
+ */
 export function SettingsScreen() {
   const t = useT();
-  const locale = useLocale();
   const app = useVault();
   const state = useAppState();
   const { ui, cloudPost, files, screenCapture } = usePlatform();
   const run = useRun();
+  const desktop = useIsDesktop();
+  const updates = useUpdates();
   const [confirmReset, setConfirmReset] = useState(false);
-  const [importingCodes, setImportingCodes] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
-  const [restoring, setRestoring] = useState(false);
-  const saveOpener = useSaveBackupOpener();
   const { settings } = state;
   const method = unlockLabel(state.unlockMethod, ui);
-  const reset = resetNotice(state.devices, files.isSupported());
+  const reset = resetNotice(state.devices, files.isSupported(), state.selfRemoved);
 
   return (
     <Screen gap={2}>
       <Box component="h1" sx={text.title1}>
         {t('Ayarlar')}
       </Box>
-
-      <Group title={t('Genel')}>
-        <ChoiceRow
-          icon="ag"
-          title={t('Dil')}
-          value={settings.language}
-          options={LANGUAGE_OPTIONS}
-          format={(mode) => (mode === 'system' ? t('Sistem dili') : LANGUAGE_NAMES[mode])}
-          onChange={(language) => void run(() => app.updateSettings({ language }))}
-        />
-        {/* Simgeler sitelerin kendisinden alınır (SITE_SIMGELERI.md 3.11); kapalıyken siteye istek gitmez, önbellek silinir */}
-        <SwitchRow
-          icon="resim"
-          title={t('Site simgelerini göster')}
-          hint={t(
-            'Simgeler her sitenin kendisinden alınır: siteye istek gider, site bu cihazın IP adresini görür. Kapatırsan hiçbir siteye istek gitmez, kayıtlarda baş harf görünür ve bu cihazdaki simgeler silinir.'
-          )}
-          checked={settings.siteIcons}
-          onChange={(siteIcons) => void run(() => app.updateSettings({ siteIcons }))}
-        />
-        {/* Uygulamanın içinde kalıcı bağlantı (AppGallery kural 7.5) */}
-        <LinkRow icon="kalkan" title={t('Gizlilik politikası')} href={privacyPolicyUrl(locale)} />
-        {/* Kullanılan kütüphanelerin ve yazı tiplerinin lisans bildirimi (ARAYUZ_KURALLARI.md 5.10) */}
-        <PageRow icon="belge" title={t('Üçüncü taraf lisansları')} to="/ayarlar/lisanslar" />
-      </Group>
+      {/* Dar düzende yeni sürüm şeridi burada (geniş düzende en üstteki şeritte, DesktopShell) */}
+      {!desktop && updates.supported && <UpdateNotice />}
 
       <Group title={t('Güvenlik')}>
         <ValueRow
@@ -90,10 +75,10 @@ export function SettingsScreen() {
         <ChoiceRow
           icon="saat"
           title={t('Otomatik kilit')}
-          value={settings.autoLockMinutes}
-          options={AUTO_LOCK_OPTIONS}
-          format={minutesLabel}
-          onChange={(autoLockMinutes) => void run(() => app.updateSettings({ autoLockMinutes }))}
+          value={autoLockChoice(settings)}
+          options={AUTO_LOCK_CHOICES}
+          format={(choice) => (choice === 'leave' ? t('Uygulamadan çıkınca') : minutesLabel(choice))}
+          onChange={(choice) => void run(() => app.updateSettings(autoLockUpdate(choice)))}
         />
         <ChoiceRow
           icon="kopyala"
@@ -118,21 +103,19 @@ export function SettingsScreen() {
       </Group>
 
       <Group title={t('Eşitleme')}>
-        <Row icon="wifi" title={t('Aynı ağda otomatik eşitle')}>
-          <ToggleSwitch
-            checked={settings.autoSync}
-            onChange={(autoSync) => void run(() => app.updateSettings({ autoSync }))}
-            label={t('Aynı ağda otomatik eşitle')}
-          />
-        </Row>
+        <ToggleRow
+          icon="wifi"
+          title={t('Aynı ağda otomatik eşitle')}
+          checked={settings.autoSync}
+          onChange={(autoSync) => void run(() => app.updateSettings({ autoSync }))}
+        />
         {cloudPost.isSupported() && (
-          <Row icon="bulut" title={t('iCloud ile her yerden eşitle')}>
-            <ToggleSwitch
-              checked={settings.icloudSync}
-              onChange={(icloudSync) => void run(() => app.updateSettings({ icloudSync }))}
-              label={t('iCloud ile her yerden eşitle')}
-            />
-          </Row>
+          <ToggleRow
+            icon="bulut"
+            title={t('iCloud ile her yerden eşitle')}
+            checked={settings.icloudSync}
+            onChange={(icloudSync) => void run(() => app.updateSettings({ icloudSync }))}
+          />
         )}
         {state.driveSupported && <DriveRow />}
         <QuantumRow />
@@ -140,32 +123,37 @@ export function SettingsScreen() {
 
       <PermissionsGroup />
 
-      <Group title={t('Yedekleme')}>
-        {backupRows(files.isSupported()).map((row) => {
-          switch (row) {
-            case 'authenticator':
-              return <ActionRow key={row} icon="kod" title={t("Google Authenticator'dan aktar")} value={t('Kodlar')} onClick={() => setImportingCodes(true)} />;
-            case 'backup':
-              return <ActionRow key={row} icon="indir" title={t('Şifreli yedek oluştur')} value={t('Dosya')} onClick={() => setBackingUp(true)} />;
-            case 'opener':
-              // Yedeği uygulamasız açan dosya istendiği an da kaydedilir (YEDEK_VE_KURTARMA.md 3.13); kimlik sormaz
-              return (
-                <ActionRow
-                  key={row}
-                  icon="belge"
-                  title={t('Yedek açıcıyı kaydet')}
-                  hint={t('Şifreli yedeği Codeyzer Pass olmadan, tarayıcıda açan tek dosya. Yedeğinin yanına kaydet.')}
-                  value="HTML"
-                  onClick={() => void saveOpener()}
-                />
-              );
-            case 'restore':
-              return <ActionRow key={row} icon="yukle" title={t('Yedekten geri yükle')} value={t('Dosya')} onClick={() => setRestoring(true)} />;
-          }
-        })}
+      <Group title={t('Veriler')}>
+        {/* Tek satır: son yedeğin yaşı ikinci satırda; yedek, geri yükleme, aktarma ve son silinenler içeride (5.18) */}
+        <PageRow
+          icon="indir"
+          title={t('Yedekleme ve aktarma')}
+          hint={files.isSupported() ? lastBackupLabel(settings.lastBackupAt) : undefined}
+          to="/ayarlar/yedekleme"
+        />
       </Group>
 
-      {getPlatformType() === PlatformType.DESKTOP && <DesktopGroup />}
+      <Group title={t('Genel')}>
+        <ChoiceRow
+          icon="ag"
+          title={t('Dil')}
+          value={settings.language}
+          options={LANGUAGE_OPTIONS}
+          format={(mode) => (mode === 'system' ? t('Sistem dili') : LANGUAGE_NAMES[mode])}
+          onChange={(language) => void run(() => app.updateSettings({ language }))}
+        />
+        {/* Simgeler sitelerin kendisinden alınır (SITE_SIMGELERI.md 3.11); kapalıyken siteye istek gitmez, önbellek silinir */}
+        <SwitchRow
+          icon="resim"
+          title={t('Site simgelerini göster')}
+          hint={t('Simgeler her sitenin kendisinden alınır; simgeyi alırken site internet adresini (IP) görür. Kapalıyken hiçbir siteye bağlanılmaz.')}
+          checked={settings.siteIcons}
+          onChange={(siteIcons) => void run(() => app.updateSettings({ siteIcons }))}
+        />
+        {getPlatformType() === PlatformType.DESKTOP && <LoginItemRow />}
+      </Group>
+
+      {getPlatformType() === PlatformType.DESKTOP && <BrowserConnectionsGroup />}
 
       <Group title={t('Bu cihaz')}>
         <ValueRow icon="cihazlar" title={state.self?.name ?? t('Bu cihaz')} value={state.self ? platformLabel(state.self.platform) : ''} />
@@ -180,9 +168,15 @@ export function SettingsScreen() {
         </Box>
       </Group>
 
-      <SupportGroup />
-
-      <AboutGroup />
+      <Group title={t('Hakkında')}>
+        {/* Sürüm, güncellemeler, destek, gizlilik politikası ve lisanslar (AppGallery kural 7.5: politika uygulamanın içinde) */}
+        <PageRow
+          icon="bilgi"
+          title={t('Hakkında ve destek')}
+          value={updates.supported ? updates.currentVersion : undefined}
+          to="/ayarlar/hakkinda"
+        />
+      </Group>
 
       <ConfirmDialog
         open={confirmReset}
@@ -206,9 +200,94 @@ export function SettingsScreen() {
             : undefined
         }
       />
+      <BackupDialog open={backingUp} onClose={() => setBackingUp(false)} />
+    </Screen>
+  );
+}
+
+/**
+ * Ayarlar › Yedekleme ve aktarma (ARAYUZ_KURALLARI.md 5.18): şifreli yedek (son yedeğin yaşıyla), geri yükleme ve yedek
+ * açıcı; Google Authenticator ve tarayıcıdan aktarma; son silinenler (5.17). Dosya seçilemeyen yerde (eklenti) yalnız
+ * Google Authenticator ve son silinenler.
+ */
+export function BackupSettingsScreen() {
+  const t = useT();
+  const state = useAppState();
+  const { files } = usePlatform();
+  const [importingCodes, setImportingCodes] = useState(false);
+  const [importingChrome, setImportingChrome] = useState(false);
+  const [backingUp, setBackingUp] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const saveOpener = useSaveBackupOpener();
+  const rows = backupRows(files.isSupported());
+  // Sık olandan seyreğe: yedek al, geri yükle, yedek açıcı
+  const backup = (['backup', 'restore', 'opener'] as const).filter((row) => rows.includes(row));
+  const imports = (['authenticator', 'chrome'] as const).filter((row) => rows.includes(row));
+
+  const rowOf = (row: (typeof rows)[number]) => {
+    switch (row) {
+      case 'authenticator':
+        return <ActionRow key={row} icon="kod" title={t("Google Authenticator'dan aktar")} onClick={() => setImportingCodes(true)} />;
+      case 'chrome':
+        // Chrome'un parola dosyası (YEDEK_VE_KURTARMA.md 3.19); dosya seçilemeyen yerde (eklenti) satır yok
+        return <ActionRow key={row} icon="anahtar" title={t('Tarayıcıdan parolaları aktar')} onClick={() => setImportingChrome(true)} />;
+      case 'backup':
+        // Son yedeğin yaşı bu cihazda tutulur (AppSettings.lastBackupAt)
+        return <ActionRow key={row} icon="indir" title={t('Şifreli yedek oluştur')} hint={lastBackupLabel(state.settings.lastBackupAt)} onClick={() => setBackingUp(true)} />;
+      case 'opener':
+        // Yedeği uygulamasız açan dosya istendiği an da kaydedilir (YEDEK_VE_KURTARMA.md 3.13); kimlik sormaz
+        return (
+          <ActionRow
+            key={row}
+            icon="belge"
+            title={t('Yedek açıcıyı kaydet')}
+            hint={t('Şifreli yedeği Codeyzer Pass olmadan, tarayıcıda açan tek dosya. Yedeğinin yanına kaydet.')}
+            onClick={() => void saveOpener()}
+          />
+        );
+      case 'restore':
+        return <ActionRow key={row} icon="yukle" title={t('Yedekten geri yükle')} onClick={() => setRestoring(true)} />;
+    }
+  };
+
+  return (
+    <Screen gap={2}>
+      <BackLink to="/ayarlar" label={t('Ayarlar')} />
+      <Box component="h1" sx={text.title1}>
+        {t('Yedekleme ve aktarma')}
+      </Box>
+      {backup.length > 0 && <Group title={t('Yedek')}>{backup.map(rowOf)}</Group>}
+      <Group title={t('Aktar')}>{imports.map(rowOf)}</Group>
+      <Group title={t('Silinenler')}>
+        {/* Silinen kayıtlar bu cihazda 30 gün (KASA_VE_ANAHTARLAR.md 3.6 › Son silinenler, ARAYUZ_KURALLARI.md 5.17) */}
+        <PageRow icon="sil" title={t('Son silinenler')} value={String(state.deleted.length)} to="/ayarlar/silinenler" />
+      </Group>
       <AuthenticatorImportDialog open={importingCodes} onClose={() => setImportingCodes(false)} />
+      <ChromeImportDialog open={importingChrome} onClose={() => setImportingChrome(false)} />
       <BackupDialog open={backingUp} onClose={() => setBackingUp(false)} />
       <RestoreDialog open={restoring} onClose={() => setRestoring(false)} />
+    </Screen>
+  );
+}
+
+/** Ayarlar › Hakkında ve destek (ARAYUZ_KURALLARI.md 5.18): sürüm ve güncellemeler, destek, gizlilik politikası, lisanslar. */
+export function AboutSettingsScreen() {
+  const t = useT();
+  const locale = useLocale();
+  return (
+    <Screen gap={2}>
+      <BackLink to="/ayarlar" label={t('Ayarlar')} />
+      <Box component="h1" sx={text.title1}>
+        {t('Hakkında ve destek')}
+      </Box>
+      <AboutGroup />
+      <SupportGroup />
+      <Group title={t('Yasal')}>
+        {/* Uygulamanın içinde kalıcı bağlantı (AppGallery kural 7.5) */}
+        <LinkRow icon="kalkan" title={t('Gizlilik politikası')} href={privacyPolicyUrl(locale)} />
+        {/* Kullanılan kütüphanelerin ve yazı tiplerinin lisans bildirimi (ARAYUZ_KURALLARI.md 5.10) */}
+        <PageRow icon="belge" title={t('Üçüncü taraf lisansları')} to="/ayarlar/lisanslar" />
+      </Group>
     </Screen>
   );
 }
@@ -271,8 +350,6 @@ function useSupportMailUrl(feedback: FeedbackService): string {
  * Elle denetimin sonucu: yeni sürüm şeritte (grubun üstünde), güncel ya da denetlenemedi bildirimle.
  */
 function AboutGroup() {
-  // Geniş düzende güncelleme en üstteki şeritte (DesktopShell); kart yalnız dar düzende
-  const desktop = useIsDesktop();
   const t = useT();
   const app = useVault();
   const run = useRun();
@@ -289,9 +366,9 @@ function AboutGroup() {
     try {
       const notice = manualCheckNotice(await monitor.check());
       if (notice === 'upToDate') notifySuccess(t('Codeyzer Pass güncel.'));
-      if (notice === 'failed') notifyError(t('Güncellemeler denetlenemedi. İnternet bağlantını denetleyip yeniden dene.'));
+      if (notice === 'failed') notifyError(t('Güncellemeler kontrol edilemedi. İnternet bağlantını kontrol edip yeniden dene.'));
     } catch {
-      notifyError(t('Güncellemeler denetlenemedi. İnternet bağlantını denetleyip yeniden dene.'));
+      notifyError(t('Güncellemeler kontrol edilemedi. İnternet bağlantını kontrol edip yeniden dene.'));
     } finally {
       setChecking(false);
     }
@@ -299,20 +376,19 @@ function AboutGroup() {
 
   return (
     <>
-      {!desktop && <UpdateNotice />}
-      <Group title={t('Hakkında')}>
+      <Group title={t('Sürüm')}>
         <ValueRow icon="bilgi" title={t('Sürüm')} value={currentVersion} />
-        <ActionRow icon="yenile" title={t('Güncellemeleri denetle')} value={checking ? t('Denetleniyor…') : updateRowValue(status)} onClick={() => void check()} />
+        <ActionRow icon="yenile" title={t('Güncellemeleri kontrol et')} value={checking ? t('Kontrol ediliyor…') : updateRowValue(status)} onClick={() => void check()} />
         <SwitchRow
           icon="saat"
-          title={t('Güncellemeleri kendiliğinden denetle')}
+          title={t('Güncellemeleri kendiliğinden kontrol et')}
           hint={
             store
               ? t(
-                  "Açılışta ve uygulamaya döndüğünde, en çok 12 saatte bir GitHub'daki sürüm dosyasına bakıp mağazada yeni sürüm var mı diye denetler; yalnız sürüm bilgisi alınır, kasandan hiçbir şey gönderilmez. Kapalıyken yalnız sen denetleyince bakar."
+                  "Açılışta ve uygulamaya döndüğünde, en çok 12 saatte bir GitHub'daki sürüm dosyasına bakıp mağazada yeni sürüm var mı diye kontrol eder; yalnız sürüm bilgisi alınır, kasandan hiçbir şey gönderilmez. Kapalıyken yalnız sen kontrol edince bakar."
                 )
               : t(
-                  "Açılışta ve 6 saatte bir GitHub'a bağlanıp yeni sürüm var mı diye bakar; yalnız sürüm bilgisi alınır, kasandan hiçbir şey gönderilmez. Kapalıyken yalnız sen denetleyince bağlanır."
+                  "Açılışta ve 6 saatte bir GitHub'a bağlanıp yeni sürüm var mı diye bakar; yalnız sürüm bilgisi alınır, kasandan hiçbir şey gönderilmez. Kapalıyken yalnız sen kontrol edince bağlanır."
                 )
           }
           checked={settings.autoUpdateCheck}
@@ -323,11 +399,11 @@ function AboutGroup() {
   );
 }
 
-/** "Güncellemeleri denetle" satırının değeri: son denetimin sonucu. */
+/** 'Güncellemeleri kontrol et' satırının değeri: son denetimin sonucu. */
 function updateRowValue(status: UpdateStatus | null): string | undefined {
   switch (status?.status) {
     case 'checking':
-      return t('Denetleniyor…');
+      return t('Kontrol ediliyor…');
     case 'none':
       return t('Güncel');
     case 'available':
@@ -337,7 +413,7 @@ function updateRowValue(status: UpdateStatus | null): string | undefined {
     case 'ready':
       return t('Kurulmaya hazır');
     case 'error':
-      return status.during === 'check' ? t('Denetlenemedi') : t('Tamamlanamadı');
+      return status.during === 'check' ? t('Kontrol edilemedi') : t('Tamamlanamadı');
     default:
       return undefined;
   }
@@ -346,51 +422,69 @@ function updateRowValue(status: UpdateStatus | null): string | undefined {
 /** Ayarlar › Dil: sistemin dili ya da arayüzün dillerinden biri (AGENTS.md 16.3). */
 const LANGUAGE_OPTIONS: readonly LanguageMode[] = ['system', ...LOCALES];
 
-/**
- * Masaüstü: menü çubuğunda arka planda çalışma ve tarayıcı eklentisi bağlantıları. Bağlı tarayıcılar tek tek görünür ve
- * tek tek kaldırılır (CHROME_EKLENTISI.md 6.6): toplu sıfırlama, kullanılan tarayıcıyı da gereksiz yere yeniden eşleştirirdi.
- */
-function DesktopGroup() {
+/** Masaüstü: girişte başlatma (menü çubuğunda arka planda çalışma); geliştirme sürümünde anahtar yok. */
+function LoginItemRow() {
   const t = useT();
-  const { loginItem, extensionLink } = usePlatform();
+  const { loginItem } = usePlatform();
   const run = useRun();
   const [login, setLogin] = useState<LoginItemStatus>();
-  const [clients, setClients] = useState<ExtensionConnection[]>([]);
-  /** Bağlantısı kaldırılacak tarayıcı (onay penceresi açık). */
-  const [removing, setRemoving] = useState<ExtensionConnection>();
+  const toggleId = useId();
 
   useEffect(() => {
     void loginItem.status().then(setLogin, () => undefined);
-    void extensionLink.clients().then(setClients, () => undefined);
-  }, [loginItem, extensionLink]);
+  }, [loginItem]);
 
   return (
-    <>
-      <Group title={t('Masaüstü')}>
-        <Row icon="dizustu" title={t('Girişte başlat')}>
-          {login?.supported ? (
-            <ToggleSwitch
-              checked={login.enabled}
-              label={t('Girişte başlat')}
-              onChange={(enabled) =>
-                void run(async () => {
-                  await loginItem.setEnabled(enabled);
-                  setLogin(await loginItem.status());
-                })
-              }
-            />
-          ) : (
-            <Box component="span" sx={{ fontSize: 14, fontWeight: 600, color: colors.muted, whiteSpace: 'nowrap' }}>
-              {t('Paketlenmiş sürümde')}
-            </Box>
-          )}
-        </Row>
-      </Group>
-      <Group title={t('Tarayıcı bağlantıları')}>
-        {clients.length === 0 ? (
-          <Row icon="ag" title={t('Bağlı tarayıcı yok')} />
+    <Row icon="dizustu" title={t('Girişte başlat')} toggleId={login?.supported ? toggleId : undefined}>
+      {login?.supported ? (
+        <ToggleSwitch
+          id={toggleId}
+          checked={login.enabled}
+          label={t('Girişte başlat')}
+          onChange={(enabled) =>
+            void run(async () => {
+              await loginItem.setEnabled(enabled);
+              setLogin(await loginItem.status());
+            })
+          }
+        />
+      ) : (
+        <Box component="span" sx={{ fontSize: 14, fontWeight: 600, color: colors.muted, whiteSpace: 'nowrap' }}>
+          {t('Paketlenmiş sürümde')}
+        </Box>
+      )}
+    </Row>
+  );
+}
+
+/**
+ * Masaüstü: tarayıcı eklentisi bağlantıları. Bağlı tarayıcılar tek tek görünür ve tek tek kaldırılır (CHROME_EKLENTISI.md
+ * 6.6): toplu sıfırlama, kullanılan tarayıcıyı da gereksiz yere yeniden eşleştirirdi. Bağlı tarayıcı yokken satır eklentinin
+ * Web Store sayfasını açar (ARAYUZ_KURALLARI.md 5.14).
+ */
+function BrowserConnectionsGroup() {
+  const t = useT();
+  const locale = useLocale();
+  const { extensionLink } = usePlatform();
+  const run = useRun();
+  const { clients, refresh: refreshClients } = useExtensionClients();
+  const rows = browserConnectionRows(clients);
+  /** Bağlantısı kaldırılacak tarayıcı (onay penceresi açık). */
+  const [removing, setRemoving] = useState<ExtensionConnection>();
+
+  return (
+    <Group title={t('Tarayıcı bağlantıları')}>
+        {rows.kind === 'loading' ? (
+          <Box component="li" aria-busy="true" sx={{ minHeight: 48 }} />
+        ) : rows.kind === 'install' ? (
+          <LinkRow
+            icon="ag"
+            title={t('Eklentiyi kur')}
+            hint={t("Chrome, Edge, Brave ve Opera'da giriş sayfalarında parolanı doldurur.")}
+            href={extensionStoreUrl(locale)}
+          />
         ) : (
-          clients.map((client) => (
+          rows.clients.map((client) => (
             <ActionRow
               key={client.id}
               icon="ag"
@@ -412,13 +506,12 @@ function DesktopGroup() {
             if (client)
               void run(async () => {
                 await extensionLink.removeClient(client.id);
-                setClients(await extensionLink.clients());
+                await refreshClients();
               });
           }}
           onClose={() => setRemoving(undefined)}
         />
-      </Group>
-    </>
+    </Group>
   );
 }
 
@@ -435,7 +528,7 @@ export function Group({ title, children }: { title: string; children: React.Reac
           m: 0,
           p: '4px 0',
           listStyle: 'none',
-          borderRadius: '16px',
+          borderRadius: radius('card', 16),
           bgcolor: colors.surface,
           border: `1px solid ${colors.border}`,
           '& > li + li': { borderTop: `1px solid ${colors.border}` },
@@ -458,6 +551,7 @@ function DriveRow() {
   const { settings, driveAccount } = useAppState();
   const { notifySuccess } = useNotifier();
   const [dialog, setDialog] = useState<'connect' | 'disconnect'>();
+  const toggleId = useId();
 
   const connect = async () => {
     setDialog(undefined);
@@ -475,7 +569,7 @@ function DriveRow() {
 
   return (
     <>
-      <Box component="li" sx={{ minHeight: 48, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 1.5, py: 1, pl: '14px', pr: '12px' }}>
+      <RowFrame toggleId={toggleId} sx={{ minHeight: 48, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 1.5, py: 1, pl: '14px', pr: '12px' }}>
         <Icon name="bulut" color={colors.muted} />
         <Box component="span" sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
           <Box component="span" sx={{ fontSize: 15, fontWeight: 600 }}>
@@ -488,17 +582,18 @@ function DriveRow() {
           )}
         </Box>
         <ToggleSwitch
+          id={toggleId}
           checked={settings.driveSync}
           onChange={(on) => setDialog(on ? 'connect' : 'disconnect')}
           label={t('Google Drive ile her yerden eşitle')}
         />
-      </Box>
+      </RowFrame>
       <ConfirmDialog
         open={dialog === 'connect'}
         tone="primary"
         title={t('Google Drive ile eşitlensin mi?')}
         message={t(
-          "Evden uzaktayken değişiklikler Google Drive'ındaki gizli bir uygulama klasöründen geçer. İçerik cihazlarında mühürlenir; Google da biz de okuyamayız. Codeyzer Pass Drive'daki dosyalarını göremez, yalnızca kendi klasörünü kullanır. Diğer cihazlarında da aynı Google hesabıyla aç."
+          "Evden uzaktayken değişiklikler Google Drive'ındaki gizli bir uygulama klasöründen geçer. Buluta gitmeden cihazında şifrelenirler; Google da biz de okuyamayız. Codeyzer Pass Drive'daki dosyalarını göremez, yalnızca kendi klasörünü kullanır. Diğer cihazlarında da aynı Google hesabıyla aç."
         )}
         confirmLabel={t("Google'a bağlan")}
         onConfirm={() => void connect()}
@@ -538,8 +633,13 @@ function SwitchRow({
   warning?: boolean;
   extra?: React.ReactNode;
 }) {
+  const id = useId();
+  const toggle = checked !== undefined && onChange !== undefined;
   return (
-    <Box component="li" sx={{ minHeight: 48, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 1.5, py: 1.25, pl: '14px', pr: '12px' }}>
+    <RowFrame
+      toggleId={toggle ? id : undefined}
+      sx={{ minHeight: 48, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 1.5, py: 1.25, pl: '14px', pr: '12px' }}
+    >
       <Icon name={icon} color={colors.muted} />
       <Box component="span" sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
         <Box component="span" sx={{ fontSize: 15, fontWeight: 600 }}>
@@ -550,8 +650,8 @@ function SwitchRow({
         </Box>
         {extra}
       </Box>
-      {checked !== undefined && onChange && <ToggleSwitch checked={checked} onChange={onChange} label={title} />}
-    </Box>
+      {toggle && <ToggleSwitch id={id} checked={checked} onChange={onChange} label={title} />}
+    </RowFrame>
   );
 }
 
@@ -562,7 +662,8 @@ function SwitchRow({
 function QuantumRow() {
   useT();
   const self = useAppState().devices.find((device) => device.isSelf);
-  const notice = self ? quantumNotice(self.quantum, self.info.platform) : undefined;
+  const runtime = useRuntimeUpdate(self !== undefined && self.quantum !== 'ready');
+  const notice = self ? quantumNotice(self.quantum, self.info.platform, runtime) : undefined;
   if (!notice) return null;
   return (
     <Box component="li" sx={{ minHeight: 48, boxSizing: 'border-box', display: 'flex', alignItems: 'flex-start', gap: 1.5, py: 1.25, pl: '14px', pr: '12px' }}>
@@ -579,10 +680,57 @@ function QuantumRow() {
   );
 }
 
-/** Ayar satırı: en az 48 px; başlık iki satıra kadar kırılır (320 px'te "Aynı ağda otomatik e…" kesiliyordu, inceleme bulgusu A15). */
-function Row({ icon, title, children }: { icon: IconName; title: string; children?: React.ReactNode }) {
+/** Web görünümünün güncellenme yolu (Android; quantumNotice): yalnız not gösterilecekse bir kez sorulur. */
+function useRuntimeUpdate(needed: boolean): RuntimeUpdate | undefined {
+  const { device } = usePlatform();
+  const [runtime, setRuntime] = useState<RuntimeUpdate>();
+  useEffect(() => {
+    if (!needed || !device.runtimeUpdate) return;
+    let live = true;
+    void device.runtimeUpdate().then((value) => live && setRuntime(value));
+    return () => {
+      live = false;
+    };
+  }, [needed, device]);
+  return runtime;
+}
+
+/**
+ * Ayar satırının çerçevesi. toggleId verilince bütün satır anahtarın etiketidir (`<label for>`): metne ya da boşluğa dokunmak
+ * anahtarı çevirir (23 Aralık 2026, erişilebilirlik denetimi: yalnız 48 × 28'lik anahtar dokunuşu alıyordu). Denetim tek
+ * kalır: odak ve ekran okuyucunun adı anahtarın kendisinde (aria-label), satırdaki başka düğme (extra) kendi işini yapar.
+ */
+function RowFrame({ toggleId, sx, children }: { toggleId?: string; sx: object; children: React.ReactNode }) {
+  if (!toggleId) {
+    return (
+      <Box component="li" sx={sx}>
+        {children}
+      </Box>
+    );
+  }
   return (
-    <Box component="li" sx={{ minHeight: 48, py: 0.75, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 1.5, pl: '14px', pr: '12px' }}>
+    <Box component="li" sx={{ display: 'flex' }}>
+      <Box component="label" htmlFor={toggleId} sx={{ ...sx, flex: 1, minWidth: 0, cursor: 'pointer', WebkitTapHighlightColor: 'transparent' }}>
+        {children}
+      </Box>
+    </Box>
+  );
+}
+
+/** Açıklamasız anahtar satırı: bütün satır anahtarı çevirir (RowFrame). */
+function ToggleRow({ icon, title, checked, onChange }: { icon: IconName; title: string; checked: boolean; onChange(checked: boolean): void }) {
+  const id = useId();
+  return (
+    <Row icon={icon} title={title} toggleId={id}>
+      <ToggleSwitch id={id} checked={checked} onChange={onChange} label={title} />
+    </Row>
+  );
+}
+
+/** Ayar satırı: en az 48 px; başlık iki satıra kadar kırılır (320 px'te "Aynı ağda otomatik e…" kesiliyordu, inceleme bulgusu A15). */
+function Row({ icon, title, children, toggleId }: { icon: IconName; title: string; children?: React.ReactNode; toggleId?: string }) {
+  return (
+    <RowFrame toggleId={toggleId} sx={{ minHeight: 48, py: 0.75, boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 1.5, pl: '14px', pr: '12px' }}>
       <Icon name={icon} color={colors.muted} />
       <Box
         component="span"
@@ -591,7 +739,7 @@ function Row({ icon, title, children }: { icon: IconName; title: string; childre
         {title}
       </Box>
       {children}
-    </Box>
+    </RowFrame>
   );
 }
 
@@ -688,6 +836,10 @@ function statusLabel(item: PermissionItem): string {
   if (item.id === 'firewall' && item.status === 'denied') return t('Engelliyor');
   if (item.id === 'firewall' && item.status === 'unknown') return t('Bilinmiyor');
   if (item.id === 'trustedBrowser') return t('Güveniliyor');
+  if (item.id === 'backgroundRefresh') {
+    const notice = backgroundNotice(item);
+    if (notice) return notice.label;
+  }
   const label = STATUS_LABELS[item.status];
   return label ? t(label) : '';
 }
@@ -707,7 +859,7 @@ function permissionTitle(item: PermissionItem, ui: UiPlatform): string {
     case 'biometry':
       return item.biometry === 'touch' ? 'Touch ID' : 'Face ID';
     case 'backgroundRefresh':
-      return ui === 'android' ? t('Arka planda eşitleme') : t('Arka planda yenileme');
+      return ui === 'android' ? t('Arka planda eşitleme') : t('Arka Planda Uygulama Yenileme');
     case 'autostart':
       return t('Otomatik başlatma');
     case 'browserAutofill':
@@ -729,15 +881,22 @@ function permissionTitle(item: PermissionItem, ui: UiPlatform): string {
 function permissionHint(item: PermissionItem, ui: UiPlatform): string | undefined {
   const mac = ui === 'macos';
   if (item.id === 'firewall') return firewallHint(item, mac);
-  // Android: uygulama kapalıyken eşitleme (arka plan işi); ikisi de uygulama bilgisi sayfasından değişir
+  // Açılacak sayfası bilinen arka planda eşitleme (Android): metin o sayfanın adlarıyla (src/ui/backgroundNotice.ts)
+  if (item.id === 'backgroundRefresh' && ui === 'android') return backgroundNotice(item)?.hint;
+  // Android, Xiaomi: otomatik başlatma Güvenlik uygulamasının listesinden (HyperOS 3'te uygulama bilgisinde anahtar yok),
+  // liste açılamayan cihazda uygulama bilgisinden değişir; metin açılacak sayfayı anlatır
+  if (ui === 'android' && item.id === 'autostart' && item.opens === 'autostartList') {
+    switch (item.status) {
+      case 'denied':
+        return t("Uygulama kapalıyken eşitlenmez. Dokun, açılan Arka planda otomatik başlatma listesinde Codeyzer Pass'i aç.");
+      case 'unknown':
+        return t("Uygulama kapalıyken eşitlenmesi için otomatik başlatma açık olmalı. Dokun, açılan listede Codeyzer Pass'e bak.");
+    }
+  }
   if (ui === 'android') {
     switch (`${item.id}:${item.status}`) {
-      case 'backgroundRefresh:restricted':
-        return t('Pil tasarrufu, uygulama kapalıyken eşitlemeyi saatlerce geciktirebilir. Dokunup uygulama bilgisinde pil ayarından "Kısıtlama yok"u seç.');
-      case 'backgroundRefresh:denied':
-        return t('Arka plan etkinliği kısıtlanmış: uygulama kapalıyken eşitlenmez. Dokunup uygulama bilgisinde pil ayarından kısıtlamayı kaldır.');
       case 'autostart:denied':
-        return t("Uygulama kapalıyken eşitlenmez: sistem arka plan işini başlatmıyor. Dokunup uygulama bilgisinde Otomatik başlatma'yı aç.");
+        return t("Uygulama kapalıyken eşitlenmez. Dokunup uygulama bilgisinde Otomatik başlatma'yı aç.");
       case 'autostart:unknown':
         return t('Uygulama kapalıyken eşitlenmesi için Otomatik başlatma açık olmalı. Dokunup uygulama bilgisinden bak.');
     }
@@ -776,7 +935,7 @@ function permissionHint(item: PermissionItem, ui: UiPlatform): string | undefine
         : t("iCloud hesabın doğrulama bekliyor: Ayarlar'da adına dokun.");
     case 'camera:denied':
       // Kamera yalnız telefonda sorulur (bilgisayarda kamera yok)
-      return t("QR kodu taranamaz: yeni cihaz eklenemez, doğrulama kodu QR'ı okunamaz. Ayarlar › Codeyzer Pass'ten aç.");
+      return t("QR kodları okunamaz: yeni cihaz eklenemez, doğrulama kodu QR'la eklenemez. Ayarlar › Codeyzer Pass'ten kameraya izin ver.");
     case 'camera:restricted':
       return t('Kamera bu cihazda kısıtlanmış.');
     case 'biometry:denied':
@@ -788,9 +947,9 @@ function permissionHint(item: PermissionItem, ui: UiPlatform): string | undefine
         ? t("Ayarlar › Touch ID ve Parola'dan kurunca kasa Touch ID ile açılır.")
         : t("Ayarlar › Face ID ve Parola'dan kurunca kasa Face ID ile açılır.");
     case 'backgroundRefresh:denied':
-      return t("Yeni parolalar uygulamayı açınca gelir (otomatik doldurma yine kendisi bakar). Ayarlar › Codeyzer Pass'ten aç.");
+      return t("Yeni parolalar uygulamayı açınca ya da otomatik doldururken gelir. Arka planda da gelmesi için Ayarlar › Codeyzer Pass'te Arka Planda Uygulama Yenileme'yi aç.");
     case 'backgroundRefresh:restricted':
-      return t('Arka planda yenileme bu cihazda kısıtlanmış (Düşük Güç Modu ya da Ekran Süresi).');
+      return t('Arka Planda Uygulama Yenileme bu cihazda kısıtlanmış (Düşük Güç Modu ya da Ekran Süresi).');
     case 'autofill:denied':
       return ui === 'android'
         ? t("Uygulamalarda ve tarayıcıda parola önerilmez. Dokununca sistem Codeyzer Pass'i otomatik doldurma hizmeti olarak seçtirir.")
@@ -861,7 +1020,8 @@ function firewallHint(item: PermissionItem, mac: boolean): string | undefined {
 function PermissionRow({ item, ui, onOpen }: { item: PermissionItem; ui: UiPlatform; onOpen(): void }) {
   useT();
   const hint = permissionHint(item, ui);
-  const problem = item.status !== 'granted' && item.status !== 'off' && item.status !== 'unknown' && item.status !== 'notDetermined';
+  // Bilgi olan durum (varsayılan pil optimizasyonu) uyarı rengi almaz
+  const problem = item.tone !== 'info' && item.status !== 'granted' && item.status !== 'off' && item.status !== 'unknown' && item.status !== 'notDetermined';
   const content = (
     <>
       <Icon
@@ -931,19 +1091,31 @@ function ActionRow({ icon, title, hint, value, onClick }: { icon: IconName; titl
   );
 }
 
-/** Ayarların alt sayfasına giden satır (uygulamanın içinde; Üçüncü taraf lisansları). */
-function PageRow({ icon, title, to }: { icon: IconName; title: string; to: string }) {
+/** Ayarların alt sayfasına giden satır (uygulamanın içinde; Üçüncü taraf lisansları, Son silinenler). */
+function PageRow({ icon, title, hint, value, to }: { icon: IconName; title: string; hint?: string; value?: string; to: string }) {
   return (
     <Box component="li">
       <ButtonBase
         component={RouterLink}
         to={to}
-        sx={{ width: '100%', minHeight: 48, py: 0.75, justifyContent: 'flex-start', gap: 1.5, pl: '14px', pr: '12px', color: colors.text, textAlign: 'left', textDecoration: 'none' }}
+        sx={{ width: '100%', minHeight: 48, py: hint ? 1.25 : 0.75, justifyContent: 'flex-start', gap: 1.5, pl: '14px', pr: '12px', color: colors.text, textAlign: 'left', textDecoration: 'none' }}
       >
         <Icon name={icon} color={colors.muted} />
-        <Box component="span" sx={{ flex: 1, fontSize: 15, fontWeight: 600 }}>
-          {title}
+        <Box component="span" sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
+          <Box component="span" sx={{ fontSize: 15, fontWeight: 600 }}>
+            {title}
+          </Box>
+          {hint && (
+            <Box component="span" sx={{ fontSize: 13, lineHeight: 1.35, color: colors.muted }}>
+              {hint}
+            </Box>
+          )}
         </Box>
+        {value && (
+          <Box component="span" sx={{ fontSize: 14, fontWeight: 600, color: colors.muted, whiteSpace: 'nowrap' }}>
+            {value}
+          </Box>
+        )}
         <Icon name="ileri" size={18} color={colors.muted} />
       </ButtonBase>
     </Box>

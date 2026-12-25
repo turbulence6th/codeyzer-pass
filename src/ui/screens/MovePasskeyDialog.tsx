@@ -11,9 +11,9 @@ import { GhostIconButton, Notice, SearchField } from '../components/Controls';
 import { Icon } from '../components/Icon';
 import { RecordAvatar } from '../components/RecordAvatar';
 import { useIsDesktop } from '../hooks';
-import { text } from '../theme/styles';
+import { radius, text } from '../theme/styles';
 import { belowTopInset } from '../theme/theme';
-import { colors } from '../theme/tokens';
+import { accent, colors } from '../theme/tokens';
 import { useT } from '../i18n';
 
 /**
@@ -83,7 +83,7 @@ export function MovePasskeyDialog({ open, record, onClose }: { open: boolean; re
       fullWidth
       maxWidth="sm"
       aria-labelledby="gecis-anahtari-tasi-basligi"
-      slotProps={{ paper: { sx: desktop ? { borderRadius: '20px', border: `1px solid ${colors.border}` } : undefined } }}
+      slotProps={{ paper: { sx: desktop ? { borderRadius: radius('dialog', 20), border: `1px solid ${colors.border}` } : undefined } }}
     >
       <Box
         sx={{
@@ -126,10 +126,10 @@ export function MovePasskeyDialog({ open, record, onClose }: { open: boolean; re
                     alignItems: 'center',
                     gap: 1.5,
                     p: 1.25,
-                    borderRadius: '14px',
+                    borderRadius: radius('control', 14),
                     textAlign: 'left',
                     bgcolor: colors.surface,
-                    border: `1px solid ${selected ? colors.primary : colors.border}`,
+                    border: `1px solid ${selected ? accent.border : colors.border}`,
                   }}
                 >
                   <RecordAvatar title={title} icon={recordIcon(icons, candidate)} size="sm" />
@@ -139,7 +139,11 @@ export function MovePasskeyDialog({ open, record, onClose }: { open: boolean; re
                       {[candidate.kullaniciAdi, hostOf(candidate.metadata.url)].filter(Boolean).join(' · ') || t('Kullanıcı adı yok')}
                     </Box>
                   </Box>
-                  {selected && <Icon name="onay" size={20} color={colors.primaryLight} />}
+                  {selected && (
+                    <Box component="span" sx={{ display: 'flex', color: accent.textLight }}>
+                      <Icon name="onay" size={20} />
+                    </Box>
+                  )}
                 </ButtonBase>
               </Box>
             );

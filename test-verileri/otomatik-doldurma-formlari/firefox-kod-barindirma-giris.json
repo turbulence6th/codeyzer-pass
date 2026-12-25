@@ -1,0 +1,129 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), Firefox 162.0.2 (GeckoView), kod.example.com/login, 23 Aralık 2026",
+ "aciklama": "Kod barındırma sitesinin giriş sayfası (kullanıcı adı kutusu sayfa açılınca odakta, istek açılışta geliyor).",
+ "uygulama": "org.mozilla.firefox",
+ "etkinlik": "org.mozilla.fenix.HomeActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "width": 1080,
+     "height": 2424,
+     "children": [
+      {
+       "width": 1080,
+       "height": 2219,
+       "children": [
+        {
+         "width": 1080,
+         "height": 2219,
+         "children": [
+          {
+           "width": 1080,
+           "height": 2219,
+           "children": [
+            {
+             "width": 1080,
+             "height": 1399,
+             "children": [
+              {
+               "width": 1080,
+               "height": 1399,
+               "children": [
+                {
+                 "width": 1080,
+                 "height": 1399,
+                 "children": [
+                  {
+                   "width": 1080,
+                   "height": 1399,
+                   "children": [
+                    {
+                     "width": 1080,
+                     "height": 1399,
+                     "children": [
+                      {
+                       "webDomain": "kod.example.com",
+                       "webScheme": "https",
+                       "htmlTag": "form",
+                       "html": {
+                        "action": "/session"
+                       },
+                       "width": 398,
+                       "height": 70,
+                       "focused": true,
+                       "children": [
+                        {
+                         "anahtar": "a0",
+                         "webDomain": "kod.example.com",
+                         "webScheme": "https",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "current-password",
+                          "name": "password",
+                          "id": "password",
+                          "type": "password"
+                         },
+                         "width": 172,
+                         "height": 24,
+                         "field": {
+                          "hints": [
+                           "password"
+                          ],
+                          "inputType": 225
+                         }
+                        },
+                        {
+                         "anahtar": "a1",
+                         "webDomain": "kod.example.com",
+                         "webScheme": "https",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "username",
+                          "name": "login",
+                          "id": "login_field",
+                          "type": "text"
+                         },
+                         "width": 173,
+                         "height": 23,
+                         "focused": true,
+                         "field": {
+                          "hints": [
+                           "username"
+                          ],
+                          "inputType": 161
+                         }
+                        }
+                       ]
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": "a1",
+  "parola": "a0",
+  "kaydet": "giris a1 a0 null",
+  "emin": true,
+  "alanAdi": "kod.example.com"
+ }
+}

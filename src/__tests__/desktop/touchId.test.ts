@@ -127,8 +127,8 @@ describe("Mac: kasanın anahtarı güvenlik çipinde (inceleme bulgusu H10)", ()
     const kayip = await baglama.open(bagli.name, bagli.wrapped, '').catch((error: unknown) => error);
     expect(kayip).toBeInstanceOf(AuthKeyLostError);
     expect(kayip).toMatchObject({ code: 'anahtar-kayip', message: ENCLAVE_KEY_LOST });
-    expect(ENCLAVE_KEY_LOST).toContain('listeden çıkar');
-    expect(ENCLAVE_KEY_LOST).toContain('yedekten geri yükle');
+    expect(ENCLAVE_KEY_LOST).toContain('cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan');
+    expect(ENCLAVE_KEY_LOST).toContain('şifreli yedekten geri yükle');
   });
 
   it('çip bu sürüme kapalıysa (anahtar zinciri yetkisiz uygulamaya da "yok" der) kasa kayıp sayılmamalı', async () => {

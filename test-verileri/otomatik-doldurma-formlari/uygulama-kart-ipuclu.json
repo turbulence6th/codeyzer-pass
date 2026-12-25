@@ -1,0 +1,58 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), deneme uygulamasının yerel ekranı (com.ornek.deneme), 23 Aralık 2026",
+ "aciklama": "Sistem ipuçlu kart formu (creditCardNumber, creditCardExpirationDate) ve adsız rakamlı gizli 'Güvenlik numarası'. Ne doldurulur ne kaydedilir.",
+ "uygulama": "com.ornek.deneme",
+ "etkinlik": "com.ornek.deneme.KartIpucluActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "anahtar": "a0",
+     "width": 1080,
+     "height": 118,
+     "focused": true,
+     "field": {
+      "hints": [
+       "creditcardnumber"
+      ],
+      "inputType": 2,
+      "hint": "Kart numarası"
+     }
+    },
+    {
+     "anahtar": "a1",
+     "width": 1080,
+     "height": 118,
+     "field": {
+      "hints": [
+       "creditcardexpirationdate"
+      ],
+      "inputType": 2,
+      "hint": "Son kullanma"
+     }
+    },
+    {
+     "anahtar": "a2",
+     "width": 1080,
+     "height": 118,
+     "field": {
+      "hints": [
+       "passwordauto"
+      ],
+      "inputType": 18,
+      "hint": "Güvenlik numarası"
+     }
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": null,
+  "parola": null,
+  "kaydet": null,
+  "emin": false,
+  "alanAdi": null
+ }
+}

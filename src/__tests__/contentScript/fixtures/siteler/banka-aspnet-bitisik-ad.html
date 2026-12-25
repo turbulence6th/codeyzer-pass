@@ -1,0 +1,15 @@
+<!-- Bankanın ASP.NET giriş sayfası (23 Aralık 2026 taraması): etiketler bağlı olmayan span, parola kutusu metin kutusu ve
+     adı küçük harfle bitişik ("txtpass"); gönderen düğme __doPostBack bağlantısı. Kimlik ve parola kutusu bulunmalı. -->
+<form name="aspnetForm" method="post" action="./LoginPage.aspx?ReturnUrl=%2f" id="aspnetForm">
+  <table class="form"><tbody>
+    <tr><td><span>Müşteri numarası veya T.C. Kimlik numarası</span></td></tr>
+    <tr><td><input name="ctl00$MainContent$txtuserid" type="text" maxlength="11" id="txtuserid" class="required txtUserId" data-beklenen="kullanici"></td></tr>
+    <tr><td><span>İnternet şifresi</span></td></tr>
+    <tr><td>
+      <input type="text" id="my_username" style="display: none">
+      <input name="ctl00$MainContent$txtpass" type="text" maxlength="6" id="txtpass" class="password EnMsk" autocomplete="off" data-beklenen="parola">
+    </td></tr>
+    <tr><td><a href="javascript:__doPostBack('ctl00$MainContent$SupportDeskLinkButton','')"><span>Şifremi unuttum</span></a></td></tr>
+    <tr><td><a id="ctl00_MainContent_lbtnNext" href="javascript:__doPostBack('ctl00$MainContent$lbtnNext','')">Giriş</a></td></tr>
+  </tbody></table>
+</form>

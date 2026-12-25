@@ -9,6 +9,7 @@ import { Page } from '../components/Page';
 import { UnlockSetupNotice, useUnlockReadiness } from '../components/UnlockSetupNotice';
 import { inSentence, unlockIcon, unlockLabel } from '../format';
 import { colors } from '../theme/tokens';
+import { radius, touchArea } from '../theme/styles';
 import { privacyPolicyUrl } from '../links';
 import { leftBehindNotice } from '../resetNotice';
 import { useLocale, useT } from '../i18n';
@@ -30,7 +31,7 @@ export function WelcomeScreen() {
   const readiness = useUnlockReadiness();
   const features: Array<{ icon: IconName; title: string; detail: string }> = [
     { icon: 'kalkan', title: t('Uçtan uca şifreli'), detail: t('Her cihaz kasayı kendi anahtarıyla saklar.') },
-    { icon: 'qr', title: t('QR ile eşleşme'), detail: t('Hesap, IP adresi ya da parola girmeden.') },
+    { icon: 'qr', title: t('QR ile eşleşme'), detail: t('Hesap açmadan, parola yazmadan.') },
     {
       icon: unlockIcon(unlockMethod),
       title: t('Ana parola yok'),
@@ -52,7 +53,8 @@ export function WelcomeScreen() {
           {t('Parolaların sadece senin cihazlarında')}
         </Box>
         <Box component="p" sx={{ m: 0, fontSize: 16, lineHeight: '24px', color: colors.muted }}>
-          {t('Sunucu yok, ana parola yok. Cihazların birbirini QR ile tanır ve aynı ağda kendiliğinden eşitlenir.')}
+          {/* "Ana parola yok" aşağıdaki satırda: burada tekrar edilmez */}
+          {t('Sunucu yok. Cihazların birbirini QR ile tanır ve aynı ağda kendiliğinden eşitlenir.')}
         </Box>
       </Box>
 
@@ -65,7 +67,7 @@ export function WelcomeScreen() {
                 width: 44,
                 height: 44,
                 flex: 'none',
-                borderRadius: '12px',
+                borderRadius: radius('small', 12),
                 bgcolor: colors.surface,
                 border: `1px solid ${colors.border}`,
                 color: colors.primaryText,
@@ -111,7 +113,14 @@ export function WelcomeScreen() {
             target="_blank"
             rel="noopener noreferrer"
             aria-label={t('Gizlilik politikasını oku')}
-            sx={{ color: colors.primaryText, fontWeight: 700, textDecoration: 'none', whiteSpace: 'nowrap' }}
+            sx={{
+              color: colors.primaryText,
+              fontWeight: 700,
+              textDecoration: 'none',
+              whiteSpace: 'nowrap',
+              // Dokunmatik ekranda görünmez alan 44 px'e uzar (bağlantı 39×19 px; erişilebilirlik denetimi), görünüş aynı
+              '@media (pointer: coarse)': { ...touchArea(20), display: 'inline-block', '&::before': { ...touchArea(20)['&::before'], left: -4, right: -4 } },
+            }}
           >
             {t('Oku ›')}
           </Box>
@@ -119,6 +128,10 @@ export function WelcomeScreen() {
       </Box>
 
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+        {/* Uygulaması başka cihazda olan öne çıkan "Yeni kasa oluştur"a basıp birleşmeyen ikinci bir kasa kuruyordu (ilk kullanım incelemesi) */}
+        <Box component="p" sx={{ m: 0, fontSize: 14, lineHeight: '20px', color: colors.muted, textAlign: 'center' }}>
+          {t('Başka cihazında Codeyzer Pass varsa “Diğer cihazımdan bağlan”ı seç.')}
+        </Box>
         <Button component={RouterLink} to="/yeni-kasa" variant="contained" size="large" disabled={!readiness.ready || !accepted}>
           {t('Yeni kasa oluştur')}
         </Button>

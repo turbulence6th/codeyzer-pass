@@ -1,0 +1,130 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), Firefox 162.0.2 (GeckoView), ansiklopedi sitesinin girişi (giriş başka alan adına, auth.ansiklopedi-vakfi.example.com'a yönlenir), 23 Aralık 2026",
+ "aciklama": "Ansiklopedi sitesinin girişi vakfın ortak giriş alan adında: kullanıcı adı ve parola; formun alan adı auth.ansiklopedi-vakfi.example.com (öneride bağlı site ansiklopedinin kendisi).",
+ "uygulama": "org.mozilla.firefox",
+ "etkinlik": "org.mozilla.fenix.HomeActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "width": 1080,
+     "height": 2424,
+     "children": [
+      {
+       "width": 1080,
+       "height": 2219,
+       "children": [
+        {
+         "width": 1080,
+         "height": 2219,
+         "children": [
+          {
+           "width": 1080,
+           "height": 2219,
+           "children": [
+            {
+             "width": 1080,
+             "height": 2219,
+             "children": [
+              {
+               "width": 1080,
+               "height": 2219,
+               "children": [
+                {
+                 "width": 1080,
+                 "height": 2219,
+                 "children": [
+                  {
+                   "width": 1080,
+                   "height": 2219,
+                   "children": [
+                    {
+                     "width": 1080,
+                     "height": 2219,
+                     "children": [
+                      {
+                       "webDomain": "auth.ansiklopedi-vakfi.example.com",
+                       "webScheme": "https",
+                       "htmlTag": "form",
+                       "html": {
+                        "name": "userlogin",
+                        "action": "/enwiki/w/index.php"
+                       },
+                       "width": 398,
+                       "height": 197,
+                       "children": [
+                        {
+                         "anahtar": "a0",
+                         "webDomain": "auth.ansiklopedi-vakfi.example.com",
+                         "webScheme": "https",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "username webauthn",
+                          "name": "wpName",
+                          "id": "wpName1",
+                          "placeholder": "Enter your username"
+                         },
+                         "width": 172,
+                         "height": 24,
+                         "focused": true,
+                         "field": {
+                          "hints": [
+                           "username"
+                          ],
+                          "inputType": 161
+                         }
+                        },
+                        {
+                         "anahtar": "a1",
+                         "webDomain": "auth.ansiklopedi-vakfi.example.com",
+                         "webScheme": "https",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "current-password",
+                          "name": "wpPassword",
+                          "id": "wpPassword1",
+                          "placeholder": "Enter your password",
+                          "type": "password"
+                         },
+                         "width": 172,
+                         "height": 23,
+                         "field": {
+                          "hints": [
+                           "password"
+                          ],
+                          "inputType": 225
+                         }
+                        }
+                       ]
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": "a0",
+  "parola": "a1",
+  "kaydet": "giris a0 a1 null",
+  "emin": true,
+  "alanAdi": "auth.ansiklopedi-vakfi.example.com"
+ }
+}

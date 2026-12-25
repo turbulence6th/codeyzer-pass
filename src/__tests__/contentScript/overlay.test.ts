@@ -13,8 +13,18 @@ describe('eklentinin çerçeveleri (overlay)', () => {
     expect(frameMoved(box, { ...box, left: 100.4 })).toBe(false);
     expect(frameMoved(box, { ...box, left: 130 })).toBe(true);
     expect(frameMoved(box, { ...box, top: 199 })).toBe(true);
-    expect(frameMoved(box, { ...box, height: 180 })).toBe(true);
     expect(frameMoved(box, { ...box, width: 299 })).toBe(true);
+  });
+
+  it('listenin kendi büyümesi taşıma değildir: bir kenarı yerinde kalan boy değişikliği (kullanıcı, 25 Aralık 2026: AppGallery girişinde hesaplar gelince "Liste yeni açıldı ya da yer değiştirdi")', () => {
+    const box = { left: 100, top: 200, width: 300, height: 120 };
+    // Kutunun altında: üst kenar yerinde, liste aşağı uzadı (bekleme yazısından hesaplara)
+    expect(frameMoved(box, { ...box, height: 180 })).toBe(false);
+    // Kutunun üstünde: alt kenar yerinde, liste yukarı uzadı
+    expect(frameMoved(box, { ...box, top: 140, height: 180 })).toBe(false);
+    // Boy verilenden farklı çizilemez (frameScaleHolds gizler): boyu yalnız eklenti değiştirir. Sayfa taşırsa iki kenar da oynar
+    expect(frameMoved(box, { ...box, top: 150, height: 180 })).toBe(true);
+    expect(frameMoved(box, { ...box, top: 230 })).toBe(true);
   });
 
   it('çerçeve verilen boyunda çizilmiyorsa (sayfanın zoom\'u ya da transform ile küçültmesi) ölçek tutmaz', () => {

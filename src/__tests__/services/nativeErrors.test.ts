@@ -42,9 +42,10 @@ describe('anahtar deposu', () => {
     await expect(store.load('codeyzer.anahtarlar', 'Kasayı aç')).rejects.toBeInstanceOf(SecretAccessDeniedError);
   });
 
-  it('kilit ekranı değişince (Android) anahtar kayıp sayılır, yerel katmanın iletisi kullanıcıya gösterilir', async () => {
-    const message = 'Bu cihazın kilit ekranı değiştiği için anahtarları kullanılamıyor. Cihazı kasadan çıkarıp yeniden eşleştir.';
-    const error = await failureOf(new NativeSecretStore(keychain(rejection(message, 'gecersiz'))).load('codeyzer.anahtarlar', 'Kasayı aç'));
+  it('ekran kilidi kaldırılınca (Android, Keystore anahtarı geçersiz) anahtar kayıp sayılır; ileti ne olduğunu ve ne yapılacağını söyler', async () => {
+    const native = 'Bu cihazın kilit ekranı değiştiği için anahtarları kullanılamıyor.';
+    const message = 'Ekran kilidi kaldırıldığı için kasanın anahtarları silindi: kasa bu cihazda artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.';
+    const error = await failureOf(new NativeSecretStore(keychain(rejection(native, 'gecersiz'))).load('codeyzer.anahtarlar', 'Kasayı aç'));
     // Kilit ekranı kasayı doğrulamasız silmeyi önerir (VaultApp › keysLost)
     expect(error).toBeInstanceOf(SecretLostError);
     expect(error).toBeInstanceOf(UserError);
@@ -101,11 +102,11 @@ describe('QR tarayıcı', () => {
     expect(error).toMatchObject({ message });
   });
 
-  it('tarayıcı açılamazsa sebebi günlüğe kalır', async () => {
-    const cause = rejection('Tarayıcı açılamadı.');
+  it('kamera açılamazsa sebebi günlüğe kalır', async () => {
+    const cause = rejection('Kamera açılamadı.');
     const error = await failureOf(scanner({ scan: async () => Promise.reject(cause) }).scan({ signal: signal() }));
     expect(error).toBeInstanceOf(UserError);
-    expect(error).toMatchObject({ message: 'Tarayıcı açılamadı.', cause });
+    expect(error).toMatchObject({ message: 'Kamera açılamadı.', cause });
   });
 
   it('tarama ekranının metinleri uygulamanın o anki dilinde, ipucu ekranınki (AGENTS.md 16)', async () => {
@@ -119,8 +120,8 @@ describe('QR tarayıcı', () => {
     }
     await service.scan({ signal: signal() });
     expect(sent).toEqual([
-      { title: 'Scan QR code', hint: 'Fit the code in the frame.', tip: "If it's blurry, move back a little or tap to focus.", cancel: 'Cancel' },
-      { title: 'QR kodunu tara', hint: '', tip: 'Bulanıksa biraz uzaklaştır ya da dokunarak odakla.', cancel: 'Vazgeç' },
+      { title: 'Scan the QR code', hint: 'Fit the code in the frame.', tip: "If it's blurry, move back a little or tap to focus.", cancel: 'Cancel' },
+      { title: 'QR kodunu okut', hint: '', tip: 'Bulanıksa biraz uzaklaştır ya da dokunarak odakla.', cancel: 'Vazgeç' },
     ]);
   });
 

@@ -47,6 +47,7 @@ const ldJson = (value: object) => JSON.stringify(value).replace(/</g, '\\u003c')
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <meta name="yandex-verification" content={SITE.yandexVerification} />
     {noindex && <meta name="robots" content="noindex" />}
     {
       path && (

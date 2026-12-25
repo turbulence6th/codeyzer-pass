@@ -1,0 +1,11 @@
+name,url,username,password,note
+github.com,https://github.com/login,deniz,Tz9#vQ2!pL@4,
+accounts.google.com,https://accounts.google.com/v3/signin/identifier?flowName=GlifWebSignIn&continue=x,deniz@gmail.com,"gizli,virgüllü",
+turkiye.gov.tr,https://giris.turkiye.gov.tr/Giris/,12345678901,Çağrı-Şifre-ğüİı,"e-Devlet şifresi; PTT'den alındı"
+bankam.com.tr,https://internet.bankam.com.tr/,deniz.yilmaz,"Banka ""tırnaklı"" 2026","Müşteri no: 4411
+Kart: 4444 **** 1234"
+Instagram,android://pbul9Tf-3rVaDtBxTXeuJzJcoXvn3D1sEob4Uqwfa40FowjgmdNzcTn-aXhLA6hNKj5fdn2uoKaglS2AoDvTOA==@com.instagram.android/,deniz_insta,insta-Parola-1,
+com.bankam.mobil,android://MU2OsODDUQ1PbcVudX45QKOWpO-4cYBwpyh3_hKjGrE=@com.bankam.mobil/,deniz.yilmaz,Mobil-Banka-55,
+github.com,https://github.com/session,deniz,Tz9#vQ2!pL@4,
+stackoverflow.com,https://stackoverflow.com/users/login,deniz@gmail.com,,
+192.168.1.1,http://192.168.1.1/,admin,modem-Parola-9,

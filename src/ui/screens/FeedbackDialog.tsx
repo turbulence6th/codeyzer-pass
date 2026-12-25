@@ -8,7 +8,7 @@ import { Icon } from '../components/Icon';
 import { prepareScreenshot, type PreparedScreenshot } from '../feedbackImage';
 import { useIsDesktop } from '../hooks';
 import { privacyPolicyUrl } from '../links';
-import { text } from '../theme/styles';
+import { radius, text } from '../theme/styles';
 import { belowTopInset } from '../theme/theme';
 import { colors } from '../theme/tokens';
 import { useLocale, useT } from '../i18n';
@@ -116,7 +116,7 @@ export function FeedbackDialog({ open, onClose }: { open: boolean; onClose(): vo
       fullWidth
       maxWidth="sm"
       aria-labelledby="geri-bildirim-basligi"
-      slotProps={{ paper: { sx: desktop ? { borderRadius: '20px', border: `1px solid ${colors.border}` } : undefined } }}
+      slotProps={{ paper: { sx: desktop ? { borderRadius: radius('dialog', 20), border: `1px solid ${colors.border}` } : undefined } }}
     >
       <Box
         component="form"
@@ -177,7 +177,7 @@ export function FeedbackDialog({ open, onClose }: { open: boolean; onClose(): vo
                 component="img"
                 src={shot.preview}
                 alt={t('Eklenen ekran görüntüsü')}
-                sx={{ maxWidth: '100%', maxHeight: 240, borderRadius: '12px', border: `1px solid ${colors.border}`, objectFit: 'contain', display: 'block' }}
+                sx={{ maxWidth: '100%', maxHeight: 240, borderRadius: radius('card', 12), border: `1px solid ${colors.border}`, objectFit: 'contain', display: 'block' }}
               />
               <Button variant="outlined" onClick={() => setShot(null)} disabled={sending} startIcon={<Icon name="sil" size={18} />}>
                 {t('Görüntüyü kaldır')}
@@ -197,7 +197,7 @@ export function FeedbackDialog({ open, onClose }: { open: boolean; onClose(): vo
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 0.75,
-                borderRadius: '14px',
+                borderRadius: radius('card', 14),
                 border: `1.5px dashed ${dragging ? colors.primaryText : colors.border}`,
                 background: dragging ? colors.primaryTint : 'transparent',
                 color: colors.muted,

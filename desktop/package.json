@@ -188,6 +188,10 @@
         {
           "from": "windows/icon.ico",
           "to": "icon.ico"
+        },
+        {
+          "from": "windows/tray-acik.ico",
+          "to": "tray-acik.ico"
         }
       ],
       "signtoolOptions": {

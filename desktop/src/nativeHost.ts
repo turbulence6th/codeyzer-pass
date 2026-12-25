@@ -5,11 +5,12 @@ import path from 'node:path';
 import { NATIVE_HOST_NAME } from '../../src/services/desktopLink/protocol';
 
 /**
- * Chrome'un köprü programını bulabilmesi için kayıt. Uygulama her açılışta yeniden yazar; böylece
+ * Chrome'un köprü programını bulabilmesi için kayıt. Başlatıcıyı uygulama her açılışta yeniden yazar; böylece
  * uygulama taşınsa veya güncellense de kayıt güncel kalır.
  * - Başlatıcı betik: köprü programını (apple/Sources/codeyzer-pass-host/main.swift) bu profilin soket yoluyla çalıştırır.
  * - Tarayıcı kaydı: Chromium tabanlı tarayıcıların kullanıcı başına NativeMessagingHosts klasörüne yazılır; Windows'ta
- *   kayıt defterine (registerWindowsNativeHost).
+ *   kayıt defterine (registerWindowsNativeHost). Açılışta ve uygulama çalışırken yeniden denenir (main.ts): uygulama açıkken
+ *   kurulan tarayıcı da kaydını alır. Yalnız eksik ya da farklı olan yazılır.
  */
 export async function writeLauncher(dir: string, socketPath: string, hostBinary: string): Promise<string> {
   const launcher = path.join(dir, 'eklenti-koprusu');
@@ -51,11 +52,29 @@ function hostManifest(launcher: string, allowedOrigins: readonly string[]): stri
   );
 }
 
-/** Kurulu tarayıcılara kayıt yazar; kurulu olmayan tarayıcı için klasör açılmaz. */
-export async function registerNativeHost(launcher: string, allowedOrigins: readonly string[]): Promise<string[]> {
+/** Dosya zaten bu içerikteyse yazmaz (yenileme sık çalışır); yazdıysa true. */
+async function writeIfChanged(file: string, content: string): Promise<boolean> {
+  try {
+    if ((await fs.readFile(file, 'utf8')) === content) return false;
+  } catch {
+    // yok ya da okunamıyor: yazılır
+  }
+  await fs.writeFile(file, content);
+  return true;
+}
+
+/**
+ * Kurulu tarayıcılara kayıt yazar; kurulu olmayan tarayıcı için klasör açılmaz. Kaydı değişmeyen tarayıcıya yazılmaz;
+ * dönen liste yazılan bildirimlerdir.
+ */
+export async function registerNativeHost(
+  launcher: string,
+  allowedOrigins: readonly string[],
+  dirs: readonly string[] = browserDirs(),
+): Promise<string[]> {
   const manifest = hostManifest(launcher, allowedOrigins);
   const written: string[] = [];
-  for (const browserDir of browserDirs()) {
+  for (const browserDir of dirs) {
     try {
       await fs.access(browserDir);
     } catch {
@@ -64,10 +83,25 @@ export async function registerNativeHost(launcher: string, allowedOrigins: reado
     const hostDir = path.join(browserDir, 'NativeMessagingHosts');
     await fs.mkdir(hostDir, { recursive: true });
     const file = path.join(hostDir, `${NATIVE_HOST_NAME}.json`);
-    await fs.writeFile(file, manifest);
-    written.push(file);
+    if (await writeIfChanged(file, manifest)) written.push(file);
   }
   return written;
+}
+
+/**
+ * Kaydın yenilenmesi: süren deneme bitmeden gelen çağrılar (pencere odağı, aralık) yeni deneme başlatmaz, onu bekler.
+ * Hata yenilemeyi durdurmaz: günlüğe yazılır, sonraki çağrı yeniden dener.
+ */
+export function singleFlight(task: () => Promise<unknown>, log: (error: unknown) => void = (error) => console.error('[eklenti köprüsü]', error)): () => Promise<void> {
+  let running: Promise<void> | undefined;
+  return () => {
+    running ??= task()
+      .then(() => undefined, log)
+      .finally(() => {
+        running = undefined;
+      });
+    return running;
+  };
 }
 
 /**
@@ -98,25 +132,43 @@ const WINDOWS_BROWSERS = ['Google\\Chrome', 'Chromium', 'BraveSoftware\\Brave-Br
 const WINDOWS_OPERA = 'Opera Software';
 const WINDOWS_OPERA_READS = ['Google\\Chrome', 'Chromium'];
 
-function reg(args: string[]): Promise<boolean> {
-  return new Promise((resolve) => execFile('reg.exe', args, { windowsHide: true }, (error) => resolve(!error)));
+function regOutput(args: string[]): Promise<string | undefined> {
+  return new Promise((resolve) => execFile('reg.exe', args, { windowsHide: true }, (error, stdout) => resolve(error ? undefined : String(stdout ?? ''))));
+}
+
+async function reg(args: string[]): Promise<boolean> {
+  return (await regOutput(args)) !== undefined;
+}
+
+/**
+ * Anahtarın varsayılan değeri zaten bu bildirimi mi gösteriyor? reg.exe'nin çıktısında değerin adı sistemin dilindedir
+ * ("(Default)", "(Varsayılan)"), türüne bakılır. Çıktı konsolun kod sayfasındadır: yolda Türkçe harf varsa eşleşmeyebilir,
+ * o zaman kayıt yine yazılır (zararsız, yalnız gereksiz).
+ */
+async function regPointsTo(key: string, file: string): Promise<boolean> {
+  const output = await regOutput(['query', key, '/ve']);
+  return output?.split(/\r?\n/).some((line) => line.match(/\sREG_SZ\s+(.*)$/)?.[1].trim() === file) ?? false;
 }
 
 /**
  * Windows: bildirim uygulamanın veri klasörüne yazılır, Chromium tabanlı tarayıcılar onu kayıt defterinden bulur
  * (HKCU\Software\<tarayıcı>\NativeMessagingHosts\com.codeyzer.pass, varsayılan değer bildirimin yolu). Bu kullanıcıda hiç
- * açılmamış tarayıcıya kayıt yazılmaz; Opera'nın okuduğu Chrome ve Chromium anahtarları istisnadır.
+ * açılmamış tarayıcıya kayıt yazılmaz; Opera'nın okuduğu Chrome ve Chromium anahtarları istisnadır. Bildirim ve kayıt
+ * değişmediyse yazılmaz; dönen liste kaydı yazılan tarayıcılardır.
  */
 export async function registerWindowsNativeHost(dir: string, launcher: string, allowedOrigins: readonly string[]): Promise<string[]> {
   const file = path.join(dir, `${NATIVE_HOST_NAME}.json`);
-  await fs.writeFile(file, hostManifest(launcher, allowedOrigins));
+  await writeIfChanged(file, hostManifest(launcher, allowedOrigins));
   const registered: string[] = [];
   const opera = await reg(['query', `HKCU\\Software\\${WINDOWS_OPERA}`]);
   for (const browser of WINDOWS_BROWSERS) {
     const root = `HKCU\\Software\\${browser}`;
+    const key = `${root}\\NativeMessagingHosts\\${NATIVE_HOST_NAME}`;
+    // Kaydı zaten doğruysa dokunulmaz (yenileme sık çalışır); yoksa tarayıcının bu kullanıcıda açılıp açılmadığına bakılır
+    if (await regPointsTo(key, file)) continue;
     const forOpera = opera && WINDOWS_OPERA_READS.includes(browser);
     if (!forOpera && !(await reg(['query', root]))) continue;
-    if (await reg(['add', `${root}\\NativeMessagingHosts\\${NATIVE_HOST_NAME}`, '/ve', '/t', 'REG_SZ', '/d', file, '/f'])) registered.push(browser);
+    if (await reg(['add', key, '/ve', '/t', 'REG_SZ', '/d', file, '/f'])) registered.push(browser);
   }
   return registered;
 }

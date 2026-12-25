@@ -12,6 +12,8 @@ Codeyzer Pass has no server. Your vault isn't on a server of ours; it lives only
 
 Website: [pass.codeyzer.com](https://pass.codeyzer.com) · [Privacy policy](https://pass.codeyzer.com/en/privacy/) · [Security: what it protects against, and what it doesn't](https://pass.codeyzer.com/en/security/)
 
+Hard questions (has it been audited, who makes it, how does it make money, can I verify the packages): [FAQ](#faq)
+
 ---
 
 ## Platforms
@@ -342,6 +344,30 @@ No. The algorithms used are already well-known standards (AES-256-GCM, ECDH, ECD
 ### What if Codeyzer shuts down?
 The app doesn't need us to work: your vault stays on your devices and in your encrypted backup, and your devices sync on the same network without us. Each version can also be used under the Apache 2.0 license two years after its release. Without us the app would get no more updates, but your items stay in your hands: the app saves the MIT-licensed [backup opener](yedek-acici/) next to your backup, so you can open the encrypted backup without the app and see your items.
 
+### Has it been independently audited?
+No, and we don't promise one. What you can check yourself: the cryptography comes from the platform (WebCrypto, and Apple's CryptoKit for ML-KEM and ML-DSA on iPhone), not from a library of ours; the sync protocol, the storage and backup formats are documented in this repository; the tests run against them; and the [security page](https://pass.codeyzer.com/en/security/) lists what it doesn't protect against. If you find a problem, [SECURITY.md](SECURITY.md) explains how to report it.
+
+### Who makes it?
+One developer, Oğuz Tanrıkulu, under the Codeyzer name (the same person makes Codeyzer Screen). There's no company behind it and no investor to answer to.
+
+### How does it make money?
+Today it doesn't: we're in early access and the apps are free. The plan is to sell the ready-made, signed and updated app, not your data and not the code. When the full version comes out, some features will be paid; for everyone who set up their vault during early access, they all stay free. Access to your items and the encrypted backup won't be restricted in any version, and there are no ads or analytics.
+
+### Can I import from another password manager?
+No. Only two-factor codes can be moved, from Google Authenticator. Your passwords come into the vault as the app offers to save them when you sign in (in apps, in Chrome on Android and with the Chrome extension on a computer).
+
+### Are the store packages built from this code?
+They're built from the tagged commit of each release, but the builds aren't reproducible yet, so you can't verify that byte for byte. What you can verify is the signature: Mac apps are signed with Developer ID (Team ID `4JNG5348BY`) and notarized by Apple; the Android package on AppGallery is signed with the certificate `CN=Codeyzer Pass, O=Codeyzer, C=TR` (SHA-256 `7bd93809f5bcfbceb20e9f19191f6fbe76a216efabfc66b6a8ddd3f4c052a7e8`); Windows apps are signed with an individual-validated code signing certificate; Linux packages come with an update list signed with Ed25519, and the app checks that signature (its public key is in the code) before installing an update. Or [build it yourself](#building-it-yourself).
+
+### Why does the repository's history start with a single commit?
+The code began as a different, server-based version (v3) in a private repository; its history includes that server's code and configuration. The public repository starts from one clean commit of the serverless version, scanned for secrets.
+
+### Why Electron on the desktop?
+One engine (Chromium) on Mac, Windows and Linux: the core's WebCrypto use, including ML-KEM and ML-DSA, runs the same everywhere. The cost is size: the Mac app is about 290 MB installed. We considered Tauri; the reasoning is in `dokumanlar/MASAUSTU_UYGULAMASI.md` (in Turkish).
+
+### Is there a Firefox or Safari extension?
+Not yet. The extension works in Chromium-based browsers (Chrome, Edge, Brave, Opera); Firefox needs a separate adaptation. On a Mac, Safari and other apps are filled by the system's own autofill from the Mac app.
+
 ---
 
 ## Contributing
@@ -379,6 +405,8 @@ Codeyzer Pass'in bir sunucusu yok. Kasan bizim bir sunucumuzda değil, yalnızca
 > Bizde olmayan bir şey bizden çalınamaz.
 
 Tanıtım: [pass.codeyzer.com](https://pass.codeyzer.com) · [Gizlilik politikası](https://pass.codeyzer.com/tr/gizlilik/) · [Güvenlik: neye karşı korur, neye karşı korumaz](https://pass.codeyzer.com/tr/guvenlik/)
+
+Zor sorular (denetlendi mi, kim yapıyor, nasıl para kazanıyor, paketleri doğrulayabilir miyim): [SSS](#sss)
 
 ---
 
@@ -708,6 +736,30 @@ Hayır. Kullanılan algoritmalar zaten herkesin bildiği standartlar (AES-256-GC
 
 #### Codeyzer kapanırsa?
 Uygulama çalışmak için bize bağlanmaz: kasan cihazlarında ve şifreli yedeğinde durur, cihazların aynı ağda bizsiz eşitlenir. Her sürüm yayımlandıktan iki yıl sonra Apache 2.0 lisansıyla da kullanılabilir. Biz olmazsak uygulamaya güncelleme gelmez, ama kayıtların senin elinde kalır: şifreli yedeğini uygulama olmadan da MIT lisanslı [yedek açıcıyla](yedek-acici/) açıp kayıtlarını görebilirsin.
+
+#### Bağımsız bir denetimden geçti mi?
+Hayır, böyle bir söz de vermiyoruz. Kendin denetleyebileceklerin: şifreleme bizim bir kitaplığımızdan değil, platformdan gelir (WebCrypto; iPhone'da ML-KEM ve ML-DSA için Apple'ın CryptoKit'i); eşitleme protokolü, depo ve yedek biçimleri bu depoda belgelidir; testler onlara karşı koşar; [güvenlik sayfası](https://pass.codeyzer.com/tr/guvenlik/) neye karşı korumadığını yazar. Bir sorun bulursan nasıl bildireceğin [SECURITY.md](SECURITY.md)'de.
+
+#### Kim yapıyor?
+Tek bir geliştirici, Oğuz Tanrıkulu, Codeyzer adıyla (Codeyzer Screen'i de aynı kişi yapıyor). Arkasında bir şirket ya da hesap verilecek bir yatırımcı yok.
+
+#### Nasıl para kazanıyor?
+Bugün kazanmıyor: erken erişimdeyiz ve uygulamalar ücretsiz. Plan, verini ya da kodu değil, hazır, imzalı ve güncellenen uygulamayı satmak. Tam sürüm çıktığında bazı özellikler ücretli olacak; erken erişimde kasasını kuranlar için hepsi ücretsiz kalır. Kayıtlarına erişim ve şifreli yedek hiçbir sürümde kısıtlanmaz; reklam ve analitik yok.
+
+#### Başka bir parola yöneticisinden aktarabilir miyim?
+Hayır. Yalnızca iki adımlı doğrulama kodları Google Authenticator'dan taşınır. Parolaların, giriş yaptıkça uygulamanın kaydetmeyi önermesiyle kasana girer (uygulamalarda, Android'de Chrome'da ve bilgisayarda Chrome eklentisiyle).
+
+#### Mağazadaki paketler bu koddan mı derleniyor?
+Her sürümün etiketli commit'inden derlenir, ama derlemeler henüz yeniden üretilebilir değil; bunu bayt bayt doğrulayamazsın. Doğrulayabileceğin imzadır: Mac uygulamaları Developer ID'yle (Team ID `4JNG5348BY`) imzalı ve Apple'ın notarizasyonundan geçmiş; AppGallery'deki Android paketi `CN=Codeyzer Pass, O=Codeyzer, C=TR` sertifikasıyla imzalı (SHA-256 `7bd93809f5bcfbceb20e9f19191f6fbe76a216efabfc66b6a8ddd3f4c052a7e8`); Windows uygulamaları kimliği doğrulanmış bireysel bir kod imzalama sertifikasıyla imzalı; Linux paketlerinin güncelleme listesi Ed25519'la imzalı, uygulama güncellemeyi kurmadan önce bu imzayı (açık anahtarı kodda) denetler. Ya da [kendin derle](#kendin-derlersen).
+
+#### Deponun geçmişi neden tek bir commit'le başlıyor?
+Kod, özel bir depoda farklı, sunuculu bir sürüm (v3) olarak başladı; geçmişinde o sunucunun kodu ve ayarları var. Açık depo, sunucusuz sürümün sırlar için taranmış tek bir temiz commit'iyle başlar.
+
+#### Masaüstünde neden Electron?
+Mac'te, Windows'ta ve Linux'ta tek motor (Chromium): çekirdeğin ML-KEM ve ML-DSA dahil WebCrypto kullanımı her yerde aynı çalışır. Bedeli boyut: Mac uygulaması kurulunca yaklaşık 290 MB. Tauri'yi değerlendirdik; gerekçe `dokumanlar/MASAUSTU_UYGULAMASI.md`'de.
+
+#### Firefox ya da Safari eklentisi var mı?
+Henüz yok. Eklenti Chromium tabanlı tarayıcılarda çalışır (Chrome, Edge, Brave, Opera); Firefox ayrı bir uyarlama ister. Mac'te Safari'yi ve diğer uygulamaları sistemin kendi otomatik doldurması Mac uygulamasından doldurur.
 
 ---
 

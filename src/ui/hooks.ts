@@ -6,6 +6,7 @@ import { hasApps, isReused, isWeak, matchesQuery } from '../app/recordView';
 import type { RecordSummary } from '../app/recordSummary';
 import type { CurrentCode } from '../app/VaultApp';
 import { useVault } from './AppContext';
+import { visibleFilters, type VaultFilter } from './vaultFilters';
 
 /** Masaüstü yerleşimi (kenar çubuğu + liste + detay) için en az genişlik. */
 export const DESKTOP_MIN_WIDTH = 960;
@@ -93,7 +94,7 @@ export function useRecordCode(id: string | undefined, hlc?: string): LiveOtp | u
   return { code: current.code, remaining: Math.max(0, Math.ceil((current.expiresAt - now) / 1000)), period: current.period };
 }
 
-export type VaultFilter = 'all' | 'weak' | 'reused' | 'apps';
+export type { VaultFilter } from './vaultFilters';
 
 const FILTERS: Record<Exclude<VaultFilter, 'all'>, (record: RecordSummary) => boolean> = { weak: isWeak, reused: isReused, apps: hasApps };
 
@@ -112,9 +113,15 @@ export function useVaultList(records: RecordSummary[], initial?: { query: string
     }),
     [matching]
   );
+  // Hangi çiplerin görüneceği bütün kasadan (aramadan değil): yazdıkça çipler gelip gitmez
+  const totals = useMemo(
+    () => ({ all: records.length, weak: records.filter(isWeak).length, reused: records.filter(isReused).length, apps: records.filter(hasApps).length }),
+    [records]
+  );
+  const visible = useMemo(() => visibleFilters(totals, filter), [totals, filter]);
   const items = useMemo(
     () => (filter === 'all' ? matching : matching.filter(FILTERS[filter])),
     [matching, filter]
   );
-  return { query, setQuery, filter, setFilter, counts, items };
+  return { query, setQuery, filter, setFilter, counts, visible, items };
 }

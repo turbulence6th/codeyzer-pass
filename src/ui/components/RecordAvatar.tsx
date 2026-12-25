@@ -2,11 +2,12 @@ import React from 'react';
 import { Box } from '@mui/material';
 import { avatarTone, recordInitial } from '../../app/recordView';
 import { avatarTones, colors } from '../theme/tokens';
+import { radius } from '../theme/styles';
 
 const SIZES = {
-  sm: { box: 38, radius: '10px', font: 16 },
-  md: { box: 44, radius: '12px', font: 18 },
-  lg: { box: 56, radius: '16px', font: 24 },
+  sm: { box: 38, radius: 10, font: 16 },
+  md: { box: 44, radius: 12, font: 18 },
+  lg: { box: 56, radius: 16, font: 24 },
 };
 
 /**
@@ -20,7 +21,7 @@ export function RecordAvatar({ title, icon, size = 'md' }: { title: string; icon
     width: s.box,
     height: s.box,
     flex: 'none',
-    borderRadius: s.radius,
+    borderRadius: radius('small', s.radius),
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -33,7 +34,7 @@ export function RecordAvatar({ title, icon, size = 'md' }: { title: string; icon
         alt=""
         aria-hidden="true"
         draggable={false}
-        sx={{ width: s.box, height: s.box, flex: 'none', borderRadius: s.radius, display: 'block', bgcolor: colors.elevated }}
+        sx={{ width: s.box, height: s.box, flex: 'none', borderRadius: radius('small', s.radius), display: 'block', bgcolor: colors.elevated }}
       />
     );
   }

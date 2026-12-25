@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { UiPlatform } from '../../services/uiPlatform';
 import { belowTopInset, createAppTheme } from '../../ui/theme/theme';
-import { colors } from '../../ui/theme/tokens';
+import { accent, colors } from '../../ui/theme/tokens';
+import { contrastRatio } from '../../ui/theme/contrast';
+import { surface } from '../../ui/theme/styles';
 
 // Tema çizilmeden denetlenir (bölüm 9.3: arayüz çizim testi yok); görünüşü ekran görüntüsü ve ölçümle denetlenir
 const PLATFORMS: UiPlatform[] = ['ios', 'android', 'macos', 'windows', 'linux', 'chrome', 'web'];
@@ -20,7 +22,8 @@ describe('tema', () => {
     // İz düğmenin içine çizilir: taşanı kesen kartlardaki (ayar ve ayrıntı satırları) satırlarda da görünsün
     const theme = createAppTheme(ui);
     const root = theme.components?.MuiButtonBase?.styleOverrides?.root as Record<string, unknown>;
-    expect(root['&.Mui-focusVisible']).toEqual({ outline: `2px solid ${colors.primaryText}`, outlineOffset: -2 });
+    // İzin rengi vurgu değişkeninden: odaksız macOS penceresinde griye döner (5.6)
+    expect(root['&.Mui-focusVisible']).toEqual({ outline: `2px solid ${accent.ring}`, outlineOffset: -2 });
     // Tek iz: düğmenin odak dalgası (Windows ve Android'de) çizginin üstüne ikinci bir gösterge eklemesin
     expect(theme.components?.MuiButton?.defaultProps?.disableFocusRipple).toBe(true);
   });
@@ -48,5 +51,45 @@ describe('tema', () => {
     const paper = theme.components?.MuiDialog?.styleOverrides?.paper as Record<string, Record<string, string>>;
     expect(paper['&:not(.MuiDialog-paperFullScreen)'].marginTop).toBe(`calc(${theme.platform.topInset} + 32px)`);
     expect(paper['&:not(.MuiDialog-paperFullScreen)'].maxHeight).toBe(`calc(100% - 64px - ${theme.platform.topInset} - env(safe-area-inset-bottom))`);
+  });
+
+  it.each(PLATFORMS)('%s: girdinin yer tutucusu girilen değerden belirgin sönük, kendi rengiyle (MUI\'nin yarı saydamlığı değil)', (ui) => {
+    // MUI yer tutucuyu yazının rengiyle %50 saydam çizer; temanın genel kuralı (input::placeholder) onu geçemiyordu:
+    // "Trendyol", "deniz@ornek.com" girilmiş değer gibi görünüyordu
+    const input = createAppTheme(ui).components?.MuiInputBase?.styleOverrides?.input as Record<string, unknown>;
+    expect(input['&::placeholder']).toEqual({ color: colors.placeholder, opacity: 1 });
+    expect(baseline(ui)['input::placeholder, textarea::placeholder']).toEqual({ color: colors.placeholder, opacity: 1 });
+  });
+});
+
+describe('renk karşıtlığı', () => {
+  it("WCAG'in formülüyle hesaplanır", () => {
+    expect(contrastRatio('#000000', '#FFFFFF')).toBeCloseTo(21, 5);
+    expect(contrastRatio('#FFFFFF', '#000000')).toBeCloseTo(21, 5);
+    expect(contrastRatio('#777777', '#777777')).toBeCloseTo(1, 5);
+    // WebAIM'in hesaplayıcısıyla aynı: #767676 beyaz üstünde 4.54
+    expect(contrastRatio('#767676', '#FFFFFF')).toBeCloseTo(4.54, 2);
+  });
+
+  it('girdinin kenarı çevresindeki zeminden en az 3:1 ayrılır (WCAG 1.4.11)', () => {
+    // Girdiler kartın (yüzey) ve sayfanın ya da pencerenin (gece) üstünde durur; eski kenar (#2A2F37) yüzeyle 1.3:1'di
+    for (const ground of [colors.surface, colors.ground]) expect(contrastRatio(colors.inputBorder, ground)).toBeGreaterThanOrEqual(3);
+    // Kartların ve ayırıcıların kenarı süs: sakin kalır, girdinin kenarından sönüktür
+    expect(contrastRatio(colors.border, colors.surface)).toBeLessThan(contrastRatio(colors.inputBorder, colors.surface));
+  });
+
+  it('ortak girdi ve arama kutusu girdi kenarını kullanır', () => {
+    expect(surface.input.border).toBe(`1px solid ${colors.inputBorder}`);
+    expect(surface.searchField.border).toBe(`1px solid ${colors.inputBorder}`);
+  });
+
+  it('yer tutucu okunur ama girilen yazıdan ve etiketten belirgin sönük', () => {
+    // Yer tutucu örnektir ("ör. Trendyol"), alanın adı her zaman üstündeki etikette yazar. Okunur: metin gibi WCAG 1.4.3'ün
+    // 4.5:1'i, girdinin zemininde (yükselti) ve arama kutusunun zemininde (yüzey; 23 Aralık 2026, önceden 3.7:1)
+    for (const ground of [colors.elevated, colors.surface]) expect(contrastRatio(colors.placeholder, ground)).toBeGreaterThanOrEqual(4.5);
+    // Sönük: girilen yazı yer tutucudan belirgin parlak (MUI'nin yarı saydam yer tutucusu girilmiş değer gibi görünüyordu, UX
+    // denetimi); girilmiş değerden ayrılmayı "ör." öneki de söyler. Etiketten (muted) de sönük
+    expect(contrastRatio(colors.text, colors.placeholder)).toBeGreaterThanOrEqual(2.8);
+    expect(contrastRatio(colors.muted, colors.elevated)).toBeGreaterThan(contrastRatio(colors.placeholder, colors.elevated));
   });
 });

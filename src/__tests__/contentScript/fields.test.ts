@@ -6,6 +6,7 @@ import {
   findOneTimeCodeFor,
   formTargets,
   isPasswordField,
+  isUsernameStep,
   loginForm,
   mayBeFillable,
   targetsAllowed,
@@ -40,6 +41,17 @@ describe('isPasswordField', () => {
     expect(isPasswordField(input('<input type="text" name="password">'))).toBe(true);
     expect(isPasswordField(input('<label for="p">Şifre</label><input type="text" id="p">'))).toBe(true);
     expect(isPasswordField(input('<input type="text" placeholder="Parolanız">'))).toBe(true);
+  });
+
+  it('denetim önekli bitişik ad (ASP.NET "txtpass") parola sayılır; uzun önek kısasından önce denenir', () => {
+    for (const name of ['txtpass', 'txtsifre', 'tbpassword', 'tbxpassword', 'inppassword', 'inputpassword', 'fldpassword', 'edtsifre']) {
+      expect(isPasswordField(input(`<input type="text" name="${name}">`)), name).toBe(true);
+    }
+    expect(isPasswordField(input('<input type="text" id="inputsifre">'))).toBe(true);
+    // Kullanıcı adı da: "inputemail" "utemail" değil "email" olur
+    for (const name of ['txtemail', 'inputemail', 'inpusername', 'tbxeposta']) {
+      expect(isUsernameStep(input(`<form><input type="text" name="${name}"><button>Devam</button></form>`), undefined, testVisible), name).toBe(true);
+    }
   });
 
   it('içinde "pass" ya da "pin" geçen başka kelimeler parola sayılmaz', () => {

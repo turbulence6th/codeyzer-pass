@@ -1,0 +1,68 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), deneme uygulamasının yerel ekranı (com.ornek.deneme), 23 Aralık 2026",
+ "aciklama": "Üyelik: ad, e-posta, parola ve tekrarı. Parola doldurulmaz, e-posta kayıtlı hesapla doldurulabilir; kaydetme üyelik olarak. Formda parola kutusu olduğu için emin sayılır: uyan hesap yokken de klavyede 'Codeyzer Pass ile doldur' çıkar (23 Aralık 2026 kararı; emülatörde görüldü, değiştirmek kullanıcının kararı).",
+ "uygulama": "com.ornek.deneme",
+ "etkinlik": "com.ornek.deneme.UyeOlActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "anahtar": "a0",
+     "width": 1080,
+     "height": 118,
+     "focused": true,
+     "field": {
+      "inputType": 1,
+      "idEntry": "full_name",
+      "hint": "Ad soyad"
+     }
+    },
+    {
+     "anahtar": "a1",
+     "width": 1080,
+     "height": 118,
+     "field": {
+      "inputType": 33,
+      "idEntry": "et_email",
+      "hint": "E-posta"
+     }
+    },
+    {
+     "anahtar": "a2",
+     "width": 1080,
+     "height": 118,
+     "field": {
+      "hints": [
+       "passwordauto"
+      ],
+      "inputType": 129,
+      "idEntry": "et_password",
+      "hint": "Şifre"
+     }
+    },
+    {
+     "anahtar": "a3",
+     "width": 1080,
+     "height": 118,
+     "field": {
+      "hints": [
+       "passwordauto"
+      ],
+      "inputType": 129,
+      "idEntry": "password_confirm",
+      "hint": "Şifre (tekrar)"
+     }
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": "a1",
+  "parola": null,
+  "kaydet": "kayit a1 a2 null",
+  "emin": true,
+  "alanAdi": null
+ }
+}

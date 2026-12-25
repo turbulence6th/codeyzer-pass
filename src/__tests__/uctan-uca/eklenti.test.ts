@@ -117,7 +117,7 @@ describe(`Chrome eklentisi ve masaüstü uygulaması (${NAME})`, () => {
     page = await browser.open(`chrome-extension://${EXTENSION_ID}/index.html`);
     const popupText = () => page!.evaluate<string>('document.body.innerText', 'sayfa');
     const code = await waitFor(async () => (await popupText()).match(/(\d{3})\s?(\d{3})/)?.slice(1).join(''), 'eklentide eşleşme kodu');
-    await page.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Eşleştir').click()`, 'sayfa');
+    await page.evaluate(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Bağla').click()`, 'sayfa');
     const dialog = () => desktop.run<string>(`document.querySelector('[role=dialog]')?.innerText ?? ''`);
     const desktopCode = await waitFor(async () => {
       const text = await dialog();
@@ -126,7 +126,7 @@ describe(`Chrome eklentisi ve masaüstü uygulaması (${NAME})`, () => {
     expect(desktopCode).toBe(code);
     saveShot(`${NAME}-1-onay`, await desktop.screenshot());
     await desktop.click('Kodlar aynı, onayla');
-    await waitFor(async () => !(await popupText()).includes('Eşleştir'), 'eklentinin eşleşmesi');
+    await waitFor(async () => (await popupText()).includes('Masaüstüne bağlı'), 'eklentinin eşleşmesi');
     saveShot(`${NAME}-2-eklenti`, await page.screenshot());
   });
 

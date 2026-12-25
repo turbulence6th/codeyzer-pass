@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { backupPasswordProblem, generateBackupPassword, MIN_BACKUP_PASSWORD, MIN_STRONG_BACKUP_PASSWORD } from '../../app/backup';
 import { analyzePasswordStrength } from '../../utils/passwordUtils';
 
-const KISA = 'Yedek parolası en az {count} karakter olmalı; gösterge en az “Güçlü” diyorsa {strong} karakter yeter.';
+const KISA = 'Yedek parolası en az {count} karakter olmalı (güçlü bir parolada {strong} yeter).';
 const duzey = (parola: string) => analyzePasswordStrength(parola).level;
 
 /** Yedek parolasının kuralı ve üretici (AGENTS.md 3.13, inceleme bulgusu H9). */
@@ -31,7 +31,7 @@ describe('Yedek parolası', () => {
   });
 
   it('güç göstergesinin zayıf dediği parola alınmamalı (uzun olsa da)', () => {
-    const zayif = 'Bu parola kolay tahmin edilir. Sıralı ya da tekrar eden karakterlerden kaçın, kelimelerin arasına rakam ya da işaret koy.';
+    const zayif = 'Bu parola kolay tahmin edilir. Sıralı ya da tekrar eden karakterlerden kaçın, kelimelerin arasına rakam ya da sembol koy.';
     expect(backupPasswordProblem('aaaaaaaaaaaaaa')).toBe(zayif);
     expect(backupPasswordProblem('12345678901234')).toBe(zayif);
     expect(backupPasswordProblem('qwertyuiopasdf')).toBe(zayif);

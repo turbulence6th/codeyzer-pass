@@ -68,7 +68,7 @@ export function canInstall(flow: UpdateFlow): boolean {
 }
 
 /**
- * macOS uygulama menüsündeki "Güncellemeleri Denetle…" bitince: sonuç şeritteyse pencere öne gelir (yeni sürüm, indiriliyor,
+ * macOS uygulama menüsündeki 'Güncellemeleri Kontrol Et…' bitince: sonuç şeritteyse pencere öne gelir (yeni sürüm, indiriliyor,
  * hazır, indirme ya da kurulum hatası), güncelse "güncel" kutusu, denetlenemediyse hata kutusu.
  */
 export function menuCheckOutcome(status: UpdateStatus | null): 'showWindow' | 'upToDate' | 'checkFailed' {

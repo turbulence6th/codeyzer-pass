@@ -8,11 +8,15 @@ import { BareMark, Wordmark } from '../components/Logo';
 import { PeerStatusIcon, peerStatus } from '../components/PeerStatus';
 import { AttentionDot, PermissionNotice } from '../components/SyncPill';
 import { UpdateStrip, useUpdateBanner } from '../components/UpdateNotice';
+import { useVaultHint, VaultHintStrip } from '../components/VaultHint';
 import { LettersDialog } from '../screens/LettersDialog';
-import { colors } from '../theme/tokens';
+import { accent, colors } from '../theme/tokens';
+import { radius } from '../theme/styles';
 import { ContentTopContext } from './contentTop';
 import { NAV_ITEMS } from './MobileShell';
 import { useT } from '../i18n';
+import { modalOpen } from '../keyboardFocus';
+import { ariaShortcut, shellShortcut, shortcutLabel } from '../vaultKeys';
 
 const SIDEBAR_WIDTH = 232;
 
@@ -28,6 +32,11 @@ export function DesktopShell({ children }: { children: React.ReactNode }) {
   const touch = platform.ui === 'android' || platform.ui === 'ios';
   // Güncelleme şeridi içerik alanının en üstünde, başlık çubuğunun altında; içerik şeridin altından başlar (useContentTop)
   const update = useUpdateBanner();
+  // Kasa ekranının ipucu şeridi (5.13, 5.14) aynı yerde, yalnız kasa ekranında; güncelleme şeridi varken o önce gelir
+  const { pathname } = useLocation();
+  const vaultHint = useVaultHint();
+  const hint = !update && (pathname === '/kasa' || pathname.startsWith('/kasa/')) ? vaultHint.hint : undefined;
+  const strip = Boolean(update) || Boolean(hint);
   return (
     <Box
       sx={{
@@ -46,12 +55,12 @@ export function DesktopShell({ children }: { children: React.ReactNode }) {
     >
       <Sidebar />
       <Box component="main" sx={{ flex: 1, minWidth: 0, height: '100%', display: 'flex', flexDirection: 'column', bgcolor: colors.ground }}>
-        {update && (
+        {strip && (
           <Box sx={{ flex: 'none', pt: `${platform.titleBar.height}px` }}>
-            <UpdateStrip view={update} />
+            {update ? <UpdateStrip view={update} /> : hint && <VaultHintStrip hint={hint} dismiss={vaultHint.dismiss} />}
           </Box>
         )}
-        <ContentTopContext.Provider value={update ? 0 : platform.titleBar.height}>
+        <ContentTopContext.Provider value={strip ? 0 : platform.titleBar.height}>
           <Box id={CONTENT_SCROLL_ID} sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
             {children}
           </Box>
@@ -68,6 +77,16 @@ function Sidebar() {
   const { blocking } = usePermissions();
   const { pathname } = useLocation();
   const { platform } = useTheme();
+  // ⌘L / Ctrl+L her ekranda kilitler (5.15)
+  React.useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || shellShortcut(event, modalOpen()) !== 'lock') return;
+      event.preventDefault();
+      app.lock();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [app]);
   const counts: Record<string, number | undefined> = {
     '/kasa': state.records.length,
     '/kodlar': state.records.filter((record) => record.otp).length,
@@ -116,12 +135,12 @@ function Sidebar() {
                 px: 1.25,
                 gap: 1.25,
                 justifyContent: 'flex-start',
-                borderRadius: '12px',
-                bgcolor: active ? colors.primaryTint : 'transparent',
-                color: active ? colors.primaryLight : colors.text,
+                borderRadius: radius('control', 12),
+                bgcolor: active ? accent.tint : 'transparent',
+                color: active ? accent.textLight : colors.text,
                 fontSize: 14,
                 fontWeight: 700,
-                '&:hover': { bgcolor: active ? colors.primaryTint : colors.surface },
+                '&:hover': { bgcolor: active ? accent.tint : colors.surface },
               }}
             >
               <Icon name={item.icon} />
@@ -129,7 +148,7 @@ function Sidebar() {
                 {t(item.label)}
               </Box>
               {counts[item.to] !== undefined && (
-                <Box component="span" sx={{ fontSize: 12, fontWeight: 700, color: active ? colors.primaryLight : colors.muted }}>
+                <Box component="span" sx={{ fontSize: 12, fontWeight: 700, color: active ? accent.textLight : colors.muted, fontVariantNumeric: 'tabular-nums' }}>
                   {counts[item.to]}
                 </Box>
               )}
@@ -141,7 +160,7 @@ function Sidebar() {
 
       <Box sx={{ flex: 1 }} />
 
-      <Box sx={{ borderRadius: '16px', bgcolor: colors.surface, border: `1px solid ${colors.border}`, p: 1.75, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+      <Box sx={{ borderRadius: radius('card', 16), bgcolor: colors.surface, border: `1px solid ${colors.border}`, p: 1.75, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
         <PermissionNotice compact />
         {peers.length === 0 ? (
           <Box component="span" sx={{ fontSize: 13, color: colors.muted }}>
@@ -167,7 +186,7 @@ function Sidebar() {
                 </Box>
               </>
             );
-            // Bu cihaza mektup varsa satır onları açar (Cihazlar'daki "Mektuplar" satırıyla aynı pencere; POSTA_VE_BULUT.md
+            // Bu cihaza mektup varsa satır onları açar (Cihazlar'daki "Bekleyen değişiklikler" satırıyla aynı pencere; POSTA_VE_BULUT.md
             // 3.8 › Mektuplar). Ne olunca gideceği ipucunda; ayrıntısı Cihazlar'da kartın altında
             return (peer.waiting.letters ?? 0) > 0 ? (
               <ButtonBase
@@ -188,7 +207,7 @@ function Sidebar() {
                   // Üzerine gelince açılan zemin satırı kaydırmasın: pay kadar dışarı taşar
                   m: '-6px -8px',
                   p: '6px 8px',
-                  borderRadius: '10px',
+                  borderRadius: radius('control', 10),
                   '&:hover': { bgcolor: colors.elevated },
                 }}
               >
@@ -207,7 +226,13 @@ function Sidebar() {
       </Box>
       {lettersPeer && <LettersDialog device={lettersPeer} open={lettersOpen} onClose={() => setLettersOpen(false)} />}
 
-      <Button variant="outlined" onClick={() => app.lock()} sx={{ height: 44, bgcolor: 'transparent' }}>
+      <Button
+        variant="outlined"
+        onClick={() => app.lock()}
+        title={`${t('Kasayı kilitle')} (${shortcutLabel(platform.modKey, 'l')})`}
+        aria-keyshortcuts={ariaShortcut(platform.modKey, 'l')}
+        sx={{ height: 44, bgcolor: 'transparent' }}
+      >
         <Icon name="kilit" size={18} />
         {t('Kasayı kilitle')}
       </Button>

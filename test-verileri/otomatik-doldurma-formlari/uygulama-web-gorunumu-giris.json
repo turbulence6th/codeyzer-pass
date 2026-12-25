@@ -1,0 +1,71 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), deneme uygulamasının WebView'i (loadDataWithBaseURL https://giris.ornek.com/), 23 Aralık 2026",
+ "aciklama": "Uygulamanın kendi web görünümündeki form: Android WebView alan adı bildirmiyor (webDomain yok), ipuçları Chrome'unki (username, current-password). Giriş formu; alan adı olmadığı için öneriler uygulamanın paketine göre aranır.",
+ "uygulama": "com.ornek.deneme",
+ "etkinlik": "com.ornek.deneme.WebGirisActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "htmlTag": "form",
+     "html": {
+      "name": "login"
+     },
+     "width": 1080,
+     "height": 900,
+     "focused": true,
+     "children": [
+      {
+       "anahtar": "a0",
+       "htmlTag": "input",
+       "html": {
+        "name": "email",
+        "type": "email",
+        "label": "E-posta",
+        "id": "",
+        "crowdsourcing-autofill-hints": "NO_SERVER_DATA"
+       },
+       "width": 504,
+       "height": 55,
+       "focused": true,
+       "field": {
+        "hints": [
+         "username"
+        ],
+        "hint": "E-posta"
+       }
+      },
+      {
+       "anahtar": "a1",
+       "htmlTag": "input",
+       "html": {
+        "name": "password",
+        "type": "password",
+        "label": "Parola",
+        "id": "",
+        "crowdsourcing-autofill-hints": "NO_SERVER_DATA"
+       },
+       "width": 504,
+       "height": 55,
+       "field": {
+        "hints": [
+         "current-password"
+        ],
+        "hint": "Parola"
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": "a0",
+  "parola": "a1",
+  "kaydet": "giris a0 a1 null",
+  "emin": true,
+  "alanAdi": null
+ }
+}

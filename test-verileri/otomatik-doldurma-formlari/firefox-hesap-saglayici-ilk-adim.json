@@ -1,0 +1,124 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), Firefox 162.0.2 (GeckoView), hesap.example.com, 23 Aralık 2026",
+ "aciklama": "Hesap sağlayıcısının ilk adımı: görünen e-posta kutusu ve gizli hiddenPassword (GeckoView web görünümünün boyutuyla bildirir). Gizli parola kutusu doldurulmaz ve kaydedilmez; e-posta kutusu çok adımlı girişin ilk adımıdır (ipuçlu: emin).",
+ "uygulama": "org.mozilla.firefox",
+ "etkinlik": "org.mozilla.fenix.HomeActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "width": 1080,
+     "height": 2424,
+     "children": [
+      {
+       "width": 1080,
+       "height": 2219,
+       "children": [
+        {
+         "width": 1080,
+         "height": 2219,
+         "children": [
+          {
+           "width": 1080,
+           "height": 2219,
+           "children": [
+            {
+             "width": 1080,
+             "height": 2219,
+             "children": [
+              {
+               "width": 1080,
+               "height": 2219,
+               "children": [
+                {
+                 "width": 1080,
+                 "height": 2219,
+                 "children": [
+                  {
+                   "width": 1080,
+                   "height": 2219,
+                   "children": [
+                    {
+                     "width": 1080,
+                     "height": 2219,
+                     "children": [
+                      {
+                       "webDomain": "hesap.example.com",
+                       "webScheme": "https",
+                       "htmlTag": "html",
+                       "width": 414,
+                       "height": 850,
+                       "focused": true,
+                       "children": [
+                        {
+                         "anahtar": "a0",
+                         "webDomain": "hesap.example.com",
+                         "webScheme": "https",
+                         "htmlTag": "input",
+                         "html": {
+                          "name": "hiddenPassword",
+                          "type": "password"
+                         },
+                         "width": 1080,
+                         "height": 2219,
+                         "field": {
+                          "hints": [
+                           "password"
+                          ],
+                          "inputType": 225
+                         }
+                        },
+                        {
+                         "anahtar": "a1",
+                         "webDomain": "hesap.example.com",
+                         "webScheme": "https",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "username webauthn",
+                          "type": "text",
+                          "name": "identifier",
+                          "id": "identifierId"
+                         },
+                         "width": 364,
+                         "height": 54,
+                         "focused": true,
+                         "field": {
+                          "hints": [
+                           "username"
+                          ],
+                          "inputType": 161
+                         }
+                        }
+                       ]
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": "a1",
+  "parola": null,
+  "kaydet": null,
+  "emin": true,
+  "alanAdi": "hesap.example.com"
+ }
+}

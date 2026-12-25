@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
 import { Box, Button, Dialog } from '@mui/material';
 import { colors } from '../theme/tokens';
-import { text } from '../theme/styles';
+import { radius, text } from '../theme/styles';
 import { useT } from '../i18n';
 
 /**
@@ -43,7 +43,7 @@ export function ConfirmDialog({
       onClose={onClose}
       aria-labelledby={`${id}-baslik`}
       aria-describedby={`${id}-ileti`}
-      slotProps={{ paper: { sx: { m: 2, p: 3, width: '100%', maxWidth: 400, borderRadius: '20px', bgcolor: colors.surface, border: `1px solid ${colors.border}` } } }}
+      slotProps={{ paper: { sx: { m: 2, p: 3, width: '100%', maxWidth: 400, borderRadius: radius('dialog', 20), bgcolor: colors.surface, border: `1px solid ${colors.border}` } } }}
     >
       <Box component="h2" id={`${id}-baslik`} sx={text.title2}>
         {title}

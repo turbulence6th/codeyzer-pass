@@ -13,6 +13,7 @@ import type {
 import type { SiteAccount } from '../services/desktopLink/DesktopLinkService';
 import { DEFAULT_PASSWORD_OPTIONS, generatePassword } from '../utils/passwordGenerator';
 import { hostOf, matchesQuery, recordTitle, siteOf, unsecuredFill } from './recordView';
+import { siteMatch } from './linkedSites';
 import { iconSiteOf, isIcon, recordIcon } from './siteIcons';
 import type { RecordSummary } from './recordSummary';
 import { UNDO_WINDOW_MS } from './VaultApp';
@@ -40,7 +41,14 @@ export function createExtensionGateway(
     }
     if (request.type === 'durum') {
       return {
-        result: { unlocked: state.phase === 'unlocked', deviceName: state.self?.name ?? '', unlockMethod: state.unlockMethod },
+        result: {
+          unlocked: state.phase === 'unlocked',
+          deviceName: state.self?.name ?? '',
+          unlockMethod: state.unlockMethod,
+          // Bu cihazda henüz kasa yok (kurulum ekranı): eklenti "Kilidi aç" yerine önce kasanın kurulmasını söyler. İsteğe
+          // bağlı alan: önceki eklenti onu bilmez, kilitli sayar; önceki uygulama göndermez (CHROME_EKLENTISI.md 6.7)
+          ...(state.phase === 'setup' && { noVault: true }),
+        },
       };
     }
     if (request.type === 'kilitle') {
@@ -77,23 +85,28 @@ export function createExtensionGateway(
     switch (request.type) {
       case 'site-hesaplari': {
         const site = siteOf(request.url);
-        // Hesapların hepsi aynı sitenin, simgeleri de aynı: yalnız ilk hesapta gider, eklenti hepsine dağıtır (C11)
+        if (!site) return { result: [] };
         const icons = request.simgesiz ? {} : state.icons;
-        return {
-          result: site
-            ? state.records
-                .filter((record) => siteOf(record.metadata.url) === site)
-                .map((record, index) => ({
-                  ...toAccount(record, index === 0 ? icons : {}),
-                  ...(unsecuredFill(request.url, record.metadata.url) && { unsecured: true }),
-                }))
-            : [],
-        };
+        const account = (record: RecordSummary, recordIcons: Record<string, string>): SiteAccount => ({
+          ...toAccount(record, recordIcons),
+          ...(unsecuredFill(request.url, record.metadata.url) && { unsecured: true }),
+        });
+        const own = state.records.filter((record) => siteOf(record.metadata.url) === site);
+        // Bağlı sitelerin hesapları (6.15) sonra gelir, kendi siteleri ve simgeleriyle; az olurlar, simge her birinde
+        const linked = request.bagli
+          ? state.records.flatMap((record) => {
+              const recordSite = siteOf(record.metadata.url);
+              return recordSite && siteMatch(record.metadata.url, request.url) === 'bagli' ? [{ ...account(record, icons), linkedSite: recordSite }] : [];
+            })
+          : [];
+        // Sitenin kendi hesaplarının simgesi aynı: yalnız ilk hesapta gider, eklenti onlara dağıtır (C11)
+        return { result: [...own.map((record, index) => account(record, index === 0 ? icons : {})), ...linked] };
       }
       case 'hesaplar': {
-        // Sayfanın siteleri: Chrome eklentisinin eşleştirmesi (kayıt edilebilir alan adı)
-        const sites = new Set((request.urls ?? []).map((url) => siteOf(url)).filter((site): site is string => Boolean(site)));
-        return { result: state.records.map((record) => toAutofillAccount(record, sites)) };
+        // Sayfanın siteleri: Chrome eklentisinin eşleştirmesi (kayıt edilebilir alan adı); bağlı siteler adreslerle (6.15)
+        const pages = request.urls ?? [];
+        const sites = new Set(pages.map((url) => siteOf(url)).filter((site): site is string => Boolean(site)));
+        return { result: state.records.map((record) => toAutofillAccount(record, sites, pages)) };
       }
       case 'ara':
         return {
@@ -205,7 +218,8 @@ const sameUser = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 
 /**
  * Chrome eklentisinin kaydetme önerisinin kararı (CHROME_EKLENTISI.md 6.10; inceleme bulgusu H16): kasadaki parolalar
- * eklentiye gelmez. Adaylar sitenin (kayıt edilebilir alan adı) kayıtlarıdır. Aynı kullanıcı adının parolası aynıysa
+ * eklentiye gelmez. Adaylar sitenin (kayıt edilebilir alan adı) kayıtlarıdır; bağlı sitenin (CHROME_EKLENTISI.md 6.15) aynı
+ * kullanıcı adlı kaydının parolası aynıysa sorulmaz, değilse o kayıt ne güncellenir ne aday olur (kaydın sitesi değişmez). Aynı kullanıcı adının parolası aynıysa
  * sorulmaz, farklıysa ilk kaydı güncellenir, kayıt yoksa yeni kayıt önerilir. Parola değiştirmede mevcut parolası formdaki
  * eski parola olan kayıt güncellenir (kullanıcı adı yoksa sitenin bütün kayıtlarına bakılır); eşleşme yoksa kullanıcı adı
  * varsa yeni kayıt. Var olan kaydı yalnız güvenilir değer seçer (login.trusted): kullanıcının yazdığı ya da eklentinin
@@ -222,9 +236,15 @@ async function saveDecision(
   if (!site) return { state: 'yok' };
   const accounts = records.filter((record) => siteOf(record.metadata.url) === site);
   const same = accounts.filter((record) => sameUser(record.kullaniciAdi, login.username));
-  const compared = login.kind === 'degistir' && !login.username ? accounts : same;
+  // Bağlı sitenin aynı kullanıcılı kaydı (6.15): parolası aynıysa zaten kayıtlı, sorulmaz; değilse ne güncellenir ne aday
+  // olur (kaydın sitesi değişmez, sayfanın sitesine yeni kayıt önerilir)
+  const linked = login.username
+    ? records.filter((record) => siteMatch(record.metadata.url, login.url) === 'bagli' && sameUser(record.kullaniciAdi, login.username))
+    : [];
+  const compared = [...(login.kind === 'degistir' && !login.username ? accounts : same), ...linked];
   const passwords = compared.length > 0 ? await reveal(compared.map((record) => record.id)) : new Map<string, RecordPayload>();
   const passwordOf = (record: RecordSummary) => passwords.get(record.id)?.data.parola ?? '';
+  if (linked.some((record) => passwordOf(record) === login.password)) return { state: 'yok' };
   const update = (record: RecordSummary): SaveDecision => ({
     state: 'guncelle',
     accountId: record.id,
@@ -261,9 +281,12 @@ function hasOtherSecret(record: { otp?: boolean; passkey?: unknown } | undefined
 }
 
 /** Mac otomatik doldurma uzantısının listesi: parola ve kod anahtarı verilmez, sadece olup olmadıkları; simge yok. */
-function toAutofillAccount(record: RecordSummary, sites: ReadonlySet<string>): AutofillAccount {
+function toAutofillAccount(record: RecordSummary, sites: ReadonlySet<string>, pages: readonly string[]): AutofillAccount {
   const host = hostOf(record.metadata.url);
   const site = siteOf(record.metadata.url);
+  const own = Boolean(site && sites.has(site));
+  // Bağlı siteden uyan (6.15): uzantı listede kaydın kendi sitesini gösterir
+  const linked = Boolean(site && !own && pages.some((page) => siteMatch(record.metadata.url, page) === 'bagli'));
   return {
     id: record.id,
     title: recordTitle(record),
@@ -272,7 +295,8 @@ function toAutofillAccount(record: RecordSummary, sites: ReadonlySet<string>): A
     ...(site && { site }),
     ...(record.parola && { password: true as const }),
     ...(record.otp && { otp: true as const }),
-    ...(site && sites.has(site) && { matched: true as const }),
+    ...((own || linked) && { matched: true as const }),
+    ...(linked && { linked: true as const }),
   };
 }
 

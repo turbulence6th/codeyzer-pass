@@ -6,8 +6,9 @@ Biçim katıdır, araç ayrıştırır (biçim bozulursa durur): `## Ayarlar`, d
 
 Kurallar (testler denetler: `scripts/magaza/appStore.test.mjs`):
 - Metinlerde Android, HarmonyOS ya da başka bir mobil platformun adı geçmez (App Store Yönergeleri 2.3.10); anahtar kelimelerde başka uygulamaların adı geçmez (2.3.7).
-- Görünen metinlerde kayıt "parola"dır, "şifre" sadece şifreleme için kullanılır (AGENTS.md 5.9). Anahtar kelimeler görünmez: "şifre" orada arama sözcüğü olarak durur, çünkü insanlar çoğunlukla "şifre yöneticisi" diye arar.
-- Ad dil başına bir arama eki taşır (kullanıcı kararı, 23 Kasım 2026; Google Play'deki gibi): `Codeyzer Pass: Parola Kasası`, `Codeyzer Pass: Password Vault` (30 karakter). Cihazdaki ad `Codeyzer Pass` kalır; adda geçen sözcük anahtar kelimelere yazılmaz (İngilizcede "vault").
+- Görünen metinlerde kayıt "parola"dır, "şifre" sadece şifreleme için kullanılır (AGENTS.md 5.9). Tek istisna Türkçe addaki "Şifre Yöneticisi"dir (Google Play'deki gibi, 21 Aralık 2026): insanlar çoğunlukla "şifre yöneticisi" diye arar.
+- Ad dil başına bir arama eki taşır (kullanıcı kararı, 23 Kasım 2026; Google Play'deki gibi): `Codeyzer Pass Şifre Yöneticisi`, `Codeyzer Pass Password Manager` (ikisi de tam 30 karakter; 21 Aralık 2026'da Play'e hizalandı, önce `Codeyzer Pass: Parola Kasası` ve `Codeyzer Pass: Password Vault`). Cihazdaki ad `Codeyzer Pass` kalır; ad ve alt başlıkta geçen sözcük anahtar kelimelere yazılmaz.
+- Metinler Google Play'deki girişle aynı şeyi söyler (`magaza/google-play.md`; alt başlık ve tanıtım metni Play'in kısa açıklamasının karşılığı): güven bloğu ve "Bilmen gerekenler". İki fark: Android'e özgü satırlar App Store'da iPhone'unkilerdir, "erken erişim" ve ileride ücretli olacak özellikler satırı App Store'da yazılmaz (Yönergeler 2.2 beta ve deneme sürümünü kabul etmez; 21 Aralık 2026'daki 5.6 reddinde "sonra açılacak özellik" izlenimi verebilirdi).
 - Anahtar kelimeler en çok 100 bayttır (Türkçe harf 2 bayt), virgülle ayrılır, virgülün yanında boşluk bırakılmaz. Ad ve alt başlıktaki sözcükler tekrar edilmez, App Store onları zaten arar.
 - "Yenilikler" ilk sürümde yazılamaz (Apple reddeder). Sonraki sürümlerde dil bölümüne `### Yenilikler (4000)` eklenir.
 - Adresler yayında olmalı: inceleme destek ve gizlilik sayfalarını açar. Prova ulaşılamayan adresi uyarır.
@@ -46,25 +47,29 @@ iPad grubu: 2048×2732 ölçüsünü hem 13 inç (`IPAD_13_PROFILE`) hem 12,9 in
 ### Ad (30)
 
 ```text
-Codeyzer Pass: Parola Kasası
+Codeyzer Pass Şifre Yöneticisi
 ```
 
 ### Alt başlık (30)
 
 ```text
-Sunucusuz parola yöneticisi
+Parolalar ve doğrulama kodları
 ```
 
 ### Tanıtım metni (170)
 
 ```text
-Parolaların, doğrulama kodların ve geçiş anahtarların yalnızca senin cihazlarında. Hesap yok, ana parola yok, bizim sunucumuz yok.
+Parolaların, doğrulama kodların ve geçiş anahtarların tek yerde, yalnızca senin cihazlarında. Hesap yok, ana parola yok, sunucu yok.
 ```
 
 ### Açıklama (4000)
 
 ```text
-Codeyzer Pass, sunucusu olmayan bir parola yöneticisi. Kasan bir sunucuda değil, kendi cihazlarında durur. Hesap açmazsın, e-posta vermezsin, hatırlaman gereken bir ana parola da yoktur: kasayı Face ID, Touch ID ya da cihazının parolası açar.
+Codeyzer Pass, sunucusu olmayan bir parola yöneticisi. Kasan bizim bir sunucumuzda değil, yalnızca kendi cihazlarında durur: bizde olmayan bir şey bizden çalınamaz. Hesap açmazsın, e-posta vermezsin, hatırlaman gereken bir ana parola da yoktur: kasayı Face ID, Touch ID ya da cihazının parolası açar.
+
+SÖYLEDİKLERİMİZE İNANMAK ZORUNDA DEĞİLSİN
+• Kaynak kodu GitHub’da açık: uygulamanın ne yaptığını herkes inceleyebilir.
+• Neye karşı koruduğu ve neye karşı korumadığı güvenlik sayfasında: pass.codeyzer.com/tr/guvenlik/
 
 SAFARİ’DE VE UYGULAMALARDA DOLDURUR
 • Giriş alanına dokun, klavyenin üstündeki önerilerden hesabını seç; parola Face ID’den sonra doldurulur.
@@ -74,12 +79,13 @@ SAFARİ’DE VE UYGULAMALARDA DOLDURUR
 İKİ ADIMLI DOĞRULAMA KODLARI
 • Sitenin QR kodunu okut ya da kurulum anahtarını yapıştır; kod, hesabın parolasıyla aynı kayıtta durur.
 • Google Authenticator’daki kodlarını “Hesapları aktar” QR’larıyla tek seferde taşı.
+• Chrome, Brave ya da Edge’deki parolalarını, tarayıcının dışa aktardığı dosyayla tek seferde taşı. Dosya yalnız cihazında okunur; kasandaki kayıtlar değişmez.
 
-MAC’İNLE EŞİTLENİR
-• Mac uygulamasındaki QR kodunu okut; iki ekranda aynı güvenlik kodunu gördüğünde onayla.
+BİLGİSAYARINLA EŞİTLENİR
+• Bilgisayarındaki (Mac, Windows ya da Linux) Codeyzer Pass’in gösterdiği QR kodunu okut; iki ekranda aynı güvenlik kodunu gördüğünde onayla.
 • Aynı Wi-Fi’dayken cihazların birbirini bulur ve doğrudan eşitlenir, internet bile gerekmez.
-• Evden uzaktayken değişiklikler kendi iCloud’undaki gizli bir kutudan geçer. Her mesaj alıcı cihaza mühürlenir; Apple da biz de içini göremeyiz.
-• Chrome eklentisi de Mac’teki kasadan doldurur.
+• Evden uzaktayken değişiklikler Mac’inle aranda kendi iCloud’undaki gizli bir kutudan geçer; Windows ya da Linux bilgisayarın için istersen Ayarlar’dan kendi Google Drive’ını bağla, değişiklikler Drive’ındaki gizli uygulama klasöründen geçer. Her mesaj alıcı cihaza mühürlenir; Apple, Google ve biz içini göremeyiz.
+• Chrome eklentisi de bilgisayarındaki kasadan doldurur.
 
 GÜVENLİK
 • Her cihaz kasasını kendi anahtarıyla şifreler (AES-256-GCM). Anahtar, Anahtar Zinciri’nde durur; Face ID ya da cihaz parolası olmadan uygulamanın kendisine bile verilmez.
@@ -92,12 +98,18 @@ YEDEK
 
 TOPLANACAK BİR ŞEY YOK
 Hesap yok, analitik yok, reklam yok; Codeyzer Pass senden veri toplamaz. Kayıtlarındaki sitelerin simgeleri aracı bir servisten değil, doğrudan sitelerin kendisinden alınır.
+
+BİLMEN GEREKENLER
+• Başka bir parola yöneticisinden içe aktarma yok; tarayıcının parola dosyası (Chrome, Brave, Edge) ve Google Authenticator kodları taşınır. Dosyadaki notlar da kayıtların notuna aktarılır.
+• Uygulama Türkçe ve İngilizce.
+• Kasanın bizde kopyası yok: tek cihaz kullanıyorsan şifreli yedek al.
+• Uygulama bağımsız bir güvenlik denetiminden geçmedi; kaynak kodu incelemeye açık.
 ```
 
 ### Anahtar kelimeler (100 bayt)
 
 ```text
-şifre,kasa,2fa,otp,totp,doğrulama kodu,authenticator,passkey,geçiş anahtarı,otomatik doldurma
+parola,kasa,2fa,otp,totp,authenticator,passkey,geçiş anahtarı,otomatik doldurma,eşitleme,yedek
 ```
 
 ### Destek adresi
@@ -123,25 +135,29 @@ https://pass.codeyzer.com/tr/gizlilik/
 ### Ad (30)
 
 ```text
-Codeyzer Pass: Password Vault
+Codeyzer Pass Password Manager
 ```
 
 ### Alt başlık (30)
 
 ```text
-Serverless password manager
+Passwords and 2FA codes
 ```
 
 ### Tanıtım metni (170)
 
 ```text
-Your passwords, verification codes and passkeys, only on your devices. No account, no master password, no server of ours.
+Your passwords, 2FA codes and passkeys in one place, only on your devices. No account, no master password, no server.
 ```
 
 ### Açıklama (4000)
 
 ```text
-Codeyzer Pass is a password manager without a server. Your vault lives on your own devices, not on a server. There’s no account to create, no email to give and no master password to remember: Face ID, Touch ID or your device passcode opens the vault.
+Codeyzer Pass is a password manager without a server. Your vault lives only on your own devices, not on a server of ours: what we never hold can’t be stolen from us. There’s no account to create, no email to give and no master password to remember: Face ID, Touch ID or your device passcode opens the vault.
+
+SO YOU DON’T HAVE TO TAKE OUR WORD FOR IT
+• The source code is public on GitHub: anyone can check what the app does.
+• What it protects against, and what it doesn’t, is on our security page: pass.codeyzer.com/en/security/
 
 FILLS IN SAFARI AND APPS
 • Tap a login field and pick your account from the suggestions above the keyboard; the password is filled after Face ID.
@@ -151,12 +167,13 @@ FILLS IN SAFARI AND APPS
 TWO-FACTOR CODES
 • Scan the site’s QR code or paste the setup key; the code lives in the same entry as the account’s password.
 • Move all your codes from Google Authenticator in one go with its “Transfer accounts” QR codes.
+• Move your passwords from Chrome, Brave or Edge in one go with the file your browser exports; it’s read only on your device.
 
-SYNCS WITH YOUR MAC
-• Scan the QR code in the Mac app, then confirm when both screens show the same security code.
+SYNCS WITH YOUR COMPUTER
+• Scan the QR code shown by Codeyzer Pass on your computer (Mac, Windows or Linux), then confirm when both screens show the same security code.
 • On the same Wi-Fi your devices find each other and sync directly; you don’t even need the internet.
-• Away from home, changes pass through a hidden box in your own iCloud. Every message is sealed to the receiving device; neither Apple nor we can read it.
-• The Chrome extension fills from the vault on your Mac too.
+• Away from home, changes between you and your Mac pass through a hidden box in your own iCloud; for a Windows or Linux computer you can connect your own Google Drive in Settings, and changes pass through the hidden app folder in your Drive. Every message is sealed to the receiving device; neither Apple, Google nor we can read it.
+• The Chrome extension fills from the vault on your computer too.
 
 SECURITY
 • Each device encrypts its vault with its own key (AES-256-GCM). The key stays in the keychain and isn’t handed out without Face ID or your device passcode, not even to the app itself.
@@ -170,14 +187,17 @@ BACKUP
 NOTHING TO COLLECT
 No account, no analytics, no ads; Codeyzer Pass collects no data from you. The icons of the websites in your entries come straight from the websites themselves, not from a third-party service.
 
-LANGUAGES
-English and Turkish. The app follows your device’s language; you can change it in Settings.
+GOOD TO KNOW
+• There’s no import from other password managers; a browser’s passwords file (Chrome, Brave, Edge) and Google Authenticator codes can be moved. Notes in the file come along to your items.
+• The app is in English and Turkish; it follows your device’s language, and you can change it in Settings.
+• We have no copy of your vault: if you use a single device, keep an encrypted backup.
+• The app hasn’t had an independent security audit; its source code is open for review.
 ```
 
 ### Anahtar kelimeler (100 bayt)
 
 ```text
-privacy,2fa,otp,totp,authenticator,passkey,autofill,security,encrypted,offline,login,generator,codes
+privacy,vault,otp,totp,authenticator,passkey,autofill,security,encrypted,offline,login,generator
 ```
 
 ### Destek adresi
@@ -213,10 +233,10 @@ The interface is in English and Turkish; it follows the device language (Setting
 
 Permissions:
 - Camera: only to scan QR codes (pairing the user's own devices, two-factor setup codes).
-- Local network: the app finds the user's own paired devices (the Codeyzer Pass Mac app) on the same Wi-Fi with Bonjour and syncs with them directly.
+- Local network: the app finds the user's own paired devices (Codeyzer Pass on their computer) on the same Wi-Fi with Bonjour and syncs with them directly.
 - iCloud (CloudKit, the user's private database): end-to-end encrypted sync messages between the user's own devices when they are not on the same network. Only the receiving device can open them.
 
-Syncing needs a second device (the Codeyzer Pass Mac app); every other feature works on a single iPhone or iPad. In the app's Settings › Sync, the optional "Sync from anywhere with Google Drive" switch connects the user's own Google Drive (the hidden app data folder only) as a sync mailbox for their non-Apple devices; it is not an account sign-in and no other feature needs it.
+Syncing needs a second device: Codeyzer Pass on a computer (Mac, Windows or Linux; downloads at https://pass.codeyzer.com/en/), which shows the pairing QR code; every other feature works on a single iPhone or iPad. Every feature is visible in the app's interface; nothing is switched on remotely or after review. In the app's Settings › Sync, the optional "Sync from anywhere with Google Drive" switch connects the user's own Google Drive (the hidden app data folder only) as a sync mailbox for their non-Apple devices; it is not an account sign-in and no other feature needs it.
 
 The app collects no data, has no analytics or ads and does not talk to any server of ours. To show website icons, it downloads each icon from the saved website itself. To check for a new version, it downloads a small version file from GitHub; "Update" opens the app's App Store page.
 ```

@@ -1,0 +1,130 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), Firefox 162.0.2 (GeckoView), e-ticaret sitesinin girişi (magaza.example.com), 23 Aralık 2026",
+ "aciklama": "E-ticaret sitesinin ilk adımı: görünen telefon ya da e-posta kutusu ve GeckoView'in web görünümünün boyutunda bildirdiği gizli parola kutusu. Gizli kutu doldurulmaz, kaydedilmez; ilk adım emin (ipuçlu).",
+ "uygulama": "org.mozilla.firefox",
+ "etkinlik": "org.mozilla.fenix.HomeActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "width": 1080,
+     "height": 2424,
+     "children": [
+      {
+       "width": 1080,
+       "height": 2219,
+       "children": [
+        {
+         "width": 1080,
+         "height": 2219,
+         "children": [
+          {
+           "width": 1080,
+           "height": 2219,
+           "children": [
+            {
+             "width": 1080,
+             "height": 1399,
+             "children": [
+              {
+               "width": 1080,
+               "height": 1399,
+               "children": [
+                {
+                 "width": 1080,
+                 "height": 1399,
+                 "children": [
+                  {
+                   "width": 1080,
+                   "height": 1399,
+                   "children": [
+                    {
+                     "width": 1080,
+                     "height": 1399,
+                     "children": [
+                      {
+                       "webDomain": "www.magaza.example.com",
+                       "webScheme": "https",
+                       "htmlTag": "form",
+                       "html": {
+                        "name": "signIn",
+                        "action": "/ax/claim",
+                        "id": "ap_login_form"
+                       },
+                       "width": 364,
+                       "height": 123,
+                       "focused": true,
+                       "children": [
+                        {
+                         "anahtar": "a0",
+                         "webDomain": "www.magaza.example.com",
+                         "webScheme": "https",
+                         "htmlTag": "input",
+                         "html": {
+                          "name": "password",
+                          "id": "auth-credential-autofill-hint",
+                          "type": "password"
+                         },
+                         "width": 1080,
+                         "height": 2219,
+                         "field": {
+                          "hints": [
+                           "password"
+                          ],
+                          "inputType": 225
+                         }
+                        },
+                        {
+                         "anahtar": "a1",
+                         "webDomain": "www.magaza.example.com",
+                         "webScheme": "https",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "webauthn",
+                          "name": "email",
+                          "id": "ap_email_login",
+                          "type": "text"
+                         },
+                         "width": 363,
+                         "height": 42,
+                         "focused": true,
+                         "field": {
+                          "hints": [
+                           "username"
+                          ],
+                          "inputType": 161
+                         }
+                        }
+                       ]
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": "a1",
+  "parola": null,
+  "kaydet": null,
+  "emin": true,
+  "alanAdi": "www.magaza.example.com"
+ }
+}

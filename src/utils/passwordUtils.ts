@@ -88,38 +88,8 @@ export const getStrengthText = (level: PasswordStrength['level']): MsgId => {
     'zayif': 'Zayıf',
     'orta': 'Orta',
     'guclu': 'Güçlü',
-    'cok-guclu': 'Çok Güçlü',
+    'cok-guclu': 'Çok güçlü',
   };
   return texts[level];
 };
-
-/**
- * Güvenlik önerisi metinleri
- */
-export const getSecurityRecommendations = (
-  strength: PasswordStrength,
-  status: SecurityStatus
-): MsgId[] => {
-  const recommendations: MsgId[] = [];
-
-  if (!strength.requirements.length) {
-    recommendations.push('En az 12 karakter kullanın');
-  }
-  if (!strength.requirements.uppercase) {
-    recommendations.push('Büyük harf ekleyin');
-  }
-  if (!strength.requirements.lowercase) {
-    recommendations.push('Küçük harf ekleyin');
-  }
-  if (!strength.requirements.numbers) {
-    recommendations.push('Rakam ekleyin');
-  }
-  if (!strength.requirements.symbols) {
-    recommendations.push('Özel karakter ekleyin (!@#$%...)');
-  }
-  if (status.isOld) {
-    recommendations.push('Parolayı güncelleyin (90+ gün eski)');
-  }
-
-  return recommendations;
-}; 
+ 

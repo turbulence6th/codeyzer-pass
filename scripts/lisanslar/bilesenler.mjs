@@ -11,6 +11,8 @@
 //          Apache 2.0) tek tek yazılmaz: Apache 2.0'ın metni bildirimde.
 // iOS'ta Capacitor ve eklentilerinin yerel kodu npm paketlerindedir (@capacitor/ios), kayıtları npm'den gelir; Swift paketi
 // (apple/) dış bağımlılık kullanmaz.
+import { readFileSync } from 'node:fs';
+
 export const COMPONENTS = [
   { name: 'Electron', license: 'MIT', where: 'desktop', file: 'LICENSE.electron.txt' },
   // Chromium'un kendi lisansı BSD-3-Clause; içindeki bütün üçüncü taraf yazılımların lisansları aynı dosyada
@@ -54,5 +56,14 @@ export const COMPONENTS = [
     where: 'all',
     text: 'This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.',
     url: 'https://publicsuffix.org/list/',
+  },
+  // Bağlı siteler (CHROME_EKLENTISI.md 6.15): Apple'ın listesi her uygulamanın içinde (scripts/bagli-siteler.mjs kopyaları
+  // yazar). MIT bildirimi lisans dosyasının kendisidir.
+  {
+    name: 'Apple Password Manager Resources',
+    license: 'MIT',
+    where: 'all',
+    text: readFileSync(new URL('../../veri/bagli-siteler/LICENSE.md', import.meta.url), 'utf8').trim(),
+    url: 'https://github.com/apple/password-manager-resources',
   },
 ];

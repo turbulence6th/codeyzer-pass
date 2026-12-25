@@ -28,6 +28,12 @@ export interface TotpCode {
 /** Kullanıcının verdiği anahtar ya da bağlantı okunamadı; mesaj arayüzde gösterilir. */
 export class OtpFormatError extends UserError {}
 
+/**
+ * Girilen, sitenin SMS'le ya da uygulamayla gönderdiği tek seferlik kod gibi görünüyor (6–8 rakam): kurulum anahtarı
+ * değil. Genel "sadece harf ve 2–7" iletisi asıl yanlışı söylemiyordu (ilk kullanım incelemesi, Aralık 2026).
+ */
+export class OtpOneTimeCodeError extends OtpFormatError {}
+
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const HASHES: Record<OtpAlgorithm, string> = { SHA1: 'SHA-1', SHA256: 'SHA-256', SHA512: 'SHA-512' };
 const DEFAULT_DIGITS = 6;
@@ -82,9 +88,9 @@ export function parseOtpAuth(uri: string): TotpParams {
   } catch {
     throw new OtpFormatError('Bağlantı okunamadı.');
   }
-  if (url.protocol !== 'otpauth:') throw new OtpFormatError('Bu bir doğrulama kodu bağlantısı değil (otpauth://).');
+  if (url.protocol !== 'otpauth:') throw new OtpFormatError('Bu bir doğrulama kodu bağlantısı değil.');
   const type = url.hostname.toLowerCase();
-  if (type === 'hotp') throw new OtpFormatError('Sayaç tabanlı (HOTP) kodlar desteklenmiyor; site zamana dayalı kod (TOTP) vermeli.');
+  if (type === 'hotp') throw new OtpFormatError("Bu kod türü desteklenmiyor; sitede 'kimlik doğrulayıcı uygulaması' seçeneğini kullan.");
   if (type !== 'totp') throw new OtpFormatError('Bilinmeyen kod türü.');
 
   const query = url.searchParams;
@@ -96,7 +102,7 @@ export function parseOtpAuth(uri: string): TotpParams {
   const digits = integer(query.get('digits'), DEFAULT_DIGITS);
   if (!Number.isInteger(digits) || digits < 6 || digits > 8) throw new OtpFormatError('Kod 6–8 haneli olmalı.');
   const period = integer(query.get('period'), DEFAULT_PERIOD);
-  if (!Number.isInteger(period) || period < 10 || period > 3600) throw new OtpFormatError('Kodun süresi geçersiz.');
+  if (!Number.isInteger(period) || period < 10 || period > 3600) throw new OtpFormatError('Bu kodun ayarları desteklenmiyor.');
 
   // Etiket "Site:hesap" ya da yalnız "hesap"; issuer parametresi önceliklidir
   let label = '';
@@ -144,6 +150,11 @@ export function normalizeOtpInput(input: string, defaults: { issuer?: string; ac
     throw new OtpFormatError("Bu, Google Authenticator'ın toplu aktarma kodu; hesabı sitedeki kurulum anahtarıyla ya da QR koduyla ekle.");
   }
   if (/^otpauth:/i.test(text)) return buildOtpAuth(parseOtpAuth(text));
+  if (/^\d{6,8}$/.test(text.replace(/[\s-]/g, ''))) {
+    throw new OtpOneTimeCodeError(
+      "Bu, sitenin SMS'le ya da uygulamayla gönderdiği tek seferlik kod gibi görünüyor. Buraya sitenin iki adımlı doğrulamayı açarken verdiği kurulum anahtarı yazılır; SMS kodlarını saklaman gerekmez.",
+    );
+  }
   const secret = base32ToBytes(text);
   if (secret.length < MIN_SECRET_BYTES) throw new OtpFormatError('Kurulum anahtarı çok kısa.');
   const issuer = defaults.issuer?.trim();

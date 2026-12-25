@@ -1,0 +1,162 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), Firefox 162.0.2 (GeckoView), www.sosyal-ag.example.com/login, 23 Aralık 2026",
+ "aciklama": "Sosyal ağın giriş sayfası formun gizli bir kopyasını da taşır (a0, a3). GeckoView çizilmeyen kutuyu web görünümünün bütün boyutuyla (1080x2219) bildirir: bu kutular görünmez sayılmalı. Önceden ikinci parola kutusu yüzünden kaydetme parola değiştirme sanılıyordu.",
+ "uygulama": "org.mozilla.firefox",
+ "etkinlik": "org.mozilla.fenix.HomeActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "width": 1080,
+     "height": 2424,
+     "children": [
+      {
+       "width": 1080,
+       "height": 2219,
+       "children": [
+        {
+         "width": 1080,
+         "height": 2219,
+         "children": [
+          {
+           "width": 1080,
+           "height": 2219,
+           "children": [
+            {
+             "width": 1080,
+             "height": 1399,
+             "children": [
+              {
+               "width": 1080,
+               "height": 1399,
+               "children": [
+                {
+                 "width": 1080,
+                 "height": 1399,
+                 "children": [
+                  {
+                   "width": 1080,
+                   "height": 1399,
+                   "children": [
+                    {
+                     "width": 1080,
+                     "height": 1399,
+                     "children": [
+                      {
+                       "webDomain": "www.sosyal-ag.example.com",
+                       "webScheme": "https",
+                       "htmlTag": "html",
+                       "width": 414,
+                       "height": 786,
+                       "focused": true,
+                       "children": [
+                        {
+                         "anahtar": "a0",
+                         "webDomain": "www.sosyal-ag.example.com",
+                         "webScheme": "https",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "username",
+                          "id": "_R_ejrrth79phikuj96_",
+                          "type": "email"
+                         },
+                         "width": 1080,
+                         "height": 2219,
+                         "field": {
+                          "hints": [
+                           "emailaddress"
+                          ],
+                          "inputType": 33
+                         }
+                        },
+                        {
+                         "anahtar": "a1",
+                         "webDomain": "www.sosyal-ag.example.com",
+                         "webScheme": "https",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "username",
+                          "id": "_R_ejrrrh79phikuj96_",
+                          "type": "email"
+                         },
+                         "width": 366,
+                         "height": 48,
+                         "focused": true,
+                         "field": {
+                          "hints": [
+                           "username"
+                          ],
+                          "inputType": 161
+                         }
+                        },
+                        {
+                         "anahtar": "a2",
+                         "webDomain": "www.sosyal-ag.example.com",
+                         "webScheme": "https",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "current-password",
+                          "id": "_R_1lrrrh79phikuj96_",
+                          "type": "password"
+                         },
+                         "width": 366,
+                         "height": 48,
+                         "field": {
+                          "hints": [
+                           "password"
+                          ],
+                          "inputType": 225
+                         }
+                        },
+                        {
+                         "anahtar": "a3",
+                         "webDomain": "www.sosyal-ag.example.com",
+                         "webScheme": "https",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "current-password",
+                          "id": "_R_1lrrth79phikuj96_",
+                          "type": "password"
+                         },
+                         "width": 1080,
+                         "height": 2219,
+                         "field": {
+                          "hints": [
+                           "password"
+                          ],
+                          "inputType": 225
+                         }
+                        }
+                       ]
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": "a1",
+  "parola": "a2",
+  "kaydet": "giris a1 a2 null",
+  "emin": true,
+  "alanAdi": "www.sosyal-ag.example.com"
+ }
+}

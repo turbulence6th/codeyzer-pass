@@ -532,8 +532,8 @@ describe("safeStorage'ın anahtarı değişince kasa kayıp sayılmalı", () => 
     const ileti = await kayipHatasi(sirlar);
     expect(ileti).toContain('anahtar zinciri');
     expect(ileti).toContain('giriş parolası');
-    expect(ileti).toContain('listeden çıkar');
-    expect(ileti).toContain('yedekten geri yükle');
+    expect(ileti).toContain('cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan');
+    expect(ileti).toContain('şifreli yedekten geri yükle');
     expect(sahte.sorulan).toHaveLength(0);
   });
 
@@ -546,7 +546,7 @@ describe("safeStorage'ın anahtarı değişince kasa kayıp sayılmalı", () => 
     for (const ad of ['codeyzer.anahtarlar', 'codeyzer.eski-anahtarlar']) {
       const ileti = await kayipHatasi(sirlar, ad);
       expect(ileti).toContain('Windows hesab');
-      expect(ileti).toContain('listeden çıkar');
+      expect(ileti).toContain('cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan');
     }
     expect(durum.sorulan).toEqual([]);
     expect(sistem.sorulan).toEqual([]);
@@ -563,7 +563,7 @@ describe("safeStorage'ın anahtarı değişince kasa kayıp sayılmalı", () => 
     const ileti = await kayipHatasi(sirlar);
     expect(ileti).toContain('GNOME');
     expect(ileti).toContain('KWallet');
-    expect(ileti).toContain('listeden çıkar');
+    expect(ileti).toContain('cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan');
     expect(sistem.sorulan).toHaveLength(0);
   });
 

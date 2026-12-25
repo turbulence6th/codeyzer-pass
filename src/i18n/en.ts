@@ -43,15 +43,23 @@ export const en = {
   'Masaüstündeki kasanın kilidini açınca hesaplar burada görünür.': 'Accounts appear here once you unlock the vault in the desktop app.',
   'Kilit açılamadı.': "Couldn't unlock.",
   'Bu tarayıcı bağlı değil.': "This browser isn't connected.",
-  "Araç çubuğundaki Codeyzer Pass simgesine tıklayıp Mac'te onayla.": 'Click the Codeyzer Pass icon in the toolbar and approve on your Mac.',
-  'Araç çubuğundaki Codeyzer Pass simgesine tıklayıp bilgisayarda onayla.': 'Click the Codeyzer Pass icon in the toolbar and approve on your computer.',
+  "Araç çubuğundaki Codeyzer Pass simgesine tıklayıp Mac'te onayla. Simge görünmüyorsa yapboz biçimli Uzantılar düğmesindedir.":
+    "Click the Codeyzer Pass icon in the toolbar and approve on your Mac. If you don't see the icon, it's under the puzzle-piece Extensions button.",
+  'Araç çubuğundaki Codeyzer Pass simgesine tıklayıp bilgisayarda onayla. Simge görünmüyorsa yapboz biçimli Uzantılar düğmesindedir.':
+    "Click the Codeyzer Pass icon in the toolbar and approve on your computer. If you don't see the icon, it's under the puzzle-piece Extensions button.",
   'Codeyzer Pass bu isteği tanımadı.': "Codeyzer Pass didn't recognize this request.",
   'Uygulamayı ve eklentiyi güncelle.': 'Update the app and the extension.',
   'Bu sitede listeye sığmayacak kadar çok hesap var.': 'This site has too many accounts to fit in the list.',
   'Hesabı araç çubuğundaki Codeyzer Pass simgesinden ara.': 'Search for the account from the Codeyzer Pass icon in the toolbar.',
-  'Codeyzer Pass çalışmıyor.': "Codeyzer Pass isn't running.",
-  "Mac'te uygulamayı aç; menü çubuğunda çalışır.": 'Open the app on your Mac; it runs in the menu bar.',
-  'Bilgisayarda uygulamayı aç; bildirim alanında çalışır.': 'Open the app on your computer; it runs in the notification area.',
+  "Mac'teki uygulama açık değil.": "The app on your Mac isn't open.",
+  'Bilgisayardaki uygulama açık değil.': "The app on your computer isn't open.",
+  "Codeyzer Pass'i aç; menü çubuğunda çalışır. Kurulu değilse pass.codeyzer.com'dan indir.":
+    "Open Codeyzer Pass; it runs in the menu bar. If it isn't installed, download it from pass.codeyzer.com.",
+  "Codeyzer Pass'i aç; bildirim alanında çalışır. Kurulu değilse pass.codeyzer.com'dan indir.":
+    "Open Codeyzer Pass; it runs in the notification area. If it isn't installed, download it from pass.codeyzer.com.",
+  'Henüz kasa yok.': 'No vault yet.',
+  "Önce Mac'teki uygulamada kasanı oluştur ya da telefonuna bağlan.": 'First create your vault in the app on your Mac, or connect it to your phone.',
+  'Önce bilgisayardaki uygulamada kasanı oluştur ya da telefonuna bağlan.': 'First create your vault in the app on your computer, or connect it to your phone.',
 
   // --- Eklenti: kaydetme önerisi (src/inline/savePanel.ts) ---
   'Öneri tam görünmüyor; tekrar tıkla.': "The prompt isn't fully visible; click again.",
@@ -78,29 +86,38 @@ export const en = {
 
   // --- Eklenti: açılır pencere (src/ui/extension/ExtensionApp.tsx) ---
   'Masaüstüne bağlı': 'Connected to desktop',
-  Eşleşmedi: 'Not paired',
+  'Onay gerekiyor': 'Approval needed',
   'Bağlı değil': 'Not connected',
-  'Masaüstü uygulaması çalışmıyor': "The desktop app isn't running",
+  "Mac'teki uygulama açık değil": "The app on your Mac isn't open",
+  'Bilgisayardaki uygulama açık değil': "The app on your computer isn't open",
+  "Eklenti parolaları Mac'teki Codeyzer Pass uygulamasından alır; kendisi parola saklamaz.":
+    'The extension gets passwords from the Codeyzer Pass app on your Mac; it stores no passwords itself.',
+  'Eklenti parolaları bilgisayardaki Codeyzer Pass uygulamasından alır; kendisi parola saklamaz.':
+    'The extension gets passwords from the Codeyzer Pass app on your computer; it stores no passwords itself.',
+  'Kurulu değilse indir': "Download it if it isn't installed",
+  'Henüz kasa yok': 'No vault yet',
+  'Bu tarayıcı bağlandı': 'This browser is connected',
+  'Giriş sayfalarında kullanıcı adı kutusuna tıklayınca hesapların altında çıkar. Bu sekmeyi kapatabilirsin.':
+    'On sign-in pages, click the username field and your accounts appear below it. You can close this tab.',
+  "Codeyzer Pass simgesini araç çubuğunda görmek için yapboz biçimli Uzantılar düğmesine tıkla ve Codeyzer Pass'i sabitle.":
+    'To see the Codeyzer Pass icon in the toolbar, click the puzzle-piece Extensions button and pin Codeyzer Pass.',
   'Masaüstü uygulamasına bağlanılıyor…': 'Connecting to the desktop app…',
   // Köprü programlarının iletisi (apple/Sources/codeyzer-pass-host, desktop/windows/yardimci.cpp): eklenti onu anahtar sayar
   'Masaüstü uygulaması çalışmıyor.': "The desktop app isn't running.",
   'Masaüstü uygulamasının bağlantısı doğrulanamadı.': "The desktop app's connection couldn't be verified.",
-  "Eklenti parolaları Codeyzer Pass Masaüstü'nden alır; kendisi hiçbir parola saklamaz.":
-    "The extension gets passwords from the Codeyzer Pass desktop app; it doesn't store any passwords itself.",
   'Masaüstü uygulamasını aç': 'Open the desktop app',
-  'Uygulamayı indir': 'Download the app',
-  "Uygulama açık ama bağlanmıyorsa Codeyzer Pass'i menü çubuğundaki simgesinden kapatıp yeniden aç, sonra tarayıcıyı yeniden başlat.":
-    "If the app is open but doesn't connect, quit Codeyzer Pass from its icon in the menu bar, open it again, then restart the browser.",
-  "Uygulama açık ama bağlanmıyorsa Codeyzer Pass'i bildirim alanındaki simgesinden kapatıp yeniden aç, sonra tarayıcıyı yeniden başlat.":
-    "If the app is open but doesn't connect, quit Codeyzer Pass from its icon in the notification area, open it again, then restart the browser.",
-  'Eşleştirilemedi.': "Couldn't pair.",
-  'Mac uygulamasıyla eşleştir': 'Pair with the Mac app',
-  'Masaüstü uygulamasıyla eşleştir': 'Pair with the desktop app',
+  'Uygulama açık ama bağlanmıyorsa penceresini menü çubuğundaki simgesinden aç; bağlantı kendiliğinden tamamlanır. Yine olmazsa uygulamayı kapatıp yeniden aç.':
+    "If the app is open but doesn't connect, open its window from its icon in the menu bar; the connection completes on its own. If it still doesn't, quit the app and open it again.",
+  'Uygulama açık ama bağlanmıyorsa penceresini bildirim alanındaki simgesinden aç; bağlantı kendiliğinden tamamlanır. Yine olmazsa uygulamayı kapatıp yeniden aç.':
+    "If the app is open but doesn't connect, open its window from its icon in the notification area; the connection completes on its own. If it still doesn't, quit the app and open it again.",
+  'Bağlanılamadı.': "Couldn't connect.",
+  'Mac uygulamasına bağla': 'Connect to the Mac app',
+  'Masaüstü uygulamasına bağla': 'Connect to the desktop app',
   "Bu tarayıcının kasana erişebilmesi için Mac'te bir kez onay gerekir. Mac'te çıkan pencerede bu kodu görmelisin:":
     'For this browser to reach your vault, you need to approve it once on your Mac. The window that opens on your Mac should show this code:',
   'Bu tarayıcının kasana erişebilmesi için bilgisayarda bir kez onay gerekir. Bilgisayarda çıkan pencerede bu kodu görmelisin:':
     'For this browser to reach your vault, you need to approve it once on your computer. The window that opens on your computer should show this code:',
-  Eşleştir: 'Pair',
+  Bağla: 'Connect',
   'Kasa açılamadı.': "Couldn't unlock the vault.",
   '{method} bekleniyor…': 'Waiting for {method}…',
   'Doğrulama bekleniyor…': 'Waiting for verification…',
@@ -123,15 +140,15 @@ export const en = {
   'Yeni parola üretildi ve kopyalandı': 'New password generated and copied',
   'Parola panoya kopyalanamadı.': "Couldn't copy the password to the clipboard.",
   'Bu hesapta parola yok.': "This account doesn't have a password.",
-  'Bu parola kolay tahmin edilir. Sıralı ya da tekrar eden karakterlerden kaçın, kelimelerin arasına rakam ya da işaret koy.':
-    'This password is easy to guess. Avoid sequences and repeated characters, and put numbers or symbols between words.',
+  'Bu parola kolay tahmin edilir. Sıralı ya da tekrar eden karakterlerden kaçın, kelimelerin arasına rakam ya da sembol koy.': 'This password is easy to guess. Avoid sequences and repeated characters, and put numbers or symbols between words.',
   'Güçlü parola üret': 'Generate a strong password',
   'Bu parolayı bir kâğıda yaz ve yedekten ayrı bir yerde sakla. Yedeği yalnız bu parola açar; unutursan Codeyzer Pass da açamaz.':
     "Write this password on paper and keep it somewhere other than the backup. Only this password opens the backup; if you forget it, Codeyzer Pass can't open it either.",
   'Cihaz çıkarma bekliyor': 'Device removal pending',
-  'Cihaz çıkarma bu cihaza henüz ulaşmadı': "The device removal hasn't reached this device yet",
-  'Ulaşana kadar yeniden gönderilir. O zamana kadar bu cihaz, çıkardığın cihaza yeni parolaları göndermeye devam edebilir: aynı ağa getir ya da internete bağla.':
-    "It's sent again until it arrives. Until then, this device may keep sending new passwords to the device you removed: bring it onto the same network or connect it to the internet.",
+  'Çıkardığın cihazı henüz bilmiyor':
+    "Doesn't know about the removed device yet",
+  '{name} cihazı bunu öğrenene kadar çıkardığın cihaza yeni parolaları gönderebilir. Onu aç, aynı ağa getir ya da internete bağla.':
+    'Until {name} learns this, it may send new passwords to the device you removed. Open it, bring it to the same network or connect it to the internet.',
   'Yeni kayıt': 'New item',
   'Tüm kasada ara': 'Search the whole vault',
   'Tüm kasada': 'Whole vault',
@@ -151,34 +168,28 @@ export const en = {
   Ayarlar: 'Settings',
   'Kasa kilitlenemedi.': "Couldn't lock the vault.",
   Kilitle: 'Lock',
-  'İstediğin zaman alttaki Ayarlar’dan kapatabilirsin.': 'You can turn it off anytime in Settings below.',
+  "İstediğin zaman alttaki Ayarlar'dan kapatabilirsin.": 'You can turn it off anytime in Settings below.',
   'Tarayıcının parola yöneticisi kapalı': "The browser's password manager is off",
-  'Tarayıcı artık parola kaydetmeyi sormaz. Ona önceden kaydettiğin parolalar varsa onları önermeye devam eder: Codeyzer Pass’te olduklarını kontrol edip tarayıcıdan silebilirsin.':
-    "The browser no longer offers to save passwords. If you saved passwords in it before, it keeps suggesting them: check that they're in Codeyzer Pass, then delete them from the browser.",
+  "Tarayıcı artık parola kaydetmeyi sormaz. Ona önceden kaydettiğin parolalar varsa onları önermeye devam eder: Codeyzer Pass'te olduklarını kontrol edip tarayıcıdan silebilirsin.": "The browser no longer offers to save passwords. If you saved passwords in it before, it keeps suggesting them: check that they're in Codeyzer Pass, then delete them from the browser.",
   'Tarayıcının parolaları': "Browser's passwords",
   Tamam: 'OK',
   'Tarayıcının parola yöneticisi açık': "The browser's password manager is on",
   'Başka bir eklenti ya da kuruluş ilkesi onu açık tutuyor; Codeyzer Pass kapatamıyor.':
     "Another extension or an organization policy keeps it on; Codeyzer Pass can't turn it off.",
   'Tarayıcı da parola öneriyor': 'The browser suggests passwords too',
-  'Tarayıcının kendi parola listesi ve kaydetme sorusu Codeyzer Pass’inkilerle üst üste çıkıyor. Kapatırsan parolaları sadece Codeyzer Pass önerir ve kaydeder.':
-    "The browser's own password list and save prompt show up on top of Codeyzer Pass's. If you turn them off, only Codeyzer Pass suggests and saves passwords.",
+  "Tarayıcının kendi parola listesi ve kaydetme sorusu Codeyzer Pass'inkilerle üst üste çıkıyor. Kapatırsan parolaları sadece Codeyzer Pass önerir ve kaydeder.": "The browser's own password list and save prompt show up on top of Codeyzer Pass's. If you turn them off, only Codeyzer Pass suggests and saves passwords.",
   'Tarayıcınınkini kapat': "Turn off the browser's",
-  'Tarayıcı bu ayarı değiştirmeye izin vermedi: başka bir eklenti ya da kuruluş ilkesi denetliyor.':
-    "The browser didn't allow this setting to change: another extension or an organization policy controls it.",
+  'Tarayıcı bu ayarı değiştirmeye izin vermedi: başka bir eklenti ya da kuruluş ilkesi yönetiyor.': "The browser didn't allow this setting to change: another extension or an organization policy controls it.",
   'Tarayıcının parola yöneticisi': "Browser's password manager",
-  'Açık: tarayıcı da parola öneriyor ve girişten sonra kaydetmeyi soruyor; Codeyzer Pass’in listesi ve sorusuyla üst üste çıkar.':
-    "On: the browser also suggests passwords and offers to save them after you sign in; this shows up on top of Codeyzer Pass's list and prompt.",
+  "Açık: tarayıcı da parola öneriyor ve girişten sonra kaydetmeyi soruyor; Codeyzer Pass'in listesi ve sorusuyla üst üste çıkar.": "On: the browser also suggests passwords and offers to save them after you sign in; this shows up on top of Codeyzer Pass's list and prompt.",
   'Kapalı: tarayıcı parola kaydetmeyi sormaz, parolaları Codeyzer Pass kaydeder. Tarayıcıya önceden kaydettiğin parolaları tarayıcı önermeye devam eder.':
     "Off: the browser doesn't offer to save passwords; Codeyzer Pass saves them. The browser keeps suggesting passwords you saved in it before.",
   'Tarayıcının form geçmişi ve adresleri': "Browser's form history and addresses",
-  'Açık: tarayıcı kutulara daha önce yazdıklarını öneriyor; kullanıcı adı kutusunda Codeyzer Pass’in listesiyle üst üste çıkar.':
-    "On: the browser suggests what you typed into fields before; in the username field this shows up on top of Codeyzer Pass's list.",
+  "Açık: tarayıcı kutulara daha önce yazdıklarını öneriyor; kullanıcı adı kutusunda Codeyzer Pass'in listesiyle üst üste çıkar.": "On: the browser suggests what you typed into fields before; in the username field this shows up on top of Codeyzer Pass's list.",
   'Kapalı: tarayıcı daha önce yazdıklarını önermez. Bu tarayıcıda tek ayar olduğu için adres ve telefon da doldurmaz; Codeyzer Pass adres doldurmuyor.':
     "Off: the browser doesn't suggest what you typed before. Since it's a single setting in this browser, it won't fill addresses and phone numbers either; Codeyzer Pass doesn't fill addresses.",
   Geri: 'Back',
-  'Başka bir eklenti ya da kuruluş ilkesi denetliyor; Codeyzer Pass değiştiremiyor.':
-    "Another extension or an organization policy controls this; Codeyzer Pass can't change it.",
+  'Başka bir eklenti ya da kuruluş ilkesi yönetiyor; Codeyzer Pass değiştiremiyor.': "Another extension or an organization policy controls this; Codeyzer Pass can't change it.",
   'Tarayıcıda kayıtlı parolalar': 'Passwords saved in the browser',
   Kayıt: 'Item',
   'Kaydetmek için site adı ya da web adresi ve parola gir.': 'Enter a site name or web address and a password to save.',
@@ -191,7 +202,11 @@ export const en = {
   'Site ya da uygulama adı': 'Site or app name',
   'Web adresi': 'Web address',
   'Kullanıcı adı': 'Username',
-  'deniz@ornek.com': 'name@example.com',
+  'ör. deniz@ornek.com': 'e.g. name@example.com',
+  'ör. Trendyol': 'e.g. Amazon',
+  'ör. trendyol.com': 'e.g. amazon.com',
+  'ör. JBSW Y3DP EHPK 3PXP': 'e.g. JBSW Y3DP EHPK 3PXP',
+  'ör. com.github.android': 'e.g. com.github.android',
   Parola: 'Password',
   'Parolayı gizle': 'Hide password',
   'Parolayı göster': 'Show password',
@@ -199,10 +214,8 @@ export const en = {
   'Bu kaydın doğrulama kodu ya da geçiş anahtarı var: parola boş kalabilir.':
     'This item has a verification code or a passkey: the password can stay empty.',
   Sil: 'Delete',
-  'Kasaya ekle': 'Add to vault',
   '{name} silinsin mi?': 'Delete {name}?',
-  'Kayıt kasadan silinir; eşitlendiğinde diğer cihazlarından da kalkar.':
-    "The item is deleted from the vault; once synced, it's removed from your other devices too.",
+  "Kayıt bütün cihazlarından silinir. 30 gün içinde bilgisayardaki uygulamada Son silinenler'den geri alabilirsin.": 'The item is deleted from all your devices. You can restore it within 30 days from Recently deleted in the app on your computer.',
   'Kaydı sil': 'Delete item',
   'Kayıt silindi': 'Item deleted',
   'Kayıt silinemedi.': "Couldn't delete the item.",
@@ -219,6 +232,7 @@ export const en = {
 
   // --- Ortak bileşenler (src/ui/components) ---
   '{seconds} saniye kaldı': '{seconds} seconds left',
+  '{seconds} sn': '{seconds}s',
   'Aramayı temizle': 'Clear search',
 
   // --- Biçimler: süre, zaman, saat farkı (src/ui/format.ts) ---
@@ -229,6 +243,18 @@ export const en = {
   '{n} gün önce': '{n} days ago',
   'bugün {time}': 'today {time}',
   'dün {time}': 'yesterday {time}',
+  // --- Son yedek (Ayarlar › Yedekleme; src/ui/format.ts › lastBackupLabel) ---
+  'Son yedek: hiç': 'Last backup: never',
+  'Son yedek: bugün': 'Last backup: today',
+  'Son yedek: dün': 'Last backup: yesterday',
+  'Son yedek: {count} gün önce·tekil': 'Last backup: {count} day ago',
+  'Son yedek: {count} gün önce': 'Last backup: {count} days ago',
+  'Son yedek: {count} hafta önce·tekil': 'Last backup: {count} week ago',
+  'Son yedek: {count} hafta önce': 'Last backup: {count} weeks ago',
+  'Son yedek: {count} ay önce·tekil': 'Last backup: {count} month ago',
+  'Son yedek: {count} ay önce': 'Last backup: {count} months ago',
+  'Son yedek: {count} yıl önce·tekil': 'Last backup: {count} year ago',
+  'Son yedek: {count} yıl önce': 'Last backup: {count} years ago',
   'Saati {amount}': 'Clock {amount}',
   '{n} sa ileri': '{n} h ahead',
   '{n} sa geri': '{n} h behind',
@@ -245,40 +271,34 @@ export const en = {
   '{count} saat': '{count} hours',
 
   // --- Hatalar: çekirdek (eşleştirme, doğrulama kodu, yedek) ---
-  'Beklenmeyen bir hata oluştu.': 'Something went wrong.',
+  'Bir sorun çıktı. Yeniden dene.': 'Something went wrong. Try again.',
   'Bu eşleştirme kodu zaten kullanıldı.': 'This pairing code has already been used.',
   'Eşleştirme kodunun süresi doldu.': 'The pairing code has expired.',
-  'Eşleştirme kanıtı geçersiz.': 'The pairing proof is invalid.',
-  'Eşleştirme isteği açılamadı.': "The pairing request couldn't be opened.",
   'Geçersiz eşleştirme kodu.': 'Invalid pairing code.',
-  'Bu, yeni bir cihazın kodu: kasası açık cihazda Cihazlar › Yeni cihaz ekle › “Yeni bilgisayarın ekranındaki kodu okut” ile okut.':
-    "This is a new device's code: scan it on a device with an unlocked vault, under Devices › Add new device › “Scan the code on the new computer's screen”.",
+  "Bu, yeni bir cihazın kodu: kasası açık cihazda Cihazlar › Yeni cihaz ekle'ye dokun, “Bilgisayar”ı seç ve orada okut.":
+    'This is a new device\'s code: on a device with an unlocked vault, tap Devices › Add new device, choose “Computer” and scan it there.',
   "Bu, kasası açık bir cihazın kodu: yeni cihazda Diğer cihazımdan bağlan'la okut.":
     "This is the code of a device with an unlocked vault: scan it on the new device with Connect from my other device.",
-  'Eşleştirme kodundaki cihaz bilgisi doğrulanamadı.': "The device information in the pairing code couldn't be verified.",
-  'Eşleştirme isteği beklenen yapıda değil.': "The pairing request isn't in the expected format.",
   // Ters yönün selamı (inceleme bulgusu H19)
-  'Eşleştirme isteği beklenen sırada gelmedi.': "The pairing request didn't arrive in the expected order.",
-  'Bu eşleştirme zaten başladı.': 'This pairing has already started.',
   'İmzalar şu an doğrulanamadı. Biraz sonra yeniden dene.': "Signatures can't be verified right now. Try again in a moment.",
   "Kodu okutan cihaz doğrulanamadı. İki cihazda da Codeyzer Pass'in güncel olduğundan emin ol ve yeniden dene.":
     "The device that scanned the code couldn't be verified. Make sure Codeyzer Pass is up to date on both devices and try again.",
   "Google Authenticator'ın aktarma kodu okunamadı.": "The Google Authenticator export code couldn't be read.",
   "Google Authenticator'ın aktarma kodunda hesap yok.": 'The Google Authenticator export code has no accounts.',
   "Google Authenticator'ın aktarma kodu bozuk.": 'The Google Authenticator export code is corrupted.',
-  'Sayaç tabanlı (HOTP) kod': 'Counter-based (HOTP) code',
+  'Sayaç tabanlı kod': 'Counter-based code',
   'Desteklenmeyen algoritma': 'Unsupported algorithm',
   'Desteklenmeyen hane sayısı': 'Unsupported number of digits',
   'Anahtar çok kısa': 'Key too short',
   'Kurulum anahtarı geçersiz: sadece harf ve 2–7 rakamları olabilir.': 'Invalid setup key: it can only contain letters and the digits 2–7.',
   'Bağlantı okunamadı.': "The link couldn't be read.",
-  'Bu bir doğrulama kodu bağlantısı değil (otpauth://).': "This isn't a verification code link (otpauth://).",
-  'Sayaç tabanlı (HOTP) kodlar desteklenmiyor; site zamana dayalı kod (TOTP) vermeli.':
-    "Counter-based (HOTP) codes aren't supported; the site has to provide a time-based code (TOTP).",
+  'Bu bir doğrulama kodu bağlantısı değil.': "This isn't a verification code link.",
+  "Bu kod türü desteklenmiyor; sitede 'kimlik doğrulayıcı uygulaması' seçeneğini kullan.":
+    "This code type isn't supported; choose the 'authenticator app' option on the site.",
   'Bilinmeyen kod türü.': 'Unknown code type.',
   'Kurulum anahtarı çok kısa.': 'The setup key is too short.',
   'Kod 6–8 haneli olmalı.': 'The code must have 6–8 digits.',
-  'Kodun süresi geçersiz.': "The code's period is invalid.",
+  'Bu kodun ayarları desteklenmiyor.': "This code's settings aren't supported.",
   "Bu, Google Authenticator'ın toplu aktarma kodu; hesabı sitedeki kurulum anahtarıyla ya da QR koduyla ekle.":
     "This is a Google Authenticator bulk export code; add the account with the site's setup key or QR code.",
   'Yedek için bir parola gerekli.': 'The backup needs a password.',
@@ -287,8 +307,7 @@ export const en = {
   'Bu dosya bir Codeyzer Pass yedeği değil.': "This file isn't a Codeyzer Pass backup.",
   'Bu yedek uygulamanın daha yeni bir sürümüyle alınmış.': 'This backup was made with a newer version of the app.',
   'Yedek dosyası bozuk.': 'The backup file is corrupted.',
-  'Yedek parolası en az {count} karakter olmalı; gösterge en az “Güçlü” diyorsa {strong} karakter yeter.':
-    'The backup password must be at least {count} characters long; {strong} are enough if the meter says “Strong” or better.',
+  'Yedek parolası en az {count} karakter olmalı (güçlü bir parolada {strong} yeter).': 'The backup password must be at least {count} characters long ({strong} are enough for a strong password).',
 
   // --- Hatalar: uygulama katmanı ---
   'Aynı kayda birden çok kod bağlanamaz.': "More than one code can't be linked to the same item.",
@@ -301,8 +320,8 @@ export const en = {
   'Yeni cihaz eklemek için kimliğini doğrula': 'Verify your identity to add a new device',
   'Bu cihazdaki kasayı silmek için kimliğini doğrula': 'Verify your identity to delete the vault on this device',
   'Cihazı listeden çıkarmak için kimliğini doğrula': 'Verify your identity to remove the device from the list',
-  'Bu cihazın anahtarları bulunamadı: kasa bu cihazda artık açılamaz. Kasası açık başka bir cihazda bu cihazı listeden çıkar, sonra bu cihazı yeniden bağla ya da şifreli yedekten geri yükle.':
-    "This device's keys weren't found: the vault can no longer be unlocked on this device. On another device with an unlocked vault, remove this device from the list, then connect this device again or restore from an encrypted backup.",
+  'Yeni tarayıcıyı bağlamak için kimliğini doğrula': 'Verify your identity to connect a new browser',
+  'Bu cihazın anahtarları bulunamadı: kasa bu cihazda artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.': "This device's keys weren't found: the vault can no longer be unlocked on this device. Delete the vault on this device; then, if you have another device with the vault unlocked, connect again from it, otherwise restore from an encrypted backup.",
   'Bu cihazdaki kasa okunamadı.': "The vault on this device couldn't be read.",
   'Bu cihazda kilidi açacak doğrulama kurulu değil.': 'No authentication method that can unlock the vault is set up on this device.',
   'Bu cihazın anahtarları bulunamadı.': "This device's keys weren't found.",
@@ -313,17 +332,16 @@ export const en = {
   'Bu platformda cihaz eşleştirme henüz desteklenmiyor.': "Pairing devices isn't supported on this platform yet.",
   'Bu platformda cihaz bağlantısı henüz desteklenmiyor.': "Connecting devices isn't supported on this platform yet.",
   'Bağlantı iptal edildi.': 'The connection was canceled.',
-  'Önce kasayı kur ya da bir cihaza bağlan.': 'Set up the vault or connect to a device first.',
+  'Önce kasayı oluştur ya da bir cihaza bağlan.': 'Create the vault or connect to a device first.',
   'Kasa kilitli.': 'The vault is locked.',
   'Bu işlem şu an yapılamaz.': "This can't be done right now.",
   'Cihaz anahtarları okunamadı.': "The device keys couldn't be read.",
   'Cihaza bir ad ver.': 'Give the device a name.',
   'Kodun süresi doldu.': 'The code has expired.',
-  'Eşleşme tamamlanamadı.': "Pairing couldn't be completed.",
+  'Bağlanılamadı. Yeni bir kodla yeniden dene.': "Couldn't connect. Try again with a new code.",
   'Eşleşme reddedildi.': 'Pairing was rejected.',
   'Diğer cihaz eşleşmeyi onaylamadı.': "The other device didn't approve the pairing.",
   'Diğer cihaza ulaşılamadı.': "Couldn't reach the other device.",
-  'Diğer cihazdan beklenmeyen bir cevap geldi.': 'The other device sent an unexpected response.',
   'Diğer cihaz bulunamadı. İki cihazın aynı ağda olduğundan emin ol.': "The other device wasn't found. Make sure both devices are on the same network.",
   'Kodun süresi doldu: kod okutulmadı.': 'The code expired before it was scanned.',
   "Google depolama alanın dolu: Drive'a yazılamadı. Yeri genelde Gmail ya da Google Fotoğraflar doldurur; one.google.com/storage'dan bakıp sil.":
@@ -344,7 +362,7 @@ export const en = {
   'Bu platformda görüntüden QR okuma henüz desteklenmiyor.': "Reading QR codes from images isn't supported on this platform yet.",
   'Dosya bu platformda kaydedilemez.': "Files can't be saved on this platform.",
   'Dosya bu platformda açılamaz.': "Files can't be opened on this platform.",
-  'Bu tarayıcı Codeyzer Pass ile eşleştirilmemiş.': "This browser isn't paired with Codeyzer Pass.",
+  "Bu tarayıcı Codeyzer Pass'e bağlanmamış.": "This browser isn't connected to Codeyzer Pass.",
   'Masaüstü uygulaması cevap vermedi.': "The desktop app didn't respond.",
   'Masaüstü uygulamasına ulaşılamadı.': "Couldn't reach the desktop app.",
   'Masaüstü bağlantısı kapandı.': 'The connection to the desktop app closed.',
@@ -354,7 +372,7 @@ export const en = {
     'No camera access. Allow the camera in Settings › Codeyzer Pass, or paste the code.',
   "Kamera izni yok. Ayarlar › Uygulamalar › Codeyzer Pass › İzinler'den kameraya izin ver ya da kodu yapıştır.":
     'No camera access. Allow the camera in Settings › Apps › Codeyzer Pass › Permissions, or paste the code.',
-  'Tarayıcı açılamadı.': "The scanner couldn't be opened.",
+  'Kamera açılamadı.': "The camera couldn't be opened.",
   'Dosya çok büyük.': 'The file is too large.',
   'Dosya açılamadı.': "The file couldn't be opened.",
   'Dosya kaydedilemedi.': "The file couldn't be saved.",
@@ -364,17 +382,18 @@ export const en = {
   'Doğrulama iptal edildi.': 'Verification was cancelled.',
   "macOS, Codeyzer Pass'in anahtar zincirini kullanmasına izin vermedi: kasanın anahtarlarına erişilemedi. Codeyzer Pass'i kapatıp yeniden aç; macOS sorarsa İzin Ver'i seç.":
     "macOS didn't allow Codeyzer Pass to use its keychain: the vault's keys couldn't be accessed. Quit Codeyzer Pass and open it again; if macOS asks, choose Allow.",
-  'Bu cihazın kilit ekranı değiştiği için anahtarları kullanılamıyor. Cihazı kasadan çıkarıp yeniden eşleştir.':
-    "This device's keys can't be used because its screen lock changed. Remove the device from the vault and pair it again.",
+  'Ekran kilidi kaldırıldığı için kasanın anahtarları silindi: kasa bu cihazda artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.': "The screen lock was removed, so the vault's keys were deleted: the vault can no longer be opened on this device. Delete the vault on this device; then, if you have another device with the vault unlocked, connect again from it, otherwise restore from an encrypted backup.",
 
   // --- Masaüstü: ana süreç (desktop/src) ---
-  'Güncellemeleri Denetle…': 'Check for Updates…',
+  'Güncellemeleri Kontrol Et…': 'Check for Updates…',
   'Codeyzer Pass güncel': 'Codeyzer Pass is up to date',
   '{version} en son sürüm.': '{version} is the latest version.',
-  'Güncellemeler denetlenemedi': "Couldn't check for updates",
-  'İnternet bağlantını denetleyip yeniden dene.': 'Check your internet connection and try again.',
+  'Güncellemeler kontrol edilemedi': "Couldn't check for updates",
+  'İnternet bağlantını kontrol edip yeniden dene.': 'Check your internet connection and try again.',
   "Codeyzer Pass'i aç": 'Open Codeyzer Pass',
   'Kasayı kilitle': 'Lock vault',
+  'Codeyzer Pass · kasa açık': 'Codeyzer Pass · vault unlocked',
+  'Codeyzer Pass · kasa kilitli': 'Codeyzer Pass · vault locked',
   "Codeyzer Pass'ten çık": 'Quit Codeyzer Pass',
   'Codeyzer Pass Hakkında': 'About Codeyzer Pass',
   "Codeyzer Pass'i Gizle": 'Hide Codeyzer Pass',
@@ -400,23 +419,17 @@ export const en = {
   'Girişte başlatma bu sürümde desteklenmiyor.': "Opening at login isn't supported in this version.",
   'kasanın kilidini açmak': 'unlock your vault',
   'Codeyzer Pass kasasının kilidini aç': 'Unlock the Codeyzer Pass vault',
-  'Bu bilgisayarda kasanın anahtarlarını saklayacak bir anahtarlık yok (GNOME Anahtarlığı ya da KWallet): kasa kurulamaz. Masaüstünün anahtarlığı açılınca kurulabilir.':
-    "This computer has no keyring to store the vault's keys (GNOME Keyring or KWallet): the vault can't be set up. It can be set up once the desktop's keyring is available.",
-  "Kasanın anahtarı bu Mac'in anahtar zincirinde yok (Mac'in giriş parolası sıfırlandıysa macOS yeni bir anahtar zinciri açmış olabilir): kasa bu Mac'te artık açılamaz. Kasası açık başka bir cihazda bu Mac'i listeden çıkar, sonra bu Mac'i yeniden bağla ya da şifreli yedekten geri yükle.":
-    "The vault's key isn't in this Mac's keychain (if the Mac's login password was reset, macOS may have created a new keychain): the vault can no longer be unlocked on this Mac. On another device with an unlocked vault, remove this Mac from the list, then connect this Mac again or restore from an encrypted backup.",
-  "Kasanın anahtarı bu Mac'in güvenlik çipinde yok (kasa başka bir Mac'ten taşınmış ya da kopyalanmış olabilir): kasa bu Mac'te artık açılamaz. Kasası açık başka bir cihazda bu Mac'i listeden çıkar, sonra bu Mac'i yeniden bağla ya da şifreli yedekten geri yükle.":
-    "The vault's key isn't in this Mac's security chip (the vault may have been moved or copied from another Mac): the vault can no longer be unlocked on this Mac. On another device with an unlocked vault, remove this Mac from the list, then connect this Mac again or restore from an encrypted backup.",
+  'Bu bilgisayarda kasanın anahtarlarını saklayacak bir anahtarlık yok (GNOME Anahtarlığı ya da KWallet): kasa oluşturulamaz. Masaüstünün anahtarlığı açılınca oluşturulabilir.': "This computer has no keyring to store the vault's keys (GNOME Keyring or KWallet): the vault can't be created. It can be created once the desktop's keyring is available.",
+  "Kasanın anahtarı bu Mac'in anahtar zincirinde yok (Mac'in giriş parolası sıfırlandıysa macOS yeni bir anahtar zinciri açmış olabilir): kasa bu Mac'te artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.": "The vault's key isn't in this Mac's keychain (if the Mac's login password was reset, macOS may have created a new keychain): the vault can no longer be unlocked on this Mac. Delete the vault on this device; then, if you have another device with the vault unlocked, connect again from it, otherwise restore from an encrypted backup.",
+  "Kasanın anahtarı bu Mac'in güvenlik çipinde yok (kasa başka bir Mac'ten taşınmış ya da kopyalanmış olabilir): kasa bu Mac'te artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.": "The vault's key isn't in this Mac's security chip (the vault may have been moved or copied from another Mac): the vault can no longer be unlocked on this Mac. Delete the vault on this device; then, if you have another device with the vault unlocked, connect again from it, otherwise restore from an encrypted backup.",
   "Bu Codeyzer Pass sürümü Mac'in güvenlik çipine erişemiyor: kasanın anahtarı yerinde ama bu sürümle açılamaz. Codeyzer Pass'in güncel sürümünü kur.":
     "This version of Codeyzer Pass can't access the Mac's security chip: the vault's key is still there, but this version can't open it. Install the latest version of Codeyzer Pass.",
   "Kasanın anahtarı bu Mac'in güvenlik çipinde oluşturulamadı: {detail}": "The vault's key couldn't be created in this Mac's security chip: {detail}",
   "Kasanın anahtarı bu Mac'in güvenlik çipinde açılamadı: {detail}": "The vault's key couldn't be opened with this Mac's security chip: {detail}",
   'Geçersiz güvenlik çipi anahtarı adı.': 'Invalid security chip key name.',
-  'Kasanın anahtarı bu Windows hesabıyla açılamıyor (hesabın parolası unutulup sıfırlandıysa ya da bir yönetici sıfırladıysa Windows eski anahtarları açamaz): kasa bu bilgisayarda artık açılamaz. Kasası açık başka bir cihazda bu bilgisayarı listeden çıkar, sonra bu bilgisayarı yeniden bağla ya da şifreli yedekten geri yükle.':
-    "The vault's key can't be opened with this Windows account (if the account's password was forgotten and reset, or an administrator reset it, Windows can't open the old keys): the vault can no longer be unlocked on this computer. On another device with an unlocked vault, remove this computer from the list, then connect this computer again or restore from an encrypted backup.",
-  "Kasanın anahtarı masaüstünün anahtarlığında yok. Kasa başka bir masaüstünde kurulduysa anahtarı onun anahtarlığındadır (GNOME'da kurulan kasanınki GNOME Anahtarlığı'nda, KDE'de kurulanınki KWallet'te): o masaüstüyle oturum açınca kasa açılır. Anahtarlık sıfırlandıysa kasa bu bilgisayarda artık açılamaz: kasası açık başka bir cihazda bu bilgisayarı listeden çıkar, sonra bu bilgisayarı yeniden bağla ya da şifreli yedekten geri yükle.":
-    "The vault's key isn't in the desktop's keyring. If the vault was set up in another desktop, its key is in that desktop's keyring (GNOME Keyring for a vault set up in GNOME, KWallet for one set up in KDE): signing in with that desktop unlocks the vault. If the keyring was reset, the vault can no longer be unlocked on this computer: on another device with an unlocked vault, remove this computer from the list, then connect this computer again or restore from an encrypted backup.",
-  'Kasanın anahtarı bu bilgisayarın anahtar deposunda yok: kasa bu bilgisayarda artık açılamaz. Kasası açık başka bir cihazda bu bilgisayarı listeden çıkar, sonra bu bilgisayarı yeniden bağla ya da şifreli yedekten geri yükle.':
-    "The vault's key isn't in this computer's key store: the vault can no longer be unlocked on this computer. On another device with an unlocked vault, remove this computer from the list, then connect this computer again or restore from an encrypted backup.",
+  'Kasanın anahtarı bu Windows hesabıyla açılamıyor (hesabın parolası unutulup sıfırlandıysa ya da bir yönetici sıfırladıysa Windows eski anahtarları açamaz): kasa bu bilgisayarda artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.': "The vault's key can't be opened with this Windows account (if the account's password was forgotten and reset, or an administrator reset it, Windows can't open the old keys): the vault can no longer be unlocked on this computer. Delete the vault on this device; then, if you have another device with the vault unlocked, connect again from it, otherwise restore from an encrypted backup.",
+  "Kasanın anahtarı masaüstünün anahtarlığında yok. Kasa başka bir masaüstünde oluşturulduysa anahtarı onun anahtarlığındadır (GNOME'da oluşturulan kasanınki GNOME Anahtarlığı'nda, KDE'de oluşturulanınki KWallet'te): o masaüstüyle oturum açınca kasa açılır. Anahtarlık sıfırlandıysa kasa bu bilgisayarda artık açılamaz: bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.": "The vault's key isn't in the desktop's keyring. If the vault was created in another desktop, its key is in that desktop's keyring (GNOME Keyring for a vault created in GNOME, KWallet for one created in KDE): signing in with that desktop unlocks the vault. If the keyring was reset, the vault can no longer be unlocked on this computer: delete the vault on this device; then, if you have another device with the vault unlocked, connect again from it, otherwise restore from an encrypted backup.",
+  'Kasanın anahtarı bu bilgisayarın anahtar deposunda yok: kasa bu bilgisayarda artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.': "The vault's key isn't in this computer's key store: the vault can no longer be unlocked on this computer. Delete the vault on this device; then, if you have another device with the vault unlocked, connect again from it, otherwise restore from an encrypted backup.",
   'Kasanın anahtarını açacak sistem doğrulaması bulunamadı.': "No system authentication was found to open the vault's key.",
   'İşletim sisteminin şifreleme deposu kullanılamıyor.': "The operating system's encrypted storage isn't available.",
   "Windows Hello kurulu değil: Ayarlar › Hesaplar › Oturum açma seçenekleri'nden PIN oluşturunca kasa Windows Hello ile açılır (hesabın parolası yoksa Windows önce parola ister).":
@@ -424,16 +437,14 @@ export const en = {
   'Windows Hello bu bilgisayarda yönetici ilkesiyle kapatılmış: kasa bu bilgisayarda açılamaz.':
     "Windows Hello is turned off on this computer by an administrator policy: the vault can't be unlocked on this computer.",
   'Codeyzer Pass kasasını Windows Hello ile koru': 'Protect the Codeyzer Pass vault with Windows Hello',
-  "Windows Hello'nun bu kasa için sakladığı anahtar silinmiş (Windows Hello'nun PIN'i kaldırılmış ya da sıfırlanmış olabilir): kasa bu bilgisayarda artık açılamaz. Kasası açık başka bir cihazda bu bilgisayarı listeden çıkar, sonra bu bilgisayarı yeniden bağla ya da şifreli yedekten geri yükle.":
-    "The key Windows Hello kept for this vault was deleted (the Windows Hello PIN may have been removed or reset): the vault can no longer be unlocked on this computer. On another device with an unlocked vault, remove this computer from the list, then connect this computer again or restore from an encrypted backup.",
+  "Windows Hello'nun bu kasa için sakladığı anahtar silinmiş (Windows Hello'nun PIN'i kaldırılmış ya da sıfırlanmış olabilir): kasa bu bilgisayarda artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.": 'The key Windows Hello kept for this vault was deleted (the Windows Hello PIN may have been removed or reset): the vault can no longer be unlocked on this computer. Delete the vault on this device; then, if you have another device with the vault unlocked, connect again from it, otherwise restore from an encrypted backup.',
   'Windows Hello şu an meşgul; biraz sonra yeniden dene.': 'Windows Hello is busy right now; try again in a moment.',
   'Windows Hello kullanılamıyor.': "Windows Hello isn't available.",
   'Windows Hello açılamadı: {detail}': "Windows Hello couldn't be opened: {detail}",
   'Windows Hello anahtarı oluşturulamadı: {detail}': "The Windows Hello key couldn't be created: {detail}",
   'Geçersiz Windows Hello anahtarı adı.': 'Invalid Windows Hello key name.',
   'PIN oluştur': 'Create a PIN',
-  "Bu bilgisayarda polkit yok: kasanın kilidi açılırken kimlik doğrulanamaz. Dağıtımın polkit paketi kurulunca (Debian ve Ubuntu'da polkitd) kasa kurulabilir.":
-    "This computer doesn't have polkit: your identity can't be verified when unlocking the vault. The vault can be set up once the distribution's polkit package is installed (polkitd on Debian and Ubuntu).",
+  "Bu bilgisayarda polkit yok: kasanın kilidi açılırken kimlik doğrulanamaz. Dağıtımın polkit paketi kurulunca (Debian ve Ubuntu'da polkitd) kasa oluşturulabilir.": "This computer doesn't have polkit: your identity can't be verified when unlocking the vault. The vault can be created once the distribution's polkit package is installed (polkitd on Debian and Ubuntu).",
   "Kasanın kilidi bu açılışta açılamıyor: uygulama, sistemin doğrulamasına izin vermeyen bir yoldan açılmış. Codeyzer Pass'i kapatıp yeniden aç.":
     "The vault can't be unlocked this time: the app was started in a way that doesn't allow the system's authentication. Quit Codeyzer Pass and open it again.",
   'Sistemin doğrulama penceresi açılamadı: masaüstünde polkit aracısı çalışmıyor. GNOME, KDE, Xfce, Cinnamon gibi masaüstleri kendisi başlatır; sadece pencere yöneticisi kullanılıyorsa (Sway, Hyprland, i3) bir aracı (ör. polkit-gnome) oturumla başlatılmalı.':
@@ -442,16 +453,11 @@ export const en = {
     "The polkit rule or helper for unlocking isn't installed. In the development build, once: sudo install -m 644 desktop/linux/com.codeyzer.pass.policy {dir}/ && sudo install -D -m 755 desktop/linux/kasa-anahtari {helper}",
   "Kilit açmanın polkit kuralı ya da yardımcısı kurulu değil: Codeyzer Pass'i paketinden (.deb ya da .rpm) yeniden kur.":
     "The polkit rule or helper for unlocking isn't installed: reinstall Codeyzer Pass from its package (.deb or .rpm).",
-  "Bu bilgisayarda pkexec yok: kasanın anahtarı açılamaz. Dağıtımın pkexec paketi kurulunca (Debian ve Ubuntu'da pkexec) kasa kurulabilir.":
-    "This computer doesn't have pkexec: the vault key can't be opened. The vault can be set up once the distribution's pkexec package is installed (pkexec on Debian and Ubuntu).",
-  'Bu bilgisayarda systemd-creds yok (systemd 252 ve sonrası gerekir): kasanın anahtarı bu bilgisayara bağlanamaz, kasa kurulamaz.':
-    "This computer doesn't have systemd-creds (systemd 252 or later is required): the vault key can't be bound to this computer, so the vault can't be set up.",
-  'Kasanın anahtarı bu bilgisayardaki sistemin anahtarına bağlıydı ve o anahtar değişmiş (işletim sistemi yeniden kurulmuş ya da kasanın dosyaları başka bir bilgisayardan gelmiş olabilir): kasa bu bilgisayarda artık açılamaz. Kasası açık başka bir cihazda bu bilgisayarı listeden çıkar, sonra bu bilgisayarı yeniden bağla ya da şifreli yedekten geri yükle.':
-    "The vault key was bound to this computer's system key, and that key has changed (the operating system may have been reinstalled, or the vault's files came from another computer): the vault can no longer be opened on this computer. On another device with the vault unlocked, remove this computer from the list, then link this computer again or restore from an encrypted backup.",
-  "Kasanın anahtarı bu bilgisayarın güvenlik çipine (TPM) bağlıydı ve çip sıfırlanmış (BIOS'tan TPM'i temizlemek, bazı aygıt yazılımı güncellemeleri de bunu yapar): kasa bu bilgisayarda artık açılamaz. Kasası açık başka bir cihazda bu bilgisayarı listeden çıkar, sonra bu bilgisayarı yeniden bağla ya da şifreli yedekten geri yükle.":
-    "The vault key was bound to this computer's security chip (TPM), and the chip has been reset (clearing the TPM in the BIOS does this, and so do some firmware updates): the vault can no longer be opened on this computer. On another device with the vault unlocked, remove this computer from the list, then link this computer again or restore from an encrypted backup.",
-  "Kasanın anahtarı bu bilgisayarın güvenlik çipine (TPM) bağlı ama çip şu an görünmüyor. BIOS'ta kapatıldıysa açınca kasa yeniden açılır. Çip değiştiyse kasa bu bilgisayarda artık açılamaz: kasası açık başka bir cihazda bu bilgisayarı listeden çıkar, sonra bu bilgisayarı yeniden bağla ya da şifreli yedekten geri yükle.":
-    "The vault key is bound to this computer's security chip (TPM), but the chip isn't visible right now. If it was turned off in the BIOS, the vault opens again once it's turned back on. If the chip was replaced, the vault can no longer be opened on this computer: on another device with the vault unlocked, remove this computer from the list, then link this computer again or restore from an encrypted backup.",
+  "Bu bilgisayarda pkexec yok: kasanın anahtarı açılamaz. Dağıtımın pkexec paketi kurulunca (Debian ve Ubuntu'da pkexec) kasa oluşturulabilir.": "This computer doesn't have pkexec: the vault key can't be opened. The vault can be created once the distribution's pkexec package is installed (pkexec on Debian and Ubuntu).",
+  'Bu bilgisayarda systemd-creds yok (systemd 252 ve sonrası gerekir): kasanın anahtarı bu bilgisayara bağlanamaz, kasa oluşturulamaz.': "This computer doesn't have systemd-creds (systemd 252 or later is required): the vault key can't be bound to this computer, so the vault can't be created.",
+  'Kasanın anahtarı bu bilgisayardaki sistemin anahtarına bağlıydı ve o anahtar değişmiş (işletim sistemi yeniden kurulmuş ya da kasanın dosyaları başka bir bilgisayardan gelmiş olabilir): kasa bu bilgisayarda artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.': "The vault key was bound to this computer's system key, and that key has changed (the operating system may have been reinstalled, or the vault's files came from another computer): the vault can no longer be opened on this computer. Delete the vault on this device; then, if you have another device with the vault unlocked, connect again from it, otherwise restore from an encrypted backup.",
+  "Kasanın anahtarı bu bilgisayarın güvenlik çipine (TPM) bağlıydı ve çip sıfırlanmış (BIOS'tan TPM'i temizlemek, bazı aygıt yazılımı güncellemeleri de bunu yapar): kasa bu bilgisayarda artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.": "The vault key was bound to this computer's security chip (TPM), and the chip has been reset (clearing the TPM in the BIOS does this, and so do some firmware updates): the vault can no longer be opened on this computer. Delete the vault on this device; then, if you have another device with the vault unlocked, connect again from it, otherwise restore from an encrypted backup.",
+  "Kasanın anahtarı bu bilgisayarın güvenlik çipine (TPM) bağlı ama çip şu an görünmüyor. BIOS'ta kapatıldıysa açınca kasa yeniden açılır. Çip değiştiyse kasa bu bilgisayarda artık açılamaz: bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.": "The vault key is bound to this computer's security chip (TPM), but the chip isn't visible right now. If it was turned off in the BIOS, the vault opens again once it's turned back on. If the chip was replaced, the vault can no longer be opened on this computer: delete the vault on this device; then, if you have another device with the vault unlocked, connect again from it, otherwise restore from an encrypted backup.",
   'Kasanın anahtarı bu bilgisayara bağlanamadı: {detail}': "The vault key couldn't be bound to this computer: {detail}",
   'Kasanın anahtarı açılamadı: {detail}': "The vault key couldn't be opened: {detail}",
   'Sistemin doğrulaması açılamadı: {detail}': "System authentication couldn't be opened: {detail}",
@@ -463,8 +469,8 @@ export const en = {
   'Google girişi tamamlanamadı.': "Google sign-in couldn't be completed.",
   'Google girişi zaman aşımına uğradı.': 'Google sign-in timed out.',
   'Google Drive bağlantısı bu bilgisayarda güvenle saklanamıyor.': "The Google Drive connection can't be stored securely on this computer.",
-  'Google Drive bağlandı. Bu sekmeyi kapatıp Codeyzer Pass’e dönebilirsin.': 'Google Drive is connected. You can close this tab and go back to Codeyzer Pass.',
-  'Google Drive bağlanamadı. Codeyzer Pass’e dönüp yeniden dene.': "Google Drive couldn't be connected. Go back to Codeyzer Pass and try again.",
+  "Google Drive bağlandı. Bu sekmeyi kapatıp Codeyzer Pass'e dönebilirsin.": 'Google Drive is connected. You can close this tab and go back to Codeyzer Pass.',
+  "Google Drive bağlanamadı. Codeyzer Pass'e dönüp yeniden dene.": "Google Drive couldn't be connected. Go back to Codeyzer Pass and try again.",
   'Güvenlik duvarına izin eklenemedi.': "Couldn't add the permission to the firewall.",
   'Bu ayar sayfası bu sistemde açılamıyor.': "This settings page can't be opened on this system.",
   'Windows bilgisayar': 'Windows computer',
@@ -475,12 +481,13 @@ export const en = {
   'Bu eklentiye izin verilmiyor.': "This extension isn't allowed.",
   'Geçersiz istek.': 'Invalid request.',
   'İstek işlenemedi.': "The request couldn't be processed.",
-  "Mac'te bekleyen bir eşleştirme onayı var.": 'A pairing approval is already waiting on your Mac.',
-  'Bilgisayarda bekleyen bir eşleştirme onayı var.': 'A pairing approval is already waiting on your computer.',
-  'Eşleştirme reddedildi.': 'Pairing was declined.',
-  'Eşleştirme az önce reddedildi; biraz sonra yeniden dene.': 'Pairing was just declined; try again in a moment.',
-  'Bu tarayıcı Mac uygulamasıyla eşleştirilmemiş.': "This browser isn't paired with the Mac app.",
-  'Bu tarayıcı masaüstü uygulamasıyla eşleştirilmemiş.': "This browser isn't paired with the desktop app.",
+  "Mac'te bekleyen bir bağlantı onayı var.": 'A connection approval is already waiting on your Mac.',
+  'Bilgisayarda bekleyen bir bağlantı onayı var.': 'A connection approval is already waiting on your computer.',
+  'Bağlantı reddedildi.': 'The connection was declined.',
+  'Bağlantı az önce reddedildi; biraz sonra yeniden dene.': 'The connection was just declined; try again in a moment.',
+  'Uygulama henüz açılıyor; birazdan yeniden dene.': 'The app is still starting; try again in a moment.',
+  'Bu tarayıcı Mac uygulamasına bağlanmamış.': "This browser isn't connected to the Mac app.",
+  'Bu tarayıcı masaüstü uygulamasına bağlanmamış.': "This browser isn't connected to the desktop app.",
   'Kasa hazır değil.': "The vault isn't ready.",
   'Bu cihazda henüz kasa yok.': "There's no vault on this device yet.",
   'Bu hesapta doğrulama kodu yok.': "This account doesn't have a verification code.",
@@ -502,15 +509,9 @@ export const en = {
   Zayıf: 'Weak',
   Orta: 'Fair',
   Güçlü: 'Strong',
-  'Çok Güçlü': 'Very strong',
+  'Çok güçlü': 'Very strong',
   '{strength} · {count} karakter·tekil': '{strength} · {count} character',
   '{strength} · {count} karakter': '{strength} · {count} characters',
-  'En az 12 karakter kullanın': 'Use at least 12 characters',
-  'Büyük harf ekleyin': 'Add an uppercase letter',
-  'Küçük harf ekleyin': 'Add a lowercase letter',
-  'Rakam ekleyin': 'Add a number',
-  'Özel karakter ekleyin (!@#$%...)': 'Add a special character (!@#$%...)',
-  'Parolayı güncelleyin (90+ gün eski)': 'Update the password (90+ days old)',
   '{name} çıkarılsın mı?': 'Remove {name}?',
   'Bu cihaza artık yeni parola gitmez ve onunla eşitleme yapılmaz. Gördüğü parolalar onda kalır.':
     "New passwords no longer go to this device and it no longer syncs. The passwords it has already seen stay on it.",
@@ -534,6 +535,8 @@ export const en = {
   'Kasa yalnız bu cihazda: silersen bütün kayıtlar ve doğrulama kodları kalıcı olarak gider.':
     'The vault is only on this device: if you delete it, all items and verification codes are gone for good.',
   'Silmeden önce şifreli yedek al.': 'Make an encrypted backup before deleting.',
+  'Anahtarlar ve kayıtlar bu cihazdan kalıcı olarak silinir. Bu cihaz kasadan çıkarıldığı için burada sonradan yaptığın ya da henüz eşitlenmemiş değişiklikler diğer cihazlarında olmayabilir.':
+    'The keys and items are permanently deleted from this device. Because this device was removed from the vault, changes made here afterwards or not yet synced may not be on your other devices.',
   'Kasanın başka hangi cihazlarında durduğu da bu cihazda okunamıyor. Kasa başka cihazlarındaysa onlarda durur: silince bu cihazı yeniden bağlayabilirsin, bu cihazı onların listesinden de çıkarmayı unutma. Kasa yalnız bu cihazdaysa kayıtlar anahtarı olmadan açılamaz; şifreli yedeğin varsa kurulum ekranından geri yükleyebilirsin.':
     "This device can't read which other devices have the vault either. If the vault is on your other devices, it stays there: after deleting, you can connect this device again; don't forget to remove this device from their list too. If the vault was only on this device, the items can't be opened without its key; if you have an encrypted backup, you can restore it from the setup screen.",
   'Kasa yalnız bu cihazdaydı: kayıtlar anahtarı olmadan açılamaz. Silince kurulum ekranına dönülür; şifreli yedeğin varsa oradan geri yükleyebilirsin.':
@@ -550,8 +553,6 @@ export const en = {
   'Dil': 'Language',
   'Sistem dili': 'System language',
   'Site simgelerini göster': 'Show site icons',
-  'Simgeler her sitenin kendisinden alınır: siteye istek gider, site bu cihazın IP adresini görür. Kapatırsan hiçbir siteye istek gitmez, kayıtlarda baş harf görünür ve bu cihazdaki simgeler silinir.':
-    "Icons are fetched from each site itself: a request goes to the site, and the site sees this device's IP address. If you turn this off, no requests go to any site, items show their first letter, and the icons on this device are deleted.",
   'Gizlilik politikası': 'Privacy policy',
   'Üçüncü taraf lisansları': 'Third-party licenses',
   'Güvenlik': 'Security',
@@ -566,23 +567,19 @@ export const en = {
   'Eşitleme': 'Sync',
   'Aynı ağda otomatik eşitle': 'Sync automatically on the same network',
   'iCloud ile her yerden eşitle': 'Sync from anywhere with iCloud',
-  'Yedekleme': 'Backup',
   "Google Authenticator'dan aktar": 'Import from Google Authenticator',
   'Şifreli yedek oluştur': 'Create encrypted backup',
-  'Dosya': 'File',
   'Yedekten geri yükle': 'Restore from backup',
   'Bu cihaz': 'This device',
   'Bu cihazdaki kasayı sil': 'Delete the vault on this device',
   'Bu cihazdaki kasa silinsin mi?': 'Delete the vault on this device?',
   'Kasayı sil': 'Delete vault',
   'Önce şifreli yedek al': 'Make an encrypted backup first',
-  'Masaüstü': 'Desktop',
 
   'Girişte başlat': 'Open at login',
   'Paketlenmiş sürümde': 'In the packaged app',
   'Tarayıcı bağlantıları': 'Browser connections',
   'Yok': 'None',
-  'Bağlı tarayıcı yok': 'No browsers connected',
   '{when} bağlandı': 'Connected {when}',
   '{browser} bağlantısı kaldırılsın mı?': 'Remove the {browser} connection?',
   'Bu tarayıcıdaki eklenti kasaya erişemez; yeniden bağlanmak için bu bilgisayarda tekrar onay ister. Diğer tarayıcılar etkilenmez.': 'The extension in this browser loses access to the vault; to connect again, it needs approval on this computer once more. Other browsers are not affected.',
@@ -590,7 +587,7 @@ export const en = {
   'Google Drive bağlandı': 'Google Drive connected',
   'Google Drive ile her yerden eşitle': 'Sync from anywhere with Google Drive',
   'Google Drive ile eşitlensin mi?': 'Sync with Google Drive?',
-  "Evden uzaktayken değişiklikler Google Drive'ındaki gizli bir uygulama klasöründen geçer. İçerik cihazlarında mühürlenir; Google da biz de okuyamayız. Codeyzer Pass Drive'daki dosyalarını göremez, yalnızca kendi klasörünü kullanır. Diğer cihazlarında da aynı Google hesabıyla aç.": "When you're away from home, changes pass through a hidden app folder in your Google Drive. The content is sealed on your devices; neither Google nor we can read it. Codeyzer Pass can't see your files in Drive; it only uses its own folder. Turn it on with the same Google account on your other devices too.",
+  "Evden uzaktayken değişiklikler Google Drive'ındaki gizli bir uygulama klasöründen geçer. Buluta gitmeden cihazında şifrelenirler; Google da biz de okuyamayız. Codeyzer Pass Drive'daki dosyalarını göremez, yalnızca kendi klasörünü kullanır. Diğer cihazlarında da aynı Google hesabıyla aç.": "When you're away from home, changes pass through a hidden app folder in your Google Drive. They're encrypted on your device before they reach the cloud; neither Google nor we can read them. Codeyzer Pass can't see your files in Drive; it only uses its own folder. Turn it on with the same Google account on your other devices too.",
   "Google'a bağlan": 'Connect to Google',
   'Google Drive bağlantısı kesilsin mi?': 'Disconnect Google Drive?',
   'Bu cihaz evden uzaktayken eşitlenmez; aynı ağda eşitleme sürer. İzin Google hesabından da kaldırılır.': "This device won't sync while you're away from home; syncing on the same network continues. The permission is also removed from your Google account.",
@@ -614,13 +611,31 @@ export const en = {
   'Güvenlik duvarı': 'Firewall',
   'Kamera': 'Camera',
   'Arka planda eşitleme': 'Background sync',
-  'Arka planda yenileme': 'Background App Refresh',
+  'Arka Planda Uygulama Yenileme': 'Background App Refresh',
   'Otomatik başlatma': 'Autostart',
   'Tarayıcı': 'Browser',
-  'Pil tasarrufu, uygulama kapalıyken eşitlemeyi saatlerce geciktirebilir. Dokunup uygulama bilgisinde pil ayarından "Kısıtlama yok"u seç.': 'Battery saving can delay syncing for hours while the app is closed. Tap, then choose "Unrestricted" in the battery setting in App info.',
+  'Optimize edilmiş': 'Optimized',
+  'Uygulama kapalıyken eşitleme gecikebilir. Hızlanması için dokunup açılan pil sayfasında "Kısıtlanmamış"ı seç; sayfada "Arka planda kullanıma izin ver" varsa önce anahtarına değil yazısına dokun.':
+    'Syncing may be delayed while the app is closed. To speed it up, tap and choose "Unrestricted" on the battery page that opens; if the page shows "Allow background usage", first tap its title, not the switch.',
+  'Uygulama kapalıyken eşitleme gecikebilir. Hızlanması için dokunup açılan Pil tasarrufu sayfasında "Kısıtlama yok"u seç.':
+    'Syncing may be delayed while the app is closed. To speed it up, tap and choose "No restrictions" on the Battery saver page that opens.',
+  "Uygulama kapalıyken eşitleme gecikebilir. Hızlanması için dokunup açılan Uygulama başlatma listesinde Codeyzer Pass'in anahtarını kapat; açılan pencerede Otomatik başlatma, İkincil başlatma ve Arka planda çalıştır açık kalsın.":
+    'Syncing may be delayed while the app is closed. To speed it up, tap and turn off the switch for Codeyzer Pass in the App launch list that opens; in the window that appears, keep Auto-launch, Secondary launch and Run in background on.',
+  'Uygulama kapalıyken eşitleme gecikebilir. Hızlanması için dokunup açılan Pil optimizasyonu listesinde üstten "Tüm uygulamalar"ı seç, Codeyzer Pass\'e dokun ve optimizasyonu kapatan seçeneği seç ("İzin verme" ya da "Optimize etme").':
+    'Syncing may be delayed while the app is closed. To speed it up, tap, choose "All apps" at the top of the Battery optimization list that opens, tap Codeyzer Pass and choose the option that turns optimization off ("Don\'t allow" or "Don\'t optimize").',
+  'Uygulama kapalıyken eşitleme gecikebilir. Hızlanması için dokunup uygulama bilgisinde pil ayarından "Kısıtlanmamış"ı seç.':
+    'Syncing may be delayed while the app is closed. To speed it up, tap and choose "Unrestricted" in the battery setting in App info.',
+  'Arka plan etkinliği kısıtlanmış: uygulama kapalıyken eşitlenmez. Dokunup açılan pil sayfasında "Kısıtlanmamış"ı ya da "Optimize edilmiş"i seç; sayfada "Arka planda kullanıma izin ver" varsa onu aç.':
+    'Background activity is restricted: the app doesn\'t sync while it\'s closed. Tap and choose "Unrestricted" or "Optimized" on the battery page that opens; if the page shows "Allow background usage", turn it on.',
+  'Arka plan etkinliği kısıtlanmış: uygulama kapalıyken eşitlenmez. Dokunup açılan Pil tasarrufu sayfasında "Kısıtlama yok"u seç.':
+    'Background activity is restricted: the app doesn\'t sync while it\'s closed. Tap and choose "No restrictions" on the Battery saver page that opens.',
   'Arka plan etkinliği kısıtlanmış: uygulama kapalıyken eşitlenmez. Dokunup uygulama bilgisinde pil ayarından kısıtlamayı kaldır.': "Background activity is restricted: the app doesn't sync while it's closed. Tap, then remove the restriction in the battery setting in App info.",
-  "Uygulama kapalıyken eşitlenmez: sistem arka plan işini başlatmıyor. Dokunup uygulama bilgisinde Otomatik başlatma'yı aç.": "The app doesn't sync while it's closed: the system doesn't start its background job. Tap, then turn on Autostart in App info.",
+  "Uygulama kapalıyken eşitlenmez. Dokunup uygulama bilgisinde Otomatik başlatma'yı aç.":
+    "The app doesn't sync while it's closed. Tap, then turn on Autostart in App info.",
   'Uygulama kapalıyken eşitlenmesi için Otomatik başlatma açık olmalı. Dokunup uygulama bilgisinden bak.': "Autostart has to be on for the app to sync while it's closed. Tap to check App info.",
+  "Uygulama kapalıyken eşitlenmez. Dokun, açılan Arka planda otomatik başlatma listesinde Codeyzer Pass'i aç.":
+    "The app doesn't sync while it's closed. Tap, then turn on Codeyzer Pass in the Background autostart list that opens.",
+  "Uygulama kapalıyken eşitlenmesi için otomatik başlatma açık olmalı. Dokun, açılan listede Codeyzer Pass'e bak.": "Autostart has to be on for the app to sync while it's closed. Tap and check Codeyzer Pass in the list that opens.",
   "Aynı ağdaki cihazlarınla eşitlenemiyor. Sistem Ayarları › Gizlilik ve Güvenlik › Yerel Ağ'da hem Codeyzer Pass'i hem Codeyzer Pass Sync'i aç. Codeyzer Pass Sync listede eski adıyla, Codeyzer Pass Ag olarak da görünebilir.": "Can't sync with your devices on the same network. In System Settings › Privacy & Security › Local Network, turn on both Codeyzer Pass and Codeyzer Pass Sync. Codeyzer Pass Sync may also appear under its old name, Codeyzer Pass Ag.",
   "Aynı ağdaki cihazlarınla eşitlenemiyor. Ayarlar › Codeyzer Pass'te Yerel Ağ'ı aç.": "Can't sync with your devices on the same network. Turn on Local Network in Settings › Codeyzer Pass.",
   "iCloud depolama alanın dolu: evden uzaktayken değişiklikler gidemiyor. Yeri genelde Fotoğraflar ya da yedekler doldurur; Sistem Ayarları › Apple Hesabı › iCloud › Yönet'ten bakıp sil.": "Your iCloud storage is full: changes can't go out while you're away from home. Photos or backups usually fill it up; check and free up space in System Settings › Apple Account › iCloud › Manage.",
@@ -633,14 +648,15 @@ export const en = {
   'Google Drive bağlantısı koptu (izin Google hesabından kaldırılmış olabilir). Dokunup yeniden bağlan.': 'The Google Drive connection was lost (the permission may have been removed from your Google account). Tap to reconnect.',
   "iCloud hesabın doğrulama bekliyor: Sistem Ayarları'nda Apple hesabına bak.": 'Your iCloud account needs verification: check your Apple Account in System Settings.',
   "iCloud hesabın doğrulama bekliyor: Ayarlar'da adına dokun.": 'Your iCloud account needs verification: tap your name in Settings.',
-  "QR kodu taranamaz: yeni cihaz eklenemez, doğrulama kodu QR'ı okunamaz. Ayarlar › Codeyzer Pass'ten aç.": "QR codes can't be scanned: new devices can't be added and verification code QR codes can't be read. Turn it on in Settings › Codeyzer Pass.",
+  "QR kodları okunamaz: yeni cihaz eklenemez, doğrulama kodu QR'la eklenemez. Ayarlar › Codeyzer Pass'ten kameraya izin ver.": "QR codes can't be scanned: new devices can't be added and verification codes can't be added by QR code. Allow the camera in Settings › Codeyzer Pass.",
   'Kamera bu cihazda kısıtlanmış.': 'The camera is restricted on this device.',
   "Kasa cihaz parolasıyla açılıyor. Ayarlar › Codeyzer Pass'ten Touch ID'yi aç.": 'The vault unlocks with the device passcode. Turn on Touch ID in Settings › Codeyzer Pass.',
   "Kasa cihaz parolasıyla açılıyor. Ayarlar › Codeyzer Pass'ten Face ID'yi aç.": 'The vault unlocks with the device passcode. Turn on Face ID in Settings › Codeyzer Pass.',
   "Ayarlar › Touch ID ve Parola'dan kurunca kasa Touch ID ile açılır.": 'Set up Touch ID in Settings › Touch ID & Passcode to unlock the vault with it.',
   "Ayarlar › Face ID ve Parola'dan kurunca kasa Face ID ile açılır.": 'Set up Face ID in Settings › Face ID & Passcode to unlock the vault with it.',
-  "Yeni parolalar uygulamayı açınca gelir (otomatik doldurma yine kendisi bakar). Ayarlar › Codeyzer Pass'ten aç.": 'New passwords arrive when you open the app (AutoFill still checks on its own). Turn it on in Settings › Codeyzer Pass.',
-  'Arka planda yenileme bu cihazda kısıtlanmış (Düşük Güç Modu ya da Ekran Süresi).': 'Background App Refresh is restricted on this device (Low Power Mode or Screen Time).',
+  "Yeni parolalar uygulamayı açınca ya da otomatik doldururken gelir. Arka planda da gelmesi için Ayarlar › Codeyzer Pass'te Arka Planda Uygulama Yenileme'yi aç.":
+    'New passwords arrive when you open the app or use AutoFill. To get them in the background too, turn on Background App Refresh in Settings › Codeyzer Pass.',
+  'Arka Planda Uygulama Yenileme bu cihazda kısıtlanmış (Düşük Güç Modu ya da Ekran Süresi).': 'Background App Refresh is restricted on this device (Low Power Mode or Screen Time).',
   "Uygulamalarda ve tarayıcıda parola önerilmez. Dokununca sistem Codeyzer Pass'i otomatik doldurma hizmeti olarak seçtirir.": "Passwords aren't suggested in apps and the browser. Tap and the system lets you choose Codeyzer Pass as the autofill service.",
   "Safari'de ve uygulamalarda parola önerilmez.": "Passwords aren't suggested in Safari and apps.",
   '{browser} kendi parola yöneticisini kullanıyor, Codeyzer Pass\'in önerileri çıkmaz. Dokunup "Başka bir hizmet kullanarak otomatik doldur"u seç.': '{browser} uses its own password manager, so Codeyzer Pass suggestions don\'t appear. Tap, then choose "Autofill using another service".',
@@ -687,15 +703,37 @@ export const en = {
   'Kaydetmek için site adı ya da web adresi ve parola ya da iki adımlı doğrulama anahtarı gir.': 'Enter a site name or web address and a password or a two-step verification key to save.',
   'Kaydetmek için parola ya da iki adımlı doğrulama anahtarı gir.': 'Enter a password or a two-step verification key to save.',
   'İki adımlı doğrulama': 'Two-step verification',
-  'Kurulum anahtarı ya da otpauth bağlantısı': 'Setup key or otpauth link',
-  'Sitenin iki adımlı doğrulama ayarında gösterdiği QR kodunu tara ya da kurulum anahtarını yapıştır.': 'Scan the QR code the site shows in its two-step verification settings, or paste the setup key.',
+  'Kurulum anahtarı': 'Setup key',
+  'Sitenin iki adımlı doğrulama ayarında gösterdiği QR kodunu okut ya da kurulum anahtarını yapıştır.': 'Scan the QR code the site shows in its two-step verification settings, or paste the setup key.',
   'Sitenin iki adımlı doğrulama ayarında QR kodunun yerine verdiği kurulum anahtarını yapıştır.': 'Paste the setup key the site gives instead of the QR code in its two-step verification settings.',
-  'QR kodunu tara': 'Scan QR code',
+  'QR kodunu okut': 'Scan the QR code',
+  // QR görselinden doğrulama kodu (kamerasız cihaz: src/app/otpImage.ts, src/ui/components/QrScan.tsx, DesktopQrScannerService)
+  'Sitenin iki adımlı doğrulama ayarında gösterdiği QR kodunun ekran görüntüsünü seç ya da kurulum anahtarını yapıştır.': 'Choose a screenshot of the QR code the site shows in its two-step verification settings, or paste the setup key.',
+  'Panodaki görseli kullan': 'Use image from clipboard',
+  'QR görselini seç': 'Choose QR image',
+  'Panoda görsel yok. Önce QR kodunun ekran görüntüsünü panoya al.': "There's no image on the clipboard. First copy a screenshot of the QR code to the clipboard.",
+  'Görselde QR kodu bulunamadı. QR kodunun tamamı görünecek şekilde yeniden dene.': 'No QR code was found in the image. Try again with the whole QR code visible.',
+  'Bu QR kodu bir iki adımlı doğrulama kurulumu değil. Sitenin iki adımlı doğrulama ayarında gösterdiği QR kodunu kullan.':
+    "This QR code isn't a two-step verification setup. Use the QR code the site shows in its two-step verification settings.",
+  'Görsel çok büyük.': 'The image is too large.',
+  'Görüntü çok büyük. QR kodunun çevresini seçerek daha küçük bir ekran görüntüsü al.':
+    'The image is too large. Take a smaller screenshot by selecting just the area around the QR code.',
+  'Panoda QR görseli duruyor (kurulum anahtarı içerir).': 'The QR image is still on the clipboard (it contains the setup key).',
+  'Pano temizlendi.': 'Clipboard cleared.',
+  'Pano temizlenemedi.': "Couldn't clear the clipboard.",
+  'Pano temizlenemedi; QR görseli hâlâ panoda. Pano geçmişi kullanıyorsan oradan sil.':
+    "Couldn't clear the clipboard; the QR image is still there. If you use a clipboard history, delete it there.",
+  'Panoda artık başka bir şey var; dokunulmadı.': 'The clipboard now holds something else; it was left alone.',
+  "QR kodunu panoya almak için ⌃⇧⌘4'e (Kontrol-Shift-Komut-4) bas ve QR kodunun çevresini seç.":
+    'To copy the QR code to the clipboard, press ⌃⇧⌘4 (Control-Shift-Command-4) and select the area around it.',
+  "QR kodunu panoya almak için Windows + Shift + S'ye bas ve QR kodunun çevresini seç (Ekran Alıntısı Aracı).":
+    'To copy the QR code to the clipboard, press Windows + Shift + S and select the area around it (Snipping Tool).',
+  'QR kodunu panoya almak için Print Screen tuşuna bas ve QR kodunun çevresini seç; masaüstün görüntüyü panoya kopyalar ya da Resimler › Ekran Görüntüleri klasörüne kaydeder.':
+    'To copy the QR code to the clipboard, press Print Screen and select the area around it; your desktop copies the image to the clipboard or saves it in Pictures › Screenshots.',
   'Bağlı uygulamalar': 'Linked apps',
   'Bu parola {count} hesapta kullanılıyor.': 'This password is used for {count} accounts.',
   'Her hesaba ayrı parola vermek, birinden öğrenilen parolanın diğerlerini açmasını önler.':
     "Giving each account its own password means a password learned from one can't open the others.",
-  'Aynı parolayı kullanan hesaplar': 'Accounts using the same password',
   'Android paket adları': 'Android package names',
   "Android'de hesabı bir uygulamada seçince kendiliğinden eklenir. Her satıra bir paket adı.": 'Added automatically when you pick the account in an app on Android. One package name per line.',
   'Parolanın yerine yenisi yazılsın mı?': 'Replace the password with a new one?',
@@ -708,15 +746,37 @@ export const en = {
   'Kaldır': 'Remove',
   'Site kurulumu bitirmek için bu kodu ister.': 'The site asks for this code to finish setup.',
 
+  // --- Kayıt formunun sadeleşmesi: web adresi notu, kapalı ileri bölümler, SMS kodu iletisi (ARAYUZ_KURALLARI.md 5.3, DOGRULAMA_KODLARI.md 3.10) ---
+  'Web adresini de yazarsan (ör. trendyol.com) giriş sayfasında bu hesap önerilir.':
+    "If you also enter the web address (e.g. trendyol.com), this account will be suggested on the sign-in page.",
+  'İki adımlı doğrulama kodu ekle': 'Add two-step verification code',
+  'Bağlı uygulama ekle': 'Add linked app',
+  "Bu, sitenin SMS'le ya da uygulamayla gönderdiği tek seferlik kod gibi görünüyor. Buraya sitenin iki adımlı doğrulamayı açarken verdiği kurulum anahtarı yazılır; SMS kodlarını saklaman gerekmez.":
+    "This looks like a one-time code the site sent by text message or through an app. This field is for the setup key the site gives when you turn on two-step verification; you don't need to save text message codes.",
+
   // --- Uygulama: kayıt ayrıntısı (src/ui/screens/RecordDetail.tsx) ---
-  'Kayıt silindi.': 'Item deleted.',
+  "Kayıt silindi. 30 gün Son silinenler'de kalır.": 'Item deleted. It stays in Recently deleted for 30 days.',
   'Geri al': 'Undo',
   'Silme geri alındı.': 'Deletion undone.',
   'Düzenle': 'Edit',
   'Kullanıcı adını kopyala': 'Copy username',
   'Parolayı kopyala': 'Copy password',
-  'Silinen kayıt diğer cihazlarından da kalkar.': 'A deleted item is removed from your other devices too.',
-  'Kayıt bu cihazdan silinir; eşitlendiğinde diğer cihazlarından da kalkar.': "The item is deleted from this device; once synced, it's removed from your other devices too.",
+  "Kayıt bütün cihazlarından silinir. 30 gün içinde Son silinenler'den geri alabilirsin.": 'The item is deleted from all your devices. You can restore it from Recently deleted within 30 days.',
+  // Son silinenler (ARAYUZ_KURALLARI.md 5.17)
+  'Son silinenler': 'Recently deleted',
+  'Silinen kayıtlar bu cihazda 30 gün kalır, sonra kalıcı olarak silinir. Başka cihazlarında silinenler de burada görünür. Geri yüklenen kayıt bütün cihazlarına yeniden eşitlenir.':
+    'Deleted items stay on this device for 30 days, then they are deleted permanently. Items deleted on your other devices show up here too. A restored item syncs to all your devices again.',
+  'Son silinen kayıt yok.': 'No recently deleted items.',
+  'Silindi: {date}': 'Deleted: {date}',
+  'Kalıcı olarak sil': 'Delete permanently',
+  'Hepsini boşalt': 'Empty all',
+  '{name} geri yüklendi.': '{name} restored.',
+  '{name} kalıcı olarak silinsin mi?': 'Delete {name} permanently?',
+  'Bu cihazdaki kopyası silinir ve geri yüklenemez. Başka cihazlarının son silinenlerinde kopyası varsa orada kalır.':
+    "The copy on this device is deleted and can't be restored. Copies in Recently deleted on your other devices stay there.",
+  'Son silinenler boşaltılsın mı?': 'Empty Recently deleted?',
+  'Buradaki bütün kayıtlar bu cihazdan kalıcı olarak silinir ve geri yüklenemez. Başka cihazlarının son silinenlerinde kopyası varsa orada kalır.':
+    "All items here are deleted permanently from this device and can't be restored. Copies in Recently deleted on your other devices stay there.",
   'Bilinmeyen cihaz': 'Unknown device',
   'Listeden çıkarılmış bir cihaz': 'A device removed from the list',
   'Son değişiklik: {device}': 'Last change: {device}',
@@ -726,21 +786,33 @@ export const en = {
   "iCloud'da bekliyor": 'Waiting in iCloud',
   'Henüz sadece bu cihazda': 'Only on this device so far',
   'Eşitlendi': 'Synced',
-  'Ulaştı · kasası açılınca işlenecek': 'Arrived · applied when its vault is unlocked',
-  'Bu cihazda bekliyor': 'Waiting on this device',
+  'Ulaştı · kasası açılınca eklenecek':
+    'Arrived · added when its vault is unlocked',
+  'Gönderilmeyi bekliyor':
+    'Waiting to be sent',
   'Başka cihazdan gidiyor': 'Going from another device',
   'Kaydın cihazlardaki durumu': "The item's status on each device",
-  'Değişikliği başka bir cihaz götürüyor; bu cihaz ulaştığını öğrenince Eşitlendi görünür.': 'Another device is carrying the change; it shows Synced once this device learns it arrived.',
+  'Değişikliği başka bir cihazın götürüyor. Ulaştığı öğrenilince burada Eşitlendi yazar.':
+    'Another of your devices is carrying the change. Once it is known to have arrived, this shows Synced.',
   'Geçiş anahtarı': 'Passkey',
   'Oluşturuldu: {time}': 'Created: {time}',
-  'Başka kayda taşı': 'Move to another item',
   'Doğrulama kodunu kopyala': 'Copy verification code',
 
   // --- Uygulama: eşitleme durumu (src/ui/components/PeerStatus.tsx, SyncPill.tsx) ---
   'Eşitleniyor': 'Syncing',
   'Eşitleniyor…': 'Syncing…',
-  '{count} değişiklik bu cihazda bekliyor·tekil': '{count} change waiting on this device',
-  '{count} değişiklik bu cihazda bekliyor': '{count} changes waiting on this device',
+  '{count} değişiklik gönderilmeyi bekliyor·tekil':
+    '{count} change waiting to be sent',
+  '{count} değişiklik gönderilmeyi bekliyor':
+    '{count} changes waiting to be sent',
+  'Gidecek değişiklik var':
+    'There are changes to send',
+  "Gidecek değişiklik iCloud'da bekliyor":
+    'Changes are waiting in iCloud',
+  "Gidecek değişiklik Google Drive'da bekliyor":
+    'Changes are waiting in Google Drive',
+  'Gidecek değişiklik bulutta bekliyor':
+    'Changes are waiting in the cloud',
   'Bulutta bekliyor': 'Waiting in the cloud',
   "{count} değişiklik iCloud'da bekliyor·tekil": '{count} change waiting in iCloud',
   "{count} değişiklik iCloud'da bekliyor": '{count} changes waiting in iCloud',
@@ -753,21 +825,18 @@ export const en = {
   'Bu cihazdan gidecek değişiklik yok': 'Nothing to send from this device',
 
   // --- Uygulama: giden mektuplar (src/ui/screens/LettersDialog.tsx, DevicesScreen.tsx) ---
-  'Mektuplar': 'Letters',
-  '{count} mektup·tekil': '{count} letter',
-  '{count} mektup': '{count} letters',
-  'Giden mektup yok': 'No outgoing letters',
-  'Giden mektuplar': 'Outgoing letters',
-  'Mektubu yalnız alıcı cihaz açabilir, bu cihaz da açamaz. İçindeki kayıtlar bu cihazdaki hallerinden gösterilir; parola görünmez.':
-    'Only the receiving device can open a letter; not even this device can. The items inside are shown as they are on this device; passwords are not shown.',
-  'Bu cihaza giden mektup yok.': 'No letters are going to this device.',
+  'Bekleyen değişiklikler': 'Pending changes',
+  'Göster': 'Show',
+  'Bunları yalnız {name} cihazı açabilir. Aşağıda kayıtların bu cihazdaki hali görünür, parolalar görünmez.':
+    "Only {name} can open these. Below, the items are shown as they are on this device; passwords aren't shown.",
+  'Bu cihaz için bekleyen değişiklik yok.': 'No changes are pending for this device.',
   'Buluttan alındı': 'Taken from the cloud',
   '{count} kayıt daha·tekil': '{count} more item',
   '{count} kayıt daha': '{count} more items',
   'Değiştiren: {device}': 'Changed by: {device}',
   'Önceki hali; kayıt sonra yine değişti': 'An earlier version; the item changed again later',
   'Silinen kayıt': 'Deleted item',
-  'Mektup yalnız silindiğini taşır': 'The letter only says it was deleted',
+  'Yalnız silindiği bilgisi gider': 'Only the deletion is sent',
   'Sonra silinen bir kaydın önceki hali': 'An earlier version of an item deleted later',
   'Bu cihazda okunamayan bir kayıt': "An item this device can't read",
   'Cihaz bilgisi: {device}': 'Device details: {device}',
@@ -775,17 +844,38 @@ export const en = {
   'Cihaz listeden çıktı: {device}': 'Device left the list: {device}',
   'Cihaz çıkarıldı: {device}': 'Device removed: {device}',
   'Adı ve anahtarları': 'Its name and keys',
-  'O cihaz internete bağlanınca alır.': "That device gets it once it's online.",
+  '{name} cihazı internete bağlanınca alır.':
+    '{name} gets it when it connects to the internet.',
+  '{name} cihazı uygulama açılınca ya da arka planda eşitlenince alır.':
+    '{name} gets it when the app is opened or it syncs in the background.',
   'Aynı ağda, birazdan gider.': 'On the same network; it goes out shortly.',
   "iCloud'a bırakılamıyor: Ayarlar › İzinler'e bak.": "Can't be sent to iCloud: check Settings › Permissions.",
-  "Birazdan iCloud'a bırakılır.": "It's sent to iCloud shortly.",
+  "Birazdan iCloud'a gönderilir.":
+    "It's sent to iCloud shortly.",
   "Google Drive'a bırakılamıyor: Ayarlar › İzinler'e bak.": "Can't be sent to Google Drive: check Settings › Permissions.",
-  "Birazdan Google Drive'a bırakılır.": "It's sent to Google Drive shortly.",
+  "Birazdan Google Drive'a gönderilir.":
+    "It's sent to Google Drive shortly.",
   "Aynı ağda olunca gider. Google Drive bağlantısında sorun var: Ayarlar › İzinler'e bak.": "It goes out when you're on the same network. There's a problem with the Google Drive connection: check Settings › Permissions.",
   "Aynı ağda olunca gider. Uzaktayken de gitmesi için Ayarlar › Eşitleme'de iCloud'u aç.": "It goes out when you're on the same network. To send it while you're away too, turn on iCloud in Settings › Sync.",
-  "Aynı ağda olunca gider. Uzaktayken de gitmesi için o cihazda da Google Drive'ı aç.": "It goes out when you're on the same network. To send it while you're away too, turn on Google Drive on that device as well.",
-  "Aynı ağda olunca gider. Uzaktayken de gitmesi için bu cihazda Google Drive'ı aç; o cihazda da açık olmalı.": "It goes out when you're on the same network. To send it while you're away too, turn on Google Drive on this device; it has to be on for that device as well.",
+  "Aynı ağda olunca gider. Uzaktayken de gitmesi için {name} cihazında da Google Drive'ı aç.":
+    "It goes out when you're on the same network. To send it while you're away too, turn on Google Drive on {name} as well.",
+  "Aynı ağda olunca gider. Uzaktayken de gitmesi için Ayarlar › Eşitleme'de Google Drive'ı aç; {name} cihazında da açık olmalı.":
+    "It goes out when you're on the same network. To send it while you're away too, turn on Google Drive in Settings › Sync; it has to be on on {name} too.",
   'Aynı ağda olunca gider.': "It goes out when you're on the same network.",
+  "Telefon ve tabletler arka planda birbirine bağlanmaz: ikisinde de uygulama açıkken aynı ağda eşitlenir. Kapalıyken de eşitlenmesi için Ayarlar › Eşitleme'de iCloud'u aç ya da bir bilgisayara Codeyzer Pass kur.":
+    "Phones and tablets don't connect to each other in the background: they sync on the same network while the app is open on both. To sync while it's closed too, turn on iCloud in Settings › Sync or install Codeyzer Pass on a computer.",
+  "Telefon ve tabletler arka planda birbirine bağlanmaz: ikisinde de uygulama açıkken aynı ağda eşitlenir. Kapalıyken de eşitlenmesi için Ayarlar › Eşitleme'de Google Drive'ı aç ya da bir bilgisayara Codeyzer Pass kur.":
+    "Phones and tablets don't connect to each other in the background: they sync on the same network while the app is open on both. To sync while it's closed too, turn on Google Drive in Settings › Sync or install Codeyzer Pass on a computer.",
+  "{name} cihazı arka planda eşitlenince ya da uygulama açılınca gider. Google Drive bağlantısında sorun var: Ayarlar › İzinler'e bak.":
+    "It goes out when {name} syncs in the background or the app is opened. There's a problem with the Google Drive connection: check Settings › Permissions.",
+  "{name} cihazı arka planda eşitlenince ya da uygulama açılınca gider. Uzaktayken de gitmesi için Ayarlar › Eşitleme'de iCloud'u aç.":
+    "It goes out when {name} syncs in the background or the app is opened. To send it while you're away too, turn on iCloud in Settings › Sync.",
+  "{name} cihazı arka planda eşitlenince ya da uygulama açılınca gider. Uzaktayken de gitmesi için {name} cihazında da Google Drive'ı aç.":
+    "It goes out when {name} syncs in the background or the app is opened. To send it while you're away too, turn on Google Drive on {name} as well.",
+  "{name} cihazı arka planda eşitlenince ya da uygulama açılınca gider. Uzaktayken de gitmesi için Ayarlar › Eşitleme'de Google Drive'ı aç; {name} cihazında da açık olmalı.":
+    "It goes out when {name} syncs in the background or the app is opened. To send it while you're away too, turn on Google Drive in Settings › Sync; it has to be on on {name} too.",
+  '{name} cihazı arka planda eşitlenince ya da uygulama açılınca gider.':
+    "It goes out when {name} syncs in the background or the app is opened.",
   'Son eşitleme · {device}, {time}': 'Last sync · {device}, {time}',
   'Sadece bu cihazda': 'Only on this device',
   '{count} değişiklik henüz sadece bu cihazda·tekil': '{count} change only on this device so far',
@@ -799,7 +889,7 @@ export const en = {
   'Google Drive bağlantısı koptu': 'Google Drive connection lost',
   'iCloud depolama alanı dolu': 'iCloud storage is full',
   "iCloud'a ulaşılamıyor": "Can't reach iCloud",
-  "{problem}: Ayarlar'da İzinler": '{problem}: Permissions in Settings',
+  "{problem}: Ayarlar › İzinler'e bak": '{problem}: check Settings › Permissions',
   'İzin gerekli': 'Permission needed',
 
   // --- Uygulama: Google Authenticator'dan aktarma (src/ui/screens/AuthenticatorImportDialog.tsx) ---
@@ -845,6 +935,57 @@ export const en = {
   'Kayıttaki doğrulama kodunun yerini alır.': "Replaces the item's verification code.",
   'Bu kayda başka bir hesabın kodu da bağlandı; bir kayıtta tek kod olur.': "Another account's code is also linked to this item; an item can have only one code.",
 
+  // --- Uygulama: tarayıcıdan (Chrome, Brave, Edge) parola aktarma (src/app/chromeImport.ts, src/ui/screens/ChromeImportDialog.tsx) ---
+  "Bu dosya tarayıcının parola dosyası değil. Tarayıcında Şifreleri dışa aktar'la indirilen CSV dosyasını seç.": "This isn't a browser passwords file. Choose the CSV file you downloaded with Export passwords in your browser.",
+  'Parola dosyası okunamadı: dosya bozuk görünüyor.': "The passwords file couldn't be read: it looks damaged.",
+  'Dosyada çok fazla satır var: en çok {count} parola aktarılabilir.': 'The file has too many rows: you can import up to {count} passwords.',
+  'Tarayıcıdan parolaları aktar': 'Import passwords from your browser',
+  "Chrome, Brave ya da Edge'de Şifre Yöneticisi › Ayarlar › Şifreleri dışa aktar'ı seç ve dosyayı kaydet. Telefondaki tarayıcında bu seçenek yoksa bilgisayardakinden al.": "In Chrome, Brave or Edge, choose Password Manager › Settings › Export passwords and save the file. If your phone's browser doesn't have this option, export it from your computer.",
+  'Eklenti gerekmez: parolaları tarayıcıdan bir dosya olarak alıp buradan seçersin.':
+    "No extension needed: you export your passwords from the browser as a file and choose it here.",
+  "Chrome ya da Brave'de bu adresi adres çubuğuna yapıştır ve “Şifreleri dışa aktar”la dosyayı indir (Edge'de adres: edge://settings/passwords).":
+    'In Chrome or Brave, paste this address into the address bar and download the file with “Export passwords” (in Edge, the address is edge://settings/passwords).',
+  'Safari ya da Parolalar uygulamasının dışa aktardığı dosyayı da seçebilirsin.': 'You can also choose a file exported from Safari or the Passwords app.',
+  'İndirdiğin dosyayı aşağıdan seç. Dosya yalnız bu cihazda okunur, hiçbir yere gönderilmez.':
+    'Choose the file you downloaded below. The file is read only on this device and is never sent anywhere.',
+  'Eklenecekleri görüp onaylarsın; notlar da yeni kayıtlara aktarılır, kasadaki kayıtlar değişmez.':
+    "You see what will be added and confirm it; notes come along to the new items, and items already in your vault don't change.",
+  'Dosyayı seç': 'Choose file',
+  '{count} yeni kayıt eklenecek·tekil': '{count} new item will be added',
+  '{count} yeni kayıt eklenecek': '{count} new items will be added',
+  'Eklenecek yeni kayıt yok': 'No new items to add',
+  '{count} kayıt zaten kasada; atlanacak.·tekil': '{count} item is already in your vault; it will be skipped.',
+  '{count} kayıt zaten kasada; atlanacak.': '{count} items are already in your vault; they will be skipped.',
+  '{count} satır dosyada daha önceki bir satırın aynısı; atlanacak.·tekil': '{count} row repeats an earlier row in the file; it will be skipped.',
+  '{count} satır dosyada daha önceki bir satırın aynısı; atlanacak.': '{count} rows repeat earlier rows in the file; they will be skipped.',
+  '{count} satırda parola yok (Google ile giriş gibi); atlanacak.·tekil': '{count} row has no password (like Sign in with Google); it will be skipped.',
+  '{count} satırda parola yok (Google ile giriş gibi); atlanacak.': '{count} rows have no password (like Sign in with Google); they will be skipped.',
+  '{count} hesabın parolası kasadakinden farklı·tekil': "{count} account's password differs from the one in your vault",
+  '{count} hesabın parolası kasadakinden farklı': "{count} accounts' passwords differ from the ones in your vault",
+  'Aynı site ve kullanıcı adıyla kasada başka bir parola var. Kasadaki kayıtlar değişmez; bu parolalar eklenmez. İstersen ayrı kayıt olarak ekleyebilirsin.':
+    "Your vault has another password for the same site and username. Items in your vault don't change, and these passwords aren't added. You can add them as separate items if you like.",
+  '{count} hesap dosyada farklı parolalarla birden çok kez geçiyor·tekil': '{count} account appears more than once in the file with different passwords',
+  '{count} hesap dosyada farklı parolalarla birden çok kez geçiyor': '{count} accounts appear more than once in the file with different passwords',
+  'Aynı site ve kullanıcı adı dosyada farklı parolalarla tekrar ediyor. İlki eklenir, aşağıdakiler eklenmez. İstersen ayrı kayıt olarak ekleyebilirsin.':
+    "The same site and username appear in the file with different passwords. The first one is added; the ones below aren't. You can add them as separate items if you like.",
+  "{count} hesabın iki adımlı doğrulama anahtarı aktarılmayacak; kaydı düzenleyip İki adımlı doğrulama kodu ekle'yle ekleyebilirsin.·tekil":
+    "{count} account's two-step verification key won't be imported; you can add it by editing the item and choosing Add two-step verification code.",
+  "{count} hesabın iki adımlı doğrulama anahtarı aktarılmayacak; kaydı düzenleyip İki adımlı doğrulama kodu ekle'yle ekleyebilirsin.":
+    "{count} accounts' two-step verification keys won't be imported; you can add them by editing the items and choosing Add two-step verification code.",
+  "{count} hesabın iki adımlı doğrulama anahtarı aktarılmadı; kaydı düzenleyip İki adımlı doğrulama kodu ekle'yle ekleyebilirsin.·tekil":
+    "{count} account's two-step verification key wasn't imported; you can add it by editing the item and choosing Add two-step verification code.",
+  "{count} hesabın iki adımlı doğrulama anahtarı aktarılmadı; kaydı düzenleyip İki adımlı doğrulama kodu ekle'yle ekleyebilirsin.":
+    "{count} accounts' two-step verification keys weren't imported; you can add them by editing the items and choosing Add two-step verification code.",
+  'Bunları da ayrı kayıt olarak ekle': 'Also add these as separate items',
+  '{count} kaydı ekle·tekil': 'Add {count} item',
+  '{count} kaydı ekle': 'Add {count} items',
+  'Eklenecek kayıt yok': 'No items to add',
+  '{count} kayıt eklendi·tekil': '{count} item added',
+  '{count} kayıt eklendi': '{count} items added',
+  'Tarayıcının verdiği dosyada parolalar şifresiz duruyor. Aktarma bitti; dosyayı şimdi sil, çöp kutusunu da boşalt.': 'The passwords in the file from your browser are not encrypted. The import is done; delete the file now and empty the trash too.',
+  'Tarayıcındaki parolalarını taşı': 'Bring over your passwords from your browser',
+  "Chrome, Brave ya da Edge'in dışa aktardığı parola dosyasını seç; parolaların tek seferde kasana eklenir.": 'Choose the passwords file Chrome, Brave or Edge exported; your passwords are added to your vault in one go.',
+
   // --- Uygulama: Cihazlar (src/ui/screens/DevicesScreen.tsx) ---
   'Bu kasayı açabilen cihazlar. Yeni parolalar sadece bu listedeki cihazlara gider.': 'Devices that can unlock this vault. New passwords only go to the devices on this list.',
   '{count} kayıt·tekil': '{count} item',
@@ -873,18 +1014,20 @@ export const en = {
   'Birlikte çıkarılacak cihazlar': 'Devices to remove along with it',
 
   // --- Uygulama: kuantuma dayanıklı eşitlemenin notu, güncel olmayan cihaz (src/ui/quantumNotice.ts; Cihazlar ve Ayarlar) ---
-  'Bu cihazla eşitleme kuantuma karşı korunmuyor': 'Sync with this device isn’t protected against quantum computers',
-  'Bu cihazla giden değişiklikler klasik şifrelemeyle korunur; ileride çıkacak kuantum bilgisayarlara karşı dayanıklı değildir.':
-    'Changes exchanged with this device are protected with classic encryption, which isn’t built to withstand future quantum computers.',
+  'Kuantuma karşı ek koruma bu cihazda yok': 'This device doesn’t have the extra protection against quantum computers',
+  'Eşitleme bugünkü şifrelemeyle korunuyor. Ek koruma ileride çıkabilecek kuantum bilgisayarlara karşıdır; bu cihaz onu henüz desteklemiyor.':
+    'Sync is protected with today’s encryption. The extra protection is against quantum computers that may come in the future; this device doesn’t support it yet.',
+  'Yapman gereken bir şey yok; destek sistem güncellemesiyle gelirse kendiliğinden açılır.':
+    'Nothing to do; if support comes with a system update, it turns on by itself.',
+  'Sistem güncellemelerini yükle.': 'Install system updates.',
   'Bu cihaz kuantuma dayanıklı imzayı artık kullanamıyor': 'This device can no longer use quantum-resistant signatures',
   'Diğer cihazlar bu cihazdaki değişiklikleri şimdilik almıyor; güncelleyince eşitleme kendiliğinden sürer.':
     'Your other devices aren’t receiving this device’s changes for now; once you update, sync carries on by itself.',
   'Bu cihazdaki Codeyzer Pass eski': 'Codeyzer Pass on this device is out of date',
   'Diğer cihazların daha yeni bir koruma kullanıyor; güncelleyince bu cihaz da kullanır.':
     'Your other devices use newer protection; this device will use it too once you update.',
-  'Bu cihaz güncel değil': 'This device is out of date',
-  "Güncelleyene kadar bu cihazla eşitleme kuantuma karşı tam korunmaz; Codeyzer Pass'i çok eskiyse eşitleme durur.":
-    'Until you update it, sync with this device isn’t fully protected against quantum computers; if its Codeyzer Pass is very old, sync stops.',
+  'Güncelleme gerekiyor': 'Update needed',
+  'Güncelleyene kadar bu cihazla eşitleme kuantuma karşı tam korunmaz; Codeyzer Pass sürümü çok eskiyse eşitleme durur.': 'Until it’s updated, sync with this device isn’t fully protected against quantum computers; if its Codeyzer Pass version is very old, sync stops.',
   "Codeyzer Pass'i güncelle.": 'Update Codeyzer Pass.',
   "iOS 26'ya (iPad'de iPadOS 26'ya) ve Codeyzer Pass'in son sürümüne güncelle.": 'Update to iOS 26 (iPadOS 26 on an iPad) and the latest version of Codeyzer Pass.',
   "Android System WebView'i ve Codeyzer Pass'i güncelle.": 'Update Android System WebView and Codeyzer Pass.',
@@ -895,8 +1038,7 @@ export const en = {
   'Bu cihaz değişiklikleri alamıyor': "This device can't receive changes",
   'İki cihazın saati arasında bir günden fazla fark var: değişiklikler saatler uyuşana kadar bekler.':
     'The clocks of the two devices are more than a day apart: changes wait until the clocks agree.',
-  'İki cihazda da tarihin ve saatin otomatik ayarlandığını denetle; saatler düzelince eşitleme kendiliğinden sürer.':
-    'Check that both devices set their date and time automatically; syncing resumes on its own once the clocks are right.',
+  'İki cihazda da tarihin ve saatin otomatik ayarlandığını kontrol et; saatler düzelince eşitleme kendiliğinden sürer.': 'Check that both devices set their date and time automatically; syncing resumes on its own once the clocks are right.',
   '{devices} bu cihazın kuantuma dayanıklı anahtarını farklı bildirdi. Eşitleme ilk doğrulanan anahtarla sürüyor, diğeri kullanılmıyor.':
     '{devices} reported a different quantum-resistant key for this device. Sync continues with the key verified first; the other one isn’t used.',
   'Bu cihazın kuantuma dayanıklı anahtarı farklı bildirildi. Eşitleme ilk doğrulanan anahtarla sürüyor, diğeri kullanılmıyor.':
@@ -912,11 +1054,10 @@ export const en = {
   'Yedek açıcı kaydedildi': 'Backup opener saved',
   'Yedek açıcı bu pakette bulunamadı.': 'The backup opener wasn’t found in this app.',
   'Şifreli yedek': 'Encrypted backup',
-  'Kasandaki {count} kayıt (parolalar, doğrulama kodları, geçiş anahtarları) bu parolayla şifrelenip tek bir dosyaya yazılır. Dosyayı USB belleğe kaydet. Parolayı unutursan yedek açılamaz; Codeyzer Pass da açamaz.·tekil': "The {count} item in your vault (passwords, verification codes, passkeys) is encrypted with this password and written to a single file. Save the file to a USB drive. If you forget the password, the backup can't be opened; Codeyzer Pass can't open it either.",
-  'Kasandaki {count} kayıt (parolalar, doğrulama kodları, geçiş anahtarları) bu parolayla şifrelenip tek bir dosyaya yazılır. Dosyayı USB belleğe kaydet. Parolayı unutursan yedek açılamaz; Codeyzer Pass da açamaz.': "The {count} items in your vault (passwords, verification codes, passkeys) are encrypted with this password and written to a single file. Save the file to a USB drive. If you forget the password, the backup can't be opened; Codeyzer Pass can't open it either.",
+  'Kasandaki {count} kayıt bu parolayla şifrelenip tek dosyaya yazılır. Dosyayı bu cihazın dışında sakla (USB bellek ya da başka bir bilgisayar): cihazla birlikte kaybolmasın. Parolayı unutursan yedek açılamaz, Codeyzer Pass da açamaz; cihazın duruyorken yenisini al.·tekil': "The {count} item in your vault is encrypted with this password and written to a single file. Keep the file somewhere other than this device (a USB drive or another computer) so it isn't lost along with the device. If you forget the password, the backup can't be opened, not even by Codeyzer Pass; while your device still works, make a new one.",
+  'Kasandaki {count} kayıt bu parolayla şifrelenip tek dosyaya yazılır. Dosyayı bu cihazın dışında sakla (USB bellek ya da başka bir bilgisayar): cihazla birlikte kaybolmasın. Parolayı unutursan yedek açılamaz, Codeyzer Pass da açamaz; cihazın duruyorken yenisini al.': "The {count} items in your vault are encrypted with this password and written to a single file. Keep the file somewhere other than this device (a USB drive or another computer) so it isn't lost along with the device. If you forget the password, the backup can't be opened, not even by Codeyzer Pass; while your device still works, make a new one.",
   'Yedek parolası': 'Backup password',
-  'En az {count} karakter; gösterge en az “Güçlü” diyorsa {strong}. Uzun bir cümle hem güçlü hem akılda kalır.':
-    'At least {count} characters; {strong} if the meter says “Strong” or better. A long sentence is both strong and easy to remember.',
+  'En az {count} karakter (güçlü bir parolada {strong} yeter). Uzun bir cümle hem güçlü hem akılda kalır.': 'At least {count} characters ({strong} are enough for a strong password). A long sentence is both strong and easy to remember.',
   'Kaydetmek için bir yedek parolası yaz.': 'Enter a backup password to save.',
   'Kaydetmek için parolayı ikinci kutuya da yaz.': 'Enter the password in the second box too to save.',
   'Parolayı tekrar yaz': 'Enter the password again',
@@ -943,24 +1084,73 @@ export const en = {
   'Yedekteki bütün kayıtlar kasada var; geri yüklenecek bir şey yok.': "All items in the backup are already in the vault; there's nothing to restore.",
   'Geri yükle': 'Restore',
   'Bu cihaza bir ad ver': 'Name this device',
-  'Kasanı yedekten kur': 'Set up your vault from a backup',
-  "Yedekteki kayıtlarla bu cihazda yeni bir kasa kurulur. Diğer cihazlarını sonra Cihazlar'dan eklersin.": 'A new vault is set up on this device with the items from the backup. You add your other devices later from Devices.',
-  "Bütün cihazların kaybolduysa kasanı şifreli yedekten yeniden kur. Kasası açık bir cihazın varsa ondan bağlan; yedeği sonra Ayarlar'dan da yükleyebilirsin.": 'If all your devices are lost, set up your vault again from an encrypted backup. If you have a device with an unlocked vault, connect from it instead; you can also restore the backup later from Settings.',
-  'Kasayı kur ve geri yükle': 'Set up vault and restore',
+  'Kasanı yedekten geri yükle': 'Restore your vault from a backup',
+  "Yedekteki kayıtlarla bu cihazda yeni bir kasa oluşturulur. Diğer cihazlarını sonra Cihazlar'dan eklersin.": 'A new vault is created on this device with the items from the backup. You add your other devices later from Devices.',
+  "Bütün cihazların kaybolduysa kasanı şifreli yedekten geri yükle. Kasası açık bir cihazın varsa ondan bağlan; yedeği sonra Ayarlar'dan da yükleyebilirsin.": 'If all your devices are lost, restore your vault from an encrypted backup. If you have a device with an unlocked vault, connect from it instead; you can also restore the backup later from Settings.',
+  'Kasayı oluştur ve geri yükle': 'Create vault and restore',
 
   // --- Uygulama: Kasa listesi (src/ui/screens/VaultScreen.tsx) ---
   'Site, uygulama ya da kullanıcı adı ara': 'Search for a site, app or username',
   'Kasada ara': 'Search the vault',
-  'Yeni parola ekle': 'Add new password',
-  'Bu cihaz başka bir cihazdan kasadan çıkarıldı. Buradaki kayıtlar duruyor ama artık diğer cihazlarla eşitlenmiyor.': 'This device was removed from the vault on another device. The items here remain, but they no longer sync with your other devices.',
+  'Bu cihaz kasadan çıkarıldı. Kayıtlar burada duruyor ama artık eşitlenmiyor. Burada yaptığın değişiklikler varsa önce şifreli yedek al. Yeniden eklemek için Ayarlar › Bu cihazdaki kasayı sil, sonra “Diğer cihazımdan bağlan”ı seç.': 'This device was removed from the vault. Its items are still here but no longer sync. If you made changes here, make an encrypted backup first. To add it back, go to Settings › Delete the vault on this device, then choose “Connect from my other device”.',
   'Tümü': 'All',
   'Uygulamalar': 'Apps',
   'Tekrar eden': 'Reused',
   'Kasan boş': 'Your vault is empty',
   'İlk parolanı ekle; aynı ağdaki cihazlarına kendiliğinden gider.': 'Add your first password; it goes to your devices on the same network automatically.',
+  'İlk parolanı ekle.': 'Add your first password.',
   'Parola ekle': 'Add password',
+  // --- İlk adımlar: boş kasa (src/ui/components/FirstSteps.tsx) ---
+  'İlk adımlar': 'First steps',
+  'Otomatik doldurmayı aç': 'Turn on autofill',
+  'Codeyzer Pass giriş ekranlarında hesaplarını önerir, yeni parolaları kaydetmeyi de teklif eder.': 'Codeyzer Pass suggests your accounts on sign-in screens and offers to save new passwords.',
+  'Codeyzer Pass giriş ekranlarında hesaplarını önerir.': 'Codeyzer Pass suggests your accounts on sign-in screens.',
+  'Aç': 'Turn on',
+  'Tarayıcıda da doldursun': 'Fill in your browser too',
+  '{browser} kendi parola yöneticisini kullanıyor. Ayarında "Başka bir hizmet kullanarak otomatik doldur"u seç.': '{browser} uses its own password manager. In its settings, choose "Autofill using another service".',
+  'Ayarı aç': 'Open setting',
+  'Parolalarını tek tek yazman gerekmiyor': "You don't have to type your passwords one by one",
+  'Uygulamalarda ve sitelerde giriş yaptıkça Codeyzer Pass kaydetmeyi önerir.': 'As you sign in to apps and sites, Codeyzer Pass offers to save your passwords.',
+  'Diğer cihazına da kur': 'Install it on your other device',
+  'Telefonun ve bilgisayarın birbirine eşitlenir; bir cihazı kaybedersen kayıtların diğerinde kalır.': 'Your phone and computer sync with each other; if you lose one, your items stay on the other.',
+  'Doğrulama kodlarını taşı': 'Move your verification codes',
+  "Google Authenticator'daki kodlarını buraya aktar.": 'Bring over your codes from Google Authenticator.',
+  'Aktar': 'Import',
+  // --- Kayıtların yalnız bu cihazda şeridi ve Yeni cihaz ekle'deki kurulum satırı (ARAYUZ_KURALLARI.md 5.13) ---
+  'Kayıtların yalnız bu cihazda': 'Your items are only on this device',
+  'Yedek al ya da ikinci cihaz ekle': 'Make a backup or add a second device',
+  'Kayıtların hâlâ yalnız bu cihazda ve yakın zamanda yedek alınmadı. Şifreli bir yedek ya da ikinci bir cihaz, bu cihaz kaybolsa da kayıtlarını korur.':
+    "Your items are still only on this device and there's no recent backup. An encrypted backup or a second device keeps them safe even if this device is lost.",
+  'Yedek al': 'Make a backup',
+  'İkinci bir cihaz eklersen kayıtların ona da eşitlenir; bu cihaz kaybolursa orada kalır.': 'If you add a second device, your items sync to it too; if you lose this device, they stay there.',
+  'Diğer cihazında Codeyzer Pass yoksa buradan kur:': 'No Codeyzer Pass on your other device yet? Get it here:',
+  'Bağlantıyı kopyala': 'Copy link',
+  'Önceki süzgeçler': 'Previous filters',
+  'Sonraki süzgeçler': 'More filters',
+  'Bağlantı kopyalandı': 'Link copied',
   '{name} kullanıcı adını kopyala': 'Copy the username for {name}',
   '“{name}” adıyla yeni kayıt': 'New item named “{name}”',
+  // --- Yeni cihaz ekle önce hangi cihazı sorar (ARAYUZ_KURALLARI.md 5.13 › Hangi cihaz; src/app/addDeviceFlow.ts) ---
+  'Hangi cihazı ekliyorsun?': 'Which device are you adding?',
+  'Bilgisayar': 'Computer',
+  'Windows, Mac ya da Linux': 'Windows, Mac or Linux',
+  'Telefon ya da tablet': 'Phone or tablet',
+  'iPhone, iPad ya da Android': 'iPhone, iPad or Android',
+  "Bilgisayarına Codeyzer Pass'i kur.": 'Install Codeyzer Pass on your computer.',
+  'Bilgisayarda “Diğer cihazımdan bağlan”a, sonra “QR kodunu göster”e tıkla.': 'On the computer, click “Connect from my other device”, then “Show QR code”.',
+  "Bilgisayarın ekranındaki kodu aşağıdaki düğmeyle okut: kamera uygulamasıyla değil, Codeyzer Pass'in içinden.":
+    "Scan the code on the computer's screen with the button below: from inside Codeyzer Pass, not with the camera app.",
+  'Bilgisayarın ekranındaki kodu okut': "Scan the code on the computer's screen",
+  'Bu cihaz kod okuyamadığı için yeni bilgisayarı doğrudan ekleyemez; iki bilgisayar telefonsuz eşleşmez. Yeni bilgisayarı, bu kasaya ekli telefonundan ekle:':
+    "This device can't scan codes, so it can't add the new computer directly; two computers can't pair without a phone. Add the new computer from the phone in this vault:",
+  "Yeni bilgisayara Codeyzer Pass'i kur.": 'Install Codeyzer Pass on the new computer.',
+  'Orada “Diğer cihazımdan bağlan”a, sonra “QR kodunu göster”e tıkla.': 'There, click “Connect from my other device”, then “Show QR code”.',
+  "Telefonundaki Codeyzer Pass'te Cihazlar › Yeni cihaz ekle'ye dokun, “Bilgisayar”ı seç ve kodu okut.":
+    'In Codeyzer Pass on your phone, tap Devices › Add new device, choose “Computer” and scan the code.',
+  'Kasanda henüz telefon yok. Önce telefonunu ekle, sonra yeni bilgisayarı ondan eklersin.': "There's no phone in your vault yet. Add your phone first, then add the new computer from it.",
+  'Önce telefonu ekle': 'Add the phone first',
+  "Kasa yeni cihaza gönderildi. Bundan sonra aynı ağdayken kendiliğinden eşitlenirler. Bilgisayarda Chrome'da doldurmak için orada eklentiyi kur.":
+    "The vault was sent to the new device. From now on they sync automatically when they're on the same network. To fill in passwords in Chrome on the computer, install the extension there.",
 
   // --- Uygulama: aynı anda düzenleme (inceleme bulgusu S7; src/ui/components/ConflictNotice.tsx, screens/ConflictDialog.tsx) ---
   'Bu cihazdaki hali okunamadı.': "This device's version couldn't be read.",
@@ -1007,12 +1197,8 @@ export const en = {
   'İki cihaz aynı Wi-Fi ağında olsun.': 'Both devices should be on the same Wi-Fi network.',
   'Kod tek kullanımlıktır; ekranı kimseye gösterme.': "The code works only once; don't show the screen to anyone.",
   "Yeni cihazda Codeyzer Pass'i aç, “Diğer cihazımdan bağlan”a dokun ve bu kodu okut.": 'On the new device, open Codeyzer Pass, tap “Connect from my other device” and scan this code.',
-  'Yeni cihaz bilgisayarsa onun ekranındaki kodu “Yeni bilgisayarın ekranındaki kodu okut” ile okut.': "If the new device is a computer, scan the code on its screen with “Scan the code on the new computer's screen”.",
-  "Yeni cihaz bilgisayarsa onun ekranındaki kodu telefonundaki Codeyzer Pass'le okut (Cihazlar › Yeni cihaz ekle).":
-    'If the new device is a computer, scan the code on its screen with Codeyzer Pass on your phone (Devices › Add new device).',
   'Eşleştirme QR kodu': 'Pairing QR code',
   'Kod {time} sonra geçersiz olur': 'The code expires in {time}',
-  'Yeni bilgisayarın ekranındaki kodu okut': "Scan the code on the new computer's screen",
   '{device} ekranında da bu kodu görmelisin. Önce orada onayla, sonra bu cihaz da onay isteyecek:':
     "You should see this code on {device}'s screen too. Approve it there first; this device will then ask for your approval too:",
   // Ters yönde kod bilgisayarın selamıyla gelir (inceleme bulgusu H19)
@@ -1049,7 +1235,8 @@ export const en = {
   'QR kodunu göster': 'Show QR code',
   'Kamerayla okut': 'Scan with the camera',
   'Telefonunla bu kodu okut': 'Scan this code with your phone',
-  "Kasanın açık olduğu telefonda Codeyzer Pass'te Cihazlar › Yeni cihaz ekle'ye dokun, “Yeni bilgisayarın ekranındaki kodu okut”u seç ve bu kodu okut.": "On the phone with your unlocked vault, open Codeyzer Pass, tap Devices › Add new device, choose “Scan the code on the new computer's screen” and scan this code.",
+  "Kasanın açık olduğu telefonda Codeyzer Pass'te Cihazlar › Yeni cihaz ekle'ye dokun, “Bilgisayar”ı seç ve bu kodu okut. Telefonun kamera uygulamasıyla değil, Codeyzer Pass'in içinden okut.":
+    "On the phone with your unlocked vault, open Codeyzer Pass, tap Devices › Add new device, choose “Computer” and scan this code. Scan it from inside Codeyzer Pass, not with your phone's camera app.",
   'Bu cihazın eşleştirme kodu': "This device's pairing code",
   'İki cihaz aynı Wi-Fi ağında olsun. Telefon okuyunca burada bir güvenlik kodu çıkar.': 'Both devices should be on the same Wi-Fi network. Once the phone scans it, a security code appears here.',
   '{device} ile bağlanılıyor': 'Connecting with {device}',
@@ -1096,11 +1283,14 @@ export const en = {
   // --- Uygulama: kilit, kodlar ve karşılama (src/ui/screens/LockScreen.tsx, CodesScreen.tsx, WelcomeScreen.tsx) ---
   '{method} ile kilidi aç': 'Unlock with {method}',
   '{duration} işlem yapılmazsa kasa kendiliğinden kilitlenir.': 'The vault locks itself after {duration} of inactivity.',
+  'Uygulamadan çıkınca kasa kendiliğinden kilitlenir.': 'The vault locks itself when you leave the app.',
+  'Uygulamadan çıkınca': 'When I leave the app',
   'Otomatik kilit kapalı.': 'Auto-lock is off.',
   'Geliştirme ortamı: tarayıcıda biyometri yok, kilit dokununca açılır.': 'Development environment: the browser has no biometrics; tapping unlocks.',
   'Kod ekle': 'Add code',
   'Henüz doğrulama kodu yok': 'No verification codes yet',
-  'Bir sitede iki adımlı doğrulamayı açarken QR kodunu tara ya da kurulum anahtarını yapıştır. Kayıtlı bir hesaba eklemek için kaydı düzenle.': 'When you turn on two-step verification on a site, scan its QR code or paste the setup key. To add one to a saved account, edit its item.',
+  'Bir sitede iki adımlı doğrulamayı açarken QR kodunun ekran görüntüsünü seç ya da kurulum anahtarını yapıştır. Kayıtlı bir hesaba eklemek için kaydı düzenle.': 'When you turn on two-step verification on a site, choose a screenshot of its QR code or paste the setup key. To add one to a saved account, edit its item.',
+  'Bir sitede iki adımlı doğrulamayı açarken QR kodunu okut ya da kurulum anahtarını yapıştır. Kayıtlı bir hesaba eklemek için kaydı düzenle.': 'When you turn on two-step verification on a site, scan its QR code or paste the setup key. To add one to a saved account, edit its item.',
   'Bir sitede iki adımlı doğrulamayı açarken kurulum anahtarını yapıştır. Kayıtlı bir hesaba eklemek için kaydı düzenle.':
     'When you turn on two-step verification on a site, paste the setup key. To add one to a saved account, edit its item.',
   'Site ya da hesap ara': 'Search for a site or account',
@@ -1108,12 +1298,13 @@ export const en = {
   'Uçtan uca şifreli': 'End-to-end encrypted',
   'Her cihaz kasayı kendi anahtarıyla saklar.': 'Each device stores the vault with its own key.',
   'QR ile eşleşme': 'Pairing with a QR code',
-  'Hesap, IP adresi ya da parola girmeden.': 'No account, IP address or password to enter.',
+  'Hesap açmadan, parola yazmadan.': 'No account to create, no password to type.',
   'Ana parola yok': 'No master password',
   'Kilidi {method} açar.': 'Unlocks with {method}.',
   'Kasa bu cihazın kilidiyle korunur.': "The vault is protected by this device's lock.",
   'Parolaların sadece senin cihazlarında': 'Your passwords, only on your devices',
-  'Sunucu yok, ana parola yok. Cihazların birbirini QR ile tanır ve aynı ağda kendiliğinden eşitlenir.': 'No server, no master password. Your devices recognize each other with a QR code and sync automatically on the same network.',
+  'Sunucu yok. Cihazların birbirini QR ile tanır ve aynı ağda kendiliğinden eşitlenir.': 'No server. Your devices recognize each other with a QR code and sync automatically on the same network.',
+  'Başka cihazında Codeyzer Pass varsa “Diğer cihazımdan bağlan”ı seç.': 'If you already have Codeyzer Pass on another device, choose “Connect from my other device”.',
   'Yeni kasa oluştur': 'Create new vault',
   'Gizlilik politikasını okudum ve kabul ediyorum.': "I've read and accept the privacy policy.",
   'Gizlilik politikasını oku': 'Read the privacy policy',
@@ -1122,6 +1313,7 @@ export const en = {
   // --- Uygulama: diğer ekranlar (eşleştirme onayı, üretici, masaüstü kasa, yeni kasa, eklenti onayı, durum ekranları) ---
   '{device} bu cihazı kasasına eklemek istiyor': '{device} wants to add this device to its vault',
   '{device} bağlanmak istiyor': '{device} wants to connect',
+  '{device} bağlanmak istiyor. Güvenlik kodu: {code}': '{device} wants to connect. Security code: {code}',
   '{platform} · aynı ağda': '{platform} · on the same network',
   '{device} ekranında da bu kodu görmelisin:': "You should see this code on {device}'s screen too:",
   'Yeni cihazın ekranında da bu kodu görmelisin:': "You should see this code on the new device's screen too:",
@@ -1137,21 +1329,33 @@ export const en = {
   'Yenile': 'Refresh',
   'Uzunluk': 'Length',
   'Parola uzunluğu': 'Password length',
+  'PIN uzunluğu': 'PIN length',
+  'Parola türü': 'Password type',
+  'Karışık': 'Mixed',
+  'Yalnız rakam (PIN)': 'Digits only (PIN)',
+  'Yalnız rakam isteyen siteler için (ör. bankaların 6 haneli parolası).': 'For sites that only accept digits (e.g. 6-digit bank passwords).',
+  'Üretme seçenekleri': 'Generator options',
+  'Sitede değiştir': 'Change on site',
+  'Sitenin parola değiştirme sayfası tarayıcında açılır. Yeni parolayı orada belirleyince burada Düzenle ile kaydet.':
+    "The site's change-password page opens in your browser. Once you set the new password there, save it here with Edit.",
+  'Bu uyarıyı gösterme': "Don't show this warning",
+  'Uyarıyı yeniden göster': 'Show the warning again',
   'Kayıtlar': 'Items',
   'Ara': 'Search',
-  'Kasan boş. İlk kaydını "Yeni kayıt" ile ekle.': 'Your vault is empty. Add your first item with "New item".',
+  'Kasan boş. İlk parolanı eklemek için "Parola ekle"ye tıkla.': 'Your vault is empty. Click "Add password" to add your first one.',
   'Kayıt detayı': 'Item details',
   'Bir kayıt seç.': 'Select an item.',
   'Yeni kasa': 'New vault',
   "Kasana eklediğin diğer cihazlar bu cihazı bu adla görür. Adı sonra Cihazlar'dan değiştirebilirsin.": 'The other devices you add to your vault see this device by this name. You can change the name later in Devices.',
+  'Hesap yok, kasan yalnız cihazlarında. İkinci bir cihaz ya da şifreli yedek kayıtlarını korur.': 'No account: your vault lives only on your devices. A second device or an encrypted backup keeps your items safe.',
   'Kasayı oluştur': 'Create vault',
   'Onaylarsan bu tarayıcı, kasa açıkken hesapları görebilir, doldurabilir ve düzenleyebilir. Eklentide de bu kodu görmelisin:': 'If you approve, this browser can see, fill and edit accounts while the vault is unlocked. You should see this code in the extension too:',
   'Bu isteği sen başlatmadıysan reddet.': "If you didn't start this request, decline it.",
   'Yükleniyor': 'Loading',
   'Tekrar dene': 'Try again',
   'Kamera görüntüsü': 'Camera view',
-  'Taramayı durdur': 'Stop scanning',
-  // Platformun tarama ekranı (başlık 'QR kodunu tara', ipucu ekrana göre)
+  'Durdur': 'Stop',
+  // Platformun tarama ekranı (başlık 'QR kodunu okut', ipucu ekrana göre)
   'Bulanıksa biraz uzaklaştır ya da dokunarak odakla.': "If it's blurry, move back a little or tap to focus.",
   "Kasanın açık olduğu cihazda Cihazlar › Yeni cihaz ekle'deki kodu çerçeveye getir.":
     'On the device with your unlocked vault, open Devices › Add new device and fit its code in the frame.',
@@ -1195,20 +1399,18 @@ export const en = {
   'Güncelleme indirilemedi.': "The update couldn't be downloaded.",
   Hakkında: 'About',
   Sürüm: 'Version',
-  'Güncellemeleri denetle': 'Check for updates',
-  'Denetleniyor…': 'Checking…',
+  'Güncellemeleri kontrol et': 'Check for updates',
+  'Kontrol ediliyor…': 'Checking…',
   'Yeni sürüm var': 'New version available',
   'İndiriliyor…': 'Downloading…',
   'Kurulmaya hazır': 'Ready to install',
-  Denetlenemedi: "Couldn't check",
+  'Kontrol edilemedi': "Couldn't check",
   Tamamlanamadı: "Didn't finish",
-  'Güncellemeleri kendiliğinden denetle': 'Check for updates automatically',
-  "Açılışta ve uygulamaya döndüğünde, en çok 12 saatte bir GitHub'daki sürüm dosyasına bakıp mağazada yeni sürüm var mı diye denetler; yalnız sürüm bilgisi alınır, kasandan hiçbir şey gönderilmez. Kapalıyken yalnız sen denetleyince bakar.":
-    "When the app opens or you come back to it, it checks the version file on GitHub at most every 12 hours to see if there's a new version in the store; only version information is received and nothing from your vault is sent. When off, it only checks when you do.",
-  "Açılışta ve 6 saatte bir GitHub'a bağlanıp yeni sürüm var mı diye bakar; yalnız sürüm bilgisi alınır, kasandan hiçbir şey gönderilmez. Kapalıyken yalnız sen denetleyince bağlanır.":
-    "Connects to GitHub at startup and every 6 hours to see if there's a new version. Only version information is downloaded; nothing from your vault is sent. When it's off, it connects only when you check.",
+  'Güncellemeleri kendiliğinden kontrol et': 'Check for updates automatically',
+  "Açılışta ve uygulamaya döndüğünde, en çok 12 saatte bir GitHub'daki sürüm dosyasına bakıp mağazada yeni sürüm var mı diye kontrol eder; yalnız sürüm bilgisi alınır, kasandan hiçbir şey gönderilmez. Kapalıyken yalnız sen kontrol edince bakar.": "When the app opens or you come back to it, it checks the version file on GitHub at most every 12 hours to see if there's a new version in the store; only version information is received and nothing from your vault is sent. When off, it only checks when you do.",
+  "Açılışta ve 6 saatte bir GitHub'a bağlanıp yeni sürüm var mı diye bakar; yalnız sürüm bilgisi alınır, kasandan hiçbir şey gönderilmez. Kapalıyken yalnız sen kontrol edince bağlanır.": "Connects to GitHub at startup and every 6 hours to see if there's a new version. Only version information is downloaded; nothing from your vault is sent. When it's off, it connects only when you check.",
   'Codeyzer Pass güncel.': 'Codeyzer Pass is up to date.',
-  'Güncellemeler denetlenemedi. İnternet bağlantını denetleyip yeniden dene.': "Couldn't check for updates. Check your internet connection and try again.",
+  'Güncellemeler kontrol edilemedi. İnternet bağlantını kontrol edip yeniden dene.': "Couldn't check for updates. Check your internet connection and try again.",
 
   // --- Uygulama: geri bildirim (src/app/feedback.ts, src/ui/feedbackImage.ts, src/ui/screens/FeedbackDialog.tsx; Ayarlar › Destek) ---
   Destek: 'Support',
@@ -1247,7 +1449,35 @@ export const en = {
     "Couldn't send your feedback. If this keeps happening, you can write to support@codeyzer.com.",
   "Geri bildirim şu an gönderilemedi. Biraz sonra yeniden dene; olmazsa support@codeyzer.com'a yazabilirsin.":
     "Couldn't send your feedback right now. Try again a little later, or write to support@codeyzer.com.",
-  'Geri bildirim gönderilemedi. İnternet bağlantını denetleyip yeniden dene.': "Couldn't send your feedback. Check your internet connection and try again.",
+  'Geri bildirim gönderilemedi. İnternet bağlantını kontrol edip yeniden dene.': "Couldn't send your feedback. Check your internet connection and try again.",
+
+  // --- Uygulama: eklentiyi kurma ve otomatik doldurma önerileri (ARAYUZ_KURALLARI.md 5.14; src/ui/components/VaultHint.tsx,
+  // FirstSteps.tsx, VaultScreen.tsx › EmptyVault, SettingsScreen.tsx › DesktopGroup, ChromeImportDialog.tsx) ---
+  'Tarayıcında otomatik doldursun': 'Autofill in your browser',
+  'Codeyzer Pass eklentisini tarayıcına kur; giriş sayfalarında parolanı o doldurur. Parolaların bu uygulamada kalır, eklenti yalnız gerektiğinde buradan alır.':
+    'Install the Codeyzer Pass extension in your browser; it fills in your password on sign-in pages. Your passwords stay in this app; the extension takes them from here only when needed.',
+  'Eklentiyi bu uygulamaya bağla': 'Connect the extension to this app',
+  "Tarayıcıdaki Codeyzer Pass simgesine tıkla, Bağla'ya dokun.": 'Click the Codeyzer Pass icon in your browser, then click Connect.',
+  'Eklentiyi kur': 'Install the extension',
+  "Chrome, Edge, Brave ve Opera'da giriş sayfalarında parolanı doldurur.": 'Fills in your password on sign-in pages in Chrome, Edge, Brave and Opera.',
+  "Chrome'da girişte doldurmak için Codeyzer Pass eklentisini kur.": 'To fill in your passwords when you sign in on Chrome, install the Codeyzer Pass extension.',
+  'Otomatik doldurma kapalı': 'Autofill is off',
+  'Açarsan Codeyzer Pass giriş ekranlarında hesaplarını önerir, yeni parolaları kaydetmeyi de teklif eder.': 'Turn it on and Codeyzer Pass suggests your accounts on sign-in screens and offers to save new passwords.',
+  'Açarsan Codeyzer Pass giriş ekranlarında hesaplarını önerir.': 'Turn it on and Codeyzer Pass suggests your accounts on sign-in screens.',
+  'Otomatik doldurmayı açarsan Codeyzer Pass, uygulamalarda ve sitelerde giriş yaptıkça parolalarını kaydetmeyi önerir. İstersen elle de ekleyebilirsin.':
+    'Turn on autofill and Codeyzer Pass will offer to save your passwords as you sign in to apps and sites. You can also add them yourself.',
+
+  // --- Kaydın notu: form, ayrıntı, kopyalama (KASA_VE_ANAHTARLAR.md 3.6) ---
+  'Bu kayıtta not yok.': "This item doesn't have a note.",
+  Not: 'Note',
+  'Not ekle': 'Add a note',
+  'İki adımlı doğrulamanın kurtarma kodları, güvenlik soruları ya da müşteri numarası gibi. Not da parola gibi şifreli saklanır.':
+    'Such as two-step verification recovery codes, security questions or a customer number. The note is stored encrypted, like the password.',
+  'Notu göster': 'Show note',
+  'Notu gizle': 'Hide note',
+  'Notu kopyala': 'Copy note',
+  'Not kopyalandı': 'Note copied',
+  'Not kopyalandı · {seconds} sn sonra silinir': 'Note copied · cleared in {seconds} s',
 
   // --- Ortak düğmeler ---
   Vazgeç: 'Cancel',
@@ -1271,4 +1501,22 @@ export const en = {
   'İçerikleri okunamadığı için silme geri alınamaz.': "Because their contents can't be read, deleting them can't be undone.",
   'Okunamayan kayıt silinsin mi?': 'Delete the unreadable item?',
   'Okunamayan kayıtlar silinsin mi?': 'Delete the unreadable items?',
+  // Sade arayüz (ARAYUZ_KURALLARI.md 5.18)
+  'Diğer işlemler': 'More actions',
+  'Geçiş anahtarını başka kayda taşı': 'Move passkey to another item',
+  'Kısa ya da tahmin edilebilir parola kolay bulunur. Sitede daha uzun bir parolayla değiştirebilirsin.': 'A short or predictable password is easy to guess. You can change it on the site to a longer one.',
+  'Bu parolayı değiştirmen önerilir.': 'Consider changing this password.',
+  'Parola uyarısı': 'Password warning',
+  'QR ekle': 'Add QR',
+  'Ekle:': 'Add:',
+  'Uygulama': 'App',
+  'Veriler': 'Data',
+  'Yedekleme ve aktarma': 'Backup and import',
+  'Hakkında ve destek': 'About and support',
+  'Yedek': 'Backup',
+  'Silinenler': 'Deleted',
+  'Yasal': 'Legal',
+  'Simgeler her sitenin kendisinden alınır; simgeyi alırken site internet adresini (IP) görür. Kapalıyken hiçbir siteye bağlanılmaz.': 'Icons come from each site itself; while fetching one, the site sees your internet (IP) address. When off, no site is contacted.',
+  'Karakter türleri': 'Character types',
+  '{name} için diğer işlemler': 'More actions for {name}',
 } as const;

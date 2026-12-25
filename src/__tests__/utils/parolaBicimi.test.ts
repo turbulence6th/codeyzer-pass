@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect } from 'vitest';
-import { androidAppsOf, androidCertsOf, normalizeParolaData, normalizeParolaPayload, withAndroidApps, withAndroidCerts } from '@/types/Parola';
+import { androidAppsOf, androidCertsOf, isWarningHidden, normalizeParolaData, normalizeParolaPayload, withAndroidApps, withAndroidCerts, withPasswordCheck, withWarningHidden } from '@/types/Parola';
 
 describe('Parola kaydının biçimi: eski alan adı (sifre)', () => {
   it('eski alan parolaya taşınmalı, bilinmeyen gizli alanlar korunmalı', () => {
@@ -101,5 +101,40 @@ describe('Bağlı Android uygulamalarının imza özetleri (androidCerts, incele
     expect(withAndroidApps(iki, ['com.instagram.barcelona', 'com.yeni.uygulama']).androidCerts).toEqual({ 'com.instagram.barcelona': [imza('CD')] });
     expect('androidCerts' in withAndroidApps(iki, ['com.yeni.uygulama'])).toBe(false);
     expect('androidCerts' in withAndroidApps(iki, [])).toBe(false);
+  });
+});
+
+describe('Parola uyarısını gizleme (uyariGizli; ARAYUZ_KURALLARI.md 5.16)', () => {
+  it('bayrak yalnız true iken gizli sayılmalı; bozuk değer gizlemez', () => {
+    expect(isWarningHidden({ uyariGizli: true as const })).toBe(true);
+    expect(isWarningHidden({})).toBe(false);
+    expect(isWarningHidden(undefined)).toBe(false);
+    expect(isWarningHidden({ uyariGizli: 'evet' } as never)).toBe(false);
+  });
+
+  it('gizlemek bayrağı yazmalı, yeniden göstermek alanı kaldırmalı; diğer alanlar ve bilinmeyenler korunmalı', () => {
+    const metadata = { serviceName: 'Banka', url: 'banka.com', lastUpdated: '2026-12-01T00:00:00.000Z', gelecek: 1 };
+    expect(withWarningHidden(metadata, true)).toEqual({ ...metadata, uyariGizli: true as const });
+    expect(withWarningHidden({ ...metadata, uyariGizli: true as const }, false)).toEqual(metadata);
+    expect(withWarningHidden({ ...metadata, uyariGizli: true as const }, false)).not.toHaveProperty('uyariGizli');
+  });
+
+  it('parola değişince bayrak kalkmalı: yeni parola yeniden denetlenir', () => {
+    const before = { data: { kullaniciAdi: 'd', parola: '482913' }, metadata: { serviceName: 'Banka', uyariGizli: true as const } };
+    const after = { data: { kullaniciAdi: 'd', parola: '777111' }, metadata: { serviceName: 'Banka', uyariGizli: true as const, lastUpdated: 'x' } };
+    expect(withPasswordCheck(before, after)).toEqual({ data: after.data, metadata: { serviceName: 'Banka', lastUpdated: 'x' } });
+  });
+
+  it('parola aynıysa (ad, adres, not değişti) bayrak kalmalı; yeni kayıtta olduğu gibi kalmalı', () => {
+    const before = { data: { kullaniciAdi: 'd', parola: '482913' }, metadata: { serviceName: 'Banka', uyariGizli: true as const } };
+    const after = { data: { kullaniciAdi: 'deniz', parola: '482913', not: 'n' }, metadata: { serviceName: 'Banka A.Ş.', uyariGizli: true as const } };
+    expect(withPasswordCheck(before, after)).toBe(after);
+    expect(withPasswordCheck(undefined, after)).toBe(after);
+  });
+
+  it('eski alan adlı (sifre) önceki parola da karşılaştırılmalı', () => {
+    const before = { data: { kullaniciAdi: 'd', sifre: '482913' }, metadata: { uyariGizli: true as const } };
+    const after = { data: { kullaniciAdi: 'd', parola: '482913' }, metadata: { uyariGizli: true as const } };
+    expect(withPasswordCheck(before, after)).toBe(after);
   });
 });

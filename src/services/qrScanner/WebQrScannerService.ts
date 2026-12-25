@@ -50,6 +50,19 @@ export class WebQrScannerService implements QrScannerService {
     }
   }
 
+  /** Geliştirme sürümü panoyu okumaz (tarayıcı izin sorar); görsel dosyadan seçilir. */
+  async canReadClipboard(): Promise<boolean> {
+    return false;
+  }
+
+  async readClipboardImage(): Promise<string[] | null> {
+    throw new UserError('Bu ortamda görüntüden QR okunamıyor.');
+  }
+
+  screenshotTip(): string | undefined {
+    return undefined;
+  }
+
   async scan({ video, signal }: QrScanOptions): Promise<string | null> {
     const Detector = detectorClass();
     if (!Detector || !video) {

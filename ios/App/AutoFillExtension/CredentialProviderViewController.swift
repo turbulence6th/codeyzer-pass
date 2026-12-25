@@ -44,6 +44,8 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     private var unlockOnAppear = false
     /// Sayfanın siteleri (kayıt edilebilir alan adı, AutofillSite): listenin üstünde onların hesapları.
     private var siteDomains = Set<String>()
+    /// Sayfanın alan adları (AutofillSite.pages): bağlı siteler alan adıyla eşleşir (CHROME_EKLENTISI.md 6.15).
+    private var pageHosts = Set<String>()
     /// Seçilen önerinin kaydı ve alan adı: kayıt hâlâ o sitedeyse sorulmadan doldurulur (AutofillSite.suggested).
     private var pendingRecordId: String?
     private var pendingDomain: String?
@@ -124,7 +126,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
 
     /// Kullanıcı klavyedeki anahtar simgesine ya da Parolalar'a dokundu: siteye uyanlar üstte, arama bütün kasada.
     override func prepareCredentialList(for serviceIdentifiers: [ASCredentialServiceIdentifier]) {
-        siteDomains = AutofillSite.sites(serviceIdentifiers.compactMap(Self.domain(of:)))
+        setPage(serviceIdentifiers.compactMap(Self.domain(of:)))
         requestUnlock()
     }
 
@@ -132,7 +134,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     @available(iOS 18.0, *)
     override func prepareOneTimeCodeCredentialList(for serviceIdentifiers: [ASCredentialServiceIdentifier]) {
         providingCode = true
-        siteDomains = AutofillSite.sites(serviceIdentifiers.compactMap(Self.domain(of:)))
+        setPage(serviceIdentifiers.compactMap(Self.domain(of:)))
         requestUnlock()
     }
 
@@ -165,7 +167,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     private func pending(_ recordId: String?, _ service: ASCredentialServiceIdentifier) {
         pendingRecordId = recordId
         pendingDomain = Self.domain(of: service)
-        siteDomains = AutofillSite.sites([pendingDomain].compactMap { $0 })
+        setPage([pendingDomain].compactMap { $0 })
     }
 
     /// iOS 18: metin kutusunun menüsünden Otomatik Doldur › Parolalar. Site bilinmez, bütün kasa listelenir.
@@ -186,7 +188,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     override func prepareCredentialList(for serviceIdentifiers: [ASCredentialServiceIdentifier], requestParameters: ASPasskeyCredentialRequestParameters) {
         passkeyMode = .list
         passkeyRequest = requestParameters
-        siteDomains = AutofillSite.sites(serviceIdentifiers.compactMap(Self.domain(of:)) + [requestParameters.relyingPartyIdentifier])
+        setPage(serviceIdentifiers.compactMap(Self.domain(of:)) + [requestParameters.relyingPartyIdentifier])
         requestUnlock()
     }
 
@@ -275,7 +277,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         // Parola isteğinde parolası olanlar: parolasız kayıt seçilince boş parola dolardı (inceleme bulgusu O13)
         let usable = AutofillListContent.usable(entries, for: providingCode ? .code : insertingText ? .text : .password)
         listing.all = usable.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-        listing.matched = AutofillSite.matching(listing.all, sites: siteDomains)
+        listing.matched = AutofillSite.matching(listing.all, pages: pageHosts)
         let matchedIds = Set(listing.matched.map(\.id))
         listing.others = listing.all.filter { !matchedIds.contains($0.id) }
         listing.results = Self.search(listing.all, for: searchBar.text ?? "")
@@ -384,21 +386,29 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
                 ))
             }
             if #available(iOS 18.0, *), credential.hasOtp, let site = AutofillSite.suggestion(for: credential) {
-                let service = ASCredentialServiceIdentifier(identifier: site, type: .domain)
                 let label = credential.username.isEmpty ? credential.title : credential.username
-                entries.append(ASOneTimeCodeCredentialIdentity(serviceIdentifier: service, label: label, recordIdentifier: credential.id))
+                // Bağlı siteler (CHROME_EKLENTISI.md 6.15): kod önerisi o sitelerde de, kaydın sitesiyle
+                let code = PasswordSuggestion(site: site, user: label)
+                for suggestion in [code] + AutofillSite.linked(code, host: credential.host) {
+                    let service = ASCredentialServiceIdentifier(identifier: suggestion.site, type: .domain)
+                    entries.append(ASOneTimeCodeCredentialIdentity(serviceIdentifier: service, label: suggestion.user, recordIdentifier: credential.id))
+                }
             }
         }
         return entries
     }
 
     /// Kayıt edilebilir alan adıyla parola önerileri (uygulamadaki src/app/autofill.ts gibi: us04web.zoom.us → zoom.us; ortak
-    /// alanlarda her alt alan ayrı site, deniz.github.io'nun önerisi kotu.github.io'da çıkmaz).
+    /// alanlarda her alt alan ayrı site, deniz.github.io'nun önerisi kotu.github.io'da çıkmaz). Kullanıcı adı olmayan kayıt
+    /// kaydın adıyla önerilir (AutofillSite.password); parola öneriye girmez. Bağlı sitelerde de önerilir, görünen adın yanında
+    /// kaydın sitesiyle (AutofillSite.linked; CHROME_EKLENTISI.md 6.15, uygulamanın yazdığı önerilerle aynı).
     private static func passwordIdentities(for credentials: [VaultEntry]) -> [ASPasswordCredentialIdentity] {
-        credentials.compactMap { credential in
-            guard let site = AutofillSite.suggestion(for: credential), !credential.username.isEmpty, credential.hasPassword else { return nil }
-            let service = ASCredentialServiceIdentifier(identifier: site, type: .domain)
-            return ASPasswordCredentialIdentity(serviceIdentifier: service, user: credential.username, recordIdentifier: credential.id)
+        credentials.flatMap { credential -> [ASPasswordCredentialIdentity] in
+            guard let suggestion = AutofillSite.password(for: credential) else { return [] }
+            return ([suggestion] + AutofillSite.linked(suggestion, host: credential.host)).map { item in
+                let service = ASCredentialServiceIdentifier(identifier: item.site, type: .domain)
+                return ASPasswordCredentialIdentity(serviceIdentifier: service, user: item.user, recordIdentifier: credential.id)
+            }
         }
     }
 
@@ -589,6 +599,12 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         sections(of: listing)
     }
 
+    /// Sayfanın alan adlarından siteleri (başlık ve kendi hesapları) ve bağlı siteler için alan adlarını tutar.
+    private func setPage(_ hosts: [String]) {
+        siteDomains = AutofillSite.sites(hosts)
+        pageHosts = AutofillSite.pages(hosts)
+    }
+
     private func sections(of listing: Listing) -> [(title: String, items: [VaultEntry])] {
         if let results = listing.results { return [(Loc.t("Sonuçlar"), results)] }
         if let registrationChoice, let newRecordRow { return [(Self.choiceSection, registrationChoice.records), ("Ya da", [newRecordRow])] }
@@ -623,8 +639,12 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
             // Yeni anahtarın hangi kayda ekleneceği: önerilen ve yeni kayıt satırı ayrıca belirtilir
             let newRow = credential.id == PendingPasskeys.newRecord
             content.secondaryText = newRow ? Loc.t("Ayrı kayıt · {user}", ["user": user]) : credential.id == registrationChoice.suggested ? Loc.t("Önerilen · {user}", ["user": user]) : [user, credential.host].compactMap { $0 }.joined(separator: " · ")
+        } else if passkeyRow {
+            content.secondaryText = Loc.t("Geçiş anahtarı · {user}", ["user": user])
         } else {
-            content.secondaryText = passkeyRow ? Loc.t("Geçiş anahtarı · {user}", ["user": user]) : user
+            // Bağlı sitenin hesabı (CHROME_EKLENTISI.md 6.15): yanında kaydın kendi alan adı
+            let linked = listing.results == nil && !credential.username.isEmpty && credential.host != nil && AutofillSite.isLinked(credential, pages: pageHosts)
+            content.secondaryText = linked ? "\(user) · \(credential.host ?? "")" : user
         }
         content.secondaryTextProperties.color = Palette.muted
         content.image = Self.avatar(for: credential.id == PendingPasskeys.newRecord && registrationChoice != nil ? "+" : credential.title)

@@ -1,9 +1,20 @@
 import { isLanguageMode, LanguageMode } from '../i18n';
+import { HintDismissal, HintDismissals, normalizeHintDismissal, normalizeHintDismissals } from './vaultHint';
+import { GeneratorPreferences, normalizeGeneratorPreferences } from '../utils/passwordGenerator';
 
 /** Cihaza özel, gizli olmayan tercihler. Eşitlenmez: her cihaz kendi kilit ve pano davranışını seçer. */
 export interface AppSettings {
-  /** Hareketsiz geçen bu süreden sonra kasa kilitlenir (dakika, 0 = kapalı). */
+  /**
+   * Hareketsiz geçen bu süreden sonra kasa kilitlenir (dakika, 0 = kapalı). lockOnLeave seçiliyken saklanır ama yerine
+   * LEAVE_IDLE_MINUTES geçer (idleLockMinutes).
+   */
   autoLockMinutes: number;
+  /**
+   * Otomatik kilit "Uygulamadan çıkınca" (src/app/leaveLock.ts; KASA_VE_ANAHTARLAR.md 3.2): telefonda uygulama arka plana
+   * geçince, masaüstünde pencere küçültülünce ya da gizlenince kasa kilitlenir; ayrıca LEAVE_IDLE_MINUTES hareketsizlik
+   * (autoLockMinutes korunur, öbür seçeneğe dönünce o süre geçerli olur). Önceki sürümün ayarında yok: kapalı.
+   */
+  lockOnLeave?: boolean;
   /** Kopyalanan parola bu süre sonunda panodan silinir (saniye, 0 = kapalı). */
   clipboardClearSeconds: number;
   /** Aynı ağdaki cihazlarla kendiliğinden eşitle. */
@@ -27,7 +38,7 @@ export interface AppSettings {
    */
   allowScreenCapture: boolean;
   /**
-   * Güncellemeleri kendiliğinden denetle (masaüstü; MASAUSTU_UYGULAMASI.md 7.11): açılışta ve 6 saatte bir GitHub'a bakılır.
+   * Güncellemeleri kendiliğinden kontrol et (masaüstü; MASAUSTU_UYGULAMASI.md 7.11): açılışta ve 6 saatte bir GitHub'a bakılır.
    * Kapalıyken uygulama GitHub'a kendiliğinden hiç bağlanmaz, elle denetim yine çalışır. Varsayılan açık; önceki sürümün
    * ayarında yok: açık.
    */
@@ -38,6 +49,27 @@ export interface AppSettings {
    * silinir. Varsayılan açık; önceki sürümün ayarında yok: açık.
    */
   siteIcons: boolean;
+  /**
+   * "Kayıtların yalnız bu cihazda" şeridinin kapatılması (src/app/vaultHint.ts › pair; alanın adı ilk sürümünden). Önceki
+   * sürümün ayarında yok: şerit kapatılmamış sayılır.
+   */
+  pairHint?: HintDismissal;
+  /**
+   * Kasa ekranının diğer ipucu şeritlerinin kapatılması, şerit başına (src/app/vaultHint.ts: eklenti, otomatik doldurma,
+   * tarayıcının ayarı, tek cihazlı kasanın güvencesi). Önceki sürümün ayarında yok: hiçbiri kapatılmamış sayılır.
+   */
+  hints?: HintDismissals;
+  /**
+   * Üreticinin son kullanılan ayarları (kayıt formunun "Üret" seçenekleri ve Üretici ekranı; ARAYUZ_KURALLARI.md 5.16).
+   * Önceki sürümün ayarında yok: varsayılanlar (karışık, 20 karakter, sembollü).
+   */
+  generator?: GeneratorPreferences;
+  /**
+   * Bu cihazda son şifreli yedeğin kaydedildiği zaman (ms; YEDEK_VE_KURTARMA.md 3.13): Ayarlar › Yedekleme "Son yedek"
+   * yazar, tek cihazlı kasanın güvence şeridi (vaultHint.ts › safety) ona bakar. Yalnız dosya gerçekten kaydedilince yazılır.
+   * Önceki sürümün ayarında yok: hiç yedek alınmamış sayılır.
+   */
+  lastBackupAt?: number;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -53,6 +85,31 @@ export const DEFAULT_SETTINGS: AppSettings = {
 };
 
 export const AUTO_LOCK_OPTIONS = [1, 5, 15, 60, 0] as const;
+
+/** Ayarlar › Otomatik kilit'in seçenekleri: "Uygulamadan çıkınca" (leave) en sıkısı olduğu için önce gelir. */
+export type AutoLockChoice = 'leave' | (typeof AUTO_LOCK_OPTIONS)[number];
+export const AUTO_LOCK_CHOICES: readonly AutoLockChoice[] = ['leave', ...AUTO_LOCK_OPTIONS];
+
+export function autoLockChoice(settings: Pick<AppSettings, 'autoLockMinutes' | 'lockOnLeave'>): AutoLockChoice {
+  return settings.lockOnLeave ? 'leave' : (settings.autoLockMinutes as AutoLockChoice);
+}
+
+/** Seçimin ayara yazılışı: dakika seçilince "Uygulamadan çıkınca" kalkar, o seçilince dakika ayarı korunur. */
+export function autoLockUpdate(choice: AutoLockChoice): { lockOnLeave: true } | { autoLockMinutes: number; lockOnLeave: false } {
+  return choice === 'leave' ? { lockOnLeave: true } : { autoLockMinutes: choice, lockOnLeave: false };
+}
+/**
+ * "Uygulamadan çıkınca" seçiliyken de geçen hareketsizlik süresi (dakika): masaüstünde açık bırakılan pencere çıkış
+ * sayılmaz, kasa yine kilitlenmeli. Saklanan dakikadan bağımsız ve görünür değil: seçim listesinde tek seçenek olduğu
+ * için varsayılanla aynı (KASA_VE_ANAHTARLAR.md 3.2).
+ */
+export const LEAVE_IDLE_MINUTES = 5;
+
+/** Hareketsizlik kilidinin süresi (dakika, 0 = kapalı): "Uygulamadan çıkınca" seçiliyken LEAVE_IDLE_MINUTES. */
+export function idleLockMinutes(settings: Pick<AppSettings, 'autoLockMinutes' | 'lockOnLeave'>): number {
+  return settings.lockOnLeave ? LEAVE_IDLE_MINUTES : settings.autoLockMinutes;
+}
+
 export const CLIPBOARD_CLEAR_OPTIONS = [15, 30, 60, 0] as const;
 
 export function normalizeSettings(raw: unknown): AppSettings {
@@ -68,6 +125,12 @@ export function normalizeSettings(raw: unknown): AppSettings {
     allowScreenCapture: value.allowScreenCapture === true,
     autoUpdateCheck: typeof value.autoUpdateCheck === 'boolean' ? value.autoUpdateCheck : DEFAULT_SETTINGS.autoUpdateCheck,
     siteIcons: typeof value.siteIcons === 'boolean' ? value.siteIcons : DEFAULT_SETTINGS.siteIcons,
+    // Yalnız açıkça true: bozuk değer kilidi sıkılaştırmaz da gevşetmez de, hareketsizlik süresi geçerli kalır
+    ...(value.lockOnLeave === true && { lockOnLeave: true }),
+    ...(typeof value.lastBackupAt === 'number' && Number.isFinite(value.lastBackupAt) && value.lastBackupAt > 0 && { lastBackupAt: value.lastBackupAt }),
+    ...(normalizeHintDismissal(value.pairHint) && { pairHint: normalizeHintDismissal(value.pairHint) }),
+    ...(normalizeHintDismissals(value.hints) && { hints: normalizeHintDismissals(value.hints) }),
+    ...(typeof value.generator === 'object' && value.generator !== null && { generator: normalizeGeneratorPreferences(value.generator) }),
   };
 }
 

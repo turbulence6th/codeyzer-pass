@@ -108,7 +108,7 @@ describe('Linux: kasanın anahtarı bu bilgisayara bağlı (G2)', () => {
       // Kilit ekranının kartı: kod köprüden geçer (bridgeErrors.ts), ileti ne yapılacağını söyler
       expect((hata as AuthKeyLostError).code).toBe('anahtar-kayip');
       expect((hata as Error).message).toMatch(ileti);
-      expect((hata as Error).message).toMatch(/listeden çıkar.*şifreli yedekten geri yükle/);
+      expect((hata as Error).message).toMatch(/kasayı sil.*yeniden bağlan.*şifreli yedekten geri yükle/);
     }
   });
 

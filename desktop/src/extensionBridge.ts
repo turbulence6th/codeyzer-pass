@@ -13,6 +13,7 @@ import {
   isExtensionRequest,
   pairingCode,
 } from '../../src/services/desktopLink/protocol';
+import { APPROVAL_NOT_READY, ApprovalAnswer } from './extensionApproval';
 import type { ExtensionClients } from './extensionClients';
 import { encodeFrame, readFrame } from './framing';
 import { HelperBridgeServer } from './windows/bridgeServer';
@@ -112,8 +113,11 @@ async function ensurePrivateDirectory(dir: string): Promise<void> {
 export interface ExtensionBridgeHandlers {
   /** Onaylı tarayıcının isteğini açık kasaya sorar. */
   answer(request: ExtensionRequest): Promise<ExtensionReply>;
-  /** Yeni bir tarayıcı için kullanıcıdan onay ister (iki tarafta aynı kod gösterilir). */
-  approve(client: ExtensionClient, code: string): Promise<boolean>;
+  /**
+   * Yeni bir tarayıcı için kullanıcıdan onay ister (iki tarafta aynı kod gösterilir). `'hazir-degil'`: arayüz henüz soramadı
+   * (uygulama açılıyor, onay penceresi kurulmadı); kullanıcı bir şey reddetmedi, bekleme süresi başlamaz.
+   */
+  approve(client: ExtensionClient, code: string): Promise<ApprovalAnswer>;
   /**
    * Bağlanan süreç bizim köprü programımız mı (inceleme bulgusu H23): macOS'ta imzası (codeSignatures.ts), Linux'ta
    * bağlantıdaki setgid grubu (linux/bridgePeer.ts). Verilmezse denetlenmez: Linux'un geliştirme çalıştırması ve testler.
@@ -149,6 +153,11 @@ export class ExtensionBridge {
   private helperServer?: HelperBridgeServer;
   private approving = false;
   private rejectedAt = -Infinity;
+  /**
+   * Bağlanmamış (onaysız) bir eklenti bu çalışmada masaüstüne ulaştı mı: eklenti kurulu ama bağlı değil. Kasa ekranının
+   * şeridi "Eklentiyi kur" yerine "Eklentiyi bağla" der (eklenti:eslesmemis, ARAYUZ_KURALLARI.md 5.14).
+   */
+  unpairedSeen = false;
 
   constructor(
     private readonly socketPath: string,
@@ -255,16 +264,19 @@ export class ExtensionBridge {
     if (request.type === 'eslestir') {
       if (approved) return { result: true };
       // Aynı anda tek onay penceresi: tekrar tekrar açılan pencereler kullanıcıyı onaylamaya zorlamasın
-      if (this.approving) return errorReply(process.platform === 'darwin' ? "Mac'te bekleyen bir eşleştirme onayı var." : 'Bilgisayarda bekleyen bir eşleştirme onayı var.');
+      if (this.approving) return errorReply(process.platform === 'darwin' ? "Mac'te bekleyen bir bağlantı onayı var." : 'Bilgisayarda bekleyen bir bağlantı onayı var.');
       const now = this.options.now ?? Date.now;
       if (now() - this.rejectedAt < APPROVAL_COOLDOWN_MS) {
-        return errorReply('Eşleştirme az önce reddedildi; biraz sonra yeniden dene.', { code: 'reddedildi' });
+        return errorReply('Bağlantı az önce reddedildi; biraz sonra yeniden dene.', { code: 'reddedildi' });
       }
       this.approving = true;
       try {
-        if (!(await this.handlers.approve(client, await pairingCode(client.key)))) {
+        const answer = await this.handlers.approve(client, await pairingCode(client.key));
+        // Arayüz henüz soramadı: ret sayılmaz, eklenti biraz sonra yeniden ister (karşılama sekmesi, 6.6)
+        if (answer === APPROVAL_NOT_READY) return errorReply('Uygulama henüz açılıyor; birazdan yeniden dene.', { code: 'hazir-degil' });
+        if (answer !== true) {
           this.rejectedAt = now();
-          return errorReply('Eşleştirme reddedildi.', { code: 'reddedildi' });
+          return errorReply('Bağlantı reddedildi.', { code: 'reddedildi' });
         }
         await this.clients.approve(client);
         return { result: true };
@@ -273,8 +285,9 @@ export class ExtensionBridge {
       }
     }
     if (!approved) {
+      this.unpairedSeen = true;
       return errorReply(
-        process.platform === 'darwin' ? 'Bu tarayıcı Mac uygulamasıyla eşleştirilmemiş.' : 'Bu tarayıcı masaüstü uygulamasıyla eşleştirilmemiş.',
+        process.platform === 'darwin' ? 'Bu tarayıcı Mac uygulamasına bağlanmamış.' : 'Bu tarayıcı masaüstü uygulamasına bağlanmamış.',
         { code: 'eslesmemis' },
       );
     }

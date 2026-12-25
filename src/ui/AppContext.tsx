@@ -96,13 +96,14 @@ export function useRun() {
   );
 }
 
-type CopyKind = 'username' | 'password' | 'otp';
+type CopyKind = 'username' | 'password' | 'otp' | 'note';
 
-/** Kopyalama onayı; parola ve doğrulama kodu süre dolunca panodan silinir (ayardaki saniye). */
+/** Kopyalama onayı; parola, doğrulama kodu ve not süre dolunca panodan silinir (ayardaki saniye). */
 const COPIED: Record<CopyKind, { done: MsgId; clears?: MsgId }> = {
   username: { done: 'Kullanıcı adı kopyalandı' },
   password: { done: 'Parola kopyalandı', clears: 'Parola kopyalandı · {seconds} sn sonra silinir' },
   otp: { done: 'Doğrulama kodu kopyalandı', clears: 'Doğrulama kodu kopyalandı · {seconds} sn sonra silinir' },
+  note: { done: 'Not kopyalandı', clears: 'Not kopyalandı · {seconds} sn sonra silinir' },
 };
 
 /** Panoya kopyalar ve kısa bir onay gösterir. */

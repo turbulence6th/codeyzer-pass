@@ -42,7 +42,7 @@ grant any rights to them.
   gönderimi; default-src 'none'). Yalnız bu dosyadaki iki betik ve stil çalışır, özetleri aşağıda. Betiği ya da stili
   değiştiren özetleri yeniler: node yedek-acici/csp.mjs
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-5KAHxiuVzDo3FJ3vOCpzqxkdsGA3iKm720cwISBboU4=' 'sha256-tXnUw93dTCynDLHiBdRtFFcD7hHFyYqDAZ13rSCDP3o='; style-src 'sha256-V2ePNn17Dbt3azv+njU3akCf5gjR+KdMiwtwGe/SkC8='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-gEK10Fi0/XrGoOcjf5gG8II5Yroy5LYkGGOhDBvmJDo=' 'sha256-YCqdsSTI91jOtKoOdT6n2n6UxZDhuPEiEgJX6zrRsKU='; style-src 'sha256-V2ePNn17Dbt3azv+njU3akCf5gjR+KdMiwtwGe/SkC8='; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <title>Codeyzer Pass yedek açıcı</title>
@@ -618,7 +618,7 @@ const YedekAcici = (() => {
   /**
    * Kasanın ya da yedeğin bir kaydı, ekranda gösterilecek haliyle; silinmiş kayıtta (deleted ya da içeriksiz) null. Başlık
    * uygulamanın listesindeki gibidir: site adı, yoksa adresin alan adı, o da yoksa ilk bağlı uygulama. Geçiş anahtarının
-   * yalnız sitesi ve kullanıcısı alınır, özel anahtarı alınmaz.
+   * yalnız sitesi ve kullanıcısı alınır, özel anahtarı alınmaz. Not (`not`, çok satırlı) olduğu gibi alınır.
    */
   function entryOf(record) {
     if (!isObject(record) || record.deleted === true || !isObject(record.payload)) return null;
@@ -637,6 +637,7 @@ const YedekAcici = (() => {
       otpauth: text(data.otp),
       androidApps,
       passkey,
+      note: text(data.not),
       lastUpdated: text(metadata.lastUpdated),
     };
   }
@@ -732,7 +733,7 @@ const YedekAcici = (() => {
       sayfa: 'Codeyzer Pass yedek açıcı',
       marka: 'Codeyzer Pass · Yedek açıcı',
       baslik: 'Şifreli yedeğini aç',
-      giris: 'Codeyzer Pass’in şifreli yedek dosyasını uygulama olmadan açar ve kayıtlarını ekranda gösterir: ad, adres, kullanıcı adı, parola ve doğrulama kodu.',
+      giris: 'Codeyzer Pass’in şifreli yedek dosyasını uygulama olmadan açar ve kayıtlarını ekranda gösterir: ad, adres, kullanıcı adı, parola, doğrulama kodu ve not.',
       'not-ag': 'Her şey bu sayfada, tarayıcında olur: sayfa ağa hiçbir istek atmaz, yedeğin ve parolan hiçbir yere gönderilmez. İstersen önce internet bağlantını kapat.',
       'not-disa': 'Dışa aktarma yok: açıcı kayıtlarını yalnız ekranda gösterir; dosyaya, panoya ya da tarayıcının deposuna bir şey yazmaz.',
       'not-kaydet': 'Bu sayfayı kaydedip (Ctrl+S ya da ⌘S) yedeğinin yanında saklayabilirsin: tek bir dosyadır, internet olmadan da açılır.',
@@ -767,6 +768,7 @@ const YedekAcici = (() => {
       anahtar: 'Kurulum anahtarı',
       uygulamalar: 'Bağlı uygulamalar',
       gecis: 'Geçiş anahtarı',
+      not: 'Not',
       'gecis-ipucu': 'Açıcı geçiş anahtarının özel anahtarını göstermez; başka bir parola yöneticisine geçersen o sitede yeni bir geçiş anahtarı oluşturursun.',
       degisiklik: 'Son değişiklik',
       yazdirma: 'Kayıtlar yalnız ekranda gösterilir; yazdırılmaz.',
@@ -776,7 +778,7 @@ const YedekAcici = (() => {
       sayfa: 'Codeyzer Pass backup opener',
       marka: 'Codeyzer Pass · Backup opener',
       baslik: 'Open your encrypted backup',
-      giris: 'Opens a Codeyzer Pass encrypted backup file without the app and shows your items on screen: name, address, username, password and verification code.',
+      giris: 'Opens a Codeyzer Pass encrypted backup file without the app and shows your items on screen: name, address, username, password, verification code and note.',
       'not-ag': 'Everything happens on this page, in your browser: the page makes no network requests, and your backup and password are not sent anywhere. You can turn off your internet connection first.',
       'not-disa': 'There is no export: the opener only shows your items on screen and writes nothing to a file, the clipboard or the browser’s storage.',
       'not-kaydet': 'You can save this page (Ctrl+S or ⌘S) and keep it next to your backup: it is a single file and opens without an internet connection too.',
@@ -811,6 +813,7 @@ const YedekAcici = (() => {
       anahtar: 'Setup key',
       uygulamalar: 'Linked apps',
       gecis: 'Passkey',
+      not: 'Note',
       'gecis-ipucu': 'The opener doesn’t show the passkey’s private key; if you switch to another password manager, create a new passkey for this site there.',
       degisiklik: 'Last changed',
       yazdirma: 'Items are shown on screen only; they aren’t printed.',
@@ -976,6 +979,7 @@ const YedekAcici = (() => {
       hint.textContent = t('gecis-ipucu');
       value.parentElement.append(hint);
     }
+    if (entry.note) addField(fields, t('not'), entry.note, { secret: true });
     const changed = formatDate(entry.lastUpdated);
     if (entry.lastUpdated && changed) addField(fields, t('degisiklik'), changed);
   }

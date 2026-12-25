@@ -253,12 +253,13 @@ class AutofillActivity : AppCompatActivity() {
             val signed = TrustedBrowsers.certificates(this, app).map(TrustedBrowsers::fingerprint).toSet()
             // Sonek listesi yalnız sayfa bildirildiyse yüklenir
             val site = { host: String -> PublicSuffixList.get(this).site(host) }
+            val linked = { record: String, page: String -> LinkedSites.get(this).linked(record, page) }
             val chosen = record?.let { VaultCrypto.credentialById(vaultKey, stored, it) }
-                ?.takeIf { Accounts.fits(it.entry, app, domain, trusted, pending, signed, site) }
+                ?.takeIf { Accounts.fits(it.entry, app, domain, trusted, pending, signed, site, linked) }
             if (chosen != null) return@runCatching Loaded(vaultKey, stored, pending, signed, AccountList(emptyList(), emptyList(), emptyList()), chosen, null)
             val all = VaultCrypto.entries(vaultKey, stored)
             val pageSite = if (trusted) VaultCrypto.hostOf(domain)?.let(site) else null
-            Loaded(vaultKey, stored, pending, signed, Accounts.list(all, app, domain, trusted, pending, signed, site), null, pageSite)
+            Loaded(vaultKey, stored, pending, signed, Accounts.list(all, app, domain, trusted, pending, signed, site, linked), null, pageSite)
         }
         // Listedeki ikinci kat uygulama Google'a göre tarayıcıdır: güvenilmedikçe ona da hesap bağlanmaz
         val browser = !trusted && (approval != null || TrustedBrowsers.handlesWeb(this, app))
@@ -286,22 +287,24 @@ class AutofillActivity : AppCompatActivity() {
 
     private fun show(query: String) {
         if (key == null) return
-        val (matched, suggested, others) = accounts
+        val (matched, suggested, others, linked) = accounts
         adapter.rows = if (query.isNotBlank()) {
-            Accounts.search(matched + suggested + others, query).map(Row::Account)
+            Accounts.search(matched + linked + suggested + others, query).map { Row.Account(it, linked = it in linked) }
         } else {
             buildList {
-                if (matched.isNotEmpty()) {
+                // Bağlı sitelerin hesapları (CHROME_EKLENTISI.md 6.15) sitenin hesaplarının altında, kendi siteleriyle
+                if (matched.isNotEmpty() || linked.isNotEmpty()) {
                     add(Row.Header(text(R.string.autofill_for, place())))
-                    addAll(matched.map(Row::Account))
+                    addAll(matched.map { Row.Account(it) })
+                    addAll(linked.map { Row.Account(it, linked = true) })
                 }
                 if (suggested.isNotEmpty()) {
                     add(Row.Header(text(R.string.autofill_for_page, VaultCrypto.hostOf(domain).orEmpty())))
-                    addAll(suggested.map(Row::Account))
+                    addAll(suggested.map { Row.Account(it) })
                 }
                 if (others.isNotEmpty()) {
-                    add(Row.Header(text(if (matched.isEmpty() && suggested.isEmpty()) R.string.autofill_vault_accounts else R.string.autofill_other_accounts)))
-                    addAll(others.map(Row::Account))
+                    add(Row.Header(text(if (matched.isEmpty() && linked.isEmpty() && suggested.isEmpty()) R.string.autofill_vault_accounts else R.string.autofill_other_accounts)))
+                    addAll(others.map { Row.Account(it) })
                 }
             }
         }
@@ -433,12 +436,12 @@ class AutofillActivity : AppCompatActivity() {
      */
     private fun trustAndChoose(account: VaultEntry, approval: BrowserApproval) {
         trustBrowser(approval)
-        val all = accounts.let { it.matched + it.suggested + it.others }
+        val all = accounts.let { it.matched + it.linked + it.suggested + it.others }
         val pending = links
         val signed = fingerprints
         io.execute {
             val site = { host: String -> PublicSuffixList.get(this).site(host) }
-            val list = Accounts.list(all, app, domain, true, pending, signed, site)
+            val list = Accounts.list(all, app, domain, true, pending, signed, site) { record, page -> LinkedSites.get(this).linked(record, page) }
             val page = VaultCrypto.hostOf(domain)?.let(site)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
@@ -488,16 +491,19 @@ class AutofillActivity : AppCompatActivity() {
         }
     }
 
-    /** Sisteme doldurulacak değerleri verir; öneride (sunumda) site ve kullanıcı adı yazılır, parola yazılmaz. */
+    /**
+     * Sisteme doldurulacak değerleri verir (FillValues: kullanıcı adı boş kayıtta kullanıcı adı alanına dokunulmaz); öneride
+     * (sunumda) site ve kullanıcı adı yazılır, parola yazılmaz. Doldurulacak değer yoksa (parola kutusu olmayan adımda
+     * kullanıcı adı boş kayıt) sonuç verilmez.
+     */
     private fun complete(credential: VaultCredential) {
         val account = credential.entry
-        val username = autofillId(EXTRA_USERNAME)
-        val password = autofillId(EXTRA_PASSWORD)
+        val values = FillValues.of(autofillId(EXTRA_USERNAME), autofillId(EXTRA_PASSWORD), account.username, credential.password)
+        if (values.isEmpty()) return finish()
         val presentation = CodeyzerAutofillService.suggestion(this, account.title, account.username.ifEmpty { null })
         @Suppress("DEPRECATION")
         val dataset = Dataset.Builder(presentation).apply {
-            username?.let { setValue(it, AutofillValue.forText(account.username)) }
-            password?.let { setValue(it, AutofillValue.forText(credential.password)) }
+            for ((id, value) in values) setValue(id, AutofillValue.forText(value))
         }.build()
         setResult(RESULT_OK, Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, dataset))
         finish()
@@ -515,7 +521,8 @@ class AutofillActivity : AppCompatActivity() {
 
     private sealed interface Row {
         class Header(val title: String) : Row
-        class Account(val account: VaultEntry) : Row
+        /** linked: bağlı sitenin hesabı (6.15), ikinci satırda kaydın kendi alan adı. */
+        class Account(val account: VaultEntry, val linked: Boolean = false) : Row
     }
 
     private class AccountAdapter(private val inflater: LayoutInflater, private val text: AppTexts) : BaseAdapter() {
@@ -543,7 +550,9 @@ class AutofillActivity : AppCompatActivity() {
                 val title = text.title(account.title)
                 findViewById<TextView>(R.id.row_avatar).text = title.firstOrNull()?.uppercase() ?: "?"
                 findViewById<TextView>(R.id.row_title).text = title
-                findViewById<TextView>(R.id.row_detail).text = account.username.ifEmpty { account.host ?: text(R.string.autofill_no_username) }
+                val detail = account.username.ifEmpty { account.host ?: text(R.string.autofill_no_username) }
+                findViewById<TextView>(R.id.row_detail).text =
+                    if (row.linked && account.username.isNotEmpty() && account.host != null) "$detail · ${account.host}" else detail
             }
         }
     }

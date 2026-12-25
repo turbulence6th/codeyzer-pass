@@ -25,8 +25,8 @@ const surum = (value: unknown) => (value as { v: number }).v;
 const ornekKurali = async () => createRecordSummarizer(await LocalFingerprint.fromVaultKey(base64UrlToBytes(dosya.localKey), dosya.fingerprintPurpose));
 
 describe('kaydın liste bilgisi (özet; test-verileri/yerel-kasa)', () => {
-  it('özet kuralının sürümü güç kuralının değişmesiyle (Aralık 2026) ve izle 2 olmalı; örnekler aynı sürümle yazılmalı', () => {
-    expect(SUMMARY_VERSION).toBe(2);
+  it('özet kuralının sürümü kaydın notunun bayrağıyla (Aralık 2026) 3 olmalı; örnekler aynı sürümle yazılmalı', () => {
+    expect(SUMMARY_VERSION).toBe(3);
     expect(testVerisi<{ summaryVersion: number }>('yerel-kasa/ornekler.json').summaryVersion).toBe(SUMMARY_VERSION);
   });
 
@@ -43,8 +43,22 @@ describe('kaydın liste bilgisi (özet; test-verileri/yerel-kasa)', () => {
     const kural = await ornekKurali();
     for (const ornek of ornekler.filter((each) => each.payload)) {
       const json = JSON.stringify(await kural.summarize(ornek.payload as RecordPayload));
-      expect(json).not.toMatch(/JBSWY3DP|GEZDGNBV|ozel-anahtar|Kedi-Balik|123456|Yeni-Parola|Parola1|önceki sürümün bilmediği/);
+      expect(json).not.toMatch(/JBSWY3DP|GEZDGNBV|ozel-anahtar|Kedi-Balik|123456|Yeni-Parola|Parola1|önceki sürümün bilmediği|Kurtarma kodları/);
     }
+  });
+
+  it('kaydın notu özete girmemeli, yalnız var olduğu (ayrıntıda "Not" satırı çözmeden çizilir; KASA_VE_ANAHTARLAR.md 3.6)', () => {
+    const notlu = summarizeRecord({ data: { kullaniciAdi: 'a', parola: 'b', not: 'Kurtarma kodları: 1111 2222' }, metadata: {} });
+    expect(notlu.not).toBe(true);
+    expect(JSON.stringify(notlu)).not.toContain('Kurtarma');
+    // Notsuz, boş ya da bozuk not: bayrak yok (önceki özetlerle aynı biçim)
+    expect(summarizeRecord({ data: { kullaniciAdi: 'a', parola: 'b' }, metadata: {} })).not.toHaveProperty('not');
+    expect(summarizeRecord({ data: { kullaniciAdi: 'a', parola: 'b', not: '' }, metadata: {} })).not.toHaveProperty('not');
+    expect(summarizeRecord({ data: { kullaniciAdi: 'a', parola: 'b', not: 5 }, metadata: {} } as unknown as RecordPayload)).not.toHaveProperty('not');
+    // Diskten okunurken bayrak korunur, bozuğu özeti geçersiz kılar
+    expect(readRecordInfo(notlu)).toEqual(notlu);
+    expect(readRecordInfo({ ...notlu, not: 'metin' })).toBeUndefined();
+    expect(readRecordInfo({ ...notlu, not: false })).not.toHaveProperty('not');
   });
 
   it('aynı parolalı kayıtların izi aynı, farklılarınki farklı olmalı; parolasız kaydın izi olmamalı', async () => {

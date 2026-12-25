@@ -175,7 +175,7 @@ const pages = {
 
   '/kayit': () =>
     layout('Üye ol', {
-      hint: `<ol><li>E-posta kutusundaki listeden hesap seçersen sadece e-posta dolar; yeni parola kutularına yazılmaz.</li>
+      hint: `<ol><li>Kayıt formunun kutularında Codeyzer simgesi çıkmaz. Araç çubuğundaki simgeden hesap seçersen sadece e-posta dolar; yeni parola kutularına yazılmaz.</li>
         <li>Formu doldurup Üye ol: sonraki sayfada "Parola kaydedilsin mi?" (e-posta kasada yoksa).</li>
         <li>İki parola farklıysa hiçbir şey yakalanmaz.</li></ol>`,
       body: `<form class="kart" method="post" action="/hosgeldin">

@@ -5,7 +5,9 @@ import { usePermissions } from '../AppContext';
 import { BOTTOM_NAV_HEIGHT, bottomNavShown } from '../bottomLayout';
 import { Icon, IconName } from '../components/Icon';
 import { AttentionDot } from '../components/SyncPill';
-import { colors } from '../theme/tokens';
+import { cappedFontSize } from '../theme/textScale';
+import { accent, colors } from '../theme/tokens';
+import { radius } from '../theme/styles';
 import type { MsgId } from '../../i18n';
 import { useT } from '../i18n';
 
@@ -46,6 +48,9 @@ export function MobileShell({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Alt menünün etiketleri sistemin yazı ölçeğiyle en çok bu kadar büyür (beş yuva 320 px'e sığsın). */
+const NAV_LABEL_MAX_SCALE = 1.15;
+
 function BottomNav({ pathname }: { pathname: string }) {
   const t = useT();
   const { blocking } = usePermissions();
@@ -81,9 +86,13 @@ function BottomNav({ pathname }: { pathname: string }) {
               flex: 1,
               flexDirection: 'column',
               gap: 0.5,
-              borderRadius: '12px',
-              color: active ? colors.primaryText : colors.muted,
-              fontSize: 12,
+              borderRadius: radius('control', 12),
+              minWidth: 0,
+              px: 0.25,
+              color: active ? accent.text : colors.muted,
+              // Beş etiket 320 px'e sığsın: yazı sistemin ölçeğiyle en çok 1,15 kat büyür, sığmayan üç noktayla biter
+              // (5.6; 23 Aralık 2026, erişilebilirlik denetimi: 1,3–1,4'te etiketler birbirine değiyordu)
+              fontSize: cappedFontSize(12, NAV_LABEL_MAX_SCALE),
               fontWeight: 700,
             }}
           >
@@ -95,7 +104,9 @@ function BottomNav({ pathname }: { pathname: string }) {
                 </Box>
               )}
             </Box>
-            {t(item.label)}
+            <Box component="span" sx={{ maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {t(item.label)}
+            </Box>
           </ButtonBase>
         );
       })}

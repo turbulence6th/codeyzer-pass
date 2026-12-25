@@ -1,6 +1,6 @@
 // Kasadaki bir kaydın içeriği (çekirdekte RecordPayload: { data, metadata }).
 
-/** Gizli kısım: kullanıcı adı, parola, varsa doğrulama kodu anahtarı ve geçiş anahtarı. */
+/** Gizli kısım: kullanıcı adı, parola, varsa doğrulama kodu anahtarı, geçiş anahtarı ve not. */
 export interface ParolaData {
   kullaniciAdi: string;
   parola: string;
@@ -8,6 +8,11 @@ export interface ParolaData {
   otp?: string;
   /** Geçiş anahtarı; kayıtta sadece o da olabilir (parolasız). */
   passkey?: PasskeyData;
+  /**
+   * Kaydın notu (çok satırlı; kurtarma kodları, güvenlik soruları, müşteri numarası; KASA_VE_ANAHTARLAR.md 3.6): gizlidir,
+   * özete yalnız var olduğu girer, eklentiye ve sistemin önerilerine gitmez. Önceki sürümler bilmedikleri bu alanı korur.
+   */
+  not?: string;
 }
 
 /**
@@ -58,6 +63,35 @@ export interface ParolaMetadata {
   /** v3'ün simge alanı: okurken atılır (withoutLegacyFavicon), yazılmaz. */
   favicon?: string;
   lastUpdated?: string; // ISO tarih
+  /**
+   * Kullanıcı bu kaydın parola uyarısını (zayıf, başka hesapta da kullanılıyor) gizledi: bankanın 6 haneli parolası gibi
+   * bilerek seçilen parola (ARAYUZ_KURALLARI.md 5.16). Yalnız true yazılır, yeniden gösterilince alan kalkar; kullanıcının
+   * değişikliğidir, eşitlenir. Parola değişince kalkar (withPasswordCheck). Önceki sürümler bilmedikleri bu alanı korur.
+   */
+  uyariGizli?: true;
+}
+
+/** Kaydın parola uyarısı gizli mi (bozuk değer gizlemez). */
+export function isWarningHidden(metadata: Pick<ParolaMetadata, 'uyariGizli'> | undefined): boolean {
+  return metadata?.uyariGizli === true;
+}
+
+/** Uyarıyı gizler ya da yeniden gösterir (alan kalkar); kaydın diğer alanları ve bilinmeyenleri korunur. */
+export function withWarningHidden<M extends ParolaMetadata>(metadata: M, hidden: boolean): M {
+  if (hidden) return { ...metadata, uyariGizli: true };
+  const { uyariGizli: _hidden, ...rest } = metadata;
+  return rest as M;
+}
+
+/**
+ * Kayıt yeniden yazılırken: parola değiştiyse gizlenen uyarı kalkar (yeni parola yeniden denetlenir); parola aynıysa
+ * (ad, adres, not değişti) ya da kayıt yeniyse içerik olduğu gibi döner. Önceki parola eski alan adıyla (sifre) da olabilir.
+ */
+export function withPasswordCheck<P extends { data: unknown; metadata: ParolaMetadata }>(before: { data: unknown } | undefined, after: P): P {
+  if (!before || !isWarningHidden(after.metadata)) return after;
+  const passwordOf = (data: unknown) => (normalizeParolaData(data) as { parola?: unknown } | undefined)?.parola;
+  if (passwordOf(before.data) === passwordOf(after.data)) return after;
+  return { ...after, metadata: withWarningHidden(after.metadata, false) };
 }
 
 /**

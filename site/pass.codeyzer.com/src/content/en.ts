@@ -41,39 +41,40 @@ export const en: SiteContent = {
 
   home: {
     meta: {
-      title: 'Offline password manager without a cloud server · Codeyzer Pass',
+      title: 'Password manager with no account and no server · Codeyzer Pass',
       description:
-        'An offline password manager without a cloud server: your vault stays encrypted on your own devices. No master password; your devices sync end-to-end encrypted.',
+        'A password manager with no account and no master password: your fingerprint or face opens it. Your phone and computer sync, and your 2FA codes come along.',
       ogImageAlt: 'The same Codeyzer Pass vault on the Mac and the iPhone',
     },
     hero: {
       eyebrow: 'iPhone, Android, Mac, Windows, Linux and Chrome',
-      title: 'Offline password manager, **only on your devices.**',
-      lead: 'Codeyzer Pass is a password manager, but we have no server. Your vault lives only on your own devices, encrypted with each device’s own key, and Face ID, your fingerprint or your device password unlocks it. Your phone and computer find each other and sync **end-to-end encrypted**.',
+      title: 'A password manager with **no master password and no account.**',
+      lead: 'Free during early access, and it never asks for your email. Your fingerprint, your face or your device password unlocks it. Your phone and computer sync directly on the same Wi-Fi, or through your own iCloud or Google Drive when you’re away. **We have no server, so your passwords never reach us.**',
       cta: 'Download',
       macAlt: 'The vault in the Mac app: the list of entries and the GitHub entry’s details, synced with the iPhone',
       iphoneAlt: 'The vault list in the iPhone app, synced with the MacBook Air',
     },
     why: {
-      title: 'Why a password manager without a server?',
+      title: 'Why this password manager?',
       lead: 'A password manager keeps your passwords in one place; in return, every site gets its own strong password. With Codeyzer Pass, that place isn’t a server. It’s your own devices.',
       items: [
         {
-          icon: 'sunucu',
-          title: 'No server',
-          body: 'Your vault is never uploaded to a server of ours, because we don’t have one, and there’s no central place where vaults are collected. Your devices sync directly on the same Wi-Fi; away from home, sealed letters pass through your own iCloud or Google Drive.',
-          link: { page: 'sync', text: 'How your phone and computer sync' },
-        },
-        {
-          icon: 'anahtar',
-          title: 'No master password',
-          body: 'Face ID, Touch ID, your fingerprint, Windows Hello or your device password opens the vault. There’s no single master password to remember, forget or leak, and the trade-off is plain: your device’s lock becomes the key to your vault.',
+          icon: 'yuz',
+          title: 'No master password, no account',
+          body: 'Your fingerprint, your face, Windows Hello or your device password opens the vault. There’s no master password to remember or forget, and the trade-off is plain: your device’s lock becomes the key to your vault.',
           link: { page: 'noMasterPassword', text: 'What protects the vault without one' },
         },
         {
-          icon: 'kilit',
-          title: 'End-to-end encrypted',
-          body: 'Each device encrypts its vault with its own key (AES-256-GCM). Every change in sync is sealed so that only the receiving device can open it and carries its sender’s signature; between current devices both also withstand quantum computers.',
+          icon: 'cihazlar',
+          title: 'Your phone and computer, whatever the brand',
+          body: 'An Android phone with a Mac, an iPhone with Windows or Linux: the same app and the same vault on each. Your devices sync end-to-end encrypted, directly on the same Wi-Fi or through your own iCloud or Google Drive when you’re away; we have no server.',
+          link: { page: 'sync', text: 'How your phone and computer sync' },
+        },
+        {
+          icon: 'saat',
+          title: 'Your two-factor codes come along',
+          body: 'Bring over your Google Authenticator accounts in one go. The codes sit next to your passwords, sync to all your devices and go into your encrypted backup, so changing phones doesn’t lose them.',
+          link: { page: 'twoFactor', text: 'Back up and move Google Authenticator codes' },
         },
       ],
     },
@@ -156,7 +157,7 @@ export const en: SiteContent = {
             {
               icon: 'tarayici',
               name: 'Chrome extension',
-              detail: 'Chrome, Edge, Brave and Opera on Mac and Windows; works with the app on your computer',
+              detail: 'Chrome, Edge, Brave and Opera on Mac and Windows; Chrome, Edge, Brave and Chromium on Linux. Install the computer app first; the extension fills from it in your browser',
               links: [{ label: 'Chrome Web Store', href: '{chromeWebStore}' }],
             },
           ],
@@ -166,7 +167,7 @@ export const en: SiteContent = {
     },
     faq: {
       title: 'Frequently asked questions',
-      ids: ['trust', 'iphone-windows', 'lose-all', 'shutdown', 'download'],
+      ids: ['trust', 'price', 'iphone-windows', 'lose-all', 'shutdown'],
       link: { page: 'faq', text: 'All questions' },
     },
   },
@@ -312,12 +313,12 @@ export const en: SiteContent = {
           {
             icon: 'yedek',
             title: 'One file, your password',
-            body: 'Settings › Backup › **Create encrypted backup** writes your whole vault (passwords, verification codes, passkeys) to a single file encrypted with a password you choose; you pick where it goes.',
+            body: 'Settings › Backup and import › **Create encrypted backup** writes your whole vault (passwords, verification codes, passkeys) to a single file encrypted with a password you choose; you pick where it goes.',
           },
           {
             icon: 'onay',
             title: 'Restoring',
-            body: '**Restore from backup** on a new device’s first screen; with an open vault, from Settings › Backup, after seeing what will change.',
+            body: '**Restore from backup** on a new device’s first screen; with an open vault, from Settings › Backup and import, after seeing what will change.',
           },
           {
             icon: 'tarayici',
@@ -375,7 +376,7 @@ export const en: SiteContent = {
           {
             icon: 'saat',
             title: 'Auto-lock',
-            body: 'The vault locks after the idle time you choose; on Mac and Windows also when the screen locks or the computer goes to sleep.',
+            body: 'The vault locks after the idle time you choose, or as soon as you leave the app if you prefer; on Mac and Windows also when the screen locks or the computer goes to sleep.',
           },
           {
             icon: 'dizustu',
@@ -418,7 +419,7 @@ export const en: SiteContent = {
           {
             id: 'download',
             q: 'Where do I download it?',
-            a: 'iPhone and iPad: the [App Store]({appStore}); Android: [Google Play]({googlePlay}), or [AppGallery]({appGallery}) on Huawei devices; Mac, Windows and Linux: the [release page on GitHub]({desktopReleases}). The Chrome extension is on the [Chrome Web Store]({chromeWebStore}) and works with the desktop app.',
+            a: 'iPhone and iPad: the [App Store]({appStore}); Android: [Google Play]({googlePlay}), or [AppGallery]({appGallery}) on Huawei devices; Mac, Windows and Linux: the [release page on GitHub]({desktopReleases}). The Chrome extension is on the [Chrome Web Store]({chromeWebStore}): install the computer app first; the extension fills from it in your browser.',
           },
           {
             id: 'names',
@@ -434,6 +435,11 @@ export const en: SiteContent = {
             id: 'account',
             q: 'Do I need to create an account?',
             a: 'No. Codeyzer Pass asks for no account or email. Your vault is created on your first device, and your other devices join it with a QR code. If you turn on Google Drive sync, you grant access with your own Google account; you never have an account with us.',
+          },
+          {
+            id: 'price',
+            q: 'Does it cost anything?',
+            a: 'We’re in early access, and every feature is free. When the full version comes out, some features will be paid; for everyone who set up their vault during early access, they all stay free. Access to your entries and the encrypted backup are never paid in any version: you won’t be locked out of your own passwords.',
           },
         ],
       },
@@ -521,12 +527,22 @@ export const en: SiteContent = {
           {
             id: 'lose-device',
             q: 'What if my phone is lost or stolen?',
-            a: 'If it’s locked, its vault won’t open: the keys sit in the phone’s secure storage and the operating system unlocks them. On another device with an open vault, remove it from the **Devices** list: it stops receiving new passwords, and its box in iCloud and Google Drive is deleted. The passwords it has seen stay on it, so change the passwords of your important accounts. Your vault stays on your other devices.',
+            a: 'If it’s locked, its vault won’t open: the keys sit in the phone’s secure storage and the operating system unlocks them. If you have another device with an open vault, your vault is still there: remove the lost phone from its **Devices** list (it stops receiving new passwords, and its box in iCloud and Google Drive is deleted), and connect your new phone from it. If you have no other device, choose **Restore from backup** on your new phone’s first launch and set it up from your [encrypted backup]({backupPath}). Either way, the passwords the lost phone has seen stay on it: change the passwords of your important accounts.',
+          },
+          {
+            id: 'new-phone',
+            q: 'I’m switching to a new phone. What should I do?',
+            a: 'Connect the new phone before you delete the vault on the old one. Install Codeyzer Pass on the new phone and tap **Connect from my other device**; both phones should be on the same Wi-Fi network. On the old phone (or another device with an open vault), choose **Devices › Add new device**, then **Phone or tablet**, and scan the QR code it shows with the new phone. Your items sync to the new phone; then you can remove the old one from the **Devices** list. If you no longer have the old phone, choose **Restore from backup** on the new phone’s first launch and set it up from your [encrypted backup]({backupPath}).',
+          },
+          {
+            id: 'uninstall',
+            q: 'What happens if I delete the app?',
+            a: 'On a phone or tablet, deleting the app also deletes the vault on that device: your items aren’t kept by us or in an account. If your vault is on another device too, it stays there; when you install Codeyzer Pass again, connect from it with **Connect from my other device** or set it up from your [encrypted backup]({backupPath}). If the vault was only on that device and you have no backup, your items can’t be brought back: before deleting, make an encrypted backup or add a second device.',
           },
           {
             id: 'lose-all',
             q: 'What if I lose all my devices at once?',
-            a: 'Your vault lives only on your devices, so without an encrypted backup it’s gone with them; we can’t bring it back. Now and then, go to **Settings › Backup**, create an [encrypted backup]({backupPath}) and keep it on a USB drive; on a new device, choose **Restore from backup** on first launch.',
+            a: 'Your vault lives only on your devices, so without an encrypted backup it’s gone with them; we can’t bring it back. Now and then, go to **Settings › Backup and import**, create an [encrypted backup]({backupPath}) and keep it on a USB drive; on a new device, choose **Restore from backup** on first launch.',
           },
           {
             id: 'shutdown',
@@ -536,7 +552,7 @@ export const en: SiteContent = {
           {
             id: 'backup-open',
             q: 'Can I open my backup without the app?',
-            a: 'Yes. The app saves the backup opener next to your backup: after making a backup, tap **Save opener too**, or choose Settings › Backup › **Save the backup opener**. The opener is a single file that runs in your browser: it doesn’t connect to the network, opens your backup with its password and shows your entries on screen only, writing nothing out.',
+            a: 'Yes. The app saves the backup opener next to your backup: after making a backup, tap **Save opener too**, or choose Settings › Backup and import › **Save the backup opener**. The opener is a single file that runs in your browser: it doesn’t connect to the network, opens your backup with its password and shows your entries on screen only, writing nothing out.',
           },
           {
             id: 'csv',
@@ -663,7 +679,7 @@ export const en: SiteContent = {
           'Without a master password, your device’s lock is what protects the vault. Whoever gets your device together with its passcode, or can open it with your biometrics, opens the vault too. If your phone has no passcode, PIN or screen lock, the vault opens without asking as well; once you set a lock, the vault binds to it the next time it opens.',
         ],
         items: ['Keep your device passcode strong and don’t share it.', 'Set a screen lock on your phone.'],
-        note: 'Even with the vault open, creating an encrypted backup, adding a new device and deleting the vault on this device ask for your authentication again.',
+        note: 'Even with the vault open, creating an encrypted backup, adding a new device, connecting a new browser on a computer and deleting the vault on this device ask for your authentication again.',
       },
       {
         id: 'lock-removed',
@@ -713,7 +729,7 @@ export const en: SiteContent = {
         title: 'First step: pair your devices with a QR code',
         items: [
           'On the device with the open vault, tap **Devices › Add new device**; you’ll be asked to authenticate again.',
-          'If the new device is a phone, it scans the QR code shown. If it’s a computer, the computer shows the QR code; on your phone with the open vault, choose “Scan the code on the new computer’s screen” and scan it. Computers don’t use a camera: to pair two computers, your phone scans the code.',
+          'The screen asks which device you’re adding. If the new device is a phone or tablet, it scans the QR code shown. If it’s a computer, the computer shows the QR code; on your phone with the open vault, choose “Computer” and scan it. Computers don’t use a camera: to pair two computers, your phone scans the code.',
           'When both screens show the same six-digit security code, confirm. Your vault moves to the new device and sync begins.',
         ],
         ordered: true,
@@ -771,9 +787,9 @@ export const en: SiteContent = {
 
   twoFactor: {
     meta: {
-      title: 'Back up and move Google Authenticator codes · Codeyzer Pass',
+      title: 'Google Authenticator backup: save and move codes · Codeyzer Pass',
       description:
-        'Back up and move Google Authenticator codes to a new phone in one go. Your two-factor codes then sync across your devices and go into your encrypted backup.',
+        'Google Authenticator backup: save your codes and move them to a new phone in one go. They then sync across your devices and go into your encrypted backup.',
     },
     tag: 'Guide',
     h1: 'Back up your Google Authenticator codes and move them to a new phone',
@@ -784,11 +800,11 @@ export const en: SiteContent = {
         title: 'Moving your codes from Google Authenticator',
         items: [
           'In Google Authenticator, choose **Transfer accounts › Export accounts** from the menu and select the accounts to export; the app shows one or more QR codes.',
-          'In Codeyzer Pass on your phone, choose “Import from Google Authenticator” on the **Codes** screen or in Settings › Backup, and scan the QR code with the camera. You can also pick a screenshot of the QR code, or paste the link.',
+          'In Codeyzer Pass on your phone, choose “Import from Google Authenticator” on the **Codes** screen or in Settings › Backup and import, and scan the QR code with the camera. You can also pick a screenshot of the QR code, or paste the link.',
           'For each account, choose: link it to an entry in your vault, create a new entry with just the code, or skip it. You can compare the code on each row with the one in Google Authenticator.',
         ],
         ordered: true,
-        note: 'The computer app doesn’t use a camera or read QR codes: import on your phone, and the codes reach your computer through sync.',
+        note: 'The computer app doesn’t use a camera: there you choose a screenshot of the QR code as a file or use the image on the clipboard. If you import on your phone, the codes reach your computer through sync.',
       },
       {
         id: 'trade-off',
@@ -802,7 +818,7 @@ export const en: SiteContent = {
         id: 'add',
         title: 'Adding a new code',
         body: [
-          'In an entry’s form, under **Two-step verification**, scan the site’s QR code or paste the setup key or an `otpauth://` link (computers don’t read QR codes, so paste it there); you’ll see a preview of the current code, which the site’s setup asks for.',
+          'In an entry’s form, under **Two-step verification**, scan the site’s QR code or paste the setup key or an `otpauth://` link (computers don’t use a camera: there you choose an image of the QR code or use the one on the clipboard); you’ll see a preview of the current code, which the site’s setup asks for.',
           'On Mac and iPhone, if you choose Codeyzer Pass for verification codes in the system settings, a site’s setup QR code opens right in the app.',
         ],
       },
@@ -854,7 +870,7 @@ export const en: SiteContent = {
         id: 'create',
         title: 'Creating a backup',
         items: [
-          'Choose Settings › Backup › **Create encrypted backup**. You’ll be asked to authenticate again, even with the vault open.',
+          'Choose Settings › Backup and import › **Create encrypted backup**. You’ll be asked to authenticate again, even with the vault open.',
           'Set a backup password: at least 14 characters, or 10 if the strength meter says at least “Strong”. The app won’t accept an easily guessed password; the strongest choice is a password the app generates for you.',
           'Choose where to save the file. Your whole vault (passwords, verification codes, passkeys) is written to it, encrypted.',
         ],
@@ -866,7 +882,7 @@ export const en: SiteContent = {
         title: 'Restoring',
         items: [
           'If all your devices are lost: on your new device’s first screen, choose **Restore from backup** and provide the file and its password.',
-          'With an open vault, you can also merge a backup into it with Settings › Backup › **Restore from backup**: entries you deleted after making the backup come back, and newer changes in your vault are kept. The app first shows what will be added and updated.',
+          'With an open vault, you can also merge a backup into it with Settings › Backup and import › **Restore from backup**: entries you deleted after making the backup come back, and newer changes in your vault are kept. The app first shows what will be added and updated.',
         ],
       },
       {
@@ -874,7 +890,7 @@ export const en: SiteContent = {
         title: 'Opening it without the app: the backup opener',
         body: [
           'The backup opener is a single MIT-licensed HTML file that runs in your browser. It makes no network requests at all; it opens your backup with its password and shows your entries, passwords and current verification codes on screen only. It writes nothing to a file or the clipboard.',
-          'The app saves the opener next to your backup: tap **Save opener too** when your backup is saved, or save it any time from Settings › Backup › **Save the backup opener**. The opener comes inside the app, not from our website: even if the website goes away, you get it from the app you already have. The saved file opens offline; even without us, your entries stay in your hands.',
+          'The app saves the opener next to your backup: tap **Save opener too** when your backup is saved, or save it any time from Settings › Backup and import › **Save the backup opener**. The opener comes inside the app, not from our website: even if the website goes away, you get it from the app you already have. The saved file opens offline; even without us, your entries stay in your hands.',
         ],
       },
       {
@@ -954,7 +970,7 @@ export const en: SiteContent = {
           icon: 'goz',
           title: 'Filling the right site',
           against: 'Against fake websites',
-          body: 'Autofill matches your account to the entry’s website: on a fake page with a different address, your account isn’t suggested. In the Chrome extension and on Android (9 or later), an account saved for a secure (https) address isn’t filled on an unencrypted (http) page without asking first.',
+          body: 'Autofill matches your account to the entry’s website: on a fake page with a different address, your account isn’t suggested. In the Chrome extension and on Android (9 or later), an account saved for a secure (https) address isn’t filled on an unencrypted (http) page without asking first. Sites that share one account system (like steampowered.com and steamcommunity.com) are matched from Apple’s public list: the list is built into the app, never downloaded, and the suggestion shows the site the account was saved for.',
         },
         {
           icon: 'tarayici',
@@ -1101,7 +1117,7 @@ export const en: SiteContent = {
         {
           status: 'partial',
           threat: 'Malware running under your account on your computer',
-          detail: 'On Mac, Windows and Linux it can’t take the vault’s key without a prompt. Even if it reads the Chrome extension’s pairing key, it can’t use it to ask for passwords directly: the app only talks to our own bridge program (it recognizes it by its signature on Mac and Windows, and by the system group the package gives it on Linux), and the bridge only runs when a browser starts it and only while it talks to that browser (a signed one on Mac and Windows, one installed by the system on Linux; on macOS 14 and later the operating system checks this too). But it can get past this by running a browser under its own control; on Windows and Linux it can fake the process that starts the bridge; on Windows it can trigger a Windows Hello prompt of its own; it can’t read or change the app’s memory directly, but it can wait for the app to start and get in at that first moment, load its own code into the app’s windows, or have a modified copy of the app opened through its own shortcut (the installed app’s files are in Program Files, which it can’t change without administrator rights). On Linux it can make the vault’s authentication dialog appear (it can’t change its text); it can’t read the app’s memory while the vault is unlocked, because the app’s processes are closed to memory reads. But it can tamper with the app’s next launch (for example by having it opened through its own shortcut); that launch loses this protection too. While the vault is open only the entries’ list details are kept in memory and a password is decrypted only when it’s used; but something that can read memory can catch that moment too.',
+          detail: 'On Mac, Windows and Linux it can’t take the vault’s key without a prompt, nor connect a new browser without one: connecting needs your approval in the app, and approving asks for your authentication again. Even if it reads the Chrome extension’s pairing key, it can’t use it to ask for passwords directly: the app only talks to our own bridge program (it recognizes it by its signature on Mac and Windows, and by the system group the package gives it on Linux), and the bridge only runs when a browser starts it and only while it talks to that browser (a signed one on Mac and Windows, one installed by the system on Linux; on macOS 14 and later the operating system checks this too). But it can get past this by running a browser under its own control; on Windows and Linux it can fake the process that starts the bridge; on Windows it can trigger a Windows Hello prompt of its own; it can’t read or change the app’s memory directly, but it can wait for the app to start and get in at that first moment, load its own code into the app’s windows, or have a modified copy of the app opened through its own shortcut (the installed app’s files are in Program Files, which it can’t change without administrator rights). On Linux it can make the vault’s authentication dialog appear (it can’t change its text); it can’t read the app’s memory while the vault is unlocked, because the app’s processes are closed to memory reads. But it can tamper with the app’s next launch (for example by having it opened through its own shortcut); that launch loses this protection too. While the vault is open only the entries’ list details are kept in memory and a password is decrypted only when it’s used; but something that can read memory can catch that moment too.',
         },
         {
           status: 'partial',
@@ -1177,7 +1193,7 @@ export const en: SiteContent = {
         {
           icon: 'kayip',
           question: 'What if my phone is lost or stolen?',
-          answer: 'If it’s locked, its vault won’t open. On another device with an open vault, remove it from the **Devices** list: it stops receiving new passwords, and its box in iCloud and Google Drive is deleted. The passwords it has seen stay on it; change the passwords of your important accounts on their websites. Your vault stays on your other devices, and you add your new phone with a QR code.',
+          answer: 'If it’s locked, its vault won’t open. On another device with an open vault, remove it from the **Devices** list: it stops receiving new passwords, and its box in iCloud and Google Drive is deleted. The passwords it has seen stay on it; change the passwords of your important accounts on their websites. Your vault stays on your other devices, and you add your new phone with a QR code; if you have no other device, you set up the new phone from your encrypted backup.',
         },
         {
           icon: 'cihazlar',
@@ -1278,8 +1294,9 @@ export const en: SiteContent = {
               'Your devices’ names, the public keys created during pairing and the list of devices that can open the vault are also kept on your paired devices.',
               'Icons of the websites in your entries are cached on each device, encrypted with the vault key, and are not synced. On a device where you turn off Settings › General › “Show site icons”, the icons are deleted.',
               'Settings (such as the auto-lock and clipboard timeouts) stay on that device only.',
-              '**Clipboard:** before clearing a password or verification code you copied, the app checks that the clipboard still holds it, so it doesn’t erase something you copied afterwards; it reads the clipboard for nothing else. On iPhone and iPad it doesn’t read the clipboard at all: it only checks whether anything has been copied since.',
+              '**Clipboard:** before clearing a password or verification code you copied, the app checks that the clipboard still holds it, so it doesn’t erase something you copied afterwards. In the Mac, Windows and Linux app, when you add a verification code or import from Google Authenticator and press “Use image from clipboard”, the app reads the image on the clipboard once, at that moment, and decodes the QR code in it on the device; the image isn’t saved or sent anywhere. If you press “Clear clipboard”, it checks that the clipboard still holds that image and clears it. The app reads the clipboard for nothing else. On iPhone and iPad it doesn’t read the clipboard at all: it only checks whether anything has been copied since.',
               '**Installed browsers (Android):** while the vault is open, the app checks which installed browsers have their own autofill setting (such as Chrome’s “Autofill using another service”) and whether it’s on, to show them in Settings › Permissions. When filling in another app, it checks that app’s signature, so an account goes only to the app it belongs to; before it asks you to trust a browser or link an entry to an app, it also shows which store installed that app. This information doesn’t leave the device.',
+              '**Battery and system settings (Android):** so that the “Background sync” row in Settings › Permissions opens the right page, the app checks whether the phone has Android’s battery settings pages and the manufacturer’s power manager (Xiaomi, Huawei, Honor). So that a note in Settings doesn’t ask for something you can’t do, it also checks whether the web view can be updated from the Play Store (whether the Play Store is installed). This information doesn’t leave the device.',
             ],
           },
         ],
@@ -1409,6 +1426,10 @@ export const en: SiteContent = {
                 'Starting at sign-in on computers',
                 'If you choose to (Settings › Desktop › Open at login), so the Chrome extension and your other devices can always find the vault.',
               ],
+              [
+                'Notifications (on the computer)',
+                'Only when a new browser wants to connect, so you don’t miss the approval window: the notification shows the browser’s name and the security code you compare on both screens. The operating system shows it and nothing is sent anywhere; a Mac may ask for permission at the first notification, and the approval window opens even if you don’t allow it.',
+              ],
             ],
           },
         ],
@@ -1432,12 +1453,13 @@ export const en: SiteContent = {
       },
       {
         id: 'backup',
-        heading: 'Backup and clipboard',
+        heading: 'Backup, import and clipboard',
         blocks: [
           {
             kind: 'ul',
             items: [
               'An encrypted backup is a single file encrypted with a password you choose, saved only where you choose. It never comes to us and can’t be opened without its password.',
+              '**Importing passwords from your browser:** if you choose the passwords file (CSV) your browser (Chrome, Brave, Edge, Safari) exported, the app reads it only on that device, in memory; the file’s contents are never sent anywhere and the app doesn’t write a copy of it. Only the new items you confirm are added to your vault. The passwords in the browser’s file are not encrypted: we remind you to delete the file when the import is done.',
               'A password you copy is cleared from the clipboard after the time you choose and when the vault locks. On iPhone, iPad and Mac it stays on that device’s clipboard only and doesn’t move to your other Apple devices; on Windows it stays out of clipboard history and the cloud clipboard; on Android it’s marked as sensitive. In the Chrome extension, the app on your computer does the copying.',
             ],
           },
@@ -1450,7 +1472,7 @@ export const en: SiteContent = {
           {
             kind: 'ul',
             items: [
-              'Your entries stay on your devices until you delete them. When you delete an entry, the deletion syncs to your other devices as well.',
+              'Your entries stay on your devices until you delete them. When you delete an entry, the deletion syncs to your other devices as well; on each device the deleted entry stays in Settings › Backup and import › Recently deleted for 30 days, encrypted with the vault’s key, and is then deleted automatically. You can restore it from there or delete it permanently right away.',
               'Settings › This device › “Delete the vault on this device” removes your vault from that device without touching your other devices.',
               'When you remove a device from the device list, its box in iCloud and Google Drive is deleted too.',
               'Messages in iCloud and Google Drive are deleted once the receiving device picks them up. You can delete anything left over in iCloud’s storage management and in Google Drive’s settings under “Manage apps” (“Delete hidden app data”).',
@@ -1679,9 +1701,9 @@ export const en: SiteContent = {
           {
             kind: 'ul',
             items: [
-              'Settings › Backup › **Create encrypted backup** saves the whole vault to a single file encrypted with a password you choose. If you forget that password, the backup can’t be opened, not even by us.',
-              'To restore, choose **Restore from backup** on first launch or in Settings › Backup, then give the file and its password.',
-              'You can open your backup without the app too: the app saves the backup opener next to your backup (after a backup, **Save opener too**, or Settings › Backup › **Save the backup opener**). The opener is a single file that runs in your browser: it doesn’t connect to the network; it opens the backup with its password, shows your entries and two-factor codes on screen only, and writes nothing out.',
+              'Settings › Backup and import › **Create encrypted backup** saves the whole vault to a single file encrypted with a password you choose. If you forget that password, the backup can’t be opened, not even by us.',
+              'To restore, choose **Restore from backup** on first launch or in Settings › Backup and import, then give the file and its password.',
+              'You can open your backup without the app too: the app saves the backup opener next to your backup (after a backup, **Save opener too**, or Settings › Backup and import › **Save the backup opener**). The opener is a single file that runs in your browser: it doesn’t connect to the network; it opens the backup with its password, shows your entries and two-factor codes on screen only, and writes nothing out.',
             ],
           },
         ],

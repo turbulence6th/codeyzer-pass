@@ -48,7 +48,7 @@
 		<string>_codeyzer._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>The camera is used to scan the pairing QR code on your other device.</string>
+	<string>The camera is used to scan QR codes for pairing devices and two-step verification.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Used to unlock your vault with Face ID.</string>
 	<key>NSLocalNetworkUsageDescription</key>

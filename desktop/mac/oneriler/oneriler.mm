@@ -31,6 +31,12 @@ struct Identity {
   std::string host;
   /** false: kayıtta parola yok, sadece doğrulama kodu önerisi yazılır. */
   bool password = true;
+  /**
+   * Kullanıcı adı olmayan parolalı kaydın önerideki adı (kaydın adı; src/app/autofill.ts › passwordLabel, iPhone ve Android
+   * de böyle yazar): boş kullanıcı adıyla öneri yazılmıyordu, banka PIN'i gibi kayıt Mac'te önerilmiyordu (24 Aralık 2026
+   * incelemesi). Seçilen öneri kaydı kimliğiyle açar, ad yalnız gösterimdir.
+   */
+  std::string passwordLabel;
   std::string otpLabel;
 };
 
@@ -113,9 +119,10 @@ bool Replace(const std::vector<Identity> &identities) {
   for (const Identity &identity : identities) {
     ASCredentialServiceIdentifier *service = [[ASCredentialServiceIdentifier alloc] initWithIdentifier:Text(identity.host)
                                                                                                 type:ASCredentialServiceIdentifierTypeDomain];
-    if (identity.password && !identity.user.empty()) {
+    const std::string &user = identity.user.empty() ? identity.passwordLabel : identity.user;
+    if (identity.password && !user.empty()) {
       ASPasswordCredentialIdentity *entry = [[ASPasswordCredentialIdentity alloc] initWithServiceIdentifier:service
-                                                                                                      user:Text(identity.user)
+                                                                                                      user:Text(user)
                                                                                           recordIdentifier:Text(identity.id)];
       [passwords addObject:entry];
       [entries addObject:entry];
@@ -523,7 +530,7 @@ napi_value Status(napi_env env, napi_callback_info) {
   return Start(env, new Work(Job::Status), "codeyzer-oneriler-durum");
 }
 
-/** identities: [{ id, user, host, password?: false, otpLabel? }] (src/services/autofill/AutofillService.ts). */
+/** identities: [{ id, user, host, password?: false, passwordLabel?, otpLabel? }] (src/services/autofill/AutofillService.ts). */
 napi_value ReplaceIdentities(napi_env env, napi_callback_info info) {
   napi_value list = Arguments(env, info, 1)[0];
   Work *work = new Work(Job::Replace);
@@ -538,6 +545,7 @@ napi_value ReplaceIdentities(napi_env env, napi_callback_info info) {
       identity.id = StringProperty(env, item, "id");
       identity.user = StringProperty(env, item, "user");
       identity.host = StringProperty(env, item, "host");
+      identity.passwordLabel = StringProperty(env, item, "passwordLabel");
       identity.otpLabel = StringProperty(env, item, "otpLabel");
       napi_value password;
       napi_valuetype type;

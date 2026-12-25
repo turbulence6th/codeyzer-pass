@@ -49,8 +49,10 @@ const STORE_STYLE_NAME = /Codeyzer Pass\s*[:–—-]\s*\S|Codeyzer Pass (?:Parol
 
 /**
  * "Şifre" (TANITIM_SITESI.md 12.10, ARAYUZ_KURALLARI.md 5.9): görünen metinde kayıt "parola"dır, "şifre" yalnız şifreleme
- * için. Tek istisna aramayı karşılayan "şifre yöneticisi": SSS'teki "Şifre yöneticisi ile parola yöneticisi aynı şey
- * mi?" sorusu ve ana sayfanın meta açıklaması. Şifreleme anlamındaki biçimler serbest.
+ * için. İstisnalar aramayı karşılar (kullanıcının kararı, 20 Aralık 2026: "arama için şifre keywordü kullanabiliriz"):
+ * sayfaların başlığı (`meta.title`; sekmede ve arama sonucunda görünür, sayfada değil), ana sayfanın açıklaması ve SSS'teki
+ * "Şifre yöneticisi ile parola yöneticisi aynı şey mi?" sorusu. Diğer sayfaların açıklaması rehberlerin "ilgili sayfalar"
+ * kartlarında görünür, orada "parola" kalır. Şifreleme anlamındaki biçimler serbest.
  */
 const ENCRYPTION_FORMS = new Set([
   'şifreli',
@@ -66,8 +68,11 @@ const ENCRYPTION_FORMS = new Set([
 ]);
 const MANAGER_TERM = /şifre yönetici/i;
 
+/** Arama için "şifre"ye izin verilen alanlar: sayfaların başlığı ve ana sayfanın açıklaması (sayfanın gövdesinde görünmezler). */
+const SEARCH_META_PATH = /^(\w+\.meta\.title|home\.meta\.description)$/;
+
 function allowedManagerPaths(content: SiteContent): Set<string> {
-  const paths = new Set(['home.meta.description']);
+  const paths = new Set<string>();
   content.faq.groups.forEach((group, g) =>
     group.items.forEach((item, i) => {
       if (item.id === 'names') for (const key of ['q', 'a']) paths.add(`faq.groups[${g}].items[${i}].${key}`);
@@ -104,10 +109,11 @@ describe('site içeriği', () => {
     for (const [path, text] of tr) expect(richShape(en.get(path) ?? ''), path).toEqual(richShape(text));
   });
 
-  it('Türkçe: "şifre" yalnız şifreleme anlamında; "şifre yöneticisi" yalnız SSS sorusunda ve ana sayfanın meta açıklamasında', () => {
+  it('Türkçe: "şifre" yalnız şifreleme anlamında; kayıt anlamında yalnız başlıklarda, ana sayfanın açıklamasında ve SSS sorusunda (arama için)', () => {
     const allowed = allowedManagerPaths(RAW_CONTENT.tr);
     const managerPaths: string[] = [];
     for (const [path, text] of texts(RAW_CONTENT.tr)) {
+      if (SEARCH_META_PATH.test(path)) continue;
       for (const match of text.matchAll(/şifre\p{L}*/giu)) {
         const word = match[0].toLocaleLowerCase('tr');
         const rest = text.slice((match.index ?? 0) + match[0].length);
@@ -121,8 +127,10 @@ describe('site içeriği', () => {
         throw new Error(`${path}: kayıt anlamında "${match[0]}"; görünen metinde "parola" yazılır (ARAYUZ_KURALLARI.md 5.9)`);
       }
     }
-    // Soru ve meta açıklaması yerinde kalmalı: yasak listesi tek başına doğru cümlenin durduğunu garanti etmez
+    // SSS sorusu yerinde kalmalı: yasak listesi tek başına doğru cümlenin durduğunu garanti etmez
     expect(new Set(managerPaths)).toEqual(allowed);
+    // Ana sayfanın başlığı Türkçede aranan ifadeyi taşır
+    expect(RAW_CONTENT.tr.home.meta.title).toMatch(/şifre yöneticisi/i);
   });
 
   for (const locale of LOCALES) {

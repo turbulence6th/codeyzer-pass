@@ -86,9 +86,11 @@ export type ExtensionRequest =
   /**
    * Sitenin hesapları. Hepsi aynı sitenin olduğundan simgeleri de aynıdır: simge yalnız ilk hesapta gelir, eklenti
    * hepsine dağıtır (inceleme bulgusu C11: onlarca hesaplı sitede her hesapta 24 KB'lık simge Chrome'un 1 MB'lık mesaj
-   * sınırını aşıyordu). simgesiz: simge hiç gelmez (alan içi özet, doldurma ve kaydetme kararı simgeye bakmaz).
+   * sınırını aşıyordu). simgesiz: simge hiç gelmez (alan içi özet, doldurma ve kaydetme kararı simgeye bakmaz). bagli:
+   * bağlı sitelerin hesapları da gelir (CHROME_EKLENTISI.md 6.15), sitenin kendi hesaplarından sonra ve her biri kendi
+   * sitesi (linkedSite) ve simgesiyle; önceki sürüm eklenti istemez, bağlı hesabı etiketsiz göstermez.
    */
-  | { type: 'site-hesaplari'; url: string; simgesiz?: true }
+  | { type: 'site-hesaplari'; url: string; simgesiz?: true; bagli?: true }
   /**
    * Mac otomatik doldurma uzantısı için bütün hesaplar (parola ve kod anahtarı olmadan); Chrome eklentisine verilmez.
    * urls: sayfanın kökenleri (sistemin verdiği kimlikler, en çok MAX_AUTOFILL_SITES); onlara uyan hesaplar `matched`
@@ -149,6 +151,8 @@ export interface AutofillAccount {
   otp?: true;
   /** Sayfanın sitesine uyuyor (`hesaplar` kökenlerle sorulduysa). */
   matched?: true;
+  /** Sayfanın sitesine bağlı siteden uyuyor (CHROME_EKLENTISI.md 6.15): listede kaydın kendi sitesi gösterilir; matched da işaretli. */
+  linked?: true;
 }
 
 /** Eklentiden giden her mesaj: kim olduğu ve ne istediği. Köprü programı mesajı olduğu gibi taşır. */
@@ -161,9 +165,10 @@ export interface ExtensionMessage {
  * Eklentinin ayrıca ele aldığı hatalar. gecersiz: masaüstü isteği tanımadı ya da sınırların dışında saydı (eklenti ile
  * uygulamanın sürümleri uyuşmuyor); uygulama çalışıyor, "kapalı" denmez. kilitli: kasa kilitli (eklenti hesapları
  * sorarken kilidi ayrıca durum sormadan öğrenir). buyuk: cevap Chrome'un köprü programından aldığı tek mesaja (1 MB)
- * sığmazdı, ör. sitede binlerce hesap; uygulama çalışıyor.
+ * sığmazdı, ör. sitede binlerce hesap; uygulama çalışıyor. hazir-degil: uygulama açılıyor, onay henüz sorulamadı (ret
+ * değil; karşılama sekmesi biraz sonra yeniden ister, CHROME_EKLENTISI.md 6.6).
  */
-export type ExtensionErrorCode = 'eslesmemis' | 'reddedildi' | 'gecersiz' | 'kilitli' | 'buyuk';
+export type ExtensionErrorCode = 'eslesmemis' | 'reddedildi' | 'hazir-degil' | 'gecersiz' | 'kilitli' | 'buyuk';
 
 /** Hata da bir cevaptır: köprü programı ve soket yalnızca taşır, yorumlamaz. */
 export interface ExtensionReply {
@@ -242,7 +247,7 @@ export function isExtensionRequest(value: unknown): value is ExtensionRequest {
     case 'oneriler-tazele':
       return request.ifStale === undefined || typeof request.ifStale === 'boolean';
     case 'site-hesaplari':
-      return isText(request.url) && (request.simgesiz === undefined || request.simgesiz === true);
+      return isText(request.url) && (request.simgesiz === undefined || request.simgesiz === true) && (request.bagli === undefined || request.bagli === true);
     case 'ara':
       return isText(request.query);
     case 'kimlik-bilgisi':

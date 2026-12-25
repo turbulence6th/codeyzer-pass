@@ -53,6 +53,21 @@ describe('Eklenti geçidi', () => {
     expect(await gateway({ type: 'durum' })).toEqual({ result: { unlocked: false, deviceName: 'MacBook', unlockMethod: 'face' } });
   });
 
+  it('durum: bu cihazda henüz kasa yokken noVault bildirmeli (isteğe bağlı alan; kasa varken hiç yok)', async () => {
+    const test = testPlatform();
+    const app = new VaultApp(test.platform);
+    acik.push(app);
+    await app.start();
+    const gateway = createExtensionGateway(app);
+    expect(app.getState().phase).toBe('setup');
+    expect(await gateway({ type: 'durum' })).toEqual({ result: { unlocked: false, deviceName: '', unlockMethod: 'face', noVault: true } });
+    // Kilit açmayı denemek boşa: aynı ileti
+    expect(await gateway({ type: 'kilit-ac' })).toMatchObject({ key: 'Bu cihazda henüz kasa yok.' });
+
+    await app.createVault('MacBook');
+    expect((await gateway({ type: 'durum' })).result).not.toHaveProperty('noVault');
+  });
+
   it('doğrulama kodu: o anki kod verilmeli, anahtar hiçbir cevapta olmamalı; kodu olmayan hesap için hata', async () => {
     const { app, gateway } = await acikKasa();
     const id = await app.saveRecord({
@@ -166,6 +181,99 @@ describe('Eklenti geçidi', () => {
     const { result: duz } = await gateway(simgesiz);
     expect(duz).toHaveLength(2);
     expect(JSON.stringify(duz)).not.toContain('QUFB');
+  });
+
+  describe('bağlı siteler (CHROME_EKLENTISI.md 6.15)', () => {
+    async function steamKasasi() {
+      const kasa = await acikKasa();
+      await kasa.app.saveRecord(kayit('Steam', 'oyuncu', 'steam-parola', 'https://store.steampowered.com/login'));
+      await kasa.app.saveRecord(kayit('Topluluk', 'topluluk', 'topluluk-parola', 'steamcommunity.com'));
+      await kasa.app.saveRecord(kayit('Discord eski', 'eski', 'discord-parola', 'discordapp.com'));
+      return kasa;
+    }
+
+    it('bağlı sitenin hesabı isteyen eklentiye gelir: önce sitenin kendi hesapları, sonra bağlılar kendi siteleriyle', async () => {
+      const { gateway } = await steamKasasi();
+      const istek = { type: 'site-hesaplari', url: 'https://steamcommunity.com/login', bagli: true } as const;
+      expect(isExtensionRequest(istek)).toBe(true);
+      expect(isExtensionRequest({ ...istek, bagli: 'evet' })).toBe(false);
+
+      const { result } = await gateway(istek);
+      expect((result as Array<{ title: string; linkedSite?: string }>).map(({ title, linkedSite }) => [title, linkedSite])).toEqual([
+        ['Topluluk', undefined],
+        ['Steam', 'steampowered.com'],
+      ]);
+      expect(JSON.stringify(result)).not.toContain('parola');
+    });
+
+    it('önceki sürüm eklenti (bagli istemez) yalnız sitenin kendi hesaplarını alır: bağlı hesap etiketsiz görünmesin', async () => {
+      const { gateway } = await steamKasasi();
+      const { result } = await gateway({ type: 'site-hesaplari', url: 'https://steamcommunity.com/login' });
+      expect((result as Array<{ title: string }>).map((hesap) => hesap.title)).toEqual(['Topluluk']);
+    });
+
+    it('tek yönlü bağ: eski sitenin hesabı yenide gelir, tersi gelmez; bağlı olmayan site gelmez', async () => {
+      const { app, gateway } = await steamKasasi();
+      await app.saveRecord(kayit('Discord', 'yeni', 'yeni-parola', 'discord.com'));
+      const basliklar = async (url: string) =>
+        ((await gateway({ type: 'site-hesaplari', url, bagli: true })).result as Array<{ title: string }>).map((hesap) => hesap.title);
+      expect(await basliklar('https://discord.com/login')).toEqual(['Discord', 'Discord eski']);
+      expect(await basliklar('https://discordapp.com/login')).toEqual(['Discord eski']);
+      expect(await basliklar('https://github.com/login')).toEqual(['GitHub', 'GitHub iş']);
+    });
+
+    it('simge: sitenin kendi hesaplarında bir kez, bağlı hesapta kendi sitesinin simgesi; http kuralı bağlı hesapta da geçerli', async () => {
+      const { app, gateway } = await steamKasasi();
+      await app.saveIcons({ 'steamcommunity.com': { icon: 'data:image/png;base64,QUFB', checkedAt: 1 }, 'steampowered.com': { icon: 'data:image/png;base64,QkJC', checkedAt: 1 } });
+      const { result } = await gateway({ type: 'site-hesaplari', url: 'https://steamcommunity.com', bagli: true });
+      expect((result as Array<{ icon?: string }>).map((hesap) => hesap.icon)).toEqual(['data:image/png;base64,QUFB', 'data:image/png;base64,QkJC']);
+
+      const { result: http } = await gateway({ type: 'site-hesaplari', url: 'http://steamcommunity.com', bagli: true, simgesiz: true });
+      expect((http as Array<{ title: string; unsecured?: boolean }>).map((hesap) => [hesap.title, hesap.unsecured])).toEqual([
+        ['Topluluk', true],
+        ['Steam', true],
+      ]);
+    });
+
+    it('Mac uzantısının listesi: bağlı hesap uyanlardandır ve bağlı diye işaretlidir', async () => {
+      const { gateway } = await steamKasasi();
+      const { result } = await gateway({ type: 'hesaplar', urls: ['https://steamcommunity.com'] });
+      const hesaplar = result as Array<{ title: string; matched?: true; linked?: true }>;
+      expect(hesaplar.find((hesap) => hesap.title === 'Topluluk')).toMatchObject({ matched: true });
+      expect(hesaplar.find((hesap) => hesap.title === 'Topluluk')).not.toHaveProperty('linked');
+      expect(hesaplar.find((hesap) => hesap.title === 'Steam')).toMatchObject({ matched: true, linked: true, site: 'steampowered.com' });
+      expect(hesaplar.find((hesap) => hesap.title === 'GitHub')).not.toHaveProperty('matched');
+    });
+
+    it('Apple yalnız alt alanı yazdıysa (verify.salesforce.com) bağ sitenin geri kalanına genişlemez: başka kiracıya gelmez', async () => {
+      const { app, gateway } = await acikKasa();
+      await app.saveRecord(kayit('Heroku', 'gelistirici', 'heroku-parola', 'https://dashboard.heroku.com/'));
+      const basliklar = async (url: string) =>
+        ((await gateway({ type: 'site-hesaplari', url, bagli: true })).result as Array<{ title: string }>).map((hesap) => hesap.title);
+      expect(await basliklar('https://verify.salesforce.com/')).toEqual(['Heroku']);
+      expect(await basliklar('https://evilcorp.my.salesforce.com/')).toEqual([]);
+      expect(await basliklar('https://login.salesforce.com/')).toEqual([]);
+
+      const liste = async (url: string) =>
+        ((await gateway({ type: 'hesaplar', urls: [url] })).result as Array<{ title: string; matched?: true }>).find((hesap) => hesap.title === 'Heroku');
+      expect(await liste('https://verify.salesforce.com/')).toMatchObject({ matched: true, linked: true });
+      expect(await liste('https://evilcorp.my.salesforce.com/')).not.toHaveProperty('matched');
+
+      const karar = async (url: string) =>
+        (await gateway({ type: 'kaydetme-karari', login: { url, kind: 'giris', username: 'gelistirici', password: 'heroku-parola', trusted: true } })).result;
+      expect(await karar('https://verify.salesforce.com/')).toEqual({ state: 'yok' });
+      expect(await karar('https://evilcorp.my.salesforce.com/')).toEqual({ state: 'yeni' });
+    });
+
+    it('kaydetme: bağlı sitedeki aynı kullanıcı adı ve parola sorulmaz; başka parola bağlı kaydı güncellemez, yeni kayıt önerilir', async () => {
+      const { gateway } = await steamKasasi();
+      const karar = async (username: string, password: string) =>
+        (await gateway({ type: 'kaydetme-karari', login: { url: 'https://steamcommunity.com/login', kind: 'giris', username, password, trusted: true } })).result;
+      // steampowered.com'un hesabıyla steamcommunity.com'da giriş: zaten kayıtlı
+      expect(await karar('oyuncu', 'steam-parola')).toEqual({ state: 'yok' });
+      // Kaydın sitesi değişmez, bağlı sitenin kaydı güncellenmez: sayfanın sitesine yeni kayıt
+      expect(await karar('oyuncu', 'baska-parola')).toEqual({ state: 'yeni' });
+    });
   });
 
   it('github.io gibi herkesin alt alan adı aldığı alanlarda her alt alan ayrı site sayılmalı', async () => {

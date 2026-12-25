@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.app.assist.AssistStructure
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.BlendMode
 import android.graphics.drawable.Icon
 import android.os.Build
@@ -21,6 +22,7 @@ import android.service.autofill.InlinePresentation
 import android.service.autofill.SaveCallback
 import android.service.autofill.SaveInfo
 import android.service.autofill.SaveRequest
+import android.util.Log
 import android.view.View
 import android.view.autofill.AutofillId
 import android.view.inputmethod.InlineSuggestionsRequest
@@ -53,12 +55,16 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class CodeyzerAutofillService : AutofillService() {
     private val requests = AtomicInteger()
-    /** Öneriler (Keystore ve JSON) isteğin geri kalanıyla aynı anda okunur: süreç yeni açılmışsa ikisi de sürer. */
+    /**
+     * Öneriler (Keystore ve JSON) isteğin geri kalanıyla aynı anda okunur: süreç yeni açılmışsa ikisi de sürer. İkinci iş
+     * parçacığı sayfa bildirilince sonek listesini (150 KB) ve bağlı siteleri yükler: onFillRequest ana iş parçacığındadır,
+     * listeler tarayıcının imzası denetlenirken hazırlanır (24 Aralık 2026 incelemesi).
+     */
     private lateinit var background: ExecutorService
 
     override fun onCreate() {
         super.onCreate()
-        background = Executors.newSingleThreadExecutor()
+        background = Executors.newFixedThreadPool(2)
     }
 
     override fun onFillRequest(request: FillRequest, cancellationSignal: CancellationSignal, callback: FillCallback) {
@@ -67,21 +73,30 @@ class CodeyzerAutofillService : AutofillService() {
         // Uygulamanın kendi ekranları (kayıt formu) doldurulmaz
         if (app == null || app == packageName) return callback.onSuccess(null)
         val stored = background.submit(Callable { Suggestions.read(this) })
-        val screen = Screen.read(structure)
-        val form = LoginFormParser.parse(screen.fields)
-        val saveForm = LoginFormParser.saveForm(screen.fields)
+        val views = Screen.views(structure)
+        val screen = Screen.of(views)
+        val forms = LoginFormParser.read(screen.fields, structure.activityComponent?.className)
+        dump(app, structure.activityComponent?.className, views, forms)
+        val form = forms.login
+        val saveForm = forms.save
         if (form == null && saveForm == null) return callback.onSuccess(null)
+        // Sayfanın alan adı ve şeması doldurulan formun belgesinden: başka sitenin çerçevesindeki forma sayfanın hesapları
+        // önerilmez (ilk düğümün alan adı alınıyordu)
+        val webDomain = forms.domain
+        val webScheme = forms.scheme
+        // Bir kez yüklenir; yükleme sürerken ana iş parçacığındaki get onu bekler (synchronized)
+        if (webDomain != null) background.execute { PublicSuffixList.get(this); LinkedSites.get(this) }
         val username = form?.username?.let(screen.ids::get)
         val password = form?.password?.let(screen.ids::get)
         // Sayfanın alan adına sadece imzası doğrulanan tarayıcıda güvenilir: birinci katta doğrudan, ikinci katta kullanıcı
         // güvendiyse (inceleme bulgusu H22); başka uygulamanın bildirdiği site öneridir. Uygulamaya bağlı hesap da imzası
         // tutarsa önerilir (inceleme bulgusu O11)
         val fingerprints = TrustedBrowsers.certificates(this, app).map(TrustedBrowsers::fingerprint).toSet()
-        val trusted = screen.webDomain != null && TrustedBrowsers.trust(this, app, fingerprints) == BrowserTrust.Trusted
+        val trusted = webDomain != null && TrustedBrowsers.trust(this, app, fingerprints) == BrowserTrust.Trusted
         // Şifrelenmemiş sayfa (http, herkese açık site): https'te kaydedilen hesap ancak listeden, onayla doldurulur. Sonek
         // listesi sadece şemada http görülünce yüklenir
-        val unsecured = screen.webScheme.equals("http", ignoreCase = true) &&
-            PublicSuffixList.get(this).isPublic(VaultCrypto.hostOf(screen.webDomain).orEmpty())
+        val unsecured = webScheme.equals("http", ignoreCase = true) &&
+            PublicSuffixList.get(this).isPublic(VaultCrypto.hostOf(webDomain).orEmpty())
         val inline = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) request.inlineSuggestionsRequest?.let { KeyboardSuggestions(this, it) } else null
         // Önerilerin metinleri uygulamanın dilinde (kullanıcının seçtiği, AGENTS.md 16)
         val text = AppTexts(this)
@@ -94,7 +109,7 @@ class CodeyzerAutofillService : AutofillService() {
         fun dataset(title: String, detail: String?, choice: OfferChoice): Dataset {
             val intent = Intent(this, AutofillActivity::class.java)
                 .putExtra(AutofillActivity.EXTRA_APP, app)
-                .putExtra(AutofillActivity.EXTRA_DOMAIN, screen.webDomain)
+                .putExtra(AutofillActivity.EXTRA_DOMAIN, webDomain)
                 .putExtra(AutofillActivity.EXTRA_TRUSTED, trusted)
                 .putExtra(AutofillActivity.EXTRA_UNSECURED, unsecured)
                 .putExtra(AutofillActivity.EXTRA_USERNAME, username)
@@ -117,22 +132,30 @@ class CodeyzerAutofillService : AutofillService() {
         val response = FillResponse.Builder()
         // Kaydetme: gönderimden sonra sistem "Kaydet" önerir. Sayfanın sitesine yalnız imzası doğrulanan tarayıcıda güvenilir
         val save = saveForm?.let { form ->
-            SaveTarget.of(app, packageName, screen.webDomain, screen.webScheme, trusted, fingerprints)?.let { target -> saveInfo(form, screen, target, text) }
+            SaveTarget.of(app, packageName, webDomain, webScheme, trusted, fingerprints)?.let { target -> saveInfo(form, screen, target, text) }
         }
         save?.let { (info, state) -> response.setSaveInfo(info).setClientState(state) }
         // Doldurulacak bir şey yoksa (üyelik formu) yalnız kaydetme önerisi
         if (form == null) return callback.onSuccess(save?.let { response.build() })
         // Kilit açılmadan bilinen hesaplar (uygulamanın yazdığı öneriler): her biri ayrı öneri, sonda bütün kasa
         val all = runCatching { stored.get() }.getOrDefault(emptyList())
-        val known = Suggestions.matching(all, app, fingerprints, screen.webDomain, trusted, unsecured) { host -> PublicSuffixList.get(this).site(host) }
+        val known = Suggestions.matching(all, app, fingerprints, webDomain, trusted, unsecured, { record, page -> LinkedSites.get(this).linked(record, page) }) { host ->
+            PublicSuffixList.get(this).site(host)
+        }
         // Klavyenin şeridine sığdığı kadar hesap, sonda "Kasada ara" (Suggestions.offers)
         val slots = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) inline?.max else null
-        for (offer in Suggestions.offers(known, slots)) when (offer) {
+        // Giriş formu olduğundan emin değilsek (tek e-posta ya da telefon kutusu) uyan hesap yokken öneri yok
+        val offers = Suggestions.offers(known, slots, forms.confident)
+        if (dumping()) Log.d(DUMP_TAG, "öneriler: ${offers.map { it::class.simpleName }}, uyan ${known.size}, güvenilen $trusted")
+        if (offers.isEmpty()) return callback.onSuccess(save?.let { response.build() })
+        for (offer in offers) when (offer) {
             is Offer.Account -> {
                 val account = offer.suggestion
                 val name = text.title(account.title)
                 val (title, detail) = if (account.user.isNotEmpty()) account.user to name else name to null
-                response.addDataset(dataset(title, detail, offer.choice))
+                // Bağlı sitenin hesabı (CHROME_EKLENTISI.md 6.15): kaydın kendi sitesi yazılır
+                val shown = if (account.linked) listOfNotNull(detail, account.site).joinToString(" · ") else detail
+                response.addDataset(dataset(title, shown, offer.choice))
             }
             Offer.Search -> response.addDataset(dataset(text(R.string.autofill_search), null, offer.choice))
             // Öneri yok (uygulama henüz yazmadı ya da uyan hesap yok) ya da şeritte tek yer var: kilit açılınca uyan tek hesap
@@ -141,7 +164,7 @@ class CodeyzerAutofillService : AutofillService() {
                 val detail = when {
                     unsecured -> text(R.string.autofill_unsecured_connection)
                     offer.account != null -> offer.account.user.ifEmpty { text.title(offer.account.title) }
-                    trusted -> VaultCrypto.hostOf(screen.webDomain)
+                    trusted -> VaultCrypto.hostOf(webDomain)
                     else -> null
                 }
                 response.addDataset(dataset(text(R.string.autofill_fill_with), detail, offer.choice))
@@ -149,6 +172,25 @@ class CodeyzerAutofillService : AutofillService() {
         }
         callback.onSuccess(response.build())
     }
+
+    /**
+     * Geliştirme derlemesinde, açıkça istenince (`adb shell setprop log.tag.CodeyzerYapi D`) ekranın değersiz yapısı ve
+     * sonucu (ScreenDump): cacheDir/yapilar/ altına, `adb exec-out run-as com.codeyzer.pass` ile okunur; sonucun özeti
+     * günlüğe. Yayın derlemesinde ve istenmeden hiçbir şey yazılmaz.
+     */
+    private fun dump(app: String, activity: String?, views: List<ViewInfo>, forms: ScreenForms) {
+        if (!dumping()) return
+        runCatching {
+            val result = ScreenDump.result(forms)
+            val json = ScreenDump.json(app, activity, views).put("sonuc", result)
+            val dir = java.io.File(cacheDir, "yapilar").apply { mkdirs() }
+            val file = java.io.File(dir, "${System.currentTimeMillis()}-$app.json")
+            file.writeText(json.toString(1))
+            Log.d(DUMP_TAG, "${file.name} $activity $result")
+        }.onFailure { Log.d(DUMP_TAG, "yapı yazılamadı", it) }
+    }
+
+    private fun dumping() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 && Log.isLoggable(DUMP_TAG, Log.DEBUG)
 
     override fun onDestroy() {
         background.shutdown()
@@ -226,8 +268,10 @@ class CodeyzerAutofillService : AutofillService() {
             val app = structure.activityComponent?.packageName ?: return callback.onSuccess()
             if (contexts.any { it.structure.activityComponent?.packageName != app }) return callback.onSuccess()
             val fingerprints = TrustedBrowsers.certificates(this, app).map(TrustedBrowsers::fingerprint)
-            val trusted = page.webDomain != null && TrustedBrowsers.trust(this, app, fingerprints) == BrowserTrust.Trusted
-            val target = SaveTarget.of(app, packageName, page.webDomain, page.webScheme, trusted, fingerprints)
+            // Parola kutusunun belgesi (çerçevedeyse çerçevenin sitesi)
+            val (webDomain, webScheme) = page.pageOf(passwordId)
+            val trusted = webDomain != null && TrustedBrowsers.trust(this, app, fingerprints) == BrowserTrust.Trusted
+            val target = SaveTarget.of(app, packageName, webDomain, webScheme, trusted, fingerprints)
                 ?: return callback.onSuccess()
             val values = valuesOf(contexts)
             val login = PendingLogins.loginOf(
@@ -275,6 +319,7 @@ class CodeyzerAutofillService : AutofillService() {
         private const val STATE_USERNAME = "username"
         private const val STATE_PASSWORD = "password"
         private const val STATE_CURRENT = "current"
+        private const val DUMP_TAG = "CodeyzerYapi"
 
         /** Alanın altındaki öneri: simge, başlık ve ikinci satır (site ya da kullanıcı adı). */
         fun suggestion(context: Context, title: String, detail: String?): RemoteViews =
@@ -316,41 +361,56 @@ private class KeyboardSuggestions(context: Context, private val request: InlineS
 }
 
 /**
- * Ekrandaki metin alanları (görünme sırasıyla), alanların kimlikleri ve tarayıcıdaysa sayfanın alan adı ve şeması (http,
- * https). Şemayı sistem Android 9'dan beri bildirir; öncesinde bilinmez.
+ * Ekrandaki metin alanları (görünme sırasıyla, formlarına ayrılmış: ScreenFields) ve alanların kimlikleri. Her alan kendi
+ * belgesinin alan adını ve şemasını (http, https) taşır: tarayıcıda sayfanın, çerçevedeyse çerçevenin. Şemayı sistem
+ * Android 9'dan beri bildirir; öncesinde bilinmez. Burası yalnız sistemin yapısını düz modele (ViewInfo) çevirir.
  */
-class Screen(val fields: List<FormField>, val ids: List<AutofillId>, val webDomain: String?, val webScheme: String? = null) {
+class Screen(val fields: List<FormField>, val ids: List<AutofillId>) {
+    /** Kimliği verilen alanın belgesinin alan adı ve şeması; alan yoksa ya da uygulamanın kendi alanıysa null. */
+    fun pageOf(id: AutofillId): Pair<String?, String?> =
+        fields.getOrNull(ids.indexOf(id))?.let { it.domain to it.scheme } ?: (null to null)
+
     companion object {
-        fun read(structure: AssistStructure): Screen {
-            val fields = mutableListOf<FormField>()
-            val ids = mutableListOf<AutofillId>()
-            var domain: String? = null
-            var scheme: String? = null
-            fun visit(node: AssistStructure.ViewNode, parentVisible: Boolean) {
-                val visible = parentVisible && node.visibility == View.VISIBLE
-                if (domain == null) node.webDomain?.takeIf { it.isNotBlank() }?.let {
-                    domain = it
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) scheme = node.webScheme
-                }
+        fun read(structure: AssistStructure): Screen = of(views(structure))
+
+        /** Alanlar ve kimlikleri, düz modelden (ScreenFields). */
+        fun of(windows: List<ViewInfo>): Screen {
+            val collected = ScreenFields.collect(windows)
+            return Screen(collected.map { it.first }, collected.map { it.second as AutofillId })
+        }
+
+        /** Sistemin yapısı düz modele (ViewInfo) çevrilmiş, pencere başına. */
+        fun views(structure: AssistStructure): List<ViewInfo> {
+            fun info(node: AssistStructure.ViewNode): ViewInfo {
                 val id = node.autofillId
-                if (id != null && node.autofillType == View.AUTOFILL_TYPE_TEXT && node.isEnabled) {
-                    fields += FormField(
-                        index = ids.size,
+                val html = node.htmlInfo?.attributes.orEmpty()
+                    .filter { it.first != null && it.second != null }
+                    .associate { it.first.lowercase() to it.second }
+                val field = if (id != null && node.autofillType == View.AUTOFILL_TYPE_TEXT && node.isEnabled) {
+                    FormField(
+                        index = 0,
                         hints = node.autofillHints?.map { it.lowercase() }.orEmpty(),
                         inputType = node.inputType,
                         idEntry = node.idEntry,
                         hint = node.hint,
-                        html = node.htmlInfo?.attributes.orEmpty()
-                            .filter { it.first != null && it.second != null }
-                            .associate { it.first.lowercase() to it.second },
-                        visible = visible,
+                        html = html,
                     )
-                    ids += id
-                }
-                for (child in 0 until node.childCount) visit(node.getChildAt(child), visible)
+                } else null
+                return ViewInfo(
+                    key = id,
+                    field = field,
+                    webDomain = node.webDomain?.takeIf { it.isNotBlank() },
+                    webScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) node.webScheme else null,
+                    htmlTag = node.htmlInfo?.tag,
+                    html = html,
+                    visible = node.visibility == View.VISIBLE,
+                    width = node.width,
+                    height = node.height,
+                    focused = node.isFocused,
+                    children = (0 until node.childCount).map { info(node.getChildAt(it)) },
+                )
             }
-            for (window in 0 until structure.windowNodeCount) visit(structure.getWindowNodeAt(window).rootViewNode, true)
-            return Screen(fields, ids, domain, scheme)
+            return (0 until structure.windowNodeCount).map { info(structure.getWindowNodeAt(it).rootViewNode) }
         }
     }
 }

@@ -16,9 +16,12 @@ export function backupSavedNotice(count: number): { message: string; action: str
   };
 }
 
-export type BackupRow = 'authenticator' | 'backup' | 'opener' | 'restore';
+export type BackupRow = 'authenticator' | 'chrome' | 'backup' | 'opener' | 'restore';
 
-/** Ayarlar › Yedekleme'nin satırları sırayla; dosya kaydedilemeyen yerde (eklenti) yalnız kod aktarma. */
+/**
+ * Ayarlar › Yedekleme'nin satırları sırayla: içe aktarmalar (kodlar, Chrome'un parola dosyası; YEDEK_VE_KURTARMA.md 3.19),
+ * sonra yedek. Dosya açılıp kaydedilemeyen yerde (eklenti) yalnız kod aktarma.
+ */
 export function backupRows(canUseFiles: boolean): BackupRow[] {
-  return canUseFiles ? ['authenticator', 'backup', 'opener', 'restore'] : ['authenticator'];
+  return canUseFiles ? ['authenticator', 'chrome', 'backup', 'opener', 'restore'] : ['authenticator'];
 }

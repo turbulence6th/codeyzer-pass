@@ -118,7 +118,7 @@ describe('doğrulama kodunu doldurma', () => {
     expect(await fillOneTimeCode(find() as HTMLInputElement[], '123456')).toBe(true);
     expect((document.querySelector('input') as HTMLInputElement).value).toBe('123456');
 
-    document.body.innerHTML = `<div>${'<input maxlength="1">'.repeat(6)}</div>`;
+    document.body.innerHTML = `<div>${'<input maxlength="1" inputmode="numeric">'.repeat(6)}</div>`;
     const boxes = find() as HTMLInputElement[];
     expect(await fillOneTimeCode(boxes, '987654')).toBe(true);
     expect(boxes.map((box) => box.value).join('')).toBe('987654');

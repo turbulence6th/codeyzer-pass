@@ -248,7 +248,7 @@ Sitenin içerik testi bunların bir kısmını yakalar (`site/pass.codeyzer.com/
 
 ## 5. Duyuru taslakları
 
-Yayımlanmadı; mağazalar onaylayınca gönderilir (yayın sırası 7, `dokumanlar/BEKLEYEN_ISLER.md`; kullanıcının kararı, 2 Aralık 2026). Ürünün çıkmış hâlini anlatır ("yakında" yok, kullanıcının kararı, 1 Aralık 2026), kaynak kodu açık depoya bağlanır; denetim yapılmadan "denetlendi" yazılmaz. Adresler (`pass.codeyzer.com/tr/guvenlik/`) site yayına girince çalışır (12.6).
+Yayımlanmadı; mağazalar onaylayınca gönderilir (yayın sırası 7, `dokumanlar/BEKLEYEN_ISLER.md`; kullanıcının kararı, 2 Aralık 2026). 19 Aralık 2026'dan beri App Store beklenmiyor (kullanıcı): iPhone mağazaya girene kadar taslaklar iPhone'u yayında saymaz, App Store'un "Veri Toplanmıyor" bölümüne dayanan gönderiler (5.1'in altıncısı ve on ikincisi) iPhone çıkınca kullanılır. Erken erişim sözü (20 Aralık 2026, `dokumanlar/LISANS_VE_GUVEN.md` 5): "erken erişimde kasasını kuranlar için tam sürüm de ücretsiz kalır"; koşulsuz "ücretsiz" yazılmaz. Ürünün çıkmış hâlini anlatır ("yakında" yok, kullanıcının kararı, 1 Aralık 2026), kaynak kodu açık depoya bağlanır; denetim yapılmadan "denetlendi" yazılmaz. Adresler (`pass.codeyzer.com/tr/guvenlik/`) site yayına girince çalışır (12.6).
 
 ### 5.1. Kısa gönderiler
 X için 280 karakterin altında (adres 23 sayılır); Bluesky (300) ve Mastodon (500) için de uyar.
@@ -317,7 +317,7 @@ Neye karşı korumadığını da söylemek istiyoruz. Kilidi açık bir cihazı 
 
 Söylediklerimize inanmak zorunda kalmaman için kaynak kodunu FSL-1.1-ALv2 lisansıyla açtık (github.com/turbulence6th/codeyzer-pass): herkes okuyabilir, denetleyebilir ve kendi kullanımı için derleyebilir. Uygulamanın bağlandığı her adres gizlilik politikasında yazılı; uygulamada analitik, reklam ya da çökme raporu yok. iPhone uygulaması hiç veri toplamaz; App Store’un gizlilik bölümünde de böyle yazar.
 
-Codeyzer Pass iPhone ve iPad, Android, Mac, Windows ve Linux için ve Chrome eklentisi olarak yayında: pass.codeyzer.com/tr/
+Codeyzer Pass Android, Mac, Windows ve Linux için ve Chrome eklentisi olarak erken erişimde; iPhone uygulaması App Store incelemesinde. Erken erişimde kasasını kuranlar için tam sürüm de ücretsiz kalacak: pass.codeyzer.com/tr/
 
 Güvenlik sayfası: pass.codeyzer.com/tr/guvenlik/
 ```
@@ -335,7 +335,7 @@ We also want to be clear about what it doesn’t protect against. Someone who ge
 
 So you don’t have to take our word for it, the source code is published under the FSL-1.1-ALv2 license (github.com/turbulence6th/codeyzer-pass): anyone can read it, review it and build it for their own use. Every address the app connects to is listed in our privacy policy; the app has no analytics, ads or crash reporting. The iPhone app collects no data at all; the App Store’s privacy section says so too.
 
-Codeyzer Pass is out for iPhone and iPad, Android, Mac, Windows and Linux, and as a Chrome extension: pass.codeyzer.com/en/
+Codeyzer Pass is in early access for Android, Mac, Windows and Linux, and as a Chrome extension; the iPhone app is in App Store review. Everyone who sets up their vault during early access keeps the full version free: pass.codeyzer.com/en/
 
 Security page: pass.codeyzer.com/en/security/
 ```
@@ -409,7 +409,7 @@ Kaynak kodu da açık: nasıl çalıştığını merak eden herkes kendi gözüy
 
 Parolaların bende değil, sende dursun diye yazdım.
 
-Bugün Codeyzer Pass’i herkese açıyorum. iPhone, iPad, Android, Mac, Windows, Linux ve Chrome için erken erişimde; bağlantılar ilk yorumda. Deneyip ne düşündüğünü yazarsan çok sevinirim.
+Bugün Codeyzer Pass’i herkese açıyorum. Android, Mac, Windows, Linux ve Chrome için erken erişimde (iPhone uygulaması App Store incelemesinde). Erken erişimde kasasını kuranlar için tam sürüm de ücretsiz kalacak; bağlantılar ilk yorumda. Deneyip ne düşündüğünü yazarsan çok sevinirim.
 
 Sen parolalarını nasıl saklıyorsun? Merak ediyorum.
 
@@ -425,6 +425,69 @@ Bağlantılar:
 • Kaynak kodu: github.com/turbulence6th/codeyzer-pass
 Erken erişimde olduğu için takıldığın her yeri bana yazarsan çok sevinirim; hepsini tek tek okuyorum.
 ```
+
+### 5.5. Forum ve Reddit gönderileri
+20 Aralık 2026'da yazıldı (görünürlük incelemesi: ajanların araştırması ve Search Console). Gönderileri kullanıcı kendi hesabıyla yapar; her kanalda önce kurallar okunur, Türk forumlarında önce moderatöre sorulur. Kurallar:
+- Geliştirici olduğun ilk cümlede söylenir: gizli tanıtım fark edilince bütün güveni götürür.
+- Bir sorunla açılır, üründen sonra söz edilir. Sorunlar Search Console'da talep görülenlerdir: Google Authenticator kodlarını telefon değiştirince kaybetmek, farklı markadan telefon ve bilgisayar arasında parola eşitlemek.
+- Bilinen eksikler gönderide yazılır: başka yöneticiden içe aktarma yok (tarayıcının parola dosyası taşınır), bağımsız denetim yok, iPhone incelemede.
+- İndirme değil, eleştiri istenir. Tek bağlantı verilir.
+- Rakip adı geçmez (ton kuralları 4). Kullanıcının sorduğu rakibe cevapta adıyla karşılaştırma yapılabilir.
+
+**DonanımHaber ya da Technopat** (Android ya da yazılım bölümü; moderatörün izniyle):
+
+```text
+Başlık: Telefon değişince Google Authenticator kodları gitmesin diye yazdığım parola yöneticisi (geliştiricisiyim, eleştiri arıyorum)
+
+Merhaba, baştan söyleyeyim: uygulamanın geliştiricisiyim, tek kişiyim.
+
+Telefon değiştirirken iki şeyle uğraşmaktan bıktım: Google Authenticator kodlarını taşımak ve Android telefonumla Mac'im arasında parolaları ortak tutmak. İkisi için de bir hesaba ya da birinin sunucusuna bağlı olmak istemedim, Codeyzer Pass'i böyle yazdım.
+
+Nasıl çalışıyor:
+• Sunucumuz yok. Kasa yalnız senin cihazlarında, her cihaz onu kendi anahtarıyla şifreliyor.
+• Hesap ve ana parola yok; kasayı parmak izi ya da ekran kilidi açıyor.
+• Telefonla bilgisayar aynı Wi-Fi'de doğrudan eşitleniyor; evden uzaktayken istersen kendi Google Drive'ındaki gizli bir klasör üzerinden, uçtan uca şifreli.
+• Google Authenticator'daki hesapları "Hesapları aktar" QR'ıyla tek seferde alıyor; kodlar parolalarınla aynı kasada, bütün cihazlarında.
+• Android'de (Chrome dahil), Mac'te, Windows'ta ve Linux'ta otomatik dolduruyor.
+
+Eksikleri de yazayım: başka bir parola yöneticisinden içe aktarma henüz yok (tarayıcıdaki parolalar taşınabiliyor), bağımsız güvenlik denetiminden geçmedi (kaynak kodu GitHub'da açık), iPhone uygulaması App Store incelemesinde. Erken erişimdeyiz; şimdi kasasını kuranlar için tam sürüm de ücretsiz kalacak.
+
+Asıl merak ettiğim: siz bu iki işi bugün nasıl çözüyorsunuz, nerede takılıyorsunuz? Deneyen olursa takıldığı her yeri buraya yazarsa çok sevinirim.
+
+pass.codeyzer.com/tr/
+```
+
+**Reddit** (r/degoogle ya da r/Authenticator gibi sorunla ilgili bir alt bölüm; önce kenar çubuğundaki kendini tanıtma kuralı okunur, izin yoksa gönderilmez):
+
+```text
+Title: I built a password manager with no server and no account: phone and computer sync over Wi-Fi or your own Drive (dev here, looking for criticism)
+
+I'm the developer, it's a one-person project.
+
+I wanted my passwords and my Google Authenticator codes on my Android phone and my computer without an account and without them sitting on anyone's server, mine included. So Codeyzer Pass has no server:
+
+- The vault lives only on your devices, each one encrypting it with its own key. No account, no master password: your fingerprint or screen lock opens it.
+- Devices pair with a QR code and a security code you compare on both screens.
+- On the same Wi-Fi they sync directly. Away from home, optionally through a hidden app folder in your own Google Drive; every message is sealed to the receiving device, and edits merge per entry, so there are no conflicting copies of a vault file.
+- It moves Google Authenticator accounts in one go via the "Transfer accounts" QR codes, and autofills on Android (Chrome included), Mac, Windows and Linux.
+
+Known gaps: no import from other password managers yet (browser passwords can be brought over), no independent audit (the source code is on GitHub and the security page lists what it doesn't protect against), iPhone app still in App Store review. It's in early access; everyone who sets up a vault now keeps the full version free.
+
+What would stop you from trying something like this? I'd rather hear the objections now.
+
+https://pass.codeyzer.com/en/
+```
+
+### 5.6. Görünürlük listesi
+20 Aralık 2026'daki incelemede çıkan eksikler ve durumları. Ölçüm: Search Console `python3 tools/promo/promo.py search-console --page pass.codeyzer.com` (codeyzer-screen deposundan), açık deponun trafiği `gh api repos/turbulence6th/codeyzer-pass/traffic/views`.
+- Açık deponun açıklaması, adresi ve konu etiketleri: yapıldı (20 Aralık 2026; boştu, GitHub aramasında görünmüyordu).
+- Sitenin ana sayfası kazançla açılır, Türkçe başlıklarda arama için "şifre", SSS'te fiyat sorusu: yapıldı, site yüklenince yayına girer (TANITIM_SITESI.md 12.10). Yüklendikten sonra değişen sayfalar için Search Console'da "Dizine eklenmesini iste".
+- Play: Türkçe ad `Codeyzer Pass Şifre Yöneticisi`, kısa açıklamalar ve fiyat maddesi (`magaza/google-play.md`): 20 Aralık 2026'da kullanıcının onayıyla kaydedildi ve incelemeye gönderildi.
+- AppGallery: "Bilmen gerekenler"e fiyat maddesi (`magaza/appgallery.md`): hazır; 20 Aralık 2026'da yazılamadı (AppGallery: "the app current state can not allow modify", inceleme sürerken); inceleme bitince `npm run magaza -- appgallery --commit`.
+- Screen'in sitesi ve codeyzer.com'dan Pass'e bağlantı: Screen'in alt bilgisinde tek satır, codeyzer.com'daki Pass kartının metni düzeltildi (kartta "şifre" ve iPhone vardı); codeyzer-screen'de `site/pass-baglantisi` dalı (20 Aralık 2026). Screen oturumu kullanıcının onayıyla main ve dev'e aldı (391939c26, 20 Aralık 2026), dal silindi; iki sitenin `dist`'ini (codeyzer-screen › `site/codeyzer.com/dist`, `site/screen.codeyzer.com/dist`) kullanıcı yükler.
+- Screen videolarının açıklamasında Pass satırı: yapıldı (20 Aralık 2026, 40 video; Screen'in deposundaki `promo.py youtube-line --id=…`, `screen.codeyzer.com` satırının arkasına; Pass'in kendi videoları ve MIDI hariç). Satır: "Also from Codeyzer: Codeyzer Pass, a password manager with no server and no master password → https://pass.codeyzer.com/en/", Türkçe çeviride "Codeyzer'dan bir uygulama daha: Codeyzer Pass, sunucusu ve ana parolası olmayan parola yöneticisi → https://pass.codeyzer.com/tr/". Yeni Screen videolarına Screen'in kitinden eklenmez: gerekirse aynı komut yeni kimlikle yeniden çalıştırılır.
+- AlternativeTo kaydı: metin `magaza/dizinler.md`'de; kullanıcı iPhone App Store'da onaylanınca açar (20 Aralık 2026).
+- Duyurular: LinkedIn (5.4), forum ve Reddit (5.5); kullanıcı gönderir.
 
 ## 6. Karar bekleyenler
 1. **Güven vaadi:** bölüm 2.1'deki cümle mi, kısa seçenek mi; sitenin ana başlığına girecek mi (bugün "Parolaların sadece senin cihazlarında.").

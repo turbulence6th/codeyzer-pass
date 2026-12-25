@@ -404,6 +404,10 @@ describe.skipIf(JOINERS.length === 0)(`Cihazlar arası eşitleme (mac + ${JOINER
   it.runIf(Boolean(IPHONE_APP))('Mac ile iPhone arasındaki mektuplar iki yönde karma mühürlü ve ML-DSA imzalı', async (context) => {
     if (!joinedAll) context.skip();
     const phone = peers.find((peer) => peer.name === 'iph')!;
+    // iPhone'un Mac'e mühürlediği mektup: iPhone'da değişiklik olmazsa yalnız katılırken (motor dinlenmeden önce) yazdığı
+    // durum mektubu olurdu ve günlüğe girmezdi (20261210'dan beri "iPhone → Mac" boş kalıyordu); dinlenirken bir kayıt eklenir
+    await phone.vault(`app.saveRecord({ data: { kullaniciAdi: 'yon@ornek.com', parola: 'Yon-1' }, metadata: { serviceName: 'iPhone yönü' } })`);
+    await waitFor(async () => (await rows(mac)).some((row) => row.user === 'yon@ornek.com' && row.password === 'Yon-1'), 'mac: iPhone\'un kaydı geldi', SYNC_TIMEOUT);
     const [macId, phoneId] = [await deviceIdOf(mac), await deviceIdOf(phone)];
     const [macLog, phoneLog] = [await letterLog(mac), await letterLog(phone)];
     const quantum = (entry: LetterFields) =>

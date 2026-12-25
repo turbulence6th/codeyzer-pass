@@ -8,6 +8,7 @@ import {
   openPairingHelloReply,
   openPairingRevealAck,
   PairingError,
+  PairingFaultError,
 } from '../core';
 import type {
   DeviceIdentity,
@@ -167,7 +168,7 @@ async function exchange(network: PeerNetworkService, endpoint: PeerEndpoint, env
 /** Eşleşme turunda sadece zarf beklenir; posta çerçevesi gelirse tur bozulmuştur. */
 function envelopeOf(message: PeerMessage): SealedEnvelope {
   if (isPostFrame(message)) {
-    throw new PairingError('Diğer cihazdan beklenmeyen bir cevap geldi.');
+    throw new PairingFaultError('Diğer cihazdan beklenmeyen bir cevap geldi.');
   }
   return message;
 }

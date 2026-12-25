@@ -230,7 +230,7 @@ describe('Yedek açıcı: ekrandaki kayıtlar', () => {
     ]);
   });
 
-  it('kaydın gösterilen alanları; geçiş anahtarından yalnız site ve kullanıcı, bilinmeyen alanlar yok', () => {
+  it('kaydın gösterilen alanları; not satırlarıyla, geçiş anahtarından yalnız site ve kullanıcı, bilinmeyen alanlar yok', () => {
     const girdiler = duz(acici.entriesOf(ornek.records));
     const github = girdiler.find((entry) => entry.username === 'deniz@ornek.com' && entry.title === 'GitHub');
     const banka = girdiler.find((entry) => entry.title === 'com.ornek.banka');
@@ -245,8 +245,11 @@ describe('Yedek açıcı: ekrandaki kayıtlar', () => {
       otpauth: 'otpauth://totp/GitHub:deniz%40ornek.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub',
       androidApps: [],
       passkey: null,
+      note: 'Kurtarma kodları:\n1a2b-3c4d\n5e6f-7a8b',
       lastUpdated: '2026-11-01T09:00:00.000Z',
     });
+    // Notsuz kayıtta boş
+    expect(banka?.note).toBe('');
     expect(banka?.androidApps).toEqual(['com.ornek.banka', 'com.ornek.banka.kurumsal']);
     expect(gecis?.passkey).toEqual({ site: 'whatsapp.com', user: '+90 555 111 22 33' });
     const tumu = JSON.stringify(girdiler);

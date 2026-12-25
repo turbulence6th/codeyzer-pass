@@ -1,0 +1,45 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), deneme uygulamasının yerel ekranı (com.ornek.deneme), 23 Aralık 2026",
+ "aciklama": "Banka girişi: 'TC Kimlik No / Kart No' rakam kutusu ve rakamlı gizli 'Şifre'. Kart sözcüğüne rağmen kullanıcı adı.",
+ "uygulama": "com.ornek.deneme",
+ "etkinlik": "com.ornek.deneme.BankaActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "anahtar": "a0",
+     "width": 1080,
+     "height": 118,
+     "focused": true,
+     "field": {
+      "inputType": 2,
+      "idEntry": "tckn_kart",
+      "hint": "TC Kimlik No / Kart No"
+     }
+    },
+    {
+     "anahtar": "a1",
+     "width": 1080,
+     "height": 118,
+     "field": {
+      "hints": [
+       "passwordauto"
+      ],
+      "inputType": 18,
+      "idEntry": "sifre",
+      "hint": "Şifre"
+     }
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": "a0",
+  "parola": "a1",
+  "kaydet": "giris a0 a1 null",
+  "emin": true,
+  "alanAdi": null
+ }
+}

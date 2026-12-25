@@ -2,7 +2,7 @@
 // kararları). Kural: "orijinal SVG neyse ona sadık kal"; her türetme aynı geometriden mekanik bir işlemdir, yeni şekil yok.
 // Saf işlevler: diske yazmaz, çizmez (çizen ve yazan scripts/uygulama-simgeleri.mjs). Testler: src/__tests__/ui/appIcons.test.ts,
 // src/__tests__/desktop/macIcon.test.ts, windowsIcon.test.ts.
-import { MARK, TILE } from './simge-isareti.mjs';
+import { MARK, MARK_OPEN, MARK_TILE_OPEN, TILE } from './simge-isareti.mjs';
 
 // ── Küçük boyutlar (Windows .ico, Chrome logo16 ve logo32, favicon.ico): iç işaret tek parça büyür ──
 
@@ -35,19 +35,29 @@ export function smallScale(size) {
  * Büyütmenin yeri (Screen'in make-win-ico.py › placement yöntemi): işaret karonun merkezi etrafında tek tip ölçeklenir;
  * ölçek, gövdenin dış genişliği tam piksel olacak kadar ayarlanır, sol ve üst dış kenar piksel sınırına kaydırılır. Kalınlık,
  * renk ve oran değişmez; ince çizgi iki soluk sütun yerine tek sütuna oturur. Dönen değer 64'lük karenin biriminde
- * `matrix(a 0 0 a tx ty)`.
+ * `matrix(a 0 0 a tx ty)`. `middle`: işaretin dikey ortası (varsayılanı karonunki, 32).
  */
-export function smallPlacement(size, factor = smallScale(size)) {
-  if (factor === 1) return { a: 1, tx: 0, ty: 0 };
+export function smallPlacement(size, factor = smallScale(size), middle = CENTER) {
+  if (factor === 1) return { a: 1, tx: 0, ty: CENTER - middle };
   const unit = size / 64;
   const a = Math.round(BODY.width * unit * factor) / (BODY.width * unit);
   const left = (a * (BODY.left - CENTER) + CENTER) * unit;
-  const top = (a * (BODY.top - CENTER) + CENTER) * unit;
+  const top = (a * BODY.top + CENTER - a * middle) * unit;
   return {
     a,
     tx: CENTER * (1 - a) + (Math.round(left) - left) / unit,
-    ty: CENTER * (1 - a) + (Math.round(top) - top) / unit,
+    ty: CENTER - a * middle + (Math.round(top) - top) / unit,
   };
+}
+
+/**
+ * Karodaki yerleşim: kapalı ve kilidi açık işaret (bildirim alanı, kasa açıkken) aynı yerleşimle, `smallPlacement` aynen.
+ * Kullanıcının isteği (21 Aralık 2026): "alttaki karo falan büyümesin kemeri çıksın sadece"; gövde ve şevronlar iki hâlde
+ * piksel piksel aynı, yalnız kemer kalkar: karoda 2 birim (24 Aralık 2026; 4 birimde 16 px'te üst kenara değiyordu, MARK_TILE_OPEN).
+ * Önceden açık işaret kendi ortasına göre yerleşip 16 px'te gövdesi bir piksel daralıyordu; hâl değişince gövde oynuyordu.
+ */
+export function tilePlacement(size) {
+  return smallPlacement(size);
 }
 
 /**
@@ -55,11 +65,11 @@ export function smallPlacement(size, factor = smallScale(size)) {
  * `logo16` ve `logo32`'si, `favicon.ico`'nun 16 ve 32 px'i (hepsi aynı karo; 30 Kasım 2026, kullanıcının onayı). 64 px ve üstü
  * ana çizimdir (`tile()` ile aynı geometri).
  */
-export function tileIconSvg(size) {
-  const { a, tx, ty } = smallPlacement(size);
+export function tileIconSvg(size, { open = false } = {}) {
+  const { a, tx, ty } = tilePlacement(size);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="16" fill="${TILE}"/>
-  <g transform="matrix(${+a.toFixed(6)} 0 0 ${+a.toFixed(6)} ${+tx.toFixed(4)} ${+ty.toFixed(4)})">${MARK}</g>
+  <g transform="matrix(${+a.toFixed(6)} 0 0 ${+a.toFixed(6)} ${+tx.toFixed(4)} ${+ty.toFixed(4)})">${open ? MARK_TILE_OPEN : MARK}</g>
 </svg>`;
 }
 
@@ -182,16 +192,39 @@ export function monochromePixels(rgba, ink = 255) {
 export const TRAY_POINTS = 16;
 /** İşaretin gerçek dikey sınırı (çizgi dahil, 64'lük karede): kilidin kemerinin üstü ve gövdenin altı. */
 export const MARK_EXTENT = { top: 11.1, bottom: 53.4 };
-const MARK_MIDDLE = (MARK_EXTENT.top + MARK_EXTENT.bottom) / 2;
+/** Kilidi açık işaretin dikey sınırı: kemer 4 birim kalkık (simge-isareti.mjs › SHACKLE_OPEN). */
+export const MARK_OPEN_EXTENT = { top: 7.1, bottom: 53.4 };
+/**
+ * Kilidi açık menü çubuğu simgesinin tuvali, nokta (Mac): kapalının yerleşimi aynen, tuval altta ve üstte 2'şer nokta
+ * uzun (16 × 20). Kapalı işaret 16 noktalık tuvali dolduruyor, kalkan kemer ona sığmaz; macOS simgeyi menü çubuğunda dikeyde
+ * ortaladığı için gövde iki hâlde aynı yerde durur, yalnız kemer kalkar (21 Aralık 2026).
+ */
+export const TRAY_OPEN_PAD = 2;
 
 /**
  * Menü çubuğu simgesinin yerleşimi (ARAYUZ_KURALLARI.md 5.7; küçük boyut yöntemi): karosuz işaret tuvalin yüksekliğine
  * sığacak en büyük ölçekte, ölçek kilit gövdesinin dış genişliği 1x'te tam piksel olacak kadar (12 px; kilidin çizgisi 1,02 px,
  * tek piksel sütunu), gövdenin sol ve üst dış kenarı piksel sınırında, işaret yatayda tam ortada. 2x tam iki katıdır (aynı
  * hizalar, aynı çizim). Geometri değişmez: tek tip ölçek ve öteleme. Dönen değer piksel biriminde `matrix(k 0 0 k tx ty)`.
+ * Kilidi açık hâl (Mac) aynı yerleşimi uzun tuvalde kullanır: yalnız `TRAY_OPEN_PAD` kadar aşağı ötelenir.
  */
-export function trayPlacement(scale = 1) {
-  return smallMarkPlacement(TRAY_POINTS, TRAY_POINTS, scale);
+export function trayPlacement(scale = 1, { open = false } = {}) {
+  const placement = smallMarkPlacement(TRAY_POINTS, TRAY_POINTS, scale, MARK_EXTENT);
+  return open ? { ...placement, ty: placement.ty + TRAY_OPEN_PAD * scale } : placement;
+}
+
+/** Menü çubuğu simgesinin tuvali, piksel (Mac): kapalı 16 × 16, kilidi açık 16 × 20 nokta. */
+export function trayCanvas(scale = 1, { open = false } = {}) {
+  return { width: TRAY_POINTS * scale, height: (TRAY_POINTS + (open ? 2 * TRAY_OPEN_PAD : 0)) * scale };
+}
+
+/**
+ * Linux'un tepsi simgesinin yerleşimi: kare tuval (16 × 16 nokta) ve iki hâl için tek yerleşim, kilidi açık işaretin
+ * sınırına göre (gövde 1x'te 11 px). Linux'un paneli simgeyi kare kutuya sığdırır: Mac'teki uzun tuval orada küçülürdü.
+ * Kapalı işaret de bu yerleşimle çizilir, böylece hâl değişince gövde oynamaz, yalnız kemer kalkar (21 Aralık 2026).
+ */
+export function linuxTrayPlacement(scale = 1) {
+  return smallMarkPlacement(TRAY_POINTS, TRAY_POINTS, scale, MARK_OPEN_EXTENT);
 }
 
 /**
@@ -199,11 +232,11 @@ export function trayPlacement(scale = 1) {
  * piksellik yüksekliğe sığacak en büyük ölçekte, kilit gövdesinin dış genişliği tam piksel, gövdenin sol ve üst dış kenarı
  * piksel sınırında, işaret yatayda tam ortada; `scale` hizalanmış çizimi tümden büyütür (menü çubuğunun 2x'i).
  */
-function smallMarkPlacement(size, live, scale) {
-  const fit = live / (MARK_EXTENT.bottom - MARK_EXTENT.top);
+function smallMarkPlacement(size, live, scale, extent = MARK_EXTENT) {
+  const fit = live / (extent.bottom - extent.top);
   const k = Math.floor(BODY.width * fit) / BODY.width;
   let tx = size / 2 - CENTER * k;
-  let ty = size / 2 - MARK_MIDDLE * k;
+  let ty = size / 2 - ((extent.top + extent.bottom) / 2) * k;
   const left = BODY.left * k + tx;
   const top = BODY.top * k + ty;
   tx += Math.round(left) - left;
@@ -212,14 +245,19 @@ function smallMarkPlacement(size, live, scale) {
 }
 
 /** Karosuz işaretin küçük boyut çizimi, karonun renginde zeminle: alfası bundan türer (monochromePixels). */
-function smallMarkSvg(size, { k, tx, ty }) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-  <rect width="${size}" height="${size}" fill="${TILE}"/>
-  <g transform="matrix(${+k.toFixed(6)} 0 0 ${+k.toFixed(6)} ${+tx.toFixed(4)} ${+ty.toFixed(4)})">${MARK}</g>
+function smallMarkSvg({ width, height }, { k, tx, ty }, mark = MARK) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  <rect width="${width}" height="${height}" fill="${TILE}"/>
+  <g transform="matrix(${+k.toFixed(6)} 0 0 ${+k.toFixed(6)} ${+tx.toFixed(4)} ${+ty.toFixed(4)})">${mark}</g>
 </svg>`;
 }
 
-/** Menü çubuğu simgesinin çizimi, karonun renginde zeminle: alfası bundan türer (monochromePixels, siyah). */
-export function traySvg(scale = 1) {
-  return smallMarkSvg(TRAY_POINTS * scale, trayPlacement(scale));
+/** Menü çubuğu simgesinin çizimi (Mac), karonun renginde zeminle: alfası bundan türer (monochromePixels, siyah). */
+export function traySvg(scale = 1, { open = false } = {}) {
+  return smallMarkSvg(trayCanvas(scale, { open }), trayPlacement(scale, { open }), open ? MARK_OPEN : MARK);
+}
+
+/** Linux'un tepsi simgesinin çizimi: kare tuval, iki hâl aynı yerleşimle (linuxTrayPlacement). */
+export function linuxTraySvg(scale = 1, { open = false } = {}) {
+  return smallMarkSvg(trayCanvas(scale), linuxTrayPlacement(scale), open ? MARK_OPEN : MARK);
 }

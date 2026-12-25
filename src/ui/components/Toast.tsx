@@ -1,8 +1,8 @@
 import React, { forwardRef } from 'react';
 import { Box, ButtonBase } from '@mui/material';
 import { CustomContentProps, SnackbarContent, useSnackbar } from 'notistack';
-import { MIN_TOUCH } from '../theme/styles';
-import { colors } from '../theme/tokens';
+import { MIN_TOUCH, radius } from '../theme/styles';
+import { accent, colors } from '../theme/tokens';
 import { Icon, IconName } from './Icon';
 
 const VARIANTS: Record<CustomContentProps['variant'], { icon: IconName; color: string }> = {
@@ -33,7 +33,7 @@ export const Toast = forwardRef<HTMLDivElement, CustomContentProps>(function Toa
           minHeight: 48,
           px: 2,
           py: 1.25,
-          borderRadius: '14px',
+          borderRadius: radius('card', 14),
           bgcolor: colors.elevated,
           border: `1px solid ${colors.border}`,
           color: colors.text,
@@ -68,11 +68,11 @@ export function ToastAction({ label, onClick }: { label: string; onClick(): void
         mr: -1,
         ml: 0.5,
         px: 1.25,
-        borderRadius: '10px',
+        borderRadius: radius('control', 10),
         color: colors.primaryText,
         fontSize: 14,
         fontWeight: 700,
-        '&.Mui-focusVisible': { outline: `2px solid ${colors.primaryText}` },
+        '&.Mui-focusVisible': { outline: `2px solid ${accent.ring}` },
       }}
     >
       {label}

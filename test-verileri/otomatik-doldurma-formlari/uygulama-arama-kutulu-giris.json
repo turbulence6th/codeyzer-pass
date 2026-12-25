@@ -1,0 +1,55 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), deneme uygulamasının yerel ekranı (com.ornek.deneme), 23 Aralık 2026",
+ "aciklama": "Üstte arama kutusu, altında e-posta ve parola; arama kutusuna dokunuldu. Arama kutusu kullanıcı adı sayılmaz, form e-posta ve paroladır (önerinin alanları arama kutusunu kapsamaz, orada liste açılmaz).",
+ "uygulama": "com.ornek.deneme",
+ "etkinlik": "com.ornek.deneme.AramaliGirisActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "anahtar": "a0",
+     "width": 1080,
+     "height": 118,
+     "focused": true,
+     "field": {
+      "inputType": 1,
+      "idEntry": "search_box",
+      "hint": "Ürün, marka ara"
+     }
+    },
+    {
+     "anahtar": "a1",
+     "width": 1080,
+     "height": 118,
+     "field": {
+      "inputType": 33,
+      "idEntry": "et_email",
+      "hint": "E-posta"
+     }
+    },
+    {
+     "anahtar": "a2",
+     "width": 1080,
+     "height": 118,
+     "field": {
+      "hints": [
+       "passwordauto"
+      ],
+      "inputType": 129,
+      "idEntry": "et_password",
+      "hint": "Şifre"
+     }
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": "a1",
+  "parola": "a2",
+  "kaydet": "giris a1 a2 null",
+  "emin": true,
+  "alanAdi": null
+ }
+}

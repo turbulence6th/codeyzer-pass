@@ -16,7 +16,7 @@ export const UNLOCK_REASON: MsgId = 'kasanın kilidini açmak';
  * anahtarı Mac'ten çıkmaz: kasa bu Mac'te bir daha açılmaz, diğer cihazlarda ve yedekte durur.
  */
 export const ENCLAVE_KEY_LOST: MsgId =
-  "Kasanın anahtarı bu Mac'in güvenlik çipinde yok (kasa başka bir Mac'ten taşınmış ya da kopyalanmış olabilir): kasa bu Mac'te artık açılamaz. Kasası açık başka bir cihazda bu Mac'i listeden çıkar, sonra bu Mac'i yeniden bağla ya da şifreli yedekten geri yükle.";
+  "Kasanın anahtarı bu Mac'in güvenlik çipinde yok (kasa başka bir Mac'ten taşınmış ya da kopyalanmış olabilir): kasa bu Mac'te artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.";
 
 /** Bu sürüm çipe erişemiyor (profilsiz ya da yanlış imzalı): anahtar yerinde, kasa kayıp değil. */
 const ENCLAVE_CLOSED: MsgId =

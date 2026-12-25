@@ -16,6 +16,22 @@ data class FormField(
     /** Web sayfasındaki alanın HTML nitelikleri (type, name, id, autocomplete): adları küçük harfle, değerleri sayfadaki yazımıyla. */
     val html: Map<String, String> = emptyMap(),
     val visible: Boolean = true,
+    /** Web sayfasındaki alanın etiketi (input, textarea); bilinmiyorsa null. */
+    val tag: String? = null,
+    /** Alanın içinde durduğu web formunun nitelikleri (name, id, action): adları küçük harfle. */
+    val form: Map<String, String> = emptyMap(),
+    /** Alanın formu (ScreenFields): web sayfasında en yakın form ya da belge, uygulamada pencere. */
+    val group: Int = 0,
+    /** Doldurma isteğini açan, odaktaki alan. */
+    val focused: Boolean = false,
+    /** Alanın boyutu (piksel); bilinmiyorsa null. */
+    val width: Int? = null,
+    val height: Int? = null,
+    /** Web kutusu web görünümünün (ya da onu taşıyan bir görünümün) bütün boyutunda bildirildi (ScreenFields). */
+    val fillsView: Boolean = false,
+    /** Alanın belgesinin alan adı ve şeması (en yakın üst düğümün webDomain'i, webScheme'i); uygulamanın kendi alanında null. */
+    val domain: String? = null,
+    val scheme: String? = null,
 )
 
 /** Doldurulacak alanlar: kullanıcı adı ya da parola yoksa null. */
@@ -28,6 +44,22 @@ data class LoginForm(val username: Int?, val password: Int?)
 data class SaveForm(val kind: LoginKind, val username: Int?, val password: Int, val current: Int? = null)
 
 /**
+ * Ekranın formu (LoginFormParser.read): doldurulacak ve kaydedilecek alanlar; confident: giriş formu olduğundan emin
+ * (parola kutusu var ya da giriş olduğu açık), uyan hesap yokken de "Codeyzer Pass ile doldur" önerilir.
+ */
+data class ScreenForms(
+    val login: LoginForm?,
+    val save: SaveForm?,
+    val confident: Boolean = false,
+    val domain: String? = null,
+    val scheme: String? = null,
+) {
+    companion object {
+        val NONE = ScreenForms(null, null)
+    }
+}
+
+/**
  * Giriş formunun alanları, Chrome eklentisinin alan bulucusuyla (src/contentScript/fields.ts) aynı ilkelerle: önce sistemin
  * ve sayfanın ipuçları (autofillHints, autocomplete), sonra alan türü, en son ad ve yer tutucu. Adlar sözcüklere bölünür ve
  * eklentinin listeleriyle karşılaştırılır (inceleme bulgusu O8): sözcüğün parçasına bakılınca passenger, passport, compass
@@ -35,7 +67,9 @@ data class SaveForm(val kind: LoginKind, val username: Int?, val password: Int, 
  * sayılıyordu. Parola türündeki SMS, tek kullanımlık şifre ve kart güvenlik kodu kutuları da parola sayılmaz (NOT_PASSWORD). Yeni parola alanı doldurulmaz. Birden çok parola kutusu olan ekran kayıt ya da parola değiştirme
  * formudur: yalnız mevcut parola kutusu belliyse (ipucu, "mevcut", "eski" gibi sözcükler ya da her kutusu ipuçlu formda
  * yeni olmayan tek kutu) o doldurulur, değilse parola doldurulmaz (kayıt formunda e-posta yine doldurulabilir,
- * eklentideki gibi). Arama, bülten, alıcı ve tek kullanımlık kod kutuları kullanıcı adı sayılmaz. Açık ipucu olan kullanıcı adı alanı sırasından bağımsız seçilir: bazı web görünümleri (LinkedIn
+ * eklentideki gibi). Arama, bülten, alıcı, tek kullanımlık kod, kart ve adres kutuları kullanıcı adı sayılmaz. Kart formu ne
+ * doldurulur ne kaydedilir; tek kullanıcı adı kutusu adres, mesaj ya da parola sıfırlama işareti olan formda giriş sayılmaz
+ * (read). Ekran formlarına ayrılır (ScreenFields), odaktaki alanın formu okunur. Açık ipucu olan kullanıcı adı alanı sırasından bağımsız seçilir: bazı web görünümleri (LinkedIn
  * uygulamasının giriş sayfası) alanları sisteme parola önce gelecek sırayla bildirir; ipucu yoksa parolanın önündeki
  * alanlara bakılır.
  */
@@ -52,6 +86,7 @@ object LoginFormParser {
     private const val TEXT_EMAIL = 0x00000020
     private const val TEXT_WEB_EMAIL = 0x000000d0
     private const val NUMBER_PASSWORD = 0x00000010
+    private const val TEXT_FLAG_MULTI_LINE = 0x00020000
 
     // Sözcük listeleri eklentinin Türkçe ve İngilizce sözcüklerinden (src/contentScript/keywords/tr.ts, en.ts; eklentinin diğer
     // dilleri burada yok): "*" ile bitenler önek, diğerleri tam sözcük. Tam sözcük, "pass"ın passenger'ı, "pin"in shipping'i
@@ -94,12 +129,92 @@ object LoginFormParser {
         "promo*", "coupon*", "kupon*", "discount*", "indirim*", "voucher*", "gift*", "hediye*", "referral*", "referans*", "invite*",
         "davet*", "zip*", "postal*", "postcode", "posta", "country", "ulke*", "area", "captcha*", "search*", "ara", "arama",
     )
+    /** Kart kutusu sözcükleri (yan yana; "*" önek). */
+    private val CARD_PHRASES = listOf(
+        "card number*", "card no", "cardnumber*", "ccnumber*", "cc number*", "cc num*", "credit card*", "creditcard*", "kart numara*",
+        "kart no", "kredi kart*", "cardholder*", "card holder*", "kart sahibi", "expiry*", "expiration*", "son kullanma*", "cvv*", "cvc*",
+        "cvn",
+    ).map { it.split(' ') }
+    /**
+     * Kimlik sözcükleri (eklentinin `identity`'si: src/contentScript/keywords/tr.ts, en.ts): kart sözcüğüyle aynı kutuda geçse
+     * de kutu kullanıcı adıdır. E-posta ve telefon da ("Card number or email": birleşik giriş kutusu; 24 Aralık 2026 incelemesi);
+     * hesap girmez ("Account number (IBAN)").
+     */
+    private val IDENTITY_WORDS = listOf(
+        "kullanici*", "kimlik*", "tckn", "tc", "tcno", "musteri*", "uye*", "user*", "customer*", "member*", "email*", "mail", "phone",
+        "posta", "eposta*", "telefon*", "gsm",
+    )
+    private val ADDRESS_WORDS = listOf(
+        "adres*", "address*", "street*", "sokak*", "cadde*", "mahalle*", "ilce*", "city", "sehir", "zip*", "postcode", "postal*",
+    )
+    private val POSTAL_CODE = listOf(listOf("posta", "kod*"))
+    private val ADDRESS_AUTOCOMPLETE = setOf("street-address", "postal-code", "country", "country-name", "shipping", "billing")
+    private val MAIL_WORDS = listOf("mail", "email*", "eposta*", "posta")
+    private val MESSAGE_WORDS = listOf("mesaj*", "message*", "comment*", "yorum*", "konu", "subject")
+    /** Kutunun adında parola sıfırlama: "resetEmail", "forgot_email". */
+    private val RESET_WORDS = listOf("forgot*", "reset*", "recover*", "unuttum*", "sifirla*")
+    /** Formun ya da ekranın adında giriş olmayan iş: parola sıfırlama, bülten, iletişim, ödeme, adres, yorum. */
+    private val NOT_LOGIN_SCREEN_WORDS = RESET_WORDS + listOf(
+        "newsletter*", "subscri*", "abone*", "bulten*", "ebulten*", "contact*", "iletisim*", "checkout*", "odeme*", "payment*",
+        "shipping*", "billing*", "teslimat*", "fatura*", "adres*", "address*", "comment*", "yorum*", "feedback*",
+    )
+    /** Formun, ekranın ya da kutunun adında giriş: kutusu tek olsa da giriş formudur. */
+    private val LOGIN_WORDS = listOf("login*", "signin*", "sign in", "log in", "logon*", "giris*", "oturum*").map { it.split(' ') }
     private val CAMEL = Regex("([a-zçğıöşü0-9])([A-ZÇĞİÖŞÜ])")
     private val MARKS = Regex("[\\u0300-\\u036f]")
     private val SEPARATORS = Regex("[^a-z0-9]+")
 
-    fun parse(fields: List<FormField>): LoginForm? {
-        val candidates = fields.filter { it.visible }
+    /**
+     * Ekranın formu: doldurulacak alanlar (login), kaydedilecek alanlar (save) ve formun giriş formu olduğundan emin olunup
+     * olunmadığı (confident). activity: ekranın etkinliğinin sınıf adı (ForgotPasswordActivity gibi); bilinmiyorsa null.
+     */
+    fun read(fields: List<FormField>, activity: String? = null): ScreenForms {
+        // Gerçek boyutu bildirilen giriş kutusu olan formlarda boyutsuz ya da web görünümü boyutundaki kutu gizlidir (hasRealSize);
+        // odaktaki kutu değil: kullanıcı ona dokundu (24 Aralık 2026 incelemesi)
+        val sized = fields.filter { hasRealSize(it) && isLoginBox(it) }.mapTo(HashSet()) { it.group }
+        val usable = fields.filter { it.visible && (it.focused || !(it.group in sized && isSizeHidden(it))) }
+        val groups = usable.groupBy { it.group }
+        // Odaktaki alanın formu (doldurma isteğini o açtı); odak bilinmiyorsa sonuç veren ilk form. Odaktaki form giriş formu
+        // değilse (arama kutusu) başka formun alanları önerilmez
+        val focused = fields.firstOrNull { it.focused }
+        if (focused != null) return readGroup(groups[focused.group].orEmpty(), activity)
+        return groups.values.asSequence().map { readGroup(it, activity) }.firstOrNull { it.login != null || it.save != null } ?: ScreenForms.NONE
+    }
+
+    private fun readGroup(group: List<FormField>, activity: String?): ScreenForms {
+        // Bir formun alanları tek belgedendir; değilse (olmamalı) iki sitenin alanları karışmasın
+        if (group.map { it.domain }.distinct().size > 1) return ScreenForms.NONE
+        // Kart formu (kart numarası, son kullanma, güvenlik kodu): ne kullanıcı adı ne parola, kaydetme de önerilmez. Açıkça
+        // parola denen kutusu olan formda kart kutusu yalnız kullanıcı adı sayılmaz (bankanın "Kart ile" girişi)
+        if (group.any(::isCard) && group.none { isPassword(it) && !isCard(it) && isExplicitPassword(it) }) return ScreenForms.NONE
+        val login = loginOf(group)?.takeUnless { it.password == null && !isLoginLike(group, activity) }
+        val save = saveOf(group)
+        if (login == null && save == null) return ScreenForms.NONE
+        val first = group.first()
+        return ScreenForms(login, save, confident = login != null && isConfident(group, activity), domain = first.domain, scheme = first.scheme)
+    }
+
+    /**
+     * Kutunun gerçek boyutu bildirildi mi. Boyutsuz kutu (genişliği ya da yüksekliği 0: sayfanın gizli
+     * tuzak kutusu) ve web görünümünün bütün boyutunda bildirilen kutu (GeckoView'in çizilmeyen kutusu: fillsView), formda
+     * gerçek boyutu bildirilen bir giriş kutusu (parola, kullanıcı adı adayı ya da adı parola olan kutu) varsa görünmez
+     * sayılır. Boyut bildirmeyen tarayıcıda (hepsi 0 ya da bilinmiyor) ve giriş kutularını web görünümü boyutunda bildirilen
+     * sayfada (Firefox'ta bankanın sayfası) boyuta bakılmaz; formdaki doğru boyutlu arama ya da bülten kutusu giriş kutularını gizli
+     * yapmaz (23 Aralık 2026 incelemesi).
+     */
+    private fun hasRealSize(field: FormField): Boolean =
+        !field.fillsView && (field.width ?: 0) > 0 && (field.height ?: 0) > 0
+
+    /** Boyutu 0 ya da web görünümünün boyutu (boyutu bilinmeyen kutu değil). */
+    private fun isSizeHidden(field: FormField): Boolean = field.width == 0 || field.height == 0 || field.fillsView
+
+    private fun isLoginBox(field: FormField): Boolean = isPassword(field) || isUsernameCandidate(field) || isExplicitPassword(field)
+
+    fun parse(fields: List<FormField>, activity: String? = null): LoginForm? = read(fields, activity).login
+
+    fun saveForm(fields: List<FormField>, activity: String? = null): SaveForm? = read(fields, activity).save
+
+    private fun loginOf(candidates: List<FormField>): LoginForm? {
         val secrets = candidates.filter { isPassword(it) }
         // Parola doldurulmayan ekranda (kayıt formu) kullanıcı adı yine aranır
         val password = if (secrets.size <= 1) {
@@ -122,8 +237,7 @@ object LoginFormParser {
      * parola değiştirmedir: yeni parola ondan başka ilk kutu; belli değilse iki kutu üyeliktir (yeni ve tekrarı), üç ve
      * fazlası değiştirme (mevcut, yeni, tekrarı). Parola kutusu yoksa (çok adımlı girişin ilk adımı) kaydedilmez.
      */
-    fun saveForm(fields: List<FormField>): SaveForm? {
-        val candidates = fields.filter { it.visible }
+    private fun saveOf(candidates: List<FormField>): SaveForm? {
         val secrets = candidates.filter { isPassword(it) }
         val first = secrets.firstOrNull() ?: return null
         val username = usernameFor(candidates, first)?.index
@@ -133,6 +247,44 @@ object LoginFormParser {
         val password = secrets.first { it !== current }
         return SaveForm(LoginKind.DEGISTIR, username, password.index, current.index)
     }
+
+    /**
+     * Parolasız form (tek kullanıcı adı, e-posta ya da telefon kutusu) giriş formu olabilir mi: çok adımlı girişin ilk adımı
+     * öyledir, ama formda adres, mesaj ya da "parolamı unuttum" kutusu varsa ya da formun ve ekranın adı ödeme, iletişim,
+     * bülten, parola sıfırlama diyorsa değildir (ödeme adresinin "Cep telefonu", iletişim formunun e-postası). Adı giriş de
+     * diyorsa ("aboneGirisForm", SubscriberLoginActivity, PaymentLoginActivity) giriştir; parola sıfırlama giriş sözcüğüne
+     * yenilmez (LoginForgotPasswordActivity; 24 Aralık 2026 incelemesi).
+     */
+    private fun isLoginLike(group: List<FormField>, activity: String?): Boolean {
+        if (group.any { isAddress(it) || isMessage(it) || matches(RESET_WORDS, fieldWords(it)) }) return false
+        val context = contextWords(group, activity)
+        if (matches(RESET_WORDS, context)) return false
+        if (phrase(LOGIN_WORDS, context)) return true
+        return !matches(NOT_LOGIN_SCREEN_WORDS, context)
+    }
+
+    /**
+     * Uyan hesap yokken "Codeyzer Pass ile doldur" önerilecek kadar emin miyiz (kullanıcının kararı, 23 Aralık 2026): formda
+     * parola kutusu var, kullanıcı adı kutusunu sistem ya da sayfa açıkça söylüyor (autofillHints, autocomplete "username")
+     * ya da kutunun, formun ya da ekranın adı giriş diyor (login, signin, giriş, oturum).
+     */
+    private fun isConfident(group: List<FormField>, activity: String?): Boolean =
+        group.any { isPassword(it) } ||
+            group.any { field -> "username" in field.hints || "username" in autocomplete(field) } ||
+            phrase(LOGIN_WORDS, contextWords(group, activity)) || group.any { phrase(LOGIN_WORDS, fieldWords(it)) }
+
+    /**
+     * Formun (web formunun adı, kimliği, adresinin yolu) ve ekranın (etkinliğin paketsiz sınıf adı) sözcükleri: paket adı
+     * (com.ornek.payment.LoginActivity), adresin sunucusu ve sorgusu (/login?next=/checkout) sayılmaz.
+     */
+    private fun contextWords(group: List<FormField>, activity: String?): List<String> {
+        val form = group.flatMap { listOfNotNull(it.form["name"], it.form["id"], it.form["action"]?.let(::actionPath)) }.distinct()
+        return words(activity?.substringAfterLast('.'), *form.toTypedArray())
+    }
+
+    private val ORIGIN = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]*")
+
+    private fun actionPath(action: String): String = ORIGIN.replace(action, "").substringBefore('?').substringBefore('#').substringBefore(';')
 
     /** Kullanıcı adı: açık ipucu olan alanlardan parolaya en yakını, yoksa parolanın önündeki alanlar. */
     private fun usernameFor(candidates: List<FormField>, password: FormField?): FormField? {
@@ -181,13 +333,26 @@ object LoginFormParser {
         field.hints.any { it == "username" || it == "emailaddress" || it == "email" } ||
             autocomplete(field).any { it == "username" || it == "email" }
 
-    /** Kullanıcı adı olabilecek kutu: parola, tek kullanımlık kod, arama, bülten ya da e-posta alıcısı kutusu değil. */
+    /**
+     * Kullanıcı adı olabilecek kutu: parola, tek kullanımlık kod, arama, bülten ya da e-posta alıcısı kutusu değil. Adı
+     * parola olan metin kutusu da değil (e-Devlet'in maskeli "fake_password" kutusu; eklentide parola kutusudur): GeckoView
+     * böyle kutuya kendi "username" ipucunu yazıyor, kullanıcı adı parola kutusuna yazılıyordu (23 Aralık 2026, emülatör).
+     * Adın son sözcüğü kutuyu anlatır: "passwordless_email", "sifremiUnuttumEposta" e-posta kutusudur, "userPassword" parola.
+     */
     private fun isUsernameCandidate(field: FormField): Boolean {
-        if (isPassword(field) || hasOneTimeHint(field) || isNotPassword(field)) return false
+        if (isPassword(field) || hasOneTimeHint(field) || isNotPassword(field) || isCard(field) || isAddress(field)) return false
+        if (listOf(field.idEntry, field.html["name"], field.html["id"], field.html["label"]).any(::namesPassword)) return false
         if (type(field).let { it == "search" || it == "hidden" || it == "checkbox" || it == "radio" || it == "submit" }) return false
         val tokens = fieldWords(field)
         return !isOneTimeCode(field, tokens) && !matches(SEARCH_WORDS, tokens) && !matches(NEWSLETTER_WORDS, tokens) &&
             !matches(RECIPIENT_WORDS, tokens) && !matches(ONE_TIME_WORDS, tokens)
+    }
+
+    /** Ad parola kutusunu anlatıyor: parola sözcüğü var, ondan sonra kullanıcı adı sözcüğü yok. */
+    private fun namesPassword(text: String?): Boolean {
+        val tokens = words(text)
+        val password = tokens.indexOfLast { token -> PASSWORD_WORDS.any { wordMatches(it, token) } }
+        return password >= 0 && tokens.drop(password + 1).none { token -> USERNAME_WORDS.any { wordMatches(it, token) } }
     }
 
     /** Kullanıcı adı ipucu taşıyan aday: sistemin ya da sayfanın ipucu, e-posta türü ya da kullanıcı adı sözcükleri. */
@@ -199,16 +364,58 @@ object LoginFormParser {
         return matches(USERNAME_WORDS, fieldWords(field))
     }
 
+    /** Sistemin ya da sayfanın parola ipucu ya da parola sözcüğü olan kutu ("Güvenlik numarası" yazan rakamlı gizli kutu değil). */
+    private fun isExplicitPassword(field: FormField): Boolean = hasPasswordHint(field) || matches(PASSWORD_WORDS, fieldWords(field))
+
+    /**
+     * Kart kutusu: sistemin kart ipuçları (creditCardNumber, creditCardSecurityCode, creditCardExpiration*), sayfanın
+     * autocomplete'i (cc-number, cc-csc, cc-exp...), Chrome'un sezdiği tür (CREDIT_CARD_*) ya da kart sözcükleri. Kimlik
+     * sözcüğü (IDENTITY_WORDS) de olan kutu kart kutusu değildir: bankaların "TC Kimlik No / Kart No", "Müşteri No / Kart No" kutusu;
+     * yalnız Chrome'un sezdiği türü ve sözcüklerini geçersiz kılar, sistemin ve sayfanın açık kart ipucunu değil (eklentideki gibi).
+     */
+    private fun isCard(field: FormField): Boolean {
+        if (field.hints.any { it.startsWith("creditcard") } || autocomplete(field).any { it.startsWith("cc-") }) return true
+        val tokens = fieldWords(field)
+        if (matches(IDENTITY_WORDS, tokens)) return false
+        return browserTypes(field).any { it.startsWith("credit_card") } || phrase(CARD_PHRASES, tokens)
+    }
+
+    /**
+     * Adres kutusu: sistemin adres ipuçları (postalAddress, streetAddress, postalCode...), sayfanın autocomplete'i (adres,
+     * posta kodu, ülke; shipping ve billing bölümleri), Chrome'un sezdiği tür (ADDRESS_*) ya da adres sözcükleri. "E-posta
+     * adresi" adres değildir.
+     */
+    private fun isAddress(field: FormField): Boolean {
+        if (field.hints.any { it != "emailaddress" && (it.contains("postal") || it.contains("address")) }) return true
+        if (autocomplete(field).any { it in ADDRESS_AUTOCOMPLETE || it.startsWith("address-") }) return true
+        if (browserTypes(field).any { it.startsWith("address_") }) return true
+        val tokens = fieldWords(field)
+        if (phrase(POSTAL_CODE, tokens)) return true
+        val mail = matches(MAIL_WORDS, tokens)
+        return !mail && matches(ADDRESS_WORDS, tokens)
+    }
+
+    /** Mesaj kutusu: çok satırlı kutu (textarea) ya da mesaj, yorum, konu sözcükleri. */
+    private fun isMessage(field: FormField): Boolean =
+        field.tag.equals("textarea", ignoreCase = true) || type(field) == "textarea" ||
+            (field.inputType and CLASS_MASK == CLASS_TEXT && field.inputType and TEXT_FLAG_MULTI_LINE != 0) ||
+            matches(MESSAGE_WORDS, fieldWords(field))
+
+    /** Chrome'un alana sezdiği tür (ua-autofill-hints, crowdsourcing-autofill-hints: CREDIT_CARD_NUMBER, ADDRESS_HOME_LINE1...), küçük harfle. */
+    private fun browserTypes(field: FormField): List<String> =
+        listOfNotNull(field.html["ua-autofill-hints"], field.html["crowdsourcing-autofill-hints"])
+            .flatMap { it.lowercase().split(',', ' ') }.filter { it.isNotEmpty() }
+
+    /** Girişin sözcükleri alanın sözcüklerinde sırayla ve yan yana ("*" önek). */
+    private fun phrase(list: List<List<String>>, tokens: List<String>): Boolean = list.any { parts ->
+        (0..tokens.size - parts.size).any { start -> parts.indices.all { wordMatches(parts[it], tokens[start + it]) } }
+    }
+
     private fun hasOneTimeHint(field: FormField): Boolean =
         field.hints.any { it.contains("otp") || it == "one-time-code" } || "one-time-code" in autocomplete(field)
 
     /** Kod kutusu sözcükleri (NOT_PASSWORD): girişin sözcükleri alanın sözcüklerinde sırayla ve yan yana. */
-    private fun isNotPassword(field: FormField): Boolean {
-        val tokens = fieldWords(field)
-        return NOT_PASSWORD.any { parts ->
-            (0..tokens.size - parts.size).any { start -> parts.indices.all { wordMatches(parts[it], tokens[start + it]) } }
-        }
-    }
+    private fun isNotPassword(field: FormField): Boolean = phrase(NOT_PASSWORD, fieldWords(field))
 
     /**
      * Doğrulama kodu kutusu mu (fields.ts › oneTimeCodeScore): doğrulama kodu sözcükleri ya da rakam bekleyen "kod" kutusu
@@ -231,9 +438,9 @@ object LoginFormParser {
     private fun autocomplete(field: FormField): List<String> =
         field.html["autocomplete"]?.lowercase()?.split(' ')?.filter { it.isNotEmpty() }.orEmpty()
 
-    /** Alanı tarif eden metinler: kaynak adı, yer tutucusu ve web sayfasındaki adı, kimliği, yer tutucusu. */
+    /** Alanı tarif eden metinler: kaynak adı, yer tutucusu ve web sayfasındaki adı, kimliği, yer tutucusu, etiketi (Chrome: label). */
     private fun fieldWords(field: FormField): List<String> =
-        words(field.idEntry, field.hint, field.html["name"], field.html["id"], field.html["placeholder"])
+        words(field.idEntry, field.hint, field.html["name"], field.html["id"], field.html["placeholder"], field.html["label"])
 
     /**
      * Metni karşılaştırılabilir sözcüklere ayırır (fields.ts › words): "userPassword" → user, password; "ŞİFRENİZ" →

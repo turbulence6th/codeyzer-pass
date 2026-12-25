@@ -150,6 +150,22 @@ describe('çok adımlı giriş: sayfa parola kutusunu bekler', () => {
     expect(ask).toHaveBeenCalledWith({ rect: NO_LAYOUT });
   });
 
+  it('gönder düğmesi "Continue" ya da "Devam", kayıt düğmesi type="button" olan parola adımı beklenen kutudur', async () => {
+    for (const [submit, signup] of [
+      ['Continue', 'Sign up'],
+      ['Devam', 'Google ile kaydol'],
+    ]) {
+      ask.mockClear();
+      document.body.innerHTML = STEP_ONE;
+      step.handle({ type: 'IKINCI_ADIM_IZLE', until: time + 60_000 });
+      await tick(1_000);
+      show(`<form action="/session"><input name="email"><input type="password" name="password"><button type="submit">${submit}</button><button type="button">${signup}</button></form>`);
+      await tick(300);
+      expect(ask, signup).toHaveBeenCalledTimes(1);
+      step.stop();
+    }
+  });
+
   it('SMS şifresi kutusu beklenen parola kutusu değildir: hesabın parolası SMS kutusuna yazılmaz', async () => {
     step.handle({ type: 'IKINCI_ADIM_IZLE', until: time + 60_000 });
     await tick(1_000);

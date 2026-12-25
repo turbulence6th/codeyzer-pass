@@ -3,6 +3,7 @@ import { Box } from '@mui/material';
 import type { LiveOtp } from '../hooks';
 import { colors, fonts } from '../theme/tokens';
 import { useT } from '../i18n';
+import { otpSecondsLeft } from '../format';
 
 /** 6 haneli kod üçer, 8 haneli dörder gruplanır: okurken ve yazarken kolay. */
 export function groupedOtp(code: string): string {
@@ -10,7 +11,7 @@ export function groupedOtp(code: string): string {
   return `${code.slice(0, half)} ${code.slice(half)}`;
 }
 
-/** Kalan süre halkası: son beş saniyede uyarı rengi. */
+/** Kalan süre halkası: son beş saniyede uyarı rengi. Yanında kalan saniye yazıyla (OtpCode). */
 export function OtpTimer({ otp, size = 22 }: { otp: LiveOtp; size?: number }) {
   const t = useT();
   const radius = size / 2 - 2.5;
@@ -66,6 +67,23 @@ export function OtpCode({ otp, size = 'md' }: { otp: LiveOtp; size?: 'md' | 'lg'
         {groupedOtp(otp.code)}
       </Box>
       <OtpTimer otp={otp} size={size === 'lg' ? 26 : 22} />
+      {/* Halka tek başına okunmuyordu (UX denetimi): kalan saniye yazıyla da. Ekran okuyucu halkanın etiketini okur, bu
+          yazı ikinci kez okunmaz; genişlik sabit, 10'dan 9'a inince kod kaymaz */}
+      <Box
+        component="span"
+        aria-hidden="true"
+        sx={{
+          ml: -0.5,
+          minWidth: '2.8em',
+          fontSize: 12,
+          fontWeight: 700,
+          fontVariantNumeric: 'tabular-nums',
+          whiteSpace: 'nowrap',
+          color: ending ? colors.warningText : colors.muted,
+        }}
+      >
+        {otpSecondsLeft(otp.remaining)}
+      </Box>
     </Box>
   );
 }

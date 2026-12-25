@@ -16,7 +16,7 @@ import { sampleRecords } from './ornekKasa.mjs';
 import { ROOT } from './uygulama.mjs';
 
 /** Sayfaya yüklenen yardımcılar (önceki betiklerdeki __t). */
-const HELPERS = `window.__t = {
+export const HELPERS = `window.__t = {
   /** Uygulamanın kendisi (VaultApp): React ağacındaki sağlayıcının değeri. */
   app() {
     const root = document.getElementById('root');
@@ -74,9 +74,9 @@ export const syncedPattern = (t) =>
   );
 
 const nameOf = (name, lang) => (typeof name === 'string' ? name : name[lang]);
-const browserLang = (lang) => (lang === 'tr' ? 'tr' : 'en-US');
+export const browserLang = (lang) => (lang === 'tr' ? 'tr' : 'en-US');
 
-async function openDevice(browser, app, device, profile) {
+export async function openDevice(browser, app, device, profile) {
   const { look, view } = DEVICES[device];
   const page = await browser.open(`${app}/?profil=${profile}&arayuz=${look}`, view);
   await page.run(HELPERS);
@@ -94,7 +94,7 @@ async function openDevice(browser, app, device, profile) {
  * temizlenene kadar bekler: önce katılan cihaz sonra katılanı eşitlemeyle geç öğrenir (arka plandaki sekme eşitlemeyi
  * erteler), uyarı çekimlerin başında kapatılınca sonradan geliyordu (aynı gün iPhone ve Pixel karelerinde).
  */
-async function quiet(page) {
+export async function quiet(page) {
   for (let attempt = 1; ; attempt++) {
     const clean = await page.run(`(async () => {
       const app = __t.app();
@@ -116,7 +116,7 @@ async function quiet(page) {
  * korunmuyor" girer, gerçek cihazda (iOS 26, güncel WebView, masaüstü) olmayan bir not (1 Aralık 2026: Playwright'ın Chrome
  * 145'iyle bütün Cihazlar karelerinde vardı). Çekim başlamadan denenir.
  */
-async function assertQuantum(page) {
+export async function assertQuantum(page) {
   const { missing, agent } = await page.run(`(async () => {
     const missing = [];
     for (const [name, usages] of [['ML-KEM-1024', ['encapsulateBits', 'decapsulateBits']], ['ML-DSA-87', ['sign', 'verify']]]) {
@@ -134,13 +134,13 @@ async function assertQuantum(page) {
     );
 }
 
-async function freshCode(period = 30) {
+export async function freshCode(period = 30) {
   const second = (Date.now() / 1000) % period;
   if (second < 1 || second > 14) await sleep(((period - second + 1) % period) * 1000);
 }
 
 /** Metni tutan düğmeye basar; düğme henüz çizilmediyse (sayfa geçişi) belirene kadar yeniden dener. */
-const press = (page, text) => page.waitFor(`(() => { try { return __t.click(${JSON.stringify(text)}); } catch { return false; } })()`, { what: `düğme yok: ${text}` });
+export const press = (page, text) => page.waitFor(`(() => { try { return __t.click(${JSON.stringify(text)}); } catch { return false; } })()`, { what: `düğme yok: ${text}` });
 
 /** Ekran görüntüsü: karede olmayacaklar kapalı, bildirimler gizli, çizim otursun diye kısa bekleme. clip: nokta cinsinden kesit. */
 async function shoot(page, file, clip) {
@@ -182,6 +182,8 @@ export async function captureWorld({ world: worldName, lang, app, out }) {
       await source.run(`__t.go('/cihazlar')`);
       await source.waitText(t('Yeni cihaz ekle'));
       await press(source, t('Yeni cihaz ekle'));
+      // Ekran önce hangi cihazı sorar (ARAYUZ_KURALLARI.md 5.13): QR telefon ya da tablet seçilince açılır
+      await press(source, t('Telefon ya da tablet'));
       const qr = await source.waitFor(`__t.app().getState().pairing?.qr ?? null`, { what: 'kaynak cihaz QR göstermedi' });
       // Katılan cihaz "Diğer cihazımdan bağlan" ekranında: QR okununca güvenlik kodunu orada gösterir
       const page = await openDevice(browser, app, device, `c${index + 1}`);

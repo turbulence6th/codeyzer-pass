@@ -186,7 +186,8 @@ export function createPanel(panel: HTMLElement, deps: PanelDeps) {
         avatar.style.color = tone.fg;
       }
       const text = element('span', 'metin');
-      const detail = account.username || t('Kullanıcı adı yok');
+      // Bağlı sitenin hesabı (CHROME_EKLENTISI.md 6.15) kendi sitesiyle: hangi sitenin hesabı olduğu görünür
+      const detail = [account.username || t('Kullanıcı adı yok'), account.linkedSite].filter(Boolean).join(' · ');
       text.append(element('span', 'ad', account.title), element('span', 'kullanici', deps.mode === 'kod' ? t('{user} · doğrulama kodu', { user: detail }) : detail));
       if (account.unsecured) text.append(element('span', 'uyari', t('Şifrelenmemiş bağlantı')));
       button.append(avatar, text);
@@ -250,7 +251,21 @@ export function createPanel(panel: HTMLElement, deps: PanelDeps) {
           header(),
           message(
             t('Bu tarayıcı bağlı değil.'),
-            place.t("Araç çubuğundaki Codeyzer Pass simgesine tıklayıp Mac'te onayla.", 'Araç çubuğundaki Codeyzer Pass simgesine tıklayıp bilgisayarda onayla.'),
+            // Chrome yeni eklentinin simgesini araç çubuğuna koymaz, Uzantılar (yapboz) menüsünde saklar
+            place.t(
+              "Araç çubuğundaki Codeyzer Pass simgesine tıklayıp Mac'te onayla. Simge görünmüyorsa yapboz biçimli Uzantılar düğmesindedir.",
+              'Araç çubuğundaki Codeyzer Pass simgesine tıklayıp bilgisayarda onayla. Simge görünmüyorsa yapboz biçimli Uzantılar düğmesindedir.',
+            ),
+          ),
+        );
+        break;
+      case 'kasa-yok':
+        // Masaüstünde henüz kasa yok: kilit açma düğmesi işe yaramazdı (CHROME_EKLENTISI.md 6.7)
+        panel.replaceChildren(
+          header(),
+          message(
+            t('Henüz kasa yok.'),
+            place.t("Önce Mac'teki uygulamada kasanı oluştur ya da telefonuna bağlan.", 'Önce bilgisayardaki uygulamada kasanı oluştur ya da telefonuna bağlan.'),
           ),
         );
         break;
@@ -270,7 +285,14 @@ export function createPanel(panel: HTMLElement, deps: PanelDeps) {
       default:
         panel.replaceChildren(
           header(),
-          message(t('Codeyzer Pass çalışmıyor.'), place.t("Mac'te uygulamayı aç; menü çubuğunda çalışır.", 'Bilgisayarda uygulamayı aç; bildirim alanında çalışır.')),
+          // Eklenti uygulamadan önce kurulmuş olabilir: nereden indirileceği de yazar
+          message(
+            place.t("Mac'teki uygulama açık değil.", 'Bilgisayardaki uygulama açık değil.'),
+            place.t(
+              "Codeyzer Pass'i aç; menü çubuğunda çalışır. Kurulu değilse pass.codeyzer.com'dan indir.",
+              "Codeyzer Pass'i aç; bildirim alanında çalışır. Kurulu değilse pass.codeyzer.com'dan indir.",
+            ),
+          ),
         );
     }
   }

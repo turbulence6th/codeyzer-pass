@@ -32,6 +32,8 @@ export interface AciciKaydi {
   otpauth: string;
   androidApps: string[];
   passkey: { site: string; user: string } | null;
+  /** Kaydın notu (çok satırlı); yoksa boş. */
+  note: string;
   lastUpdated: string;
 }
 

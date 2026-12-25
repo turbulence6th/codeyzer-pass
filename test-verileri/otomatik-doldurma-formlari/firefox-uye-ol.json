@@ -1,0 +1,146 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), Firefox 162.0.2 (GeckoView), deneme sitesinin üye ol sayfası (/kayit), 23 Aralık 2026",
+ "aciklama": "Üyelik: GeckoView ad soyad kutusunu bildirmez, e-postaya kendi username ipucunu yazar. Yeni parola kutuları doldurulmaz, e-posta doldurulabilir; kaydetme üyelik.",
+ "uygulama": "org.mozilla.firefox",
+ "etkinlik": "org.mozilla.fenix.HomeActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "width": 1080,
+     "height": 2424,
+     "children": [
+      {
+       "width": 1080,
+       "height": 2219,
+       "children": [
+        {
+         "width": 1080,
+         "height": 2219,
+         "children": [
+          {
+           "width": 1080,
+           "height": 2219,
+           "children": [
+            {
+             "width": 1080,
+             "height": 1399,
+             "children": [
+              {
+               "width": 1080,
+               "height": 1399,
+               "children": [
+                {
+                 "width": 1080,
+                 "height": 1399,
+                 "children": [
+                  {
+                   "width": 1080,
+                   "height": 1399,
+                   "children": [
+                    {
+                     "width": 1080,
+                     "height": 1399,
+                     "children": [
+                      {
+                       "webDomain": "deneme.localhost",
+                       "webScheme": "http",
+                       "htmlTag": "form",
+                       "html": {
+                        "action": "/hosgeldin"
+                       },
+                       "width": 1080,
+                       "height": 2219,
+                       "focused": true,
+                       "children": [
+                        {
+                         "anahtar": "a0",
+                         "webDomain": "deneme.localhost",
+                         "webScheme": "http",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "email",
+                          "name": "email",
+                          "type": "email"
+                         },
+                         "width": 172,
+                         "height": 24,
+                         "focused": true,
+                         "field": {
+                          "hints": [
+                           "username"
+                          ],
+                          "inputType": 161
+                         }
+                        },
+                        {
+                         "anahtar": "a1",
+                         "webDomain": "deneme.localhost",
+                         "webScheme": "http",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "new-password",
+                          "name": "password",
+                          "type": "password"
+                         },
+                         "width": 172,
+                         "height": 23,
+                         "field": {
+                          "hints": [
+                           "password"
+                          ],
+                          "inputType": 225
+                         }
+                        },
+                        {
+                         "anahtar": "a2",
+                         "webDomain": "deneme.localhost",
+                         "webScheme": "http",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "new-password",
+                          "name": "password2",
+                          "type": "password"
+                         },
+                         "width": 172,
+                         "height": 24,
+                         "field": {
+                          "hints": [
+                           "password"
+                          ],
+                          "inputType": 225
+                         }
+                        }
+                       ]
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": "a0",
+  "parola": null,
+  "kaydet": "kayit a0 a1 null",
+  "emin": true,
+  "alanAdi": "deneme.localhost"
+ }
+}

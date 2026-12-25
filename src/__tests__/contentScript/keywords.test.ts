@@ -46,6 +46,8 @@ const BEFORE: Record<KeywordCategory, string[]> = {
   ],
   // Kategori yoktu
   notPassword: [],
+  notLogin: [],
+  identity: [],
 };
 
 /** Dosyalara ayrıldıktan sonra eklenen sözcükler, tarihiyle: birleşim önceki listelerle bunların toplamıdır. */
@@ -55,6 +57,34 @@ const ADDED: Partial<Record<KeywordCategory, string[]>> = {
     'sms*', 'otp*', 'totp*', 'mfa*', 'tfa', '2fa*', 'twofactor*', 'onetime*', 'one time', 'authenticator*', 'verification code*',
     'security code*', 'authentication code*', 'two factor code*', 'cvv*', 'cvc*', 'tek kullanimlik', 'dogrulama kod*', 'guvenlik kod*',
     'onay kod*',
+    // 23 Aralık 2026: tek seferlik ve gönderilen şifre, yönetim panelinin gizli anahtarları, "pass" geçen biletler (boarding pass)
+    'tek seferlik', 'gonderilen', 'gonderdigimiz', 'we sent', 'sent to', 'api*', 'token*', 'secret*', 'webhook*', 'boarding*',
+    'season*',
+  ],
+  // 23 Aralık 2026: tek seferlik şifre ve parola (passcode)
+  otpPhrases: ['onetimepasscode', 'tekseferlik'],
+  // 23 Aralık 2026: kampanya, sipariş, takip, rezervasyon, şube kodu; kart güvenlik kodu; resimdeki karakterler (captcha; 24 Aralık
+  // incelemesi: "karakter" tek başına girmez, "6 karakterlik doğrulama kodu")
+  notOtp: [
+    'campaign*', 'order*', 'tracking*', 'booking*', 'reservation*', 'pnr', 'branch*', 'card*', 'cvv*', 'cvc*', 'csc', 'image*', 'picture*',
+    'kampanya*', 'siparis*', 'kargo*', 'takip*', 'rezervasyon*', 'sube*', 'kart*', 'resim*', 'gorsel*',
+    // 23 Aralık 2026, gerçek sitelerde tarama: kargo sitesinin "Gönderi kodu" kutusu (önek değil: "gönderilen doğrulama kodu")
+    'gonderi', 'gonderiniz', 'gonderinizin', 'gonderinin', 'shipment*', 'shipping*', 'parcel*',
+  ],
+  // 23 Aralık 2026, gerçek sitelerde tarama: telefon operatörünün numara kutusu
+  username: ['msisdn'],
+  // 23 Aralık 2026: kart sözcüğüyle aynı kutuda geçince kutuyu kullanıcı adı yapan kimlik sözcükleri ("Müşteri No / Kart No")
+  identity: [
+    'user*', 'customer*', 'member*', 'kullanici*', 'kimlik*', 'tckn', 'tc', 'tcno', 'musteri*', 'uye*',
+    // 24 Aralık 2026 incelemesi: "Card number or email" gibi birleşik giriş kutusu
+    'email*', 'mail', 'phone', 'posta', 'eposta*', 'telefon*', 'gsm',
+  ],
+  // 23 Aralık 2026: giriş formunda olmayan kutular (kart, IBAN, açık adres, mesaj)
+  notLogin: [
+    'card number', 'card no', 'cardnumber', 'cardno', 'cc number', 'ccnumber', 'credit card', 'debit card', 'cardholder*', 'card holder',
+    'cvv*', 'cvc*', 'csc', 'expiry*', 'expiration*', 'iban', 'street*', 'address line*', 'shipping address', 'billing address', 'city',
+    'zip*', 'postal*', 'postcode', 'message', 'comment*', 'kart numara*', 'kart no', 'kredi kart*', 'banka kart*', 'kart sahibi',
+    'son kullanma', 'sokak', 'cadde*', 'mahalle*', 'ilce', 'sehir', 'acik adres', 'teslimat adres*', 'fatura adres*', 'mesaj*', 'yorum*',
   ],
 };
 
@@ -104,6 +134,11 @@ const DISJOINT: Array<[KeywordCategory, KeywordCategory]> = [
   ['currentPassword', 'notPassword'],
   ['newPassword', 'notPassword'],
   ['username', 'notPassword'],
+  // Giriş formunda olmayan kutunun sözcüğü parolanın, kullanıcı adının ya da doğrulama kodunun sözcüğü olamaz
+  ['password', 'notLogin'],
+  ['username', 'notLogin'],
+  ['identity', 'notLogin'],
+  ['otp', 'notLogin'],
 ];
 
 /** Dillerin birleşiminde bir kategorinin sözcüğünü, onu dışlayan kategori tutuyor mu (diller arası çakışma). */

@@ -2,7 +2,7 @@ English · [Türkçe](#türkçe)
 
 # Codeyzer Pass backup opener
 
-A single HTML page that opens a Codeyzer Pass encrypted backup file (`codeyzer-pass-yedek-….json`) without the app. It shows your items on screen: title, address, username, password (hidden until you show it), the verification code's setup key and the current code. Even without the app, your passwords stay with you.
+A single HTML page that opens a Codeyzer Pass encrypted backup file (`codeyzer-pass-yedek-….json`) without the app. It shows your items on screen: title, address, username, password (hidden until you show it), the verification code's setup key and the current code, and the item's note (hidden until you show it). Even without the app, your passwords stay with you.
 
 ## Usage
 
@@ -39,7 +39,7 @@ This folder is MIT-licensed ([LICENSE](LICENSE)); the license text is also writt
 
 **Codeyzer Pass yedek açıcı**
 
-Codeyzer Pass'in şifreli yedek dosyasını (`codeyzer-pass-yedek-….json`) uygulama olmadan açan tek bir HTML sayfası. Kayıtları ekranda gösterir: başlık, adres, kullanıcı adı, parola (gizlenir, gösterilir), doğrulama kodunun kurulum anahtarı ve o anki kod. Uygulama olmasa da parolaların sende kalır.
+Codeyzer Pass'in şifreli yedek dosyasını (`codeyzer-pass-yedek-….json`) uygulama olmadan açan tek bir HTML sayfası. Kayıtları ekranda gösterir: başlık, adres, kullanıcı adı, parola (gizlenir, gösterilir), doğrulama kodunun kurulum anahtarı, o anki kod ve kaydın notu (gizlenir, gösterilir). Uygulama olmasa da parolaların sende kalır.
 
 ### Kullanım
 

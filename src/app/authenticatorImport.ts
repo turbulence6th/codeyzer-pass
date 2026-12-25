@@ -70,6 +70,40 @@ export function setupLinkBatch(link: string): MigrationBatch {
 }
 
 /**
+ * Aktarma penceresinin başlangıç durumu (AuthenticatorImportDialog): okuma adımı (firstCode okunmuş gelir) ya da kurulum
+ * bağlantısında seçim adımı; pencere kaybolunca boş, kapanırken undefined (dokunulmaz). failure: kod (okuma adımında
+ * kalınır) ya da bağlantı (pencere kapanır) okunamadı.
+ */
+export interface AuthenticatorDialogStart {
+  batches: MigrationBatch[];
+  step: 'read' | 'choose';
+  failure?: { source: 'code' | 'link'; error: unknown };
+}
+
+export function authenticatorDialogStart(input: {
+  phase: 'open' | 'closing' | 'closed';
+  link?: string;
+  firstCode?: string;
+}): AuthenticatorDialogStart | undefined {
+  // Kapanırken pencere olduğu gibi kalır (çıkış geçişinde boşalmaz); kaybolunca okunan kodlar (ham kod anahtarları)
+  // bırakılır: bileşen kapalıyken de yerinde durur (AGENTS.md 1.4)
+  if (input.phase === 'closing') return undefined;
+  if (input.phase === 'closed') return { batches: [], step: 'read' };
+  if (input.link === undefined) {
+    try {
+      return { batches: input.firstCode ? [parseOtpMigration(input.firstCode)] : [], step: 'read' };
+    } catch (error) {
+      return { batches: [], step: 'read', failure: { source: 'code', error } };
+    }
+  }
+  try {
+    return { batches: [setupLinkBatch(input.link)], step: 'choose' };
+  } catch (error) {
+    return { batches: [], step: 'read', failure: { source: 'link', error } };
+  }
+}
+
+/**
  * Kasadaki doğrulama kodlarının anahtarları (base32) → kayıt kimliği: aynı anahtar ikinci kez eklenmesin diye. Çağıran
  * (VaultApp.authenticatorAccounts) kodu olan kayıtları yalnız bunun için çözer; anahtarlar oradan çıkmaz.
  */

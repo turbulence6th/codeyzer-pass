@@ -19,12 +19,13 @@ const TOLERANCE = 1;
 
 /** Çerçeve son ölçümden bu yana yer ya da boy değiştirdi mi. */
 export function frameMoved(previous: FrameBox, next: FrameBox): boolean {
-  return (
-    Math.abs(previous.left - next.left) > 0.5 ||
-    Math.abs(previous.top - next.top) > 0.5 ||
-    Math.abs(previous.width - next.width) > 0.5 ||
-    Math.abs(previous.height - next.height) > 0.5
-  );
+  const differs = (a: number, b: number) => Math.abs(a - b) > 0.5;
+  if (differs(previous.left, next.left) || differs(previous.width, next.width)) return true;
+  // Boyu yalnız eklenti değiştirir (verilenden farklı çizilen çerçeve gizlenir, frameScaleHolds): liste içeriği gelince
+  // uzar, kutunun altındaysa üst, üstündeyse alt kenarı yerinde kalır. Bu taşıma sayılmaz: hesaplar gelir gelmez tıklayan
+  // "Liste yeni açıldı ya da yer değiştirdi"ye takılıyordu (kullanıcı, 25 Aralık 2026, AppGallery girişi). Sayfa taşırsa iki
+  // kenar da oynar
+  return differs(previous.top, next.top) && differs(previous.top + previous.height, next.top + next.height);
 }
 
 /**

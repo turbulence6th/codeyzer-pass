@@ -90,7 +90,7 @@ export function createSecondStep(options: SecondStepOptions) {
     const password = find();
     // Hesap oluşturma ya da parola belirleme kutusu beklenen kutu değildir ("hesap bulunamadı, oluştur"): eski parola
     // oraya yazılmaz, asıl parola adımı beklenmeye devam eder
-    if (!password || isSignupPassword(password, options.findOptions?.keywords)) return;
+    if (!password || isSignupPassword(password, options.findOptions)) return;
     stop();
     if (password.value) {
       void options.ask({ cancel: true });

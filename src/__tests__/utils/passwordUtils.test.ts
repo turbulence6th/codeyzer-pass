@@ -3,7 +3,6 @@ import {
   analyzePasswordStrength,
   analyzeSecurityStatus,
   getStrengthText,
-  getSecurityRecommendations,
 } from '@/utils/passwordUtils';
 import { generatePassword, secureRandomIndex } from '@/utils/passwordGenerator';
 import { COMMON_WORDS } from '@/utils/passwordWords';
@@ -256,102 +255,7 @@ describe('passwordUtils - Parola Güvenlik Fonksiyonları', () => {
       expect(getStrengthText('zayif')).toBe('Zayıf');
       expect(getStrengthText('orta')).toBe('Orta');
       expect(getStrengthText('guclu')).toBe('Güçlü');
-      expect(getStrengthText('cok-guclu')).toBe('Çok Güçlü');
-    });
-  });
-
-  describe('getSecurityRecommendations', () => {
-    it('zayıf parola için tüm önerileri vermeli', () => {
-      // Arrange
-      const strength = analyzePasswordStrength('abc');
-      const status = analyzeSecurityStatus('abc');
-
-      // Act
-      const recommendations = getSecurityRecommendations(strength, status);
-
-      // Assert
-      expect(recommendations).toContain('En az 12 karakter kullanın');
-      expect(recommendations).toContain('Büyük harf ekleyin');
-      expect(recommendations).toContain('Rakam ekleyin');
-      expect(recommendations).toContain('Özel karakter ekleyin (!@#$%...)');
-    });
-
-    it('güçlü parola için önerilerde bulunmamalı', () => {
-      // Arrange
-      const strength = analyzePasswordStrength('Vt7#qLm2!xR9wB');
-      const status = analyzeSecurityStatus('Vt7#qLm2!xR9wB');
-
-      // Act
-      const recommendations = getSecurityRecommendations(strength, status);
-
-      // Assert
-      expect(recommendations).toHaveLength(0);
-    });
-
-    it('sadece büyük harf eksikse onu önermeli', () => {
-      // Arrange
-      const strength = analyzePasswordStrength('vt7#qlm2!xr9wb');
-      const status = analyzeSecurityStatus('vt7#qlm2!xr9wb');
-
-      // Act
-      const recommendations = getSecurityRecommendations(strength, status);
-
-      // Assert
-      expect(recommendations).toContain('Büyük harf ekleyin');
-      expect(recommendations).not.toContain('Küçük harf ekleyin');
-      expect(recommendations).not.toContain('Rakam ekleyin');
-    });
-
-    it('sadece küçük harf eksikse onu önermeli', () => {
-      // Arrange
-      const strength = analyzePasswordStrength('VT7#QLM2!XR9WB');
-      const status = analyzeSecurityStatus('VT7#QLM2!XR9WB');
-
-      // Act
-      const recommendations = getSecurityRecommendations(strength, status);
-
-      // Assert
-      expect(recommendations).toContain('Küçük harf ekleyin');
-      expect(recommendations).not.toContain('Büyük harf ekleyin');
-    });
-
-    it('sadece özel karakter eksikse onu önermeli', () => {
-      // Arrange
-      const strength = analyzePasswordStrength('MyPassword123');
-      const status = analyzeSecurityStatus('MyPassword123');
-
-      // Act
-      const recommendations = getSecurityRecommendations(strength, status);
-
-      // Assert
-      expect(recommendations).toContain('Özel karakter ekleyin (!@#$%...)');
-    });
-
-    it('eski parola için güncelleme önerisi vermeli', () => {
-      // Arrange
-      const strength = analyzePasswordStrength('Vt7#qLm2!xR9wB');
-      const oldDate = new Date();
-      oldDate.setDate(oldDate.getDate() - 100);
-      const status = analyzeSecurityStatus('Vt7#qLm2!xR9wB', oldDate);
-
-      // Act
-      const recommendations = getSecurityRecommendations(strength, status);
-
-      // Assert
-      expect(recommendations).toContain('Parolayı güncelleyin (90+ gün eski)');
-    });
-
-    it('kısa ama güçlü parola için sadece uzunluk önerisi vermeli', () => {
-      // Arrange
-      const strength = analyzePasswordStrength('P@ss1W!'); // 7 karakter, tüm gereksinimler var
-      const status = analyzeSecurityStatus('P@ss1W!');
-
-      // Act
-      const recommendations = getSecurityRecommendations(strength, status);
-
-      // Assert
-      expect(recommendations).toContain('En az 12 karakter kullanın');
-      expect(recommendations.length).toBeGreaterThanOrEqual(1);
+      expect(getStrengthText('cok-guclu')).toBe('Çok güçlü');
     });
   });
 });

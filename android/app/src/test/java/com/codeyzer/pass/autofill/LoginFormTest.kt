@@ -314,6 +314,33 @@ class LoginFormTest {
     }
 
     @Test
+    fun `adı parola olan metin kutusu tarayıcının ipucuyla da kullanıcı adı olmamalı`() {
+        // e-Devlet'in maskeli kutusu: GeckoView kendi "username" ipucunu yazıyor (firefox-edevlet-tipi.json)
+        val masked = FormField(0, hints = listOf("username"), html = mapOf("type" to "text", "name" to "fake_password", "placeholder" to "Parolanız"))
+        assertNull(LoginFormParser.parse(listOf(masked)))
+        val withTc = listOf(FormField(0, html = mapOf("type" to "text", "name" to "tckn")), masked.copy(index = 1), FormField(2, html = mapOf("type" to "password", "name" to "parolam")))
+        assertEquals(LoginForm(0, 2), LoginFormParser.parse(withTc))
+    }
+
+    @Test
+    fun `parola sözcüğüyle başlayıp e-postayla biten ad kullanıcı adı adayıdır`() {
+        // "passwordless_email", "sifresizGirisEposta": ad e-posta kutusunu anlatıyor, önündeki sözcük onu niteliyor
+        for (name in listOf("passwordless_email", "sifresizGirisEposta")) {
+            val step = listOf(FormField(0, html = mapOf("type" to "text", "name" to name), form = mapOf("action" to "/login")))
+            assertEquals(name, LoginForm(0, null), LoginFormParser.parse(step))
+        }
+        for (name in listOf("passwordless_email", "sifresizGirisEposta", "sifremiUnuttumEposta")) {
+            val withPassword = listOf(FormField(0, html = mapOf("type" to "text", "id" to name)), FormField(1, html = mapOf("type" to "password", "name" to "pw")))
+            assertEquals(name, LoginForm(0, 1), LoginFormParser.parse(withPassword))
+        }
+        // Son sözcüğü parola olan ad parola kutusudur, kullanıcı adı sözcüğü önünde olsa da: "userPassword", "kullaniciSifresi"
+        for (name in listOf("userPassword", "kullaniciSifresi", "email_password")) {
+            val masked = FormField(0, hints = listOf("username"), html = mapOf("type" to "text", "name" to name))
+            assertNull(name, LoginFormParser.parse(listOf(masked)))
+        }
+    }
+
+    @Test
     fun `parola değiştirmede mevcut ve yeni parola`() {
         val hinted = LoginFormParser.saveForm(
             listOf(

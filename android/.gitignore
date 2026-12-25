@@ -16,7 +16,8 @@
 bin/
 gen/
 out/
-# Android Studio'nun imzalı paket çıktısı (Generate Signed Bundle / APK)
+# Android Studio'nun imzalı paket çıktısı (Generate Signed Bundle / APK) ve R8 eşlem arşivi (app/release/mapping/, build.gradle;
+# açık depoya girmez: karartmayı geri alır, ANDROID_UYGULAMASI.md 14.4)
 app/release/
 
 # Gradle files

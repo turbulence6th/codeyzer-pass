@@ -94,6 +94,22 @@ export class EngineClosedError extends UserError {
 /** QR eşleştirmesi geçersiz, süresi dolmuş veya zaten kullanılmış. */
 export class PairingError extends UserError {}
 
+/** Eşleşmenin kullanıcıya gösterilen tek iletisi: sebep ne olursa olsun yapılacak iş aynıdır. */
+export const PAIRING_FAILED: MsgId = 'Bağlanılamadı. Yeni bir kodla yeniden dene.';
+
+/**
+ * Eşleştirmenin teknik sebebi (bozuk, sırasız ya da açılamayan istek, geçersiz kanıt, doğrulanamayan cihaz bilgisi): kullanıcı
+ * sebebe göre farklı bir şey yapamaz, arayüz tek ileti gösterir (`PAIRING_FAILED`; 23 Aralık 2026 metin incelemesi, önceden
+ * "Eşleştirme kanıtı geçersiz." gibi teknik iletiler çıkıyordu). Sebep `message`'da kalır (günlük, testler) ve `cause` olarak
+ * `messageOf` ile günlüğe yazılır. Protokolün davranışı değişmez, yalnız ileti.
+ */
+export class PairingFaultError extends PairingError {
+  constructor(reason: string) {
+    super(PAIRING_FAILED, { cause: new Error(reason) });
+    this.message = reason;
+  }
+}
+
 /** Dosya Codeyzer Pass yedeği değil, desteklenmeyen bir sürümde ya da bozuk. */
 export class BackupFormatError extends UserError {}
 

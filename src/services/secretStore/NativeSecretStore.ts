@@ -34,8 +34,10 @@ export class NativeSecretStore implements SecretStore {
   async openUnlockSetup(): Promise<void> {}
 
   /**
-   * Reddedilen doğrulama kimlik doğrulanamadı hatasıdır. Android'de kilit ekranı değişince Keystore anahtarı geçersiz
-   * kılar: anahtar kayıp sayılır, yerel katmanın iletisi kullanıcıya gösterilir (cihaz yeniden eşleştirilir). iOS'ta cihaz
+   * Reddedilen doğrulama kimlik doğrulanamadı hatasıdır. Android'de ekran kilidi kaldırılınca (Yok ya da Kaydır) Keystore
+   * doğrulamaya bağlı anahtarı kalıcı olarak geçersiz kılar (KeyPermanentlyInvalidatedException; PIN'i değiştirmek ve yeni
+   * parmak izi eklemek kılmaz: setInvalidatedByBiometricEnrollment(false)): anahtar kayıp sayılır, kilit ekranı ne olduğunu
+   * ve ne yapılacağını söyler (yerel katmanın iletisi günlüğe). iOS'ta cihaz
    * parolası kaldırılınca öğe silinir: değer gelmez (VaultApp bunu da kayıp sayar). Diğer hatalar sistemin iletisidir
    * (inceleme bulgusu A7).
    */
@@ -45,9 +47,9 @@ export class NativeSecretStore implements SecretStore {
     } catch (error) {
       const failure = error as { code?: unknown; message?: unknown } | null;
       if (failure?.code === 'reddedildi') throw new SecretAccessDeniedError();
-      // Android: kilit ekranı değişince Keystore anahtarı geçersiz kılar (yerel katmanın iletisi günlüğe, sebebiyle)
+      // Android: ekran kilidi kaldırılınca Keystore anahtarı geçersiz kılar (yerel katmanın iletisi günlüğe, sebebiyle)
       if (failure?.code === 'gecersiz') {
-        throw new SecretLostError('Bu cihazın kilit ekranı değiştiği için anahtarları kullanılamıyor. Cihazı kasadan çıkarıp yeniden eşleştir.', { cause: error });
+        throw new SecretLostError('Ekran kilidi kaldırıldığı için kasanın anahtarları silindi: kasa bu cihazda artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.', { cause: error });
       }
       throw error;
     }

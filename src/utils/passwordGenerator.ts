@@ -12,53 +12,51 @@ const NUMBERS = '0123456789';
 const SYMBOLS = '!@#$%^&*()_+-=[]{}|;:,.<>?';
 
 /**
- * Güvenli rastgele parola oluşturur
- * @param options Parola oluşturma seçenekleri
- * @returns Oluşturulan güçlü parola
+ * Güvenli rastgele parola: her karakter seçilen türlerin birleşik kümesinden eşit olasılıkla gelir (secureRandomIndex) ve
+ * seçilen her türden en az bir karakter bulunur. Türü eksik çıkan parola atılıp baştan üretilir (reddetme): sonuç, kurala
+ * uyan bütün parolalar arasında eşit dağılımlıdır. Eskiden türler sona eklenip karıştırılıyordu; bu küçük kümeleri
+ * (rakamlar) fazla gösteriyordu. Uzunluk tür sayısından kısaysa her tür aranmaz (yoksa hiç bitmezdi).
  */
 export function generatePassword(options: PasswordGeneratorOptions): string {
-  let charset = '';
-  let password = '';
-
-  // Karakter setini oluştur
-  if (options.includeUppercase) charset += UPPERCASE;
-  if (options.includeLowercase) charset += LOWERCASE;
-  if (options.includeNumbers) charset += NUMBERS;
-  if (options.includeSymbols) charset += SYMBOLS;
-
-  // Hiçbir karakter seti seçilmemişse lowercase kullan
-  if (charset.length === 0) {
-    charset = LOWERCASE;
+  const groups = [
+    options.includeUppercase && UPPERCASE,
+    options.includeLowercase && LOWERCASE,
+    options.includeNumbers && NUMBERS,
+    options.includeSymbols && SYMBOLS,
+  ].filter((group): group is string => Boolean(group));
+  // Hiçbir tür seçilmemişse küçük harf
+  if (groups.length === 0) groups.push(LOWERCASE);
+  const charset = groups.join('');
+  const length = Math.max(0, Math.floor(options.length));
+  const required = length >= groups.length ? groups : [];
+  for (;;) {
+    const password = randomString(charset, length);
+    if (required.every((group) => [...group].some((char) => password.includes(char)))) return password;
   }
+}
 
-  // Her seçili kategoriden en az bir karakter içersin
-  const requiredChars: string[] = [];
-  if (options.includeUppercase) {
-    requiredChars.push(UPPERCASE[secureRandomIndex(UPPERCASE.length)]);
-  }
-  if (options.includeLowercase) {
-    requiredChars.push(LOWERCASE[secureRandomIndex(LOWERCASE.length)]);
-  }
-  if (options.includeNumbers) {
-    requiredChars.push(NUMBERS[secureRandomIndex(NUMBERS.length)]);
-  }
-  if (options.includeSymbols) {
-    requiredChars.push(SYMBOLS[secureRandomIndex(SYMBOLS.length)]);
-  }
+function randomString(charset: string, length: number): string {
+  let value = '';
+  for (let i = 0; i < length; i++) value += charset[secureRandomIndex(charset.length)];
+  return value;
+}
 
-  // Kalan karakterleri rastgele ekle
-  const remainingLength = options.length - requiredChars.length;
-  for (let i = 0; i < remainingLength; i++) {
-    password += charset[secureRandomIndex(charset.length)];
+/**
+ * Yalnız rakamlardan PIN (bankaların 6 haneli internet şifresi gibi): basamaklar eşit olasılıklı. Bankaların reddettiği
+ * PIN'ler (hepsi aynı rakam: 111111; baştan sona ardışık: 123456, 654321) atılıp baştan üretilir.
+ */
+export function generatePin(length: number): string {
+  for (;;) {
+    const pin = randomString(NUMBERS, Math.max(1, Math.floor(length)));
+    if (!isTrivialPin(pin)) return pin;
   }
+}
 
-  // Zorunlu karakterleri ekle
-  password += requiredChars.join('');
-
-  // Parolayı karıştır
-  password = shuffleString(password);
-
-  return password;
+function isTrivialPin(pin: string): boolean {
+  if (pin.length < 2) return false;
+  const steps = new Set<number>();
+  for (let i = 1; i < pin.length; i++) steps.add(Number(pin[i]) - Number(pin[i - 1]));
+  return steps.size === 1 && [0, 1, -1].includes([...steps][0]);
 }
 
 /**
@@ -72,18 +70,6 @@ export function secureRandomIndex(max: number): number {
     crypto.getRandomValues(value);
   } while (value[0] >= limit);
   return value[0] % max;
-}
-
-/**
- * String'i karıştırır (Fisher-Yates shuffle algoritması)
- */
-function shuffleString(str: string): string {
-  const arr = str.split('');
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = secureRandomIndex(i + 1);
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr.join('');
 }
 
 /**
@@ -118,3 +104,84 @@ export const DEFAULT_PASSWORD_OPTIONS: PasswordGeneratorOptions = {
   includeNumbers: true,
   includeSymbols: true,
 };
+
+/** Üreticinin türü: karışık (harf, rakam, sembol) ya da yalnız rakam (PIN). */
+export type GeneratorKind = 'karisik' | 'pin';
+
+/**
+ * Üreticinin son kullanılan ayarları (cihaza özel, AppSettings.generator; KASA_VE_ANAHTARLAR.md 3.4): kayıt formunun
+ * "Üret" seçenekleri ve Üretici ekranı aynı ayarı okur ve yazar. Her türün uzunluğu ayrı durur: PIN'e geçip dönünce
+ * karışık parolanın uzunluğu kaybolmaz. Harf ve rakam türlerini yalnız Üretici ekranı değiştirir (generateFromPreferences).
+ */
+export interface GeneratorPreferences {
+  kind: GeneratorKind;
+  /** Karışık parolanın uzunluğu. */
+  length: number;
+  /** PIN'in basamak sayısı. */
+  pinLength: number;
+  uppercase: boolean;
+  lowercase: boolean;
+  numbers: boolean;
+  symbols: boolean;
+}
+
+/** Uzunluk aralıkları: karışık 8–64, PIN 4–12 (Türk bankalarının internet şifresi 6 hanedir). */
+export const GENERATOR_LENGTHS: Record<GeneratorKind, { min: number; max: number }> = {
+  karisik: { min: 8, max: 64 },
+  pin: { min: 4, max: 12 },
+};
+
+export const DEFAULT_GENERATOR_PREFERENCES: GeneratorPreferences = {
+  kind: 'karisik',
+  length: 20,
+  pinLength: 6,
+  uppercase: true,
+  lowercase: true,
+  numbers: true,
+  symbols: true,
+};
+
+/** Uzunluğu türün aralığına çeker; sayı değilse undefined. */
+export function clampLength(kind: GeneratorKind, value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+  const { min, max } = GENERATOR_LENGTHS[kind];
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+/** Diskten okunan ayar: bozuk ya da eksik alan varsayılana döner, bütün türler kapalıysa türler varsayılana. */
+export function normalizeGeneratorPreferences(raw: unknown): GeneratorPreferences {
+  const value = (typeof raw === 'object' && raw !== null ? raw : {}) as Partial<Record<keyof GeneratorPreferences, unknown>>;
+  const flag = (key: 'uppercase' | 'lowercase' | 'numbers' | 'symbols') =>
+    typeof value[key] === 'boolean' ? (value[key] as boolean) : DEFAULT_GENERATOR_PREFERENCES[key];
+  const classes = { uppercase: flag('uppercase'), lowercase: flag('lowercase'), numbers: flag('numbers'), symbols: flag('symbols') };
+  const anyClass = Object.values(classes).some(Boolean);
+  return {
+    kind: value.kind === 'pin' ? 'pin' : 'karisik',
+    length: clampLength('karisik', value.length) ?? DEFAULT_GENERATOR_PREFERENCES.length,
+    pinLength: clampLength('pin', value.pinLength) ?? DEFAULT_GENERATOR_PREFERENCES.pinLength,
+    ...(anyClass
+      ? classes
+      : {
+          uppercase: DEFAULT_GENERATOR_PREFERENCES.uppercase,
+          lowercase: DEFAULT_GENERATOR_PREFERENCES.lowercase,
+          numbers: DEFAULT_GENERATOR_PREFERENCES.numbers,
+          symbols: DEFAULT_GENERATOR_PREFERENCES.symbols,
+        }),
+  };
+}
+
+/**
+ * Ayarlarla parola üretir. Kayıt formu ('form') karışık türde harfleri ve rakamları hep açar, yalnız sembolleri ayardan
+ * alır: formun seçeneklerinde görünmeyen bir tür (Üretici'de kapatılmış büyük harf) formda gizlice kapalı kalmaz.
+ */
+export function generateFromPreferences(prefs: GeneratorPreferences, place: 'form' | 'screen'): string {
+  if (prefs.kind === 'pin') return generatePin(clampLength('pin', prefs.pinLength) ?? DEFAULT_GENERATOR_PREFERENCES.pinLength);
+  const all = place === 'form';
+  return generatePassword({
+    length: clampLength('karisik', prefs.length) ?? DEFAULT_GENERATOR_PREFERENCES.length,
+    includeUppercase: all || prefs.uppercase,
+    includeLowercase: all || prefs.lowercase,
+    includeNumbers: all || prefs.numbers,
+    includeSymbols: prefs.symbols,
+  });
+}

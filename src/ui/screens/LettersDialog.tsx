@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Box, ButtonBase, Dialog } from '@mui/material';
-import { useNavigate } from 'react-router-dom';
 import type { DeviceView, LetterDeviceView, LetterRecordView, LetterView } from '../../app/VaultApp';
 import { messageOf } from '../../app/errorMessages';
 import type { RecordSummary } from '../../app/recordSummary';
@@ -13,7 +12,7 @@ import { Pill, PillTone } from '../components/Pill';
 import { RecordAvatar } from '../components/RecordAvatar';
 import { momentLabel } from '../format';
 import { useIsDesktop } from '../hooks';
-import { text } from '../theme/styles';
+import { radius, text } from '../theme/styles';
 import { belowTopInset } from '../theme/theme';
 import { colors } from '../theme/tokens';
 import type { MsgId } from '../../i18n';
@@ -24,17 +23,17 @@ import { useT } from '../i18n';
 const SHOWN_RECORDS = 20;
 
 const WHERE: Record<LetterView['where'], { label: MsgId; tone: PillTone; icon: IconName }> = {
-  here: { label: 'Bu cihazda bekliyor', tone: 'warning', icon: 'saat' },
+  here: { label: 'Gönderilmeyi bekliyor', tone: 'warning', icon: 'saat' },
   icloud: { label: "iCloud'da bekliyor", tone: 'accent', icon: 'bulut' },
   drive: { label: "Google Drive'da bekliyor", tone: 'accent', icon: 'bulut' },
-  inbox: { label: 'Ulaştı · kasası açılınca işlenecek', tone: 'success', icon: 'onay' },
+  inbox: { label: 'Ulaştı · kasası açılınca eklenecek', tone: 'success', icon: 'onay' },
   taken: { label: 'Buluttan alındı', tone: 'success', icon: 'onay' },
 };
 
 /**
  * Bir eşe giden kutusundaki mektuplar, yeniden eskiye (POSTA_VE_BULUT.md 3.8 › Mektuplar): her mektubun nerede beklediği,
  * hangi kayıtların hangi halini ve hangi cihaz listesi işlemlerini taşıdığı. Zarfı yalnız alıcı açar: kayıtlar bu
- * cihazdaki hallerinden gösterilir, parola görünmez; mektuptaki hal bugünküyse kayda dokununca ayrıntısı açılır.
+ * cihazdaki hallerinden gösterilir, parola görünmez.
  */
 export function LettersDialog({ device, open, onClose }: { device: DeviceView; open: boolean; onClose(): void }) {
   const t = useT();
@@ -45,12 +44,6 @@ export function LettersDialog({ device, open, onClose }: { device: DeviceView; o
   const [letters, setLetters] = useState<LetterView[]>();
   const [error, setError] = useState<string>();
   const deviceId = device.info.deviceId;
-  const navigate = useNavigate();
-  // Kayda geçerken pencere kapanır: sol panelden açılan pencere (panel her sayfada durur) kaydın üstünde açık kalmasın
-  const openRecord = (id: string) => {
-    onClose();
-    navigate(`/kasa/${id}`);
-  };
   // Mektup eklenince, bırakılınca ya da eş aldığını söyleyince değişir; kayıt yine değişince mektuptaki hal eskir
   const transit = JSON.stringify(device.waiting);
 
@@ -80,7 +73,7 @@ export function LettersDialog({ device, open, onClose }: { device: DeviceView; o
       fullWidth
       maxWidth="sm"
       aria-labelledby="mektuplar-basligi"
-      slotProps={{ paper: { sx: desktop ? { borderRadius: '20px', border: `1px solid ${colors.border}` } : undefined } }}
+      slotProps={{ paper: { sx: desktop ? { borderRadius: radius('dialog', 20), border: `1px solid ${colors.border}` } : undefined } }}
     >
       <Box
         sx={{
@@ -96,7 +89,7 @@ export function LettersDialog({ device, open, onClose }: { device: DeviceView; o
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Box component="h2" id="mektuplar-basligi" sx={{ ...text.title2, fontSize: 22, fontWeight: 800 }}>
-              {t('Giden mektuplar')}
+              {t('Bekleyen değişiklikler')}
             </Box>
             <Box component="span" sx={{ fontSize: 13, color: colors.muted, overflowWrap: 'anywhere' }}>
               {device.info.name}
@@ -105,7 +98,7 @@ export function LettersDialog({ device, open, onClose }: { device: DeviceView; o
           <GhostIconButton icon="kapat" label={t('Kapat')} onClick={onClose} />
         </Box>
         <Box component="p" sx={{ ...text.muted, m: 0 }}>
-          {t('Mektubu yalnız alıcı cihaz açabilir, bu cihaz da açamaz. İçindeki kayıtlar bu cihazdaki hallerinden gösterilir; parola görünmez.')}
+          {t('Bunları yalnız {name} cihazı açabilir. Aşağıda kayıtların bu cihazdaki hali görünür, parolalar görünmez.', { name: device.info.name })}
         </Box>
 
         {error && (
@@ -113,12 +106,12 @@ export function LettersDialog({ device, open, onClose }: { device: DeviceView; o
             {error}
           </Notice>
         )}
-        {letters?.length === 0 && <Box sx={{ ...text.muted, fontSize: 14 }}>{t('Bu cihaza giden mektup yok.')}</Box>}
+        {letters?.length === 0 && <Box sx={{ ...text.muted, fontSize: 14 }}>{t('Bu cihaz için bekleyen değişiklik yok.')}</Box>}
         {letters && letters.length > 0 && (
           <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 1.25 }}>
             {letters.map((letter) => (
               <Box component="li" key={letter.id}>
-                <LetterCard letter={letter} records={byId} onOpen={openRecord} />
+                <LetterCard letter={letter} records={byId} />
               </Box>
             ))}
           </Box>
@@ -128,14 +121,14 @@ export function LettersDialog({ device, open, onClose }: { device: DeviceView; o
   );
 }
 
-function LetterCard({ letter, records, onOpen }: { letter: LetterView; records: ReadonlyMap<string, RecordSummary>; onOpen(id: string): void }) {
+function LetterCard({ letter, records }: { letter: LetterView; records: ReadonlyMap<string, RecordSummary> }) {
   const t = useT();
   const [all, setAll] = useState(false);
   const where = WHERE[letter.where];
   const shown = all ? letter.records : letter.records.slice(0, SHOWN_RECORDS);
   const hidden = letter.records.length - shown.length;
   return (
-    <Box sx={{ p: 1.5, borderRadius: '16px', bgcolor: colors.surface, border: `1px solid ${colors.border}`, display: 'flex', flexDirection: 'column', gap: 1 }}>
+    <Box sx={{ p: 1.5, borderRadius: radius('card', 16), bgcolor: colors.surface, border: `1px solid ${colors.border}`, display: 'flex', flexDirection: 'column', gap: 1 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap' }}>
         <Box component="span" sx={{ fontSize: 13, color: colors.muted }}>
           {momentLabel(letter.createdAt)}
@@ -147,7 +140,7 @@ function LetterCard({ letter, records, onOpen }: { letter: LetterView; records: 
       <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 0.5 }}>
         {shown.map((record, index) => (
           <Box component="li" key={`${index}-${record.id}`}>
-            <LetterRecordRow record={record} summary={records.get(record.id)} onOpen={onOpen} />
+            <LetterRecordRow record={record} summary={records.get(record.id)} />
           </Box>
         ))}
         {letter.devices.map((op, index) => (
@@ -157,7 +150,7 @@ function LetterCard({ letter, records, onOpen }: { letter: LetterView; records: 
         ))}
       </Box>
       {hidden > 0 && (
-        <ButtonBase onClick={() => setAll(true)} sx={{ alignSelf: 'flex-start', px: 1, py: 0.75, borderRadius: '10px', fontSize: 13, fontWeight: 600, color: colors.primaryLight }}>
+        <ButtonBase onClick={() => setAll(true)} sx={{ alignSelf: 'flex-start', px: 1, py: 0.75, borderRadius: radius('control', 10), fontSize: 13, fontWeight: 600, color: colors.primaryLight }}>
           {tCount(hidden, '{count} kayıt daha·tekil', '{count} kayıt daha')}
         </ButtonBase>
       )}
@@ -165,7 +158,7 @@ function LetterCard({ letter, records, onOpen }: { letter: LetterView; records: 
   );
 }
 
-const rowSx = { width: '100%', display: 'flex', alignItems: 'center', gap: 1.25, p: 0.75, borderRadius: '12px', textAlign: 'left', color: colors.text } as const;
+const rowSx = { width: '100%', display: 'flex', alignItems: 'center', gap: 1.25, p: 0.75, borderRadius: radius('control', 12), textAlign: 'left', color: colors.text } as const;
 
 /** Satırın iki satırlık metni: ad tek satır, altında ne olduğu. */
 function RowText({ title, detail }: { title: string; detail?: string }) {
@@ -186,18 +179,18 @@ function RowText({ title, detail }: { title: string; detail?: string }) {
 /** Kaydın simgesi yerine, adı olmayan satırlarda (silme, cihaz listesi işlemi). */
 function RowIcon({ icon }: { icon: IconName }) {
   return (
-    <Box component="span" sx={{ width: 38, height: 38, flex: 'none', borderRadius: '10px', bgcolor: colors.elevated, color: colors.muted, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <Box component="span" sx={{ width: 38, height: 38, flex: 'none', borderRadius: radius('small', 10), bgcolor: colors.elevated, color: colors.muted, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <Icon name={icon} size={18} />
     </Box>
   );
 }
 
 /**
- * Mektuptaki kayıt: bugünkü hali gidiyorsa adı ve kullanıcı adı, dokununca ayrıntısı; silmede ad yoktur (mektup yalnız
+ * Mektuptaki kayıt: bugünkü hali gidiyorsa adı ve kullanıcı adı (dokunulmaz: kayda geçip pencereyi kapatması hata sanıldı, kullanıcı 25 Aralık 2026); silmede ad yoktur (mektup yalnız
  * silindiğini taşır); kayıt sonra yine değiştiyse mektuptaki önceki hali bu cihazda yoktur. Değişikliği başka cihaz
  * yaptıysa (aktarılan değişiklik) o cihazın adı.
  */
-function LetterRecordRow({ record, summary, onOpen }: { record: LetterRecordView; summary?: RecordSummary; onOpen(id: string): void }) {
+function LetterRecordRow({ record, summary }: { record: LetterRecordView; summary?: RecordSummary }) {
   const t = useT();
   const { icons, devices, self } = useAppState();
   const writer =
@@ -209,11 +202,10 @@ function LetterRecordRow({ record, summary, onOpen }: { record: LetterRecordView
   if (record.version === 'current' && summary) {
     const title = recordTitle(summary);
     return (
-      <ButtonBase onClick={() => onOpen(record.id)} sx={{ ...rowSx, '&:hover': { bgcolor: colors.elevated } }}>
+      <Box sx={rowSx}>
         <RecordAvatar title={title} icon={recordIcon(icons, summary)} size="sm" />
         <RowText title={title} detail={join(summary.kullaniciAdi || t('Kullanıcı adı yok'), writer)} />
-        <Icon name="ileri" size={16} color={colors.muted} />
-      </ButtonBase>
+      </Box>
     );
   }
   if (record.version === 'older' && summary) {
@@ -227,7 +219,7 @@ function LetterRecordRow({ record, summary, onOpen }: { record: LetterRecordView
   }
   const [icon, title, detail]: [IconName, string, string | undefined] =
     record.version === 'deleted'
-      ? ['sil', t('Silinen kayıt'), t('Mektup yalnız silindiğini taşır')]
+      ? ['sil', t('Silinen kayıt'), t('Yalnız silindiği bilgisi gider')]
       : record.version === 'older'
         ? ['sil', t('Sonra silinen bir kaydın önceki hali'), undefined]
         : ['bilgi', t('Bu cihazda okunamayan bir kayıt'), undefined];

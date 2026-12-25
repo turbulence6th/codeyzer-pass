@@ -12,8 +12,10 @@ public struct AutofillAccount: Identifiable, Equatable {
     public let hasCode: Bool
     /// Sayfanın sitesine uyuyor: uygulama Chrome eklentisinin eşleştirmesiyle (kayıt edilebilir alan adı) işaretler.
     public let matched: Bool
+    /// Bağlı siteden uyuyor (CHROME_EKLENTISI.md 6.15; matched de işaretli): listede kaydın kendi alan adı yazılır.
+    public let linked: Bool
 
-    public init(id: String, title: String, username: String, host: String?, hasPassword: Bool, hasCode: Bool, matched: Bool) {
+    public init(id: String, title: String, username: String, host: String?, hasPassword: Bool, hasCode: Bool, matched: Bool, linked: Bool = false) {
         self.id = id
         self.title = title
         self.username = username
@@ -21,6 +23,7 @@ public struct AutofillAccount: Identifiable, Equatable {
         self.hasPassword = hasPassword
         self.hasCode = hasCode
         self.matched = matched
+        self.linked = linked
     }
 }
 

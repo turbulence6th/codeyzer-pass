@@ -1,0 +1,146 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), Firefox 162.0.2 (GeckoView), deneme sitesinin parola değiştirme sayfası (/sifre-degistir), 23 Aralık 2026",
+ "aciklama": "Mevcut, yeni ve tekrarı: yalnız mevcut parola (a2) doldurulur; kaydetme parola değiştirme (yeni a0, mevcut a2).",
+ "uygulama": "org.mozilla.firefox",
+ "etkinlik": "org.mozilla.fenix.HomeActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "width": 1080,
+     "height": 2424,
+     "children": [
+      {
+       "width": 1080,
+       "height": 2219,
+       "children": [
+        {
+         "width": 1080,
+         "height": 2219,
+         "children": [
+          {
+           "width": 1080,
+           "height": 2219,
+           "children": [
+            {
+             "width": 1080,
+             "height": 1399,
+             "children": [
+              {
+               "width": 1080,
+               "height": 1399,
+               "children": [
+                {
+                 "width": 1080,
+                 "height": 1399,
+                 "children": [
+                  {
+                   "width": 1080,
+                   "height": 1399,
+                   "children": [
+                    {
+                     "width": 1080,
+                     "height": 1399,
+                     "children": [
+                      {
+                       "webDomain": "deneme.localhost",
+                       "webScheme": "http",
+                       "htmlTag": "form",
+                       "html": {
+                        "action": "/hosgeldin"
+                       },
+                       "width": 1080,
+                       "height": 2219,
+                       "focused": true,
+                       "children": [
+                        {
+                         "anahtar": "a0",
+                         "webDomain": "deneme.localhost",
+                         "webScheme": "http",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "new-password",
+                          "name": "new_password",
+                          "type": "password"
+                         },
+                         "width": 172,
+                         "height": 23,
+                         "field": {
+                          "hints": [
+                           "password"
+                          ],
+                          "inputType": 225
+                         }
+                        },
+                        {
+                         "anahtar": "a1",
+                         "webDomain": "deneme.localhost",
+                         "webScheme": "http",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "new-password",
+                          "name": "new_password_confirm",
+                          "type": "password"
+                         },
+                         "width": 172,
+                         "height": 24,
+                         "field": {
+                          "hints": [
+                           "password"
+                          ],
+                          "inputType": 225
+                         }
+                        },
+                        {
+                         "anahtar": "a2",
+                         "webDomain": "deneme.localhost",
+                         "webScheme": "http",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "current-password",
+                          "name": "current_password",
+                          "type": "password"
+                         },
+                         "width": 172,
+                         "height": 24,
+                         "focused": true,
+                         "field": {
+                          "hints": [
+                           "password"
+                          ],
+                          "inputType": 225
+                         }
+                        }
+                       ]
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": null,
+  "parola": "a2",
+  "kaydet": "degistir null a0 a2",
+  "emin": true,
+  "alanAdi": "deneme.localhost"
+ }
+}

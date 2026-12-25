@@ -48,6 +48,20 @@ describe('alan içi hesap listesi', () => {
     expect(rows().map((row) => row.textContent)).toEqual(['GGitHubdeniz', 'GGitHub (iş)Kullanıcı adı yok']);
   });
 
+  it('bağlı sitenin hesabı kendi sitesiyle yazılır: kullanıcı hangi sitenin hesabını seçtiğini görür (CHROME_EKLENTISI.md 6.15)', async () => {
+    list = {
+      state: 'acik',
+      site: 'steamcommunity.com',
+      accounts: [
+        { id: 't', title: 'Topluluk', username: 'deniz' },
+        { id: 's', title: 'Steam', username: 'oyuncu', linkedSite: 'steampowered.com' },
+        { id: 'p', title: 'Steam PIN', username: '', linkedSite: 'steampowered.com' },
+      ],
+    };
+    await open();
+    expect(rows().map((row) => row.querySelector('.kullanici')?.textContent)).toEqual(['deniz', 'oyuncu · steampowered.com', 'Kullanıcı adı yok · steampowered.com']);
+  });
+
   it('masaüstünün cevabı gecikirse liste boş kalmaz, bağlanıldığı yazar; hızlı cevapta yazı çıkmaz (29 Kasım 2026)', async () => {
     vi.useFakeTimers();
     try {
@@ -251,14 +265,23 @@ describe('alan içi hesap listesi', () => {
     list = { state: 'eslesmemis' };
     await open();
     expect(panel.textContent).toContain('Bu tarayıcı bağlı değil.');
+    // Chrome simgeyi Uzantılar menüsünde saklar
+    expect(panel.textContent).toContain('Uzantılar');
     list = { state: 'kapali' };
     await open();
-    expect(panel.textContent).toContain('Codeyzer Pass çalışmıyor.');
+    expect(panel.textContent).toContain('uygulama açık değil.');
+    // Eklenti uygulamadan önce kurulmuş olabilir: nereden indirileceği
+    expect(panel.textContent).toContain('pass.codeyzer.com');
+    list = { state: 'kasa-yok' };
+    await open();
+    expect(panel.textContent).toContain('Henüz kasa yok.');
+    expect(panel.textContent).toContain('kasanı oluştur ya da telefonuna bağlan.');
+    expect(panel.querySelector('button')).toBeNull();
     list = { state: 'uyumsuz' };
     await open();
     expect(panel.textContent).toContain('Codeyzer Pass bu isteği tanımadı.');
     expect(panel.textContent).toContain('Uygulamayı ve eklentiyi güncelle.');
-    expect(panel.textContent).not.toContain('çalışmıyor');
+    expect(panel.textContent).not.toContain('açık değil');
     // Sitenin hesapları tek cevaba sığmıyor: arama 20 sonuçla sınırlı, açılır pencerede çalışır (inceleme bulgusu C11)
     list = { state: 'buyuk' };
     await open();

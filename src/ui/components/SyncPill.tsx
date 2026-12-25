@@ -6,6 +6,7 @@ import { usePermissions } from '../AppContext';
 import { timeAgo } from '../format';
 import { colors } from '../theme/tokens';
 import { Pill } from './Pill';
+import { AlonePill } from './AlonePill';
 import { tCount } from '../../i18n/locale';
 import { useT } from '../i18n';
 
@@ -28,11 +29,8 @@ export function SyncPill({ sync }: { sync: SyncView }) {
   }
   switch (sync.kind) {
     case 'alone':
-      return (
-        <Pill tone="neutral" dot>
-          {t('Sadece bu cihazda')}
-        </Pill>
-      );
+      // Dokununca ne demek olduğu ve iki yol: yeni cihaz, yedek
+      return <AlonePill />;
     case 'syncing':
       return (
         <Pill tone="accent" icon="esitle">
@@ -87,7 +85,7 @@ export function PermissionNotice({ compact }: { compact?: boolean }) {
     <ButtonBase
       component={RouterLink}
       to="/ayarlar"
-      aria-label={t("{problem}: Ayarlar'da İzinler", { problem: label })}
+      aria-label={t("{problem}: Ayarlar › İzinler'e bak", { problem: label })}
       sx={{ alignSelf: 'flex-start', maxWidth: '100%', borderRadius: 999 }}
     >
       <Pill tone="warning" icon="uyari">

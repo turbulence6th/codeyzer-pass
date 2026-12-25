@@ -7,6 +7,7 @@ import {
   hotp,
   normalizeOtpInput,
   OtpFormatError,
+  OtpOneTimeCodeError,
   parseOtpAuth,
   totp,
 } from '../../core/otp';
@@ -137,5 +138,18 @@ describe('otpauth bağlantısı', () => {
     expect(normalizeOtpInput(`otpauth://totp/X:y?secret=${secret}`)).toBe(buildOtpAuth(parseOtpAuth(`otpauth://totp/X:y?secret=${secret}`)));
     expect(() => normalizeOtpInput('MZXW6')).toThrow(OtpFormatError);
     expect(() => normalizeOtpInput('otpauth-migration://offline?data=CjEKCkhlbGxvId6tvu8')).toThrow(/toplu aktarma/);
+  });
+
+  it('6–8 rakam, sitenin gönderdiği tek seferlik kod sayılır: kurulum anahtarı olmadığı ayrı bir hatayla söylenir', () => {
+    // "234567" Base32'de geçerlidir ama kısadır; "123456" Base32 değildir: ikisi de SMS kodu gibi görünür
+    for (const input of ['123456', '234567', ' 123 456 ', '123-456', '1234567', '12345678']) {
+      expect(() => normalizeOtpInput(input)).toThrow(OtpOneTimeCodeError);
+      expect(() => normalizeOtpInput(input)).toThrow(/tek seferlik kod/);
+    }
+    // Arayüz hatayı OtpFormatError olarak da tanır (iletisi gösterilir)
+    expect(() => normalizeOtpInput('123456')).toThrow(OtpFormatError);
+    for (const input of ['12345', '123456789', 'MZXW6', '12345a']) {
+      expect(() => normalizeOtpInput(input)).not.toThrow(OtpOneTimeCodeError);
+    }
   });
 });

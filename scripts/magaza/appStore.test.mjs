@@ -433,10 +433,17 @@ describe('mağaza belgesi (magaza/app-store.md)', () => {
     }
   });
 
-  it('görünen Türkçe metinlerde kayıt "parola"dır; "şifre" sadece şifrelemede (AGENTS.md 5.9)', () => {
+  it('görünen Türkçe metinlerde kayıt "parola"dır; "şifre" sadece şifrelemede, adda arama için "şifre yöneticisi" (AGENTS.md 5.9)', () => {
     const t = parseListing(REAL_DOC).locales.tr;
     for (const k of ['name', 'subtitle', 'promotionalText', 'description']) {
-      expect(t[k], k).not.toMatch(/şifre(?!l|siz| çöz)/i);
+      const text = k === 'name' ? t[k].replace(/şifre yöneticisi/i, '') : t[k];
+      expect(text, k).not.toMatch(/şifre(?!l|siz| çöz)/i);
+    }
+  });
+
+  it('App Store metninde erken erişim ve ileride ücretli olacak özellik yok (Yönergeler 2.2)', () => {
+    for (const [locale, t] of Object.entries(parseListing(REAL_DOC).locales)) {
+      for (const [k, v] of Object.entries(t)) expect(v, `${locale}/${k}`).not.toMatch(/erken erişim|early access|beta|ücretli olacak|will be paid/i);
     }
   });
 

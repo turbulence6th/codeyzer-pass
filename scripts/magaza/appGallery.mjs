@@ -54,6 +54,10 @@ const SETTINGS = {
   'Varsayılan dil': 'defaultLanguage',
   'Gizlilik politikası adresi': 'privacyPolicy',
   'Uygulama kimliği': 'appId',
+  // Tanıtım videosu: YouTube bağlantısı değil dosya (Screen'in store.py'si gibi: fileType 1, önce video sonra kapak, yatay);
+  // yollar deponun köküne göre, dosyalar çalışma klasöründe (git'e girmez; scripts/gorsel/video.mjs üretir)
+  'Tanıtım videosu': 'video',
+  'Video kapağı': 'videoCover',
 };
 
 export function parseListing(text, file = LISTING) {
@@ -100,6 +104,8 @@ export function checkListing(listing) {
   if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/i.test(s.packageName)) errs.push(`paket adı geçersiz: ${s.packageName}`);
   if (!listing.locales[s.defaultLanguage]) errs.push(`varsayılan dil ${s.defaultLanguage}: belgede bu dilin bölümü yok`);
   if (s.appId !== undefined && !/^\d+$/.test(s.appId)) errs.push(`uygulama kimliği sadece rakam olur: ${s.appId} (AppGallery Connect › Uygulama bilgileri › Uygulama kimliği)`);
+  if ((s.video === undefined) !== (s.videoCover === undefined)) errs.push('tanıtım videosu ve video kapağı birlikte verilir');
+  if (s.video !== undefined && !/\.mp4$/i.test(s.video)) errs.push(`tanıtım videosu MP4 olmalı: ${s.video}`);
   if (s.privacyPolicy !== undefined && !isHttpsUrl(s.privacyPolicy)) errs.push(`gizlilik politikası https:// ile başlayan bir adres olmalı: ${s.privacyPolicy}`);
   for (const [locale, t] of Object.entries(listing.locales)) {
     if (!/^[a-z]{2,3}-[A-Z]{2}$/.test(locale)) errs.push(`${locale}: AppGallery dil kodu biçiminde değil (ör. tr-TR, en-US)`);
@@ -171,6 +177,48 @@ export function collectAssets(dir, locales) {
     }
   }
   return out;
+}
+
+/**
+ * Tanıtım videosu ve kapağı (yalnız `--video` ile yüklenir): MP4 ve 16:9 JPEG kapak (2 MB'a kadar, ekran görüntüleriyle aynı
+ * sınır). Dönüş upload()'un beklediği biçimde: { file, ref, name, size, sha256 }.
+ */
+export function collectVideo(root, settings) {
+  if (!settings.video) throw new MagazaError(`--video: ${LISTING} › Ayarlar’da "Tanıtım videosu" ve "Video kapağı" yok`);
+  const entry = (rel) => {
+    const file = path.join(root, rel);
+    if (!fs.existsSync(file)) throw new MagazaError(`${rel} yok (önce: node scripts/gorsel/video.mjs)`);
+    const bytes = fs.readFileSync(file);
+    return { file, ref: path.basename(file), name: path.basename(file), size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
+  };
+  const mp4 = entry(settings.video);
+  if (mp4.size > 100 * MB) throw new MagazaError(`${settings.video}: ${(mp4.size / MB).toFixed(1)} MB; 100 MB’tan küçük olmalı`);
+  const cover = entry(settings.videoCover);
+  const img = imageInfo(cover.file);
+  if (img.format !== 'jpeg' || !landscape169(img.width, img.height) || img.size > 2 * MB)
+    throw new MagazaError(`${settings.videoCover}: ${img.width}×${img.height} ${img.format}; kapak 16:9 JPEG ve 2 MB’tan küçük olmalı`);
+  return { mp4, cover };
+}
+
+/**
+ * AppGallery'deki dilin tanıtım videosu var mı. Alan adı belgeli değil: 19 Aralık 2026'da yüklenen video `app-info`'da dilin
+ * `introVideo` alanında göründü (kare ve video adreslerinin JSON metni); "video" geçen dolu bir alan aranır (videoShowType hariç).
+ * Boş JSON metni ("[]", "{}", "null") dolu sayılmaz: video kaldırılınca alan böyle kalabilir, "var, dokunulmaz" denirdi.
+ */
+export function remoteVideo(have) {
+  const filled = (v) => {
+    if (Array.isArray(v)) return v.length > 0;
+    if (typeof v !== 'string' || v.trim() === '') return false;
+    try {
+      const parsed = JSON.parse(v);
+      if (parsed === null || parsed === '') return false;
+      return typeof parsed === 'object' ? Object.keys(parsed).length > 0 : true;
+    } catch {
+      return true;
+    }
+  };
+  const scan = (o) => Object.entries(o ?? {}).some(([k, v]) => /video/i.test(k) && k !== 'videoShowType' && filled(v));
+  return scan(have) || (have?.deviceMaterials ?? []).some(scan);
 }
 
 // ── anahtar ──
@@ -297,7 +345,7 @@ async function upload(api, appId, img) {
   return { fileName: img.ref, fileDestUrl: info.objectId };
 }
 
-export async function syncAppGallery({ api, listing, assets = {}, commit = false, probe = probeUrl }) {
+export async function syncAppGallery({ api, listing, assets = {}, commit = false, probe = probeUrl, video = null }) {
   const s = listing.settings;
   const pkg = s.packageName;
   // AppGallery paket adını uygulama oluşturulurken sormaz, ilk APK'dan alır: o zamana kadar uygulama kimliğiyle bulunur
@@ -368,6 +416,19 @@ export async function syncAppGallery({ api, listing, assets = {}, commit = false
         });
     } else if (remoteShots.length) rep.push(`  ${lang} ekran görüntüleri: AppGallery’de ${remoteShots.length} — yerelde yok, dokunulmaz`);
     else if (lang === s.defaultLanguage) rep.push(`  ${lang} ekran görüntüleri: AppGallery’de yok, yerelde yok ⚠ gönderim en az 3 ister`);
+
+    // Tanıtım videosu: içeriği karşılaştırılamaz (AppGallery yeniden kodlar), yalnız --video ile yüklenir
+    const hasVideo = remoteVideo(have);
+    if (video) {
+      rep.push(`  ${lang} tanıtım videosu: ${hasVideo ? 'AppGallery’dekinin yerine' : 'yok →'} ${video.mp4.name} (${(video.mp4.size / MB).toFixed(1)} MB) + kapak ${video.cover.name}`);
+      ops.push({
+        label: `${lang} tanıtım videosu yüklendi`,
+        run: async () => {
+          const files = [await upload(api, appId, video.mp4), await upload(api, appId, video.cover)];
+          await api.call('PUT', `/api/publish/v2/app-file-info?appId=${appId}`, { lang, fileType: 1, videoShowType: 1, files });
+        },
+      });
+    } else rep.push(`  ${lang} tanıtım videosu: ${hasVideo ? 'var, dokunulmaz' : 'yok'}${s.video ? ' (yüklemek için --video)' : ''}`);
   }
   for (const lang of Object.keys(langs)) if (!listing.locales[lang]) rep.push(`${lang}: AppGallery’de var, belgede yok — dokunulmaz`);
 
@@ -388,11 +449,11 @@ export async function syncAppGallery({ api, listing, assets = {}, commit = false
   return rep;
 }
 
-export async function runAppGallery({ root = process.cwd(), commit = false, env = process.env, api, probe } = {}) {
+export async function runAppGallery({ root = process.cwd(), commit = false, video = false, env = process.env, api, probe } = {}) {
   const listing = parseListing(fs.readFileSync(path.join(root, LISTING), 'utf8'));
   const errs = checkListing(listing);
   if (errs.length) throw new MagazaError(`mağaza metni (${LISTING}):\n  - ${errs.join('\n  - ')}`);
   const assets = collectAssets(path.join(root, SHOTS_DIR), Object.keys(listing.locales));
   const client = api ?? new AgcApi(loadCredentials(credentialPath(env)));
-  return syncAppGallery({ api: client, listing, assets, commit, probe });
+  return syncAppGallery({ api: client, listing, assets, commit, probe, video: video ? collectVideo(root, listing.settings) : null });
 }

@@ -20,4 +20,16 @@ export class UnsupportedQrScannerService implements QrScannerService {
   async readImage(): Promise<string[]> {
     throw new UserError('Bu platformda görüntüden QR okuma henüz desteklenmiyor.');
   }
+
+  async canReadClipboard(): Promise<boolean> {
+    return false;
+  }
+
+  async readClipboardImage(): Promise<string[] | null> {
+    throw new UserError('Bu platformda görüntüden QR okuma henüz desteklenmiyor.');
+  }
+
+  screenshotTip(): string | undefined {
+    return undefined;
+  }
 }

@@ -41,39 +41,40 @@ export const tr: SiteContent = {
 
   home: {
     meta: {
-      title: 'Şifreli parola kasası, sunucusuz · Codeyzer Pass',
+      title: 'Hesapsız ve sunucusuz şifre yöneticisi · Codeyzer Pass',
       description:
-        'Şifreli parola kasası, yani sunucusuz bir şifre yöneticisi: parolaların yalnızca senin cihazlarında durur. Ana parola yok; cihazların uçtan uca şifreli eşitlenir.',
+        'Hesapsız ve sunucusuz şifre yöneticisi: ana parola yok, kasayı parmak izin ya da yüzün açar. Telefonun ve bilgisayarın eşitlenir, doğrulama kodların da içinde.',
       ogImageAlt: 'Mac’te ve iPhone’da aynı Codeyzer Pass kasası',
     },
     hero: {
       eyebrow: 'iPhone, Android, Mac, Windows, Linux ve Chrome',
-      title: 'Şifreli parola kasası, **sadece senin cihazlarında.**',
-      lead: 'Codeyzer Pass bir parola yöneticisi, ama bizim bir sunucumuz yok. Kasan yalnızca kendi cihazlarında, o cihazın anahtarıyla şifreli durur; kilidini Face ID, parmak izi ya da cihazının parolası açar. Telefonun ve bilgisayarın birbirini bulur ve **uçtan uca şifreli** eşitlenir.',
+      title: 'Ana parolası ve hesabı olmayan **parola yöneticisi.**',
+      lead: 'Erken erişim boyunca ücretsiz; e-postanı bile sormaz. Kilidini parmak izin, yüzün ya da cihazının parolası açar. Telefonun ve bilgisayarın aynı Wi-Fi’da doğrudan, uzaktayken kendi iCloud’un ya da Google Drive’ın üzerinden eşitlenir. **Sunucumuz yok, parolaların bize hiç gelmez.**',
       cta: 'İndir',
       macAlt: 'Mac uygulamasında kasa: kayıt listesi ve GitHub kaydının ayrıntısı, iPhone ile eşitlenmiş',
       iphoneAlt: 'iPhone uygulamasında kasa listesi, MacBook Air ile eşitlenmiş',
     },
     why: {
-      title: 'Neden sunucusuz bir parola kasası?',
+      title: 'Neden bu parola yöneticisi?',
       lead: 'Parola yöneticisi parolalarını bir yerde toplar; karşılığında her siteye farklı, güçlü bir parola kullanırsın. Codeyzer Pass’te o yer bir sunucu değil, senin cihazların.',
       items: [
         {
-          icon: 'sunucu',
-          title: 'Sunucu yok',
-          body: 'Kasan bizim bir sunucumuza yüklenmez, çünkü sunucumuz yok; kasaların toplandığı merkezi bir yer de yok. Cihazların aynı Wi-Fi’da doğrudan eşitlenir, evden uzaktayken mühürlü mektuplar kendi iCloud’undan ya da Google Drive’ından geçer.',
-          link: { page: 'sync', text: 'Telefonla bilgisayar nasıl eşitlenir' },
-        },
-        {
-          icon: 'anahtar',
-          title: 'Ana parola yok',
-          body: 'Kasayı Face ID, Touch ID, parmak izi, Windows Hello ya da cihazının parolası açar. Hatırlanacak, unutulacak ya da sızdırılacak tek bir ana parola yok; bedeli de açık: cihazının kilidi kasanın anahtarı olur.',
+          icon: 'yuz',
+          title: 'Ana parola yok, hesap yok',
+          body: 'Kasayı parmak izin, yüzün, Windows Hello ya da cihazının parolası açar. Hatırlanacak ya da unutulacak bir ana parola yok; bedeli de açık: cihazının kilidi kasanın anahtarı olur.',
           link: { page: 'noMasterPassword', text: 'Ana parola olmadan kasayı ne korur' },
         },
         {
-          icon: 'kilit',
-          title: 'Uçtan uca şifreli',
-          body: 'Her cihaz kasasını kendi anahtarıyla şifreler (AES-256-GCM). Eşitlemedeki her değişiklik yalnızca alıcı cihazın açabileceği şekilde mühürlenir ve göndereninin imzasını taşır; güncel cihazlar arasında ikisi de kuantum bilgisayarlara karşı dayanıklı.',
+          icon: 'cihazlar',
+          title: 'Telefonun ve bilgisayarın, markası ne olursa olsun',
+          body: 'Android telefonla Mac, iPhone’la Windows ya da Linux: hepsinde aynı uygulama, aynı kasa. Cihazların aynı Wi-Fi’da doğrudan, uzaktayken kendi iCloud’un ya da Google Drive’ın üzerinden uçtan uca şifreli eşitlenir; bizim sunucumuz yok.',
+          link: { page: 'sync', text: 'Telefonla bilgisayar nasıl eşitlenir' },
+        },
+        {
+          icon: 'saat',
+          title: 'Doğrulama kodların da içinde',
+          body: 'Google Authenticator’daki hesaplarını tek seferde aktar. Kodlar parolalarının yanında durur, bütün cihazlarına eşitlenir ve şifreli yedeğe girer; telefonunu değiştirdiğinde kaybolmaz.',
+          link: { page: 'twoFactor', text: 'Google Authenticator kodlarını yedekle ve taşı' },
         },
       ],
     },
@@ -156,7 +157,7 @@ export const tr: SiteContent = {
             {
               icon: 'tarayici',
               name: 'Chrome eklentisi',
-              detail: 'Mac’te ve Windows’ta Chrome, Edge, Brave ve Opera; bilgisayardaki uygulamayla çalışır',
+              detail: 'Mac’te ve Windows’ta Chrome, Edge, Brave ve Opera, Linux’ta Chrome, Edge, Brave ve Chromium. Önce bilgisayar uygulamasını kur; eklenti tarayıcıda ondan doldurur',
               links: [{ label: 'Chrome Web Store', href: '{chromeWebStore}' }],
             },
           ],
@@ -166,14 +167,14 @@ export const tr: SiteContent = {
     },
     faq: {
       title: 'Sık sorulanlar',
-      ids: ['trust', 'iphone-windows', 'lose-all', 'shutdown', 'download'],
+      ids: ['trust', 'price', 'iphone-windows', 'lose-all', 'shutdown'],
       link: { page: 'faq', text: 'Bütün sorular' },
     },
   },
 
   features: {
     meta: {
-      title: 'Parola yöneticisinin özellikleri, cihaz cihaz · Codeyzer Pass',
+      title: 'Şifre yöneticisinin özellikleri, cihaz cihaz · Codeyzer Pass',
       description:
         'Parola yöneticisinin özellikleri, cihaz cihaz: otomatik doldurma, doğrulama kodları, geçiş anahtarları, şifreli yedek ve eşitleme. Hangi cihazda ne var, ne henüz yok.',
     },
@@ -312,12 +313,12 @@ export const tr: SiteContent = {
           {
             icon: 'yedek',
             title: 'Tek dosya, senin parolanla',
-            body: 'Ayarlar › Yedekleme › **Şifreli yedek oluştur**, kasanın tamamını (parolalar, doğrulama kodları, geçiş anahtarları) seçtiğin parolayla şifrelenmiş tek bir dosyaya yazar; yerini sen seçersin.',
+            body: 'Ayarlar › Yedekleme ve aktarma › **Şifreli yedek oluştur**, kasanın tamamını (parolalar, doğrulama kodları, geçiş anahtarları) seçtiğin parolayla şifrelenmiş tek bir dosyaya yazar; yerini sen seçersin.',
           },
           {
             icon: 'onay',
             title: 'Geri yükleme',
-            body: 'Yeni cihazın ilk ekranında **Yedekten geri yükle**; kasa açıkken de Ayarlar › Yedekleme’den, önce neyin değişeceğini görerek.',
+            body: 'Yeni cihazın ilk ekranında **Yedekten geri yükle**; kasa açıkken de Ayarlar › Yedekleme ve aktarma’dan, önce neyin değişeceğini görerek.',
           },
           {
             icon: 'tarayici',
@@ -375,7 +376,7 @@ export const tr: SiteContent = {
           {
             icon: 'saat',
             title: 'Otomatik kilit',
-            body: 'Kasa, seçtiğin süre boyunca işlem yapılmayınca kilitlenir; Mac’te ve Windows’ta ekran kilitlenince ya da bilgisayar uykuya geçince de.',
+            body: 'Kasa, seçtiğin süre boyunca işlem yapılmayınca ya da istersen uygulamadan çıkar çıkmaz kilitlenir; Mac’te ve Windows’ta ekran kilitlenince ya da bilgisayar uykuya geçince de.',
           },
           {
             icon: 'dizustu',
@@ -404,7 +405,7 @@ export const tr: SiteContent = {
 
   faq: {
     meta: {
-      title: 'Parola yöneticisi hakkında sık sorulanlar · Codeyzer Pass',
+      title: 'Şifre yöneticisi hakkında sık sorulanlar · Codeyzer Pass',
       description:
         'Parola yöneticisi hakkında sık sorulanlar: parolalarım çalınabilir mi, sunucu yoksa eşitleme nasıl olur, bütün cihazlarımı kaybedersem ne olur?',
     },
@@ -418,7 +419,7 @@ export const tr: SiteContent = {
           {
             id: 'download',
             q: 'Nereden indiririm?',
-            a: 'iPhone ve iPad için [App Store]({appStore}); Android için [Google Play]({googlePlay}), Huawei cihazlarda [AppGallery]({appGallery}); Mac, Windows ve Linux için [GitHub’daki sürüm sayfası]({desktopReleases}). Chrome eklentisi [Chrome Web Store]({chromeWebStore})’da; bilgisayardaki uygulamayla çalışır.',
+            a: 'iPhone ve iPad için [App Store]({appStore}); Android için [Google Play]({googlePlay}), Huawei cihazlarda [AppGallery]({appGallery}); Mac, Windows ve Linux için [GitHub’daki sürüm sayfası]({desktopReleases}). Chrome eklentisi [Chrome Web Store]({chromeWebStore})’da: önce bilgisayar uygulamasını kur; eklenti tarayıcıda ondan doldurur.',
           },
           {
             id: 'names',
@@ -434,6 +435,11 @@ export const tr: SiteContent = {
             id: 'account',
             q: 'Hesap açmam gerekiyor mu?',
             a: 'Hayır. Codeyzer Pass hesap ya da e-posta istemez. Kasan ilk cihazında oluşur, diğer cihazların ona QR koduyla katılır. Google Drive ile eşitlemeyi açarsan yalnızca kendi Google hesabınla izin verirsin; bizde bir hesabın olmaz.',
+          },
+          {
+            id: 'price',
+            q: 'Ücretli mi?',
+            a: 'Şu an erken erişimdeyiz ve bütün özellikler ücretsiz. Tam sürüm çıktığında bazı özellikler ücretli olacak; erken erişimde kasasını kuranlar için hepsi ücretsiz kalır. Kayıtlarına erişim ve şifreli yedek hiçbir sürümde ücretli olmaz: kendi parolalarından kilitlenmezsin.',
           },
         ],
       },
@@ -521,12 +527,22 @@ export const tr: SiteContent = {
           {
             id: 'lose-device',
             q: 'Telefonum kaybolursa ya da çalınırsa?',
-            a: 'Kilitliyse kasası açılmaz: anahtarlar telefonun güvenli deposunda, kilidini işletim sistemi açar. Kasası açık başka bir cihazında onu **Cihazlar** listesinden çıkar: ona yeni parola gitmez, iCloud’daki ve Google Drive’daki kutusu silinir. Gördüğü parolalar onda kalır; önemli hesaplarının parolalarını sitelerinde değiştir. Kasan diğer cihazlarında durur.',
+            a: 'Kilitliyse kasası açılmaz: anahtarlar telefonun güvenli deposunda, kilidini işletim sistemi açar. Kasası açık başka bir cihazın varsa kasan orada durur: kaybolan telefonu onun **Cihazlar** listesinden çıkar (ona yeni parola gitmez, iCloud’daki ve Google Drive’daki kutusu silinir), yeni telefonu da ondan bağla. Başka cihazın yoksa yeni telefonda ilk açılışta **Yedekten geri yükle**’yi seçip [şifreli yedeğinden]({backupPath}) kur. İki durumda da kaybolan telefonun gördüğü parolalar onda kalır: önemli hesaplarının parolalarını sitelerinde değiştir.',
+          },
+          {
+            id: 'new-phone',
+            q: 'Yeni telefona geçiyorum, ne yapmalıyım?',
+            a: 'Eski telefondaki kasayı silmeden önce yenisini bağla. Yeni telefona Codeyzer Pass’i kur ve **Diğer cihazımdan bağlan**’a dokun; iki telefon aynı Wi-Fi ağında olsun. Eski telefonda (ya da kasası açık başka bir cihazında) **Cihazlar › Yeni cihaz ekle**’yi, ardından **Telefon ya da tablet**’i seç ve gösterilen QR kodunu yeni telefonla okut. Kayıtların yeni telefona eşitlenir; sonra eskisini **Cihazlar** listesinden çıkarabilirsin. Eski telefon elinde değilse yeni telefonda ilk açılışta **Yedekten geri yükle**’yi seçip [şifreli yedeğinden]({backupPath}) kur.',
+          },
+          {
+            id: 'uninstall',
+            q: 'Uygulamayı silersem ne olur?',
+            a: 'Telefonda ya da tablette uygulamayı silmek o cihazdaki kasayı da siler: kayıtların bizde ya da bir hesapta durmaz. Kasan başka bir cihazında duruyorsa orada kalır; Codeyzer Pass’i yeniden kurduğunda **Diğer cihazımdan bağlan** ile ondan bağlanırsın ya da [şifreli yedeğinden]({backupPath}) kurarsın. Kasa yalnız o cihazdaysa ve yedeğin yoksa kayıtlar geri gelmez: silmeden önce şifreli yedek al ya da ikinci bir cihaz ekle.',
           },
           {
             id: 'lose-all',
             q: 'Bütün cihazlarımı birden kaybedersem?',
-            a: 'Kasa yalnızca cihazlarında durduğu için şifreli bir yedeğin yoksa kasa da onlarla gider; biz geri getiremeyiz. Ara sıra **Ayarlar › Yedekleme**’den [şifreli yedek]({backupPath}) alıp bir USB bellekte sakla; yeni cihazında ilk açılışta **Yedekten geri yükle**’yi seçersin.',
+            a: 'Kasa yalnızca cihazlarında durduğu için şifreli bir yedeğin yoksa kasa da onlarla gider; biz geri getiremeyiz. Ara sıra **Ayarlar › Yedekleme ve aktarma**’dan [şifreli yedek]({backupPath}) alıp bir USB bellekte sakla; yeni cihazında ilk açılışta **Yedekten geri yükle**’yi seçersin.',
           },
           {
             id: 'shutdown',
@@ -536,7 +552,7 @@ export const tr: SiteContent = {
           {
             id: 'backup-open',
             q: 'Yedeğimi uygulama olmadan açabilir miyim?',
-            a: 'Evet. Uygulama, yedek açıcıyı yedeğin yanına kaydeder: yedeği aldıktan sonra **Açıcıyı da kaydet**’e dokun ya da Ayarlar › Yedekleme › **Yedek açıcıyı kaydet**’i seç. Açıcı tarayıcında çalışan tek bir dosyadır: ağa bağlanmaz, yedeği parolasıyla açar ve kayıtlarını yalnızca ekranda gösterir, dışarı bir şey yazmaz.',
+            a: 'Evet. Uygulama, yedek açıcıyı yedeğin yanına kaydeder: yedeği aldıktan sonra **Açıcıyı da kaydet**’e dokun ya da Ayarlar › Yedekleme ve aktarma › **Yedek açıcıyı kaydet**’i seç. Açıcı tarayıcında çalışan tek bir dosyadır: ağa bağlanmaz, yedeği parolasıyla açar ve kayıtlarını yalnızca ekranda gösterir, dışarı bir şey yazmaz.',
           },
           {
             id: 'csv',
@@ -621,7 +637,7 @@ export const tr: SiteContent = {
 
   noMasterPassword: {
     meta: {
-      title: 'Ana parolasız parola yöneticisi · Codeyzer Pass',
+      title: 'Ana parolasız şifre yöneticisi · Codeyzer Pass',
       description:
         'Ana parolasız parola yöneticisi: kasayı Face ID, Touch ID, parmak izi, Windows Hello ya da cihazının parolası açar. Anahtarlar nerede durur, bedeli ne?',
     },
@@ -663,7 +679,7 @@ export const tr: SiteContent = {
           'Ana parola yoksa kasayı koruyan şey cihazının kilididir. Cihazını parolasıyla birlikte ele geçiren ya da biyometrinle açabilen biri kasayı da açar. Telefonunda parola, PIN ya da ekran kilidi yoksa kasa da sorusuz açılır; kilit kurduğunda kasa bir sonraki açılışta ona bağlanır.',
         ],
         items: ['Cihaz parolanı güçlü tut ve kimseyle paylaşma.', 'Telefonuna ekran kilidi kur.'],
-        note: 'Kasa açıkken bile şifreli yedek almak, yeni cihaz eklemek ve bu cihazdaki kasayı silmek kimliğini yeniden sorar.',
+        note: 'Kasa açıkken bile şifreli yedek almak, yeni cihaz eklemek, bilgisayarda yeni bir tarayıcı bağlamak ve bu cihazdaki kasayı silmek kimliğini yeniden sorar.',
       },
       {
         id: 'lock-removed',
@@ -685,7 +701,7 @@ export const tr: SiteContent = {
 
   sync: {
     meta: {
-      title: 'Telefon ve bilgisayar arasında parola eşitleme · Codeyzer Pass',
+      title: 'Telefon ve bilgisayar arasında şifre eşitleme · Codeyzer Pass',
       description:
         'Telefon ve bilgisayar arasında parola eşitleme: iPhone ile Windows, Android ile Mac. Sunucusuz, uçtan uca şifreli; aynı Wi-Fi’da doğrudan, uzaktayken kendi bulutunla.',
     },
@@ -713,7 +729,7 @@ export const tr: SiteContent = {
         title: 'İlk adım: cihazları QR koduyla eşleştir',
         items: [
           'Kasası açık cihazda **Cihazlar › Yeni cihaz ekle**’ye dokun; kimliğin yeniden sorulur.',
-          'Yeni cihaz telefonsa gösterilen QR kodunu okur. Yeni cihaz bilgisayarsa QR kodunu bilgisayar gösterir; kasası açık telefonunda “Yeni bilgisayarın ekranındaki kodu okut”u seçip okutursun. Bilgisayar kamera kullanmaz: iki bilgisayarı eşleştirmek için araya telefonun girer.',
+          'Ekran hangi cihazı eklediğini sorar. Yeni cihaz telefon ya da tabletse gösterilen QR kodunu okur. Yeni cihaz bilgisayarsa QR kodunu bilgisayar gösterir; kasası açık telefonunda “Bilgisayar”ı seçip okutursun. Bilgisayar kamera kullanmaz: iki bilgisayarı eşleştirmek için araya telefonun girer.',
           'İki ekranda aynı altı haneli güvenlik kodunu gördüğünde onayla. Kasan yeni cihaza geçer ve eşitleme başlar.',
         ],
         ordered: true,
@@ -771,9 +787,9 @@ export const tr: SiteContent = {
 
   twoFactor: {
     meta: {
-      title: 'Google Authenticator kodlarını yedekle ve taşı · Codeyzer Pass',
+      title: 'Google Authenticator yedekleme ve taşıma · Codeyzer Pass',
       description:
-        'Google Authenticator kodlarını yedekle ve yeni telefona taşı: hesaplar tek seferde aktarılır, kodlar şifreli kasanda bütün cihazlarına eşitlenir ve yedeğe girer.',
+        'Google Authenticator yedekleme: kodlarını tek seferde aktar, yeni telefona taşı. Kodlar şifreli kasanda bütün cihazlarına eşitlenir ve yedeğe girer.',
     },
     tag: 'Rehber',
     h1: 'Google Authenticator kodlarını yedeklemek ve yeni telefona taşımak',
@@ -784,11 +800,11 @@ export const tr: SiteContent = {
         title: 'Google Authenticator’dan aktarmak',
         items: [
           'Google Authenticator’da menüden **Hesapları aktar › Hesapları dışa aktar**’ı seç ve aktarılacak hesapları işaretle; uygulama bir ya da birkaç QR kodu gösterir.',
-          'Telefonundaki Codeyzer Pass’te **Kodlar** ekranından ya da Ayarlar › Yedekleme’den “Google Authenticator’dan aktar”ı seç ve QR kodunu kamerayla okut. QR’ın ekran görüntüsünü de seçebilir, bağlantıyı yapıştırabilirsin.',
+          'Telefonundaki Codeyzer Pass’te **Kodlar** ekranından ya da Ayarlar › Yedekleme ve aktarma’dan “Google Authenticator’dan aktar”ı seç ve QR kodunu kamerayla okut. QR’ın ekran görüntüsünü de seçebilir, bağlantıyı yapıştırabilirsin.',
           'Her hesap için seç: kasadaki bir kayda bağla, yalnızca koddan oluşan yeni bir kayıt yap ya da atla. Satırdaki kodu Google Authenticator’dakiyle karşılaştırabilirsin.',
         ],
         ordered: true,
-        note: 'Bilgisayar uygulaması kamera kullanmaz, QR kodu okumaz: aktarmayı telefonunda yap, kodlar eşitlemeyle bilgisayarına gelir.',
+        note: 'Bilgisayar uygulaması kamera kullanmaz: orada QR’ın ekran görüntüsünü dosyadan seçer ya da panodaki görseli kullanırsın. Aktarmayı telefonunda yaparsan kodlar eşitlemeyle bilgisayarına gelir.',
       },
       {
         id: 'trade-off',
@@ -802,7 +818,7 @@ export const tr: SiteContent = {
         id: 'add',
         title: 'Yeni bir kod eklemek',
         body: [
-          'Kaydın formunda **İki adımlı doğrulama** bölümünde sitenin QR kodunu okut ya da kurulum anahtarını veya `otpauth://` bağlantısını yapıştır (bilgisayar QR okumaz, orada yapıştırırsın); girdiğin anahtarın o anki kodu önizlenir, sitedeki kurulum bu kodu ister.',
+          'Kaydın formunda **İki adımlı doğrulama** bölümünde sitenin QR kodunu okut ya da kurulum anahtarını veya `otpauth://` bağlantısını yapıştır (bilgisayar kamera kullanmaz: orada QR’ın görselini seçer ya da panodaki görseli kullanırsın); girdiğin anahtarın o anki kodu önizlenir, sitedeki kurulum bu kodu ister.',
           'Mac’te ve iPhone’da sistem ayarlarında doğrulama kodları için Codeyzer Pass’i seçersen sitenin kurulum QR’ı doğrudan uygulamada açılır.',
         ],
       },
@@ -854,7 +870,7 @@ export const tr: SiteContent = {
         id: 'create',
         title: 'Yedek almak',
         items: [
-          'Ayarlar › Yedekleme › **Şifreli yedek oluştur**’u seç. Kasa açıkken de kimliğin yeniden sorulur.',
+          'Ayarlar › Yedekleme ve aktarma › **Şifreli yedek oluştur**’u seç. Kasa açıkken de kimliğin yeniden sorulur.',
           'Bir yedek parolası belirle: en az 14 karakter; güç göstergesi en az “Güçlü” diyorsa 10 karakter yeter. Uygulama kolay tahmin edilen parolayı almaz; en sağlamı uygulamanın ürettiği parola.',
           'Dosyanın yerini seç. Kasanın tamamı (parolalar, doğrulama kodları, geçiş anahtarları) bu dosyaya şifreli yazılır.',
         ],
@@ -866,7 +882,7 @@ export const tr: SiteContent = {
         title: 'Geri yüklemek',
         items: [
           'Bütün cihazların kaybolduysa yeni cihazında ilk ekranda **Yedekten geri yükle**’yi seç, dosyayı ve parolasını ver.',
-          'Kasa açıkken de Ayarlar › Yedekleme › **Yedekten geri yükle** ile yedeği kasana katabilirsin: yedeği aldıktan sonra sildiğin kayıtlar geri gelir, kasadaki daha yeni değişiklikler korunur. Uygulama önce neyin ekleneceğini ve güncelleneceğini gösterir.',
+          'Kasa açıkken de Ayarlar › Yedekleme ve aktarma › **Yedekten geri yükle** ile yedeği kasana katabilirsin: yedeği aldıktan sonra sildiğin kayıtlar geri gelir, kasadaki daha yeni değişiklikler korunur. Uygulama önce neyin ekleneceğini ve güncelleneceğini gösterir.',
         ],
       },
       {
@@ -874,7 +890,7 @@ export const tr: SiteContent = {
         title: 'Uygulama olmadan açmak: yedek açıcı',
         body: [
           'Yedek açıcı tarayıcında çalışan, MIT lisanslı tek bir HTML dosyasıdır. Ağa hiçbir istek atmaz; yedeği parolasıyla açar, kayıtlarını, parolalarını ve o anki doğrulama kodlarını yalnızca ekranda gösterir. Dosyaya ya da panoya bir şey yazmaz.',
-          'Uygulama açıcıyı yedeğin yanına kaydeder: yedek kaydedilince çıkan **Açıcıyı da kaydet**’e dokun; istediğin zaman Ayarlar › Yedekleme › **Yedek açıcıyı kaydet**’ten de kaydedebilirsin. Açıcı uygulamanın içinde gelir, sitemizde durmaz: site kapansa da yüklü uygulamandan alırsın. Kaydettiğin dosya çevrimdışı açılır; biz olmasak da kayıtların senin elinde kalır.',
+          'Uygulama açıcıyı yedeğin yanına kaydeder: yedek kaydedilince çıkan **Açıcıyı da kaydet**’e dokun; istediğin zaman Ayarlar › Yedekleme ve aktarma › **Yedek açıcıyı kaydet**’ten de kaydedebilirsin. Açıcı uygulamanın içinde gelir, sitemizde durmaz: site kapansa da yüklü uygulamandan alırsın. Kaydettiğin dosya çevrimdışı açılır; biz olmasak da kayıtların senin elinde kalır.',
         ],
       },
       {
@@ -897,7 +913,7 @@ export const tr: SiteContent = {
 
   security: {
     meta: {
-      title: 'Parola yöneticisi güvenli mi? Neye karşı korur · Codeyzer Pass',
+      title: 'Şifre yöneticisi güvenli mi? Neye karşı korur · Codeyzer Pass',
       description:
         'Parola yöneticisi güvenli mi? Codeyzer Pass’te kasa yalnızca cihazlarında durur, eşitleme alıcıya mühürlüdür. Neye karşı korur, neye karşı korumaz, nasıl sınarsın.',
     },
@@ -954,7 +970,7 @@ export const tr: SiteContent = {
           icon: 'goz',
           title: 'Doğru siteye doldurma',
           against: 'Sahte sitelere karşı',
-          body: 'Otomatik doldurma hesabını kaydın sitesiyle eşleştirir: adresi farklı bir sahte sayfada hesabın önerilmez. Chrome eklentisinde ve Android’de (9 ve sonrası), güvenli (https) adresle kaydedilmiş bir hesap şifrelenmemiş (http) bir sayfada doldurulmadan önce sorulur.',
+          body: 'Otomatik doldurma hesabını kaydın sitesiyle eşleştirir: adresi farklı bir sahte sayfada hesabın önerilmez. Chrome eklentisinde ve Android’de (9 ve sonrası), güvenli (https) adresle kaydedilmiş bir hesap şifrelenmemiş (http) bir sayfada doldurulmadan önce sorulur. Aynı hesap sistemini paylaşan siteler (steampowered.com ile steamcommunity.com gibi) Apple’ın herkese açık listesinden eşleştirilir: liste uygulamanın içindedir, internetten indirilmez; öneride hesabın kaydedildiği site yazar.',
         },
         {
           icon: 'tarayici',
@@ -1101,7 +1117,7 @@ export const tr: SiteContent = {
         {
           status: 'partial',
           threat: 'Bilgisayarında senin hesabınla çalışan zararlı program',
-          detail: 'Mac’te, Windows’ta ve Linux’ta kasanın anahtarını sorusuz alamaz. Chrome eklentisinin eşleşme anahtarını okusa da onunla doğrudan parola isteyemez: uygulama yalnız kendi köprü programımızla konuşur (Mac’te ve Windows’ta onu imzasından, Linux’ta paketin ona verdiği sistem grubundan tanır), köprü de yalnız bir tarayıcı başlatınca ve yalnız o tarayıcıyla konuşurken çalışır (Mac’te ve Windows’ta imzalı, Linux’ta sistemin kurduğu bir tarayıcı; macOS 14 ve sonrasında bunu işletim sistemi de denetler). Ama bir tarayıcıyı kendi denetiminde çalıştırarak bu engeli aşabilir; Windows’ta ve Linux’ta köprüyü başlatan süreci taklit edebilir; Windows’ta kendi adına bir Windows Hello penceresi açtırabilir; uygulamanın belleğini doğrudan okuyamaz, değiştiremez, ama uygulamanın açılışını bekleyip ilk anda araya girebilir, pencerelerine kendi kodunu yükletebilir ya da uygulamanın değiştirilmiş bir kopyasını kendi kısayoluyla açtırabilir (kurulu uygulamanın dosyaları Program Files’ta, onları yönetici yetkisi olmadan değiştiremez). Linux’ta kasanın doğrulama penceresini açtırabilir (metnini değiştiremez); kasa açıkken uygulamanın belleğini okuyamaz, çünkü uygulamanın süreçleri bellek okumasına kapalıdır. Ama uygulamanın bir sonraki açılışına karışabilir (örneğin onu kendi kısayoluyla açtırarak); o açılışta bu koruma da kalkar. Kasa açıkken bellekte kayıtların yalnız liste bilgisi durur, parola yalnız kullanıldığı an çözülür; ama belleği okuyabilen o anı da görebilir.',
+          detail: 'Mac’te, Windows’ta ve Linux’ta kasanın anahtarını sorusuz alamaz, yeni bir tarayıcıyı da sorusuz bağlayamaz: bağlamak uygulamada onayını ister, onay kimliğini yeniden sorar. Chrome eklentisinin eşleşme anahtarını okusa da onunla doğrudan parola isteyemez: uygulama yalnız kendi köprü programımızla konuşur (Mac’te ve Windows’ta onu imzasından, Linux’ta paketin ona verdiği sistem grubundan tanır), köprü de yalnız bir tarayıcı başlatınca ve yalnız o tarayıcıyla konuşurken çalışır (Mac’te ve Windows’ta imzalı, Linux’ta sistemin kurduğu bir tarayıcı; macOS 14 ve sonrasında bunu işletim sistemi de denetler). Ama bir tarayıcıyı kendi denetiminde çalıştırarak bu engeli aşabilir; Windows’ta ve Linux’ta köprüyü başlatan süreci taklit edebilir; Windows’ta kendi adına bir Windows Hello penceresi açtırabilir; uygulamanın belleğini doğrudan okuyamaz, değiştiremez, ama uygulamanın açılışını bekleyip ilk anda araya girebilir, pencerelerine kendi kodunu yükletebilir ya da uygulamanın değiştirilmiş bir kopyasını kendi kısayoluyla açtırabilir (kurulu uygulamanın dosyaları Program Files’ta, onları yönetici yetkisi olmadan değiştiremez). Linux’ta kasanın doğrulama penceresini açtırabilir (metnini değiştiremez); kasa açıkken uygulamanın belleğini okuyamaz, çünkü uygulamanın süreçleri bellek okumasına kapalıdır. Ama uygulamanın bir sonraki açılışına karışabilir (örneğin onu kendi kısayoluyla açtırarak); o açılışta bu koruma da kalkar. Kasa açıkken bellekte kayıtların yalnız liste bilgisi durur, parola yalnız kullanıldığı an çözülür; ama belleği okuyabilen o anı da görebilir.',
         },
         {
           status: 'partial',
@@ -1177,7 +1193,7 @@ export const tr: SiteContent = {
         {
           icon: 'kayip',
           question: 'Telefonum kaybolursa ya da çalınırsa?',
-          answer: 'Kilitliyse kasası açılmaz. Kasası açık başka bir cihazında onu **Cihazlar** listesinden çıkar: ona artık yeni parola gitmez, iCloud’daki ve Google Drive’daki kutusu silinir. Gördüğü parolalar onda kalır; önemli hesaplarının parolalarını sitelerinde değiştir. Kasan diğer cihazlarında durur, yeni telefonunu QR koduyla eklersin.',
+          answer: 'Kilitliyse kasası açılmaz. Kasası açık başka bir cihazında onu **Cihazlar** listesinden çıkar: ona artık yeni parola gitmez, iCloud’daki ve Google Drive’daki kutusu silinir. Gördüğü parolalar onda kalır; önemli hesaplarının parolalarını sitelerinde değiştir. Kasan diğer cihazlarında durur, yeni telefonunu QR koduyla eklersin; başka cihazın yoksa yeni telefonu şifreli yedeğinden kurarsın.',
         },
         {
           icon: 'cihazlar',
@@ -1278,8 +1294,9 @@ export const tr: SiteContent = {
               'Cihazlarının adları, eşleştirmede üretilen açık anahtarlar ve kasayı açabilen cihazların listesi eşleşmiş cihazlarında da durur.',
               'Kayıtlarındaki sitelerin simgeleri her cihazın kendi önbelleğinde, kasanın anahtarıyla şifreli durur ve eşitlenmez. Ayarlar › Genel › “Site simgelerini göster”i kapattığın cihazda simgeler silinir.',
               'Ayarlar (otomatik kilit ve pano süresi gibi) yalnızca o cihazdadır.',
-              '**Pano:** kopyaladığın parolayı ya da doğrulama kodunu silmeden önce uygulama, sonradan kopyaladığın başka bir şeyi silmemek için panoda hâlâ onun durduğuna bakar; panoyu başka bir şey için okumaz. iPhone ve iPad’de panoyu hiç okumaz, yalnızca o zamandan beri başka bir şey kopyalanıp kopyalanmadığına bakar.',
+              '**Pano:** kopyaladığın parolayı ya da doğrulama kodunu silmeden önce uygulama, sonradan kopyaladığın başka bir şeyi silmemek için panoda hâlâ onun durduğuna bakar. Mac, Windows ve Linux uygulamasında doğrulama kodu eklerken ya da Google Authenticator’dan aktarırken “Panodaki görseli kullan”a basarsan, panodaki görseli o an bir kez okur ve içindeki QR kodunu cihazda çözer; görsel saklanmaz, hiçbir yere gönderilmez. “Panoyu temizle”ye basarsan, panoda hâlâ o görsel durduğuna bakıp siler. Uygulama panoyu bunların dışında okumaz. iPhone ve iPad’de panoyu hiç okumaz, yalnızca o zamandan beri başka bir şey kopyalanıp kopyalanmadığına bakar.',
               '**Yüklü tarayıcılar (Android):** kasa açıkken uygulama, Ayarlar › İzinler’de göstermek için hangi tarayıcıların kendi otomatik doldurma ayarı olduğuna (Chrome’un “Başka bir hizmet kullanarak otomatik doldur” ayarı gibi) ve ayarın açık olup olmadığına bakar. Başka bir uygulamayı doldururken, hesap yalnızca ait olduğu uygulamaya gitsin diye o uygulamanın imzasına bakar; bir tarayıcıya güvenmeni ya da bir kaydı bir uygulamaya bağlamanı sormadan önce o uygulamayı hangi mağazanın yüklediğini de gösterir. Bu bilgiler cihazdan çıkmaz.',
+              '**Pil ve sistem ayarları (Android):** Ayarlar › İzinler’deki “Arka planda eşitleme” satırı doğru sayfayı açabilsin diye uygulama, telefonda Android’in pil ayarı sayfalarının ve üreticinin güç yöneticisinin (Xiaomi, Huawei, Honor) bulunup bulunmadığına bakar. Ayarlar’daki bir not yapılamayacak bir şey istemesin diye de web görünümünün Play Store’dan güncellenip güncellenemeyeceğine (Play Store’un yüklü olup olmadığına) bakar. Bu bilgiler cihazdan çıkmaz.',
             ],
           },
         ],
@@ -1354,7 +1371,7 @@ export const tr: SiteContent = {
               '**Eşleşmiş cihazların**, aynı yerel ağda.',
               '**Apple iCloud**, Apple cihazlarında, iCloud ile eşitleme açıksa.',
               '**Google** (`accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`), yalnızca Google Drive’ı bağladıysan.',
-              '**GitHub** (`api.github.com`, `github.com` ve dosyalar için `release-assets.githubusercontent.com`), güncellemeler için. Mac, Windows ve Linux uygulamasında açılışta ve 6 saatte bir sürüm listesine bakılır, yeni sürüm yalnızca sen istersen alınır. iPhone, iPad ve Android uygulamasında açılışta ve uygulamaya döndüğünde, en çok 12 saatte bir, mağazada yayındaki sürümleri yazan küçük bir dosya alınır (yalnızca `github.com` ve `release-assets.githubusercontent.com`; dosyada sürüm numaralarından başka bir şey yoktur); güncellemeyi mağaza kurar. Android’de uygulamayı Google Play ya da AppGallery dışından kurduysan bu denetim hiç yapılmaz. Ayarlar › Hakkında › “Güncellemeleri kendiliğinden denetle” kapalıyken yalnızca sen denetleyince bağlanır. Cihazda kasa kurulmadan hiçbir şey denetlenmez: bu politikayı onayladığın karşılama ekranı hiçbir istek göndermez. GitHub her istekte olduğu gibi IP adresini ve istenen dosyayı (masaüstünde platform ve sürüm) görür; istekte hesap, çerez ya da cihaza özgü bir kimlik yoktur, kasandan hiçbir şey gitmez.',
+              '**GitHub** (`api.github.com`, `github.com` ve dosyalar için `release-assets.githubusercontent.com`), güncellemeler için. Mac, Windows ve Linux uygulamasında açılışta ve 6 saatte bir sürüm listesine bakılır, yeni sürüm yalnızca sen istersen alınır. iPhone, iPad ve Android uygulamasında açılışta ve uygulamaya döndüğünde, en çok 12 saatte bir, mağazada yayındaki sürümleri yazan küçük bir dosya alınır (yalnızca `github.com` ve `release-assets.githubusercontent.com`; dosyada sürüm numaralarından başka bir şey yoktur); güncellemeyi mağaza kurar. Android’de uygulamayı Google Play ya da AppGallery dışından kurduysan bu denetim hiç yapılmaz. Ayarlar › Hakkında › “Güncellemeleri kendiliğinden kontrol et” kapalıyken yalnızca sen kontrol edince bağlanır. Cihazda kasa kurulmadan hiçbir şey denetlenmez: bu politikayı onayladığın karşılama ekranı hiçbir istek göndermez. GitHub her istekte olduğu gibi IP adresini ve istenen dosyayı (masaüstünde platform ve sürüm) görür; istekte hesap, çerez ya da cihaza özgü bir kimlik yoktur, kasandan hiçbir şey gitmez.',
               '**Kayıtlarındaki siteler**, simgelerini göstermek için. Simge aracı bir servisten değil, doğrudan sitenin kendisinden alınır: yalnızca sitenin ana sayfası ve simge dosyası istenir; adresin yolu ve sorgusu ya da çerez gönderilmez, yalnızca herkese açık adreslere gidilir. Her site ziyaretinde olduğu gibi site IP adresini görür. Chrome eklentisi bu istekleri yapmaz, simgeyi Chrome’un kendi önbelleğinden alır. Ayarlar › Genel › “Site simgelerini göster” kapalıyken bu istekler o cihazdan hiç gitmez; ayar her cihazda ayrıdır.',
               '**Codeyzer’ın geri bildirim sunucusu** (`feedback.codeyzer.com`), yalnızca Mac, Windows ya da Linux uygulamasından bir geri bildirim gönderdiğinde (aşağıda: “Geri bildirim”). Başka hiçbir zaman bu adrese bağlanılmaz.',
             ],
@@ -1409,6 +1426,10 @@ export const tr: SiteContent = {
                 'Bilgisayarda oturum açılınca başlama',
                 'İstersen (Ayarlar › Masaüstü › Girişte başlat): Chrome eklentisi ve diğer cihazların kasayı her zaman bulsun diye.',
               ],
+              [
+                'Bildirimler (bilgisayarda)',
+                'Yalnızca yeni bir tarayıcı bağlanmak istediğinde, onay penceresi gözünden kaçmasın diye: bildirimde tarayıcının adı ve iki ekranda karşılaştıracağın güvenlik kodu yazar. Bildirimi işletim sistemi gösterir, hiçbir yere bir şey gönderilmez; Mac ilk bildirimde izin sorabilir, izin vermesen de onay penceresi açılır.',
+              ],
             ],
           },
         ],
@@ -1432,12 +1453,13 @@ export const tr: SiteContent = {
       },
       {
         id: 'backup',
-        heading: 'Yedek ve pano',
+        heading: 'Yedek, içe aktarma ve pano',
         blocks: [
           {
             kind: 'ul',
             items: [
               'Şifreli yedek, seçtiğin parolayla şifrelenmiş tek bir dosyadır ve yalnızca senin seçtiğin yere kaydedilir. Bize hiç gelmez; parolası olmadan açılamaz.',
+              '**Tarayıcıdan parola aktarma:** tarayıcının (Chrome, Brave, Edge, Safari) dışa aktardığı parola dosyasını (CSV) seçersen uygulama onu yalnızca o cihazda, bellekte okur; dosyanın içeriği hiçbir yere gönderilmez, uygulama dosyanın bir kopyasını da yazmaz. Kasaya yalnızca senin onayladığın yeni kayıtlar eklenir. Tarayıcının verdiği dosyada parolalar şifrelenmemiş olarak durur: aktarma bitince dosyayı silmeni hatırlatırız.',
               'Kopyaladığın parola, seçtiğin sürenin sonunda ve kasa kilitlenince panodan silinir. iPhone’da, iPad’de ve Mac’te yalnız o cihazın panosunda kalır, diğer Apple cihazlarına geçmez; Windows’ta pano geçmişine ve bulut panosuna gitmez; Android’de gizli olarak işaretlenir. Chrome eklentisinde kopyalamayı bilgisayarındaki uygulama yapar.',
             ],
           },
@@ -1450,7 +1472,7 @@ export const tr: SiteContent = {
           {
             kind: 'ul',
             items: [
-              'Kayıtların sen silene kadar cihazlarında durur. Bir kaydı sildiğinde silme diğer cihazlarına da eşitlenir.',
+              'Kayıtların sen silene kadar cihazlarında durur. Bir kaydı sildiğinde silme diğer cihazlarına da eşitlenir; silinen kayıt her cihazında 30 gün, kasanın anahtarıyla şifreli olarak Ayarlar › Yedekleme ve aktarma › Son silinenler’de kalır, sonra kendiliğinden silinir. Oradan geri yükleyebilir ya da hemen kalıcı olarak silebilirsin.',
               'Ayarlar › Bu cihaz › “Bu cihazdaki kasayı sil” kasanı o cihazdan siler; diğer cihazlarındakine dokunmaz.',
               'Bir cihazı Cihazlar listesinden çıkardığında onun iCloud’daki ve Google Drive’daki kutusu da silinir.',
               'iCloud’daki ve Google Drive’daki mesajlar alıcı cihaz aldığında silinir. Kalanları iCloud ayarlarındaki depolama yönetiminden ve Google Drive’ın ayarlarındaki “Uygulamaları yönet” bölümünden (“Gizli uygulama verilerini sil”) silebilirsin.',
@@ -1679,9 +1701,9 @@ export const tr: SiteContent = {
           {
             kind: 'ul',
             items: [
-              'Ayarlar › Yedekleme › **Şifreli yedek oluştur**, kasanın tamamını seçtiğin parolayla şifrelenmiş tek bir dosyaya kaydeder. Parolayı unutursan yedek açılamaz; biz de açamayız.',
-              'Geri yüklemek için ilk açılışta ya da Ayarlar › Yedekleme’de **Yedekten geri yükle**’yi seç, dosyayı ve parolasını ver.',
-              'Yedeğini uygulama olmadan da açabilirsin: uygulama, yedek açıcıyı yedeğin yanına kaydeder (yedekten sonra **Açıcıyı da kaydet** ya da Ayarlar › Yedekleme › **Yedek açıcıyı kaydet**). Açıcı tarayıcında çalışan tek bir dosyadır: ağa bağlanmaz; yedeği parolasıyla açar, kayıtlarını ve doğrulama kodlarını yalnız ekranda gösterir, dışarı bir şey yazmaz.',
+              'Ayarlar › Yedekleme ve aktarma › **Şifreli yedek oluştur**, kasanın tamamını seçtiğin parolayla şifrelenmiş tek bir dosyaya kaydeder. Parolayı unutursan yedek açılamaz; biz de açamayız.',
+              'Geri yüklemek için ilk açılışta ya da Ayarlar › Yedekleme ve aktarma’da **Yedekten geri yükle**’yi seç, dosyayı ve parolasını ver.',
+              'Yedeğini uygulama olmadan da açabilirsin: uygulama, yedek açıcıyı yedeğin yanına kaydeder (yedekten sonra **Açıcıyı da kaydet** ya da Ayarlar › Yedekleme ve aktarma › **Yedek açıcıyı kaydet**). Açıcı tarayıcında çalışan tek bir dosyadır: ağa bağlanmaz; yedeği parolasıyla açar, kayıtlarını ve doğrulama kodlarını yalnız ekranda gösterir, dışarı bir şey yazmaz.',
             ],
           },
         ],

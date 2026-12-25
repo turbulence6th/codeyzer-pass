@@ -231,8 +231,8 @@ export class GoogleDrive {
 /** Yönlendirmeden sonra tarayıcıda görünen sayfa: kullanıcı uygulamaya döner. */
 function resultPage(ok: boolean): string {
   const message = ok
-    ? t('Google Drive bağlandı. Bu sekmeyi kapatıp Codeyzer Pass’e dönebilirsin.')
-    : t('Google Drive bağlanamadı. Codeyzer Pass’e dönüp yeniden dene.');
+    ? t("Google Drive bağlandı. Bu sekmeyi kapatıp Codeyzer Pass'e dönebilirsin.")
+    : t("Google Drive bağlanamadı. Codeyzer Pass'e dönüp yeniden dene.");
   return `<!doctype html><html lang="${localeTag(getLocale())}"><meta charset="utf-8"><title>Codeyzer Pass</title>
 <body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0E1013;color:#E7EAEE;font:16px/1.5 -apple-system,system-ui,sans-serif">
 <p style="max-width:28em;padding:24px;text-align:center">${message}</p></body></html>`;

@@ -1,7 +1,7 @@
 import type { ApprovedBrowser, AutofillService, BrowserAutofill } from '../services/autofill/AutofillService';
 import type { CloudAccount, CloudIssue, CloudPostService } from '../services/cloudPost/CloudPostService';
 import type { LocalNetworkAccess, PeerNetworkService } from '../services/peerNetwork/PeerNetworkService';
-import type { FirewallDetail, PermissionKind, PermissionService, PermissionState, PermissionStatus } from '../services/permissions/PermissionService';
+import type { BackgroundPage, FirewallDetail, PermissionKind, PermissionService, PermissionState, PermissionStatus } from '../services/permissions/PermissionService';
 import type { UiPlatform } from '../services/uiPlatform';
 import type { VisibilityService } from '../services/visibility/VisibilityService';
 import type { AppState, VaultApp } from './VaultApp';
@@ -44,6 +44,13 @@ export interface PermissionItem {
   detail?: string;
   /** Satırın kime ait olduğu (aynı türden birden çok satır): tarayıcının paket adı. */
   target?: string;
+  /**
+   * info: durum bir sorun değil, bilgi; satır uyarı rengi almaz. Android'de varsayılan pil optimizasyonu (neredeyse her
+   * uygulamanın varsayılanı): iş ertelenir ama çalışır, satır hızlandırmanın yolunu söyler.
+   */
+  tone?: 'info';
+  /** Arka planda eşitleme: dokununca açılacak sistem sayfası; metin o sayfanın adlarıyla ne seçileceğini söyler. */
+  opens?: BackgroundPage;
 }
 
 export interface PermissionsView {
@@ -79,9 +86,12 @@ interface Known {
   icloud?: CloudAccount;
   camera?: PermissionState;
   biometry?: PermissionStatus;
-  backgroundRefresh?: PermissionState;
+  /** Durum ve (Android) dokununca açılacak sayfa. */
+  backgroundRefresh?: PermissionStatus;
   /** unknown: Xiaomi'de durumu okunamadı (satır yine görünür). */
   autostart?: PermissionState | 'unknown';
+  /** Otomatik başlatma satırına dokununca açılacak sayfa (Xiaomi'de Güvenlik'in listesi, yoksa uygulama bilgisi). */
+  autostartOpens?: BackgroundPage;
   autofill?: boolean;
   /** Kendi otomatik doldurma ayarı olan tarayıcılar (Android: Chrome). */
   browsers?: BrowserAutofill[];
@@ -139,13 +149,24 @@ export function connectPermissions(app: VaultApp, deps: PermissionDeps): Permiss
       cloudPost.isSupported() ? cloudPost.accountStatus().catch((): CloudAccount => 'unknown') : undefined,
       has('camera') ? permissions.status('camera').then((status) => status.state, () => undefined) : undefined,
       has('biometry') ? permissions.status('biometry').catch(() => undefined) : undefined,
-      has('backgroundRefresh') ? permissions.status('backgroundRefresh').then((status) => status.state, () => undefined) : undefined,
-      has('autostart') ? permissions.status('autostart').then((status) => status.state, () => 'unknown' as const) : undefined,
+      has('backgroundRefresh') ? permissions.status('backgroundRefresh').catch(() => undefined) : undefined,
+      has('autostart') ? permissions.status('autostart').catch(() => undefined) : undefined,
       autofill.supported ? autofill.status().then((status) => status.enabled, () => undefined) : undefined,
       autofill.supported ? autofill.browsers().catch(() => undefined) : undefined,
       autofill.supported ? autofill.approvedBrowsers().catch(() => undefined) : undefined,
     ]);
-    Object.assign(known, { firewall, icloud, camera, biometry, backgroundRefresh, autostart, autofill: enabled, browsers, approvedBrowsers });
+    Object.assign(known, {
+      firewall,
+      icloud,
+      camera,
+      biometry,
+      backgroundRefresh,
+      autostart: has('autostart') ? (autostart?.state ?? 'unknown') : undefined,
+      autostartOpens: autostart?.opens,
+      autofill: enabled,
+      browsers,
+      approvedBrowsers,
+    });
     settleLocalNetwork(localNetwork);
   };
 
@@ -179,6 +200,9 @@ export function connectPermissions(app: VaultApp, deps: PermissionDeps): Permiss
         break;
       case 'biometry':
         known.biometry = await permissions.request('biometry');
+        break;
+      case 'backgroundRefresh':
+        known.backgroundRefresh = await permissions.request('backgroundRefresh');
         break;
       case 'firewall':
         // Windows: kural yönetici onayıyla yazılır, yeni durum döner; macOS: ayarı açılır, durum pencereye dönülünce sorulur
@@ -284,17 +308,32 @@ function buildView(state: AppState, known: Known, deps: PermissionDeps): Permiss
   }
 
   if (permissions.kinds.includes('backgroundRefresh')) {
-    const status = known.backgroundRefresh ?? 'unknown';
-    // Android'de kısıtlı: pil optimizasyonu açık (iş ertelenir), kullanıcı uygulama bilgisinden kaldırabilir. iPhone'da
-    // kısıtlı: Düşük Güç Modu ya da Ekran Süresi, uygulamanın açabileceği bir ayar değil.
-    const fixable = status === 'denied' || (status === 'restricted' && ui === 'android');
-    items.push({ id: 'backgroundRefresh', status, blocking: false, action: fixable ? 'request' : undefined });
+    const status = known.backgroundRefresh?.state ?? 'unknown';
+    // Android'de kısıtlı: pil optimizasyonu açık (varsayılan; iş ertelenir ama çalışır): uyarı değil bilgi, kullanıcı
+    // açılan sayfadan kaldırabilir. iPhone'da kısıtlı: Düşük Güç Modu ya da Ekran Süresi, uygulamanın açabileceği bir
+    // ayar değil. Kapalı (arka plan etkinliği kısıtlanmış): iş hiç çalışmaz, uyarı kalır.
+    const optimized = status === 'restricted' && ui === 'android';
+    const fixable = status === 'denied' || optimized;
+    items.push({
+      id: 'backgroundRefresh',
+      status,
+      blocking: false,
+      action: fixable ? 'request' : undefined,
+      ...(optimized && { tone: 'info' as const }),
+      ...(known.backgroundRefresh?.opens && { opens: known.backgroundRefresh.opens }),
+    });
   }
 
   // Xiaomi: kapalıyken sistem arka plan işini hiç başlatmaz; başka üreticide satır yok (durum sorulunca anlaşılır)
   if (permissions.kinds.includes('autostart') && known.autostart !== undefined && known.autostart !== 'unavailable') {
     const status = known.autostart;
-    items.push({ id: 'autostart', status, blocking: false, action: status === 'granted' ? undefined : 'request' });
+    items.push({
+      id: 'autostart',
+      status,
+      blocking: false,
+      action: status === 'granted' ? undefined : 'request',
+      ...(known.autostartOpens && { opens: known.autostartOpens }),
+    });
   }
 
   if (autofill.supported) {

@@ -1,3 +1,6 @@
+import com.android.build.api.artifact.SingleArtifact
+import java.util.zip.GZIPOutputStream
+
 apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 
@@ -32,9 +35,9 @@ android {
         applicationId = "com.codeyzer.pass"
         minSdk = rootProject.ext.minSdkVersion
         targetSdk = rootProject.ext.targetSdkVersion
-        versionCode = 4
+        versionCode = 5
         // iPhone'la aynı sürüm (Xcode'daki MARKETING_VERSION)
-        versionName = "4.0.5"
+        versionName = "4.0.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     sourceSets {
@@ -57,9 +60,19 @@ android {
     }
     buildTypes {
         release {
-            minifyEnabled = false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // Kod küçültme, karartma ve optimizasyon (R8; 25 Aralık 2026, Play'in "DEX kodu optimizasyonu eşiğin altında"
+            // uyarısı: Şubat 2027'den üçünün her biri en az %25). Kurallar ve gerekçeleri proguard-rules.pro'da, ölçüm ve
+            // cihaz denemesi ANDROID_UYGULAMASI.md 14.4'te; kapı ReleaseMinifyTest. Debug derlemede R8 yok: R8'li paket
+            // assembleRelease'le (debug anahtarıyla imzalı, kasanın üstüne kurulur) cihazda denenir.
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig = czMagaza ? signingConfigs.magaza : signingConfigs.debug
+            // Yerel kodun sembolleri AAB'ye girer (Play çöküşü çözer; kullanıcıya giden APK'da yok). Bugün boş kalır: zxing-cpp'nin
+            // ve CameraX'in .so'ları AAR'larında soyulmuş geliyor (25 Aralık 2026, `file` "stripped"); sembollü kütüphane gelirse işler
+            ndk {
+                debugSymbolLevel = 'FULL'
+            }
         }
     }
 }
@@ -112,3 +125,48 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+// R8 eşlem dosyasının arşivi (ANDROID_UYGULAMASI.md 14.4): karartılmış yığın izi ancak o derlemenin mapping.txt'siyle okunur
+// ve Gradle her derlemede build/outputs/mapping'in üstüne yazar. Her yayın çıktısı (APK ve AAB) eşlemi gzip'leyip
+// app/release/mapping/<sürüm>-vc<kod>/ altına koyar; klasör git dışıdır (android/.gitignore: app/release/), açık depoya
+// girmez (karartmayı geri alır). Dosya adı eşlemin pg_map_id'sinden: R8 aynı kimliği DEX'e de yazar (`"pg-map-id":"…"`),
+// sahadaki APK'nın eşlemi kesin bulunur; sürüm adıyla tek dosya, yayından sonraki deneme derlemelerinde sahadakinin üstüne
+// yazardı. Play AAB'nin içindeki eşlemi kendisi kullanır; arşiv AppGallery'nin APK'sı ve elle çözme içindir.
+abstract class ArchiveR8Mapping extends DefaultTask {
+    @InputFile
+    abstract RegularFileProperty getMapping()
+
+    @OutputDirectory
+    abstract DirectoryProperty getArchiveDir()
+
+    @TaskAction
+    void archive() {
+        File src = mapping.get().asFile
+        String id = null
+        src.withReader('UTF-8') { reader ->
+            for (int i = 0; i < 20 && id == null; i++) {
+                String line = reader.readLine()
+                if (line == null) break
+                if (line.startsWith('# pg_map_id: ')) id = line.substring('# pg_map_id: '.length()).trim()
+            }
+        }
+        if (!id) throw new GradleException("mapping'de pg_map_id yok: $src")
+        File out = archiveDir.get().file("mapping-${id.take(12)}.txt.gz").asFile
+        if (!out.exists()) {
+            out.withOutputStream { os -> new GZIPOutputStream(os).withStream { gz -> src.withInputStream { gz << it } } }
+        }
+        logger.lifecycle("R8 eşlem arşivi: $out")
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType('release')) { variant ->
+        def output = variant.outputs.find { true }
+        def archive = tasks.register('archiveReleaseR8Mapping', ArchiveR8Mapping) {
+            mapping.set(variant.artifacts.get(SingleArtifact.OBFUSCATION_MAPPING_FILE.INSTANCE))
+            archiveDir.set(layout.projectDirectory.dir(
+                output.versionName.zip(output.versionCode) { name, code -> "release/mapping/$name-vc$code".toString() }))
+        }
+        tasks.matching { it.name == 'assembleRelease' || it.name == 'bundleRelease' }.configureEach { finalizedBy(archive) }
+    }
+}

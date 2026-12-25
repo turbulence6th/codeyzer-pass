@@ -1,0 +1,41 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), deneme uygulamasının yerel ekranı (com.ornek.deneme), 23 Aralık 2026",
+ "aciklama": "Kimliksiz, ipucusuz düz metin ve gizli metin kutusu: kullanıcı adı ve parola.",
+ "uygulama": "com.ornek.deneme",
+ "etkinlik": "com.ornek.deneme.IpucusuzActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "anahtar": "a0",
+     "width": 1080,
+     "height": 118,
+     "focused": true,
+     "field": {
+      "inputType": 1
+     }
+    },
+    {
+     "anahtar": "a1",
+     "width": 1080,
+     "height": 118,
+     "field": {
+      "hints": [
+       "passwordauto"
+      ],
+      "inputType": 129
+     }
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": "a0",
+  "parola": "a1",
+  "kaydet": "giris a0 a1 null",
+  "emin": true,
+  "alanAdi": null
+ }
+}

@@ -621,7 +621,7 @@ describe.skipIf(!CHROMIUM)('alan içi doldurma (gerçek eklenti, sahte masaüst�
       expect(await listText()).toContain('Liste yeni açıldı ya da yer değiştirdi; tekrar tıkla.');
       expect(asked('kimlik-bilgisi')).toBe(false);
 
-      // İpucu listeyi uzattı (boyu değişti): bekleme ondan sonra da baştan başlar; imleç artık listede
+      // İpucu listeyi uzattı (boyu değişti; kendi büyümesi taşıma sayılmaz, overlay.ts › frameMoved); imleç artık listede
       await sleep(500);
       await page.click(x + shift, y, { move: false });
       await waitFor(async () => (await value('p')) === 'gizli', 'ikinci tıklamada doldurma');

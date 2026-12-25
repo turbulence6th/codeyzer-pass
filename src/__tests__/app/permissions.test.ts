@@ -384,6 +384,15 @@ describe('İzinler - kamera, Face ID, arka planda yenileme ve otomatik doldurma'
     expect(doldurma.kayit.acilanAyar).toBe(1);
   });
 
+  it('Android: otomatik başlatma satırı dokununca açılacak sayfayı taşımalı (Xiaomi\'de Güvenlik\'in listesi)', async () => {
+    // HyperOS 3'te uygulama bilgisinde anahtar yok; metin açılan sayfaya göre seçilir (SettingsScreen › permissionHint)
+    const { app, network } = await tekCihaz();
+    const izinler = new SahteIzinler(['autostart'], ['app'], { autostart: { state: 'denied', opens: 'autostartList' } });
+    const { monitor } = izle(app, { ui: 'android', network, permissions: izinler });
+    await monitor.refresh();
+    expect(satir(monitor, 'autostart')).toMatchObject({ status: 'denied', action: 'request', opens: 'autostartList' });
+  });
+
   it('Android: pil kısıtlıysa ve Xiaomi\'de otomatik başlatma kapalıysa satırlar uygulama bilgisini açmalı; açılınca düzelmeli', async () => {
     const { app, network } = await tekCihaz();
     const izinler = new SahteIzinler(['backgroundRefresh', 'autostart'], ['app'], {
@@ -483,6 +492,30 @@ describe('İzinler - kamera, Face ID, arka planda yenileme ve otomatik doldurma'
     expect(satir(monitor, 'browserAutofill')).toBeUndefined();
   });
 
+  it('Android: varsayılan pil optimizasyonu uyarı değil bilgi olmalı; satır açılacak sayfayı taşımalı, arka plan kapalıysa uyarı kalmalı', async () => {
+    const { app, network } = await tekCihaz();
+    const izinler = new SahteIzinler(['backgroundRefresh'], ['app'], { backgroundRefresh: { state: 'restricted', opens: 'batterySaver' } });
+    const { monitor, oneGel } = izle(app, { ui: 'android', network, permissions: izinler });
+    await monitor.refresh();
+    // Neredeyse her uygulamanın varsayılanı: iş ertelenir ama çalışır
+    expect(satir(monitor, 'backgroundRefresh')).toMatchObject({ status: 'restricted', tone: 'info', opens: 'batterySaver', action: 'request', blocking: false });
+
+    await monitor.open('backgroundRefresh');
+    expect(izinler.istenen).toEqual(['backgroundRefresh']);
+
+    // Kullanıcı arka plan etkinliğini tamamen kısıtladı: iş hiç çalışmaz, uyarı rengi kalır
+    izinler.durumlar.backgroundRefresh = { state: 'denied', opens: 'appBattery' };
+    oneGel();
+    await waitFor(() => satir(monitor, 'backgroundRefresh')?.status === 'denied');
+    expect(satir(monitor, 'backgroundRefresh')).toMatchObject({ opens: 'appBattery', action: 'request' });
+    expect(satir(monitor, 'backgroundRefresh')?.tone).toBeUndefined();
+
+    // Dokununca dönen yeni durum da sayfayı taşır
+    izinler.durumlar.backgroundRefresh = { state: 'restricted', opens: 'appLaunch' };
+    await monitor.open('backgroundRefresh');
+    expect(satir(monitor, 'backgroundRefresh')).toMatchObject({ status: 'restricted', tone: 'info', opens: 'appLaunch' });
+  });
+
   it('Android: Xiaomi dışında otomatik başlatma satırı olmamalı; durumu okunamazsa satır yine görünmeli', async () => {
     const { app, network } = await tekCihaz();
     const izinler = new SahteIzinler(['backgroundRefresh', 'autostart'], ['app'], { autostart: { state: 'unavailable' } });
@@ -505,6 +538,7 @@ describe('İzinler - kamera, Face ID, arka planda yenileme ve otomatik doldurma'
     await monitor.refresh();
 
     expect(satir(monitor, 'backgroundRefresh')).toMatchObject({ status: 'restricted', action: undefined });
+    expect(satir(monitor, 'backgroundRefresh')?.tone).toBeUndefined();
   });
 });
 

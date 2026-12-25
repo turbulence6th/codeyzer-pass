@@ -1,39 +1,46 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Box, Button, Dialog } from '@mui/material';
-import type { ExtensionApproval } from '../../services/extensionLink/ExtensionLinkService';
-import { usePlatform } from '../AppContext';
+import { useAppState, usePlatform, useRun, useVault } from '../AppContext';
+import { refreshExtensionClientsSoon } from '../extensionClients';
 import { Icon } from '../components/Icon';
 import { spacedCode } from '../format';
 import { text } from '../theme/styles';
 import { colors, fonts } from '../theme/tokens';
 import { useT } from '../i18n';
 
-type Pending = ExtensionApproval & { answer(approved: boolean): void };
-
 /**
- * Masaüstü: yeni bir tarayıcı eklentisinin bağlanma onayı. Kod eklentidekiyle aynıysa onaylanır;
- * onaylanan tarayıcı kasa açıkken hesapları görebilir, doldurabilir ve düzenleyebilir.
+ * Masaüstü: yeni bir tarayıcı eklentisinin bağlanma onayı. Kod eklentidekiyle aynıysa onaylanır; onaylanan tarayıcı kasa
+ * açıkken hesapları görebilir, doldurabilir ve düzenleyebilir. İstek ve cevap VaultApp'tedir: onaylamak kimliği yeniden
+ * doğrular (approveExtension; vazgeçilirse pencere açık kalır), reddetmek sormaz. Süresi dolan istek durumdan düşer.
  */
 export function ExtensionApprovalDialog() {
   const t = useT();
+  const app = useVault();
+  const run = useRun();
   const { extensionLink } = usePlatform();
-  const [pending, setPending] = useState<Pending>();
-
-  useEffect(() => {
-    extensionLink.onApproval((approval) => new Promise<boolean>((answer) => setPending({ ...approval, answer })));
-    return () => extensionLink.onApproval(undefined);
-  }, [extensionLink]);
+  const { extensionApproval: pending } = useAppState();
+  const [approving, setApproving] = useState(false);
 
   if (!pending) return null;
-  const answer = (approved: boolean) => {
-    pending.answer(approved);
-    setPending(undefined);
+  const approve = async () => {
+    if (approving) return;
+    setApproving(true);
+    try {
+      // Onaylanan tarayıcıyla eklentiyi kurma önerileri gider (5.14)
+      if (await run(() => app.approveExtension())) refreshExtensionClientsSoon(extensionLink);
+    } finally {
+      setApproving(false);
+    }
+  };
+  // Sistemin doğrulama penceresi açıkken pencerenin dışına tıklamak isteği reddetmez
+  const reject = () => {
+    if (!approving) app.rejectExtension();
   };
 
   return (
     <Dialog
       open
-      onClose={() => answer(false)}
+      onClose={reject}
       aria-labelledby="eklenti-onay-basligi"
       slotProps={{ paper: { sx: { m: 2, p: 3, width: '100%', maxWidth: 420, borderRadius: '20px', bgcolor: colors.surface, border: `1px solid ${colors.border}` } } }}
     >
@@ -52,10 +59,10 @@ export function ExtensionApprovalDialog() {
         </Box>
         <Box sx={{ fontFamily: fonts.mono, fontVariantLigatures: 'none', fontSize: 34, fontWeight: 600, letterSpacing: '0.08em', my: 1 }}>{spacedCode(pending.code)}</Box>
         <Box sx={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1 }}>
-          <Button variant="contained" onClick={() => answer(true)}>
+          <Button variant="contained" onClick={() => void approve()} disabled={approving}>
             {t('Kodlar aynı, onayla')}
           </Button>
-          <Button variant="text" onClick={() => answer(false)} sx={{ color: colors.danger }}>
+          <Button variant="text" onClick={reject} disabled={approving} sx={{ color: colors.danger }}>
             {t('Reddet')}
           </Button>
         </Box>

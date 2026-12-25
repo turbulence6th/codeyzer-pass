@@ -36,6 +36,7 @@ const KEY_ARGS: Readonly<Record<string, readonly number[]>> = {
   BackupFormatError: [0],
   BackupPasswordError: [0],
   OtpFormatError: [0],
+  OtpOneTimeCodeError: [0],
   SecretAccessDeniedError: [0],
   SecretLostError: [0],
   LinkError: [0],
@@ -53,15 +54,17 @@ const FILE_KEY_ARGS: Readonly<Record<string, Readonly<Record<string, readonly nu
   'desktop/src/linux/polkit.ts': { helperFailure: [1] },
   'desktop/src/windows/windowsHello.ts': { failure: [1] },
   'src/app/joinVault.ts': { findInviter: [3] },
-  'src/utils/passwordUtils.ts': { 'recommendations.push': [0] },
 };
 
-/** Çevrilmeyen değerler: marka, örnek adres, alan adı, paket adı ve kurulum anahtarı (yer tutucular), dilden bağımsız. */
-const NEUTRAL = /^(GitHub|JBSW Y3DP EHPK 3PXP|[a-z0-9-]+(\.[a-z0-9-]+)+|[a-z][a-z0-9+.-]*:\/\/\S*)$/;
+/**
+ * Çevrilmeyen değerler: alan adı, paket adı ve adres, dilden bağımsız. Yer tutucular örnek olduğunu söyler ("ör. Trendyol")
+ * ve katalogdan geçer (ARAYUZ_KURALLARI.md 5.7; ui/placeholders.test.ts).
+ */
+const NEUTRAL = /^([a-z0-9-]+(\.[a-z0-9-]+)+|[a-z][a-z0-9+.-]*:\/\/\S*)$/;
 
 /** Kullanıcının görmediği çıktı: geliştirici günlüğü ve teknik hatalar (çekirdeğin iç hataları, `messageOf` göstermez). */
 const DEV_CALLEES =
-  /^(console\.(log|info|warn|error|debug)|native\.log|Error|TypeError|RangeError|ClockDriftError|DecryptionError|IdentityError|EnvelopeError|UntrustedDeviceError|SyncProtocolError)$/;
+  /^(console\.(log|info|warn|error|debug)|native\.log|Error|TypeError|RangeError|ClockDriftError|DecryptionError|IdentityError|EnvelopeError|UntrustedDeviceError|SyncProtocolError|PairingFaultError)$/;
 
 /** Bilinçli istisnalar: `dosya` ya da `dosya|dizginin başı` → gerekçe. Satır numarası kullanılmaz (kayar). */
 const ALLOW: Readonly<Record<string, string>> = {

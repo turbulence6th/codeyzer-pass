@@ -3,7 +3,7 @@ import type { InlineMode, InlinePageCommand, InlineSummary, ListOwner } from '..
 import { BRAND_TILE } from '../inline/brandMark';
 import { FRAME_NOTICE, type FrameNotice } from '../inline/frameNotice';
 import { listHash } from '../inline/hash';
-import { findLogin, findOneTimeCode, formTargets, mayBeFillable, withVisibilityCache, type FindOptions } from './fields';
+import { formTargets, inlineFieldOf, type FindOptions, type InlineField } from './fields';
 import { fillInProgress } from './fill';
 import { distorted, layerOf, type Layer } from './layer';
 import { extensionMessage, FRAME_CSS, type FrameBox, type Overlay } from './overlay';
@@ -26,6 +26,8 @@ const GAP = 6;
 const AUTOFOCUS_RETRY_MS = 400;
 const AUTOFOCUS_RETRIES = 4;
 
+
+type Found = InlineField;
 
 /** Simgenin boyu kutunun yüksekliğine göre: %55'i, en az 20 en çok 24 px (32 px kutuda 20, 40'ta 22, 48 ve üstünde 24). */
 export function iconSize(fieldHeight: number): number {
@@ -169,23 +171,26 @@ export function createInline(options: InlineOptions) {
   /** field'la birlikte kendiliğinden açılma hakkını kullanan kutular (her hanesi ayrı kutu olan kod alanı). */
   let group: HTMLInputElement[] = [];
   let mode: InlineMode = 'giris';
+  /**
+   * Alan giriş olduğu kesin olmayan tek kullanıcı adı kutusu (LoginFields.unconfirmed) ve sitede hesabı olduğu henüz
+   * bilinmiyor: simge gösterilmez, liste açılmaz. Kullanıcının kutudaki eylemiyle sorulan özette hesap varsa ya da kasa
+   * kilitliyse kalkar.
+   */
+  let withheld = false;
+  /**
+   * Simgesi kullanıcının eylemiyle çıkan kesin olmayan kutular: sitede hesabı olduğu özetle görüldü ya da kasa kilitliyken
+   * kullanıcı kutuya bastı. Odak gidip gelince simge yine çıkar (özet kutu başına bir kez sorulur).
+   */
+  const confirmedByUser = new WeakSet<HTMLInputElement>();
   let frameHeight = FRAME_MIN_HEIGHT;
   let positionScheduled = false;
   const autoOpened = new WeakSet<HTMLInputElement>();
   /** Kullanıcının şu an bastığı kutu (gerçek pointerdown ya da mousedown); basışın odağı aynı görevde gelir. */
   let pressed: HTMLInputElement | undefined;
 
-  /**
-   * Simge konacak alan: doğrulama kodu alanı (önce: 2FA sayfasındaki kod kutusu) ya da giriş alanı. Doldurulabilecek
-   * bir kutu değilse sayfa hiç taranmaz; iki arama görünürlük önbelleğini paylaşır (C1: büyük formda her odakta tarama).
-   */
-  function modeOf(input: HTMLInputElement): { mode: InlineMode; group: HTMLInputElement[] } | undefined {
-    if (!mayBeFillable(input)) return undefined;
-    const search = withVisibilityCache(options.findOptions);
-    const code = findOneTimeCode(document, search);
-    if (code?.includes(input)) return { mode: 'kod', group: code };
-    const fields = findLogin(document, search);
-    return input === fields?.username || input === fields?.password ? { mode: 'giris', group: [input] } : undefined;
+  /** Simge konacak alan ve kipi (fields.ts › inlineFieldOf). */
+  function modeOf(input: HTMLInputElement): Found | undefined {
+    return inlineFieldOf(input, options.findOptions);
   }
 
   /** Simge alanın kabında (penceredeyse pencerenin içinde); başka kaptaysa oraya geçer, boşalan kap kalkar. */
@@ -315,7 +320,7 @@ export function createInline(options: InlineOptions) {
       // Simge ancak dört köşesi de görünürken: yarısı başlığın altındaki simge başlığın üstüne taşardı
       const [near, far] = [2, size - 2];
       const corners = [[left + near, top + near], [left + far, top + near], [left + near, top + far], [left + far, top + far]];
-      icon.classList.toggle('gorunur', fits && corners.every(([x, y]) => seen(field!, area, x, y)));
+      icon.classList.toggle('gorunur', !withheld && fits && corners.every(([x, y]) => seen(field!, area, x, y)));
       // Kökteki sabit konum kabın başlangıcına göredir (dönüşümlü pencerede sayfanın köşesi değil)
       const origin = overlay.origin(icon);
       icon.style.left = `${left - origin.left}px`;
@@ -343,11 +348,12 @@ export function createInline(options: InlineOptions) {
    * Simge alana (penceredeyse pencerenin içindeki kaba, position › syncLayer) bağlanır; liste ancak kullanıcının
    * kutudaki eylemiyle kendiliğinden açılır (gesture).
    */
-  function attach(input: HTMLInputElement, found: { mode: InlineMode; group: HTMLInputElement[] }): void {
+  function attach(input: HTMLInputElement, found: Found): void {
     if (field !== input || mode !== found.mode) closeList();
     field = input;
     group = found.group;
     mode = found.mode;
+    withheld = found.unconfirmed === true && !confirmedByUser.has(input);
     position();
   }
 
@@ -362,8 +368,20 @@ export function createInline(options: InlineOptions) {
     group.forEach((each) => autoOpened.add(each));
     autoOpened.add(input);
     void options.summary(formTargets(input.form)).then((summary) => {
+      if (field === input && withheld && summary?.state === 'acik' && summary.count > 0) {
+        confirmedByUser.add(input);
+        withheld = false;
+        position();
+      }
+      // Kasa kilitli: hesap olup olmadığı bilinmez, kullanıcı kutuya bastı: simge çıkar (basınca "Kilidi aç"); liste
+      // kendiliğinden açılmaz. Kutu sayfa boyunca hatırlanır: odak gidip gelince simge yine çıkar
+      if (field === input && withheld && summary?.state === 'kilitli') {
+        confirmedByUser.add(input);
+        withheld = false;
+        position();
+      }
       // Bu arada kullanıcı yazmaya başladıysa liste açılmaz
-      if (field !== input || listOpen() || input.value || deepActiveElement() !== input) return;
+      if (field !== input || withheld || listOpen() || input.value || deepActiveElement() !== input) return;
       if (options.canAutoOpen && !options.canAutoOpen()) return;
       if (summary?.state === 'acik' && (mode === 'kod' ? summary.codes : summary.count) > 0) openList();
     });
@@ -407,7 +425,7 @@ export function createInline(options: InlineOptions) {
   }
 
   function openList(): void {
-    if (!field || listOpen()) return;
+    if (!field || withheld || listOpen()) return;
     if (options.remote) {
       const rect = rectOf(field.getBoundingClientRect());
       remote = rect;
@@ -616,6 +634,15 @@ export function createInline(options: InlineOptions) {
       }
     },
     /** Testler için: hangi alana bağlı, hangi kipte, liste açık mı, çerçeve boyu. */
-    state: () => ({ field, mode, listOpen: listOpen(), frameHeight, frameUrl: frame?.src, hosted: hosted?.owner, remoteOpen: Boolean(remote) }),
+    state: () => ({
+      field,
+      mode,
+      withheld,
+      listOpen: listOpen(),
+      frameHeight,
+      frameUrl: frame?.src,
+      hosted: hosted?.owner,
+      remoteOpen: Boolean(remote),
+    }),
   };
 }

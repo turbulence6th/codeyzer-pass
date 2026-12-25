@@ -7,6 +7,7 @@ import {
   choiceConflicts,
   defaultChoice,
   setupLinkBatch,
+  authenticatorDialogStart,
 } from '../../app/authenticatorImport';
 import { VaultApp } from '../../app/VaultApp';
 import { bytesToBase32, parseOtpAuth, parseOtpMigration, UserError } from '../../core';
@@ -36,7 +37,7 @@ describe('Google Authenticator aktarması: hesaplar ve seçimler', () => {
   it('parçalar sırayla birleşmeli; aynı QR iki kez okunduysa hesaplar bir kez sayılmalı', () => {
     const accounts = authenticatorAccounts([...batches, parseOtpMigration(FIRST)], []);
     expect(accounts.map((account) => account.issuer)).toEqual(['GitHub', 'Cloudflare', 'Banka', 'Eski', 'İş']);
-    expect(accounts[2]).toMatchObject({ unsupported: 'Sayaç tabanlı (HOTP) kod' });
+    expect(accounts[2]).toMatchObject({ unsupported: 'Sayaç tabanlı kod' });
     expect(accounts[2].otp).toBeUndefined();
     expect(bytesToBase32(parseOtpAuth(accounts[0].otp as string).secret)).toBe(GITHUB_SECRET);
   });
@@ -133,5 +134,23 @@ describe('Google Authenticator aktarması: hesaplar ve seçimler', () => {
     } finally {
       app.lock();
     }
+  });
+});
+
+describe('aktarma penceresinin başlangıcı', () => {
+  it('açılınca okuma adımı; kurulum bağlantısında seçim adımı, okunamayan bağlantı pencereyi kapatır', () => {
+    expect(authenticatorDialogStart({ phase: 'open' })).toEqual({ batches: [], step: 'read' });
+    expect(authenticatorDialogStart({ phase: 'open', link: SECOND })).toMatchObject({ step: 'choose', batches: [{ accounts: [{ issuer: 'İş' }] }] });
+    expect(authenticatorDialogStart({ phase: 'open', link: 'otpauth://totp/bozuk' })?.failure?.source).toBe('link');
+    expect(authenticatorDialogStart({ phase: 'open', firstCode: 'otpauth-migration://offline?data=bozuk' })).toMatchObject({ step: 'read', batches: [], failure: { source: 'code' } });
+  });
+
+  it('kapanırken pencere olduğu gibi kalır: kaybolurken boşalmaz', () => {
+    expect(authenticatorDialogStart({ phase: 'closing', link: SECOND })).toBeUndefined();
+  });
+
+  it('pencere kaybolunca okunan aktarma kodları (ham kod anahtarları) bırakılır: kapalı pencerede kalmaz (AGENTS.md 1.4)', () => {
+    expect(authenticatorDialogStart({ phase: 'closed', link: SECOND })).toEqual({ batches: [], step: 'read' });
+    expect(authenticatorDialogStart({ phase: 'closed' })).toEqual({ batches: [], step: 'read' });
   });
 });

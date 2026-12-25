@@ -48,10 +48,10 @@ export function backupPasswordProblem(password: string): MsgId | undefined {
   const { level } = analyzePasswordStrength(password);
   const strong = level === 'guclu' || level === 'cok-guclu';
   if (length < (strong ? MIN_STRONG_BACKUP_PASSWORD : MIN_BACKUP_PASSWORD)) {
-    return 'Yedek parolası en az {count} karakter olmalı; gösterge en az “Güçlü” diyorsa {strong} karakter yeter.';
+    return 'Yedek parolası en az {count} karakter olmalı (güçlü bir parolada {strong} yeter).';
   }
   if (level === 'zayif') {
-    return 'Bu parola kolay tahmin edilir. Sıralı ya da tekrar eden karakterlerden kaçın, kelimelerin arasına rakam ya da işaret koy.';
+    return 'Bu parola kolay tahmin edilir. Sıralı ya da tekrar eden karakterlerden kaçın, kelimelerin arasına rakam ya da sembol koy.';
   }
   return undefined;
 }

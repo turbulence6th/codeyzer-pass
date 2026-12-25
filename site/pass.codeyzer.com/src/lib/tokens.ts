@@ -19,6 +19,9 @@ const SHARED: Readonly<Record<string, string>> = {
   securityTxtPath: STATIC_FILES.securityTxt,
   ...policyLinks,
   ...downloadLinks,
+  // Sayfadaki Play düğmeleri kaynak etiketiyle (Play Console'un edinme raporunda siteden gelen kurulum ayrı görünür;
+  // uygulamaya analitik eklemeden, 19 Aralık 2026). Yapılandırılmış veri (structuredData.ts) etiketsiz adresi kullanır.
+  googlePlay: downloadLinks.googlePlayFromSite,
 };
 
 const SECURITY_SUBJECT: Record<Locale, string> = { tr: 'Güvenlik', en: 'Security' };

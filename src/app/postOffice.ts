@@ -62,7 +62,13 @@ export interface InTransit {
   /** Eşin henüz bildiğini söylemediği cihaz çıkarma işlemleri (inceleme bulgusu H7); yoksa alan da yok. */
   removals?: number;
   /** Giden kutusunda bu eşe duran mektuplar (bırakılanlar dahil; eş bildiğini söyleyince çıkar); yoksa alan da yok. */
-  letters?: number;
+  letters?: number;  /**
+   * Bunlardan henüz bir yere bırakılmayanlar ve eşin bulut kutusunda duranlar; yoksa alan da yok. Kart da pencere gibi
+   * gönderimleri sayar: başka cihazın aktarılan değişikliği ve cihaz listesi işlemleri kayıt sayısına girmez (kullanıcı,
+   * 25 Aralık 2026: kart "gidecek değişiklik yok", pencere "1 gönderim" diyordu).
+   */
+  lettersHere?: number;
+  lettersInCloud?: number;
 }
 
 /**
@@ -438,6 +444,10 @@ export class PostOffice {
       const removals = new Set(letters.flatMap((letter) => letter.removals ?? []));
       if (removals.size > 0) transit.removals = removals.size;
       if (letters.length > 0) transit.letters = letters.length;
+      const here = letters.filter((letter) => !letter.delivered && !letter.uploaded).length;
+      const inCloud = letters.filter((letter) => !letter.delivered && letter.uploaded).length;
+      if (here > 0) transit.lettersHere = here;
+      if (inCloud > 0) transit.lettersInCloud = inCloud;
       for (const letter of letters) {
         // Hem buluta hem gelen kutusuna bırakılan mektup o cihazdadır
         const box = letter.delivered ? transit.inbox : letter.uploaded ? (transit.cloud[cloudOf(letter)] ??= {}) : transit.outbox;

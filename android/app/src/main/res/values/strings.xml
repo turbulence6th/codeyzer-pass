@@ -11,7 +11,7 @@
     <!-- Otomatik doldurma: öneriler -->
     <string name="autofill_search">Search the vault</string>
     <string name="autofill_fill_with">Fill with Codeyzer Pass</string>
-    <string name="autofill_save_description">It’s added to your vault the next time you open Codeyzer Pass.</string>
+    <string name="autofill_save_description">The password is added to your vault the next time you open Codeyzer Pass.</string>
     <string name="autofill_save_failed">Couldn’t keep the password to save.</string>
     <!-- Sistemin kaydetme penceresinde: site ya da uygulama; kullanıcı adı varsa onunla yer değiştirir ("github.com · deniz") -->
     <string name="autofill_save_no_username">%1$s · no username</string>
@@ -28,8 +28,8 @@
     <string name="autofill_untitled">Untitled item</string>
     <string name="autofill_unlock_reason">To fill the password</string>
     <string name="autofill_open_failed">Couldn\'t unlock the vault.</string>
-    <string name="autofill_keys_invalidated">This device\'s keys can\'t be used because its screen lock changed. Remove the device from the vault and pair it again.</string>
-    <string name="autofill_no_vault">There\'s no vault on this device: set up Codeyzer Pass first.</string>
+    <string name="autofill_keys_invalidated">The screen lock was removed, so the vault\'s keys were deleted. Open Codeyzer Pass to see what to do.</string>
+    <string name="autofill_no_vault">There\'s no vault on this device: open Codeyzer Pass first.</string>
     <string name="autofill_read_failed">The vault couldn\'t be read.</string>
     <string name="autofill_account_unreadable">This account couldn\'t be read.</string>
     <!-- Otomatik doldurma: şifrelenmemiş sayfa -->

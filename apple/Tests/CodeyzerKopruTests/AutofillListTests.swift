@@ -37,6 +37,22 @@ final class AutofillListTests: XCTestCase {
         XCTAssertEqual(AutofillList.sections([github], query: "", siteName: nil), [AutofillList.Section(title: "Bu site için", accounts: [github])])
     }
 
+    func testBagliSiteninHesabiSiteninHesaplarindanSonraKendiSitesiyleGorunur() {
+        // CHROME_EKLENTISI.md 6.15: uygulama bağlı siteden uyanı matched ve linked işaretler
+        let steam = AutofillAccount(id: "st", title: "Steam", username: "oyuncu", host: "store.steampowered.com", hasPassword: true, hasCode: false, matched: true, linked: true)
+        let pin = AutofillAccount(id: "pin", title: "Steam PIN", username: "", host: "steampowered.com", hasPassword: true, hasCode: false, matched: true, linked: true)
+        let topluluk = AutofillListTests.hesap("tp", "Topluluk", host: "steamcommunity.com", eslesen: true)
+        let hesaplar = [adobe, steam, pin, topluluk]
+        let bolumler = AutofillList.sections(hesaplar, query: "", siteName: "steamcommunity.com")
+        XCTAssertEqual(bolumler.map(\.accounts), [[topluluk, steam, pin], [adobe]])
+        XCTAssertEqual(AutofillList.detail(steam), "oyuncu · store.steampowered.com")
+        XCTAssertEqual(AutofillList.detail(pin), "steampowered.com")
+        XCTAssertEqual(AutofillList.detail(topluluk), "deniz")
+        // Enter bağlı hesabı seçmez: kullanıcı kaydın sitesini görüp kendisi seçer
+        XCTAssertEqual(AutofillList.enterChoice(hesaplar, query: ""), topluluk)
+        XCTAssertNil(AutofillList.enterChoice([adobe, steam], query: ""))
+    }
+
     func testAramaYazilmissaEnterIlkSonucuSecer() {
         let hesaplar = [adobe, github, gmail]
         // Arama bütün kasada: siteye uymayan hesap da seçilir (kullanıcı onu kendisi aradı)

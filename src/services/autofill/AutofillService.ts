@@ -2,12 +2,17 @@
 export interface AutofillIdentity {
   /** Kasa kaydının kimliği; öneri seçilince uzantı bu kaydı açar. */
   id: string;
-  /** Boşsa parola önerisi yazılmaz. */
+  /** Kullanıcı adı; boşsa parola önerisi passwordLabel'la yazılır, o da yoksa yazılmaz. */
   user: string;
   /** Kayıt edilebilir alan adı (us04web.zoom.us → zoom.us); Android'de sadece uygulaması olan kayıtta boş. */
   host: string;
   /** false: kayıtta parola yok (sadece doğrulama kodu); parola önerisi yazılmaz. */
   password?: false;
+  /**
+   * Kullanıcı adı olmayan, parolası olan kaydın (banka PIN'i gibi) parola önerisinde görünen ad: kaydın adı (iPhone; Android
+   * title'ı gösterir). Parola değil.
+   */
+  passwordLabel?: string;
   /** Doğrulama kodu önerisi (iOS 18): kod alanında gösterilecek ad. */
   otpLabel?: string;
   /** Android: öneride görünen hesap adı (iPhone'da sistem siteyi kendisi yazar). */
@@ -61,6 +66,11 @@ export interface AutofillService {
   readonly appSuggestions?: boolean;
   /** iOS: geçiş anahtarları da önerilir (otomatik doldurma uzantısı geçiş anahtarı sağlayıcısıdır). */
   readonly passkeySuggestions?: boolean;
+  /**
+   * iPhone ve Mac: sistem öneriyi kimliğin alan adında gösterir; bağlı sitelerde (CHROME_EKLENTISI.md 6.15) de çıksın diye
+   * kayıt o sitelerin alan adıyla da yazılır, öneride kaydın kendi sitesi görünür. Android sayfayı kendisi eşleştirir.
+   */
+  readonly linkedSiteIdentities?: boolean;
   /**
    * Android: başka bir uygulamada ya da tarayıcıda girilen parolayı kaydetme önerisi. Servis kaydı kasa kilitliyken bu
    * cihazın açık anahtarına mühürleyip bekletir, uygulama kasa açılınca yazar (src/app/savedLogins.ts).

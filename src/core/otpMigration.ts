@@ -95,7 +95,7 @@ function account(bytes: Uint8Array): MigratedAccount {
 
   const otpAlgorithm = ALGORITHMS[algorithm];
   const otpDigits = DIGITS[digits];
-  if (type === HOTP) return { ...labels, unsupported: 'Sayaç tabanlı (HOTP) kod' satisfies MsgId };
+  if (type === HOTP) return { ...labels, unsupported: 'Sayaç tabanlı kod' satisfies MsgId };
   if (!otpAlgorithm) return { ...labels, unsupported: 'Desteklenmeyen algoritma' satisfies MsgId };
   if (!otpDigits) return { ...labels, unsupported: 'Desteklenmeyen hane sayısı' satisfies MsgId };
   if (secret.length < 10) return { ...labels, unsupported: 'Anahtar çok kısa' satisfies MsgId };

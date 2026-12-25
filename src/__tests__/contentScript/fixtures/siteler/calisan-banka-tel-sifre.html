@@ -1,0 +1,15 @@
+<!-- Bankanın internet şubesi (23 Aralık 2026 taraması): ASP.NET formu, sekmeli giriş, parola telefon türünde ve altı hane;
+     başka sekmedeki kredi kartı numarası kutusu gizli. -->
+<form method="post" action="./entrypoint.aspx" id="form1">
+  <ul id="login-tab"><li><a href="javascript:void(0)">Müşteri / TC Kimlik No ile Giriş</a></li><li><a href="javascript:void(0)">Kredi Kartı Numarası ile Giriş</a></li></ul>
+  <div id="login-panel-bis" class="login-panel">
+    <label for="txtMbbTckn">Müşteri / TC Kimlik Numarası</label>
+    <input name="txtMbbTckn" id="txtMbbTckn" type="text" autocomplete="off" maxlength="11" class="login-input" data-beklenen="kullanici">
+    <label for="txtSifre">Şifre</label>
+    <input name="txtSifre" id="txtSifre" type="tel" autocomplete="off" maxlength="6" class="login-input" data-beklenen="parola">
+    <a href="javascript:__doPostBack('btnGiris','')">Giriş</a>
+  </div>
+  <div id="login-panel-cc" class="login-panel" style="display: none">
+    <label for="txtKartNo">Kredi Kartı Numarası</label> <input name="txtKartNo" id="txtKartNo" type="text">
+  </div>
+</form>

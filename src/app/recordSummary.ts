@@ -8,9 +8,10 @@ import type { PasswordStrength } from '../utils/passwordUtils';
  * Özet kuralının sürümü: güç kuralı (analyzePasswordStrength) ya da özetin alanları değişince artar; daha eski sürümle
  * yazılmış özet açılışta tam içerikten yeniden kurulur (SyncEngine.open, geri doldurma: aynı damga, olay ve mektup yok).
  * Biçim değişmez, alanlar yalnız genişler: iPhone ve Android sürüme bakmaz. 2 (Aralık 2026): güç kuralı kalıplara bakan
- * tahminciye geçti ("Parola1!" artık zayıf), parolanın yerel izi (iz) eklendi.
+ * tahminciye geçti ("Parola1!" artık zayıf), parolanın yerel izi (iz) eklendi. 3 (Aralık 2026): kaydın notu var mı (not);
+ * önceki sürümün yazdığı özette bayrak olmaz, notlu kayıt yeniden kurulunca görünür.
  */
-export const SUMMARY_VERSION = 2;
+export const SUMMARY_VERSION = 3;
 
 /** Parolanın yerel izinin amacı (LocalFingerprint.fromVaultKey). */
 export const PASSWORD_FINGERPRINT = 'parola';
@@ -45,6 +46,8 @@ export interface RecordInfo {
   /** Doğrulama kodu var. */
   otp: boolean;
   passkey?: PasskeyInfo;
+  /** Kaydın notu var (yalnız varsa yazılır); notun kendisi özete girmez. */
+  not?: true;
 }
 
 /**
@@ -74,6 +77,7 @@ export function summarizeRecord(payload: RecordPayload): RecordInfo {
     ...(parola !== undefined && { guc: analyzePasswordStrength(parola).level }),
     otp: typeof data.otp === 'string' && data.otp.length > 0,
     ...(passkey && { passkey }),
+    ...(typeof data.not === 'string' && data.not.length > 0 && { not: true as const }),
   };
 }
 
@@ -120,8 +124,9 @@ function passwordOf(payload: RecordPayload): string | undefined {
 /** Diskten okunan özet: bu sürümün ya da sonrakinin kuralıyla yazılmış ve biçimi tutuyorsa; değilse undefined. */
 export function readRecordInfo(value: unknown): RecordInfo | undefined {
   if (!isObject(value) || typeof value.v !== 'number' || value.v < SUMMARY_VERSION) return undefined;
-  const { metadata, kullaniciAdi, parola, guc, iz, otp, passkey } = value;
+  const { metadata, kullaniciAdi, parola, guc, iz, otp, passkey, not } = value;
   if (!isObject(metadata) || typeof kullaniciAdi !== 'string' || typeof parola !== 'boolean' || typeof otp !== 'boolean') return undefined;
+  if (not !== undefined && typeof not !== 'boolean') return undefined;
   if (guc !== undefined && !LEVELS.includes(guc as StrengthLevel)) return undefined;
   if (iz !== undefined && (typeof iz !== 'string' || !FINGERPRINT_PATTERN.test(iz))) return undefined;
   const info = passkey === undefined ? undefined : readPasskeyInfo(passkey);
@@ -135,6 +140,7 @@ export function readRecordInfo(value: unknown): RecordInfo | undefined {
     ...(parola && iz !== undefined && { iz: iz as string }),
     otp,
     ...(info && { passkey: info }),
+    ...(not === true && { not: true as const }),
   };
 }
 

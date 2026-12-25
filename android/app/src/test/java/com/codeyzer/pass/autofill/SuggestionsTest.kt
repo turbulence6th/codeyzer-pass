@@ -39,6 +39,13 @@ class SuggestionsTest {
     }
 
     @Test
+    fun `kullanıcı adı olmayan parolalı kayıt kaydın adıyla önerilmeli (passwordLabel, 23 Aralık 2026)`() {
+        val pin = Suggestions.fromIdentities("""[{"id": "pin", "user": "", "host": "banka.com.tr", "passwordLabel": "Banka PIN", "title": "Banka PIN"}]""")
+        assertEquals(listOf(Suggestion("pin", "Banka PIN", "", "banka.com.tr", emptyList())), pin)
+        assertEquals(listOf("pin"), ids(Suggestions.matching(pin, "com.android.chrome", emptySet(), "giris.banka.com.tr", trustedDomain = true, unsecuredPage = false, site = site)))
+    }
+
+    @Test
     fun `listeye sadece adı sayfanın sitesiyle biten kayıtlar için bakılmalı`() {
         // Eski bir kayıt alt alan adıyla, büyük harfle ve sonda noktayla yazılmış olsa da uyar
         val all = Suggestions.fromIdentities(identities) + Suggestion("gist", "Gist", "deniz", "Gist.GitHub.com.", emptyList())
@@ -57,6 +64,46 @@ class SuggestionsTest {
         assertEquals(listOf("blog"), ids(Suggestions.matching(all, "com.android.chrome", emptySet(), "deniz.github.io", trustedDomain = true, unsecuredPage = false, site = site)))
         assertEquals(listOf("li"), ids(Suggestions.matching(all, "com.linkedin.android", emptySet(), null, trustedDomain = false, unsecuredPage = false, site = site)))
         assertEquals(listOf("banka"), ids(Suggestions.matching(all, "com.ornek.banka", emptySet(), null, trustedDomain = false, unsecuredPage = false, site = site)))
+    }
+
+    @Test
+    fun `bağlı sitenin hesabı sayfanın kendi hesaplarından sonra, bağlı diye işaretli önerilmeli - CHROME_EKLENTISI 6_15`() {
+        val all = listOf(
+            Suggestion("steam", "Steam", "oyuncu", "steampowered.com", emptyList()),
+            Suggestion("topluluk", "Topluluk", "deniz", "steamcommunity.com", emptyList()),
+            Suggestion("gh", "GitHub", "deniz", "github.com", emptyList()),
+            Suggestion("eski", "Discord eski", "eski", "discordapp.com", emptyList()),
+            Suggestion("uyg", "Steam uygulama", "oyuncu", "steampowered.com", listOf("com.valvesoftware.android.steam.community")),
+        )
+        val bagli = LinkedSitesTest.list::linked
+        val community = Suggestions.matching(all, "com.android.chrome", emptySet(), "help.steamcommunity.com", trustedDomain = true, unsecuredPage = false, site = site, linked = bagli)
+        assertEquals(listOf("topluluk", "steam", "uyg"), ids(community))
+        assertEquals(listOf(false, true, true), community.map { it.linked })
+        // Tek yönlü bağ: discordapp.com'un hesabı discord.com'da, tersi yok
+        assertEquals(listOf("eski"), ids(Suggestions.matching(all, "com.android.chrome", emptySet(), "discord.com", trustedDomain = true, unsecuredPage = false, site = site, linked = bagli)))
+        assertEquals(emptyList<String>(), ids(Suggestions.matching(all, "com.android.chrome", emptySet(), "github.com", trustedDomain = true, unsecuredPage = false, site = site, linked = bagli).filter { it.linked }))
+        // Doğrulanmamış uygulamanın bildirdiği sayfada bağlı site önerilmez (sayfanın kendi sitesi de önerilmez)
+        assertEquals(emptyList<String>(), ids(Suggestions.matching(all, "com.ornek.tarayici", emptySet(), "steamcommunity.com", trustedDomain = false, unsecuredPage = false, site = site, linked = bagli)))
+        // Bağlı hesap tek olsa da "Codeyzer Pass ile doldur" onu sormadan doldurmaz: öneride kaydın sitesi görünmeli
+        val tek = community.filter { it.id == "steam" }
+        assertEquals(listOf(Offer.Fill(null)), Suggestions.offers(tek, inlineSlots = 1))
+        assertEquals(tek.map(Offer::Account) + Offer.Search, Suggestions.offers(tek, inlineSlots = 3))
+        // İşaret depoya yazılmaz
+        assertEquals(Suggestions.encode(listOf(tek.single().copy(linked = false))), Suggestions.encode(tek))
+    }
+
+    @Test
+    fun `Apple yalnız alt alanı yazdıysa sayfanın o alanda olması gerekir - kilitliyken kaydın yalnız sitesi bilinir`() {
+        val all = listOf(
+            Suggestion("heroku", "Heroku", "gelistirici", "heroku.com", emptyList()),
+            // Öneride kaydın sitesi yazar (soundok.koivis.com → koivis.com): kayıt tarafındaki alan bilinmez, bağ kurulmaz
+            Suggestion("soundok", "Soundok", "dinleyici", "koivis.com", emptyList()),
+        )
+        val linked = LinkedSitesTest.list::linked
+        val bagli = { page: String -> ids(Suggestions.matching(all, "com.android.chrome", emptySet(), page, trustedDomain = true, unsecuredPage = false, site = site, linked = linked)) }
+        assertEquals(listOf("heroku"), bagli("verify.salesforce.com"))
+        assertEquals(emptyList<String>(), bagli("evilcorp.my.salesforce.com"))
+        assertEquals(emptyList<String>(), bagli("soundok.music"))
     }
 
     @Test
@@ -147,6 +194,21 @@ class SuggestionsTest {
         assertEquals(uc.take(2).map(Offer::Account) + Offer.Search, Suggestions.offers(uc, inlineSlots = 3))
         assertEquals(uc.map(Offer::Account) + Offer.Search, Suggestions.offers(uc, inlineSlots = null))
         assertEquals(bir.map(Offer::Account) + Offer.Search, Suggestions.offers(bir, inlineSlots = 2))
+    }
+
+    @Test
+    fun `emin olunmayan formda uyan hesap yoksa öneri olmamalı (kullanıcının kararı, 23 Aralık 2026)`() {
+        val all = Suggestions.fromIdentities(identities)
+        val bir = all.filter { it.id == "gh" }
+        // Tek e-posta ya da telefon kutusu (ödeme, iletişim, bülten olabilir): "Codeyzer Pass ile doldur" yok
+        assertEquals(emptyList<Offer>(), Suggestions.offers(emptyList(), inlineSlots = 3, confident = false))
+        assertEquals(emptyList<Offer>(), Suggestions.offers(emptyList(), inlineSlots = 1, confident = false))
+        assertEquals(emptyList<Offer>(), Suggestions.offers(emptyList(), inlineSlots = null, confident = false))
+        // Uyan hesap varsa öneriler aynı
+        assertEquals(bir.map(Offer::Account) + Offer.Search, Suggestions.offers(bir, inlineSlots = 3, confident = false))
+        assertEquals(listOf(Offer.Fill(bir.single())), Suggestions.offers(bir, inlineSlots = 1, confident = false))
+        // Emin olunan formda (parola kutusu, giriş ekranı) hesap yoksa da "Codeyzer Pass ile doldur"
+        assertEquals(listOf(Offer.Fill(null)), Suggestions.offers(emptyList(), inlineSlots = 3, confident = true))
     }
 
     @Test

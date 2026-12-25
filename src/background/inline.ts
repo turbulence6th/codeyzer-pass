@@ -63,7 +63,7 @@ export type InlineFrameRequest =
 export type InlineList =
   | { state: 'acik'; site: string; accounts: SiteAccount[]; otherSite?: string }
   | { state: 'kilitli'; deviceName?: string; unlockLabel: string }
-  | { state: 'eslesmemis' | 'kapali' | 'uyumsuz' | 'buyuk' | 'sayfa-degisti' };
+  | { state: 'eslesmemis' | 'kapali' | 'uyumsuz' | 'buyuk' | 'sayfa-degisti' | 'kasa-yok' };
 
 export type InlineFillReply =
   | { ok: true }
@@ -180,8 +180,10 @@ export function createBackgroundHandler(deps: BackgroundDeps) {
     } catch (error) {
       const state = failure(error);
       if (state !== 'kilitli') return { state };
-      // Kilit açma düğmesinin yazısı ve cihazın adı: durum ancak kasa kilitliyken sorulur
+      // Kilit açma düğmesinin yazısı ve cihazın adı: durum ancak kasa kilitliyken sorulur. Masaüstünde henüz kasa yoksa
+      // kilit açılamaz: liste önce kasanın kurulmasını söyler (CHROME_EKLENTISI.md 6.7)
       const status = await link.status().catch(() => undefined);
+      if (status?.noVault) return { state: 'kasa-yok' };
       return { state, deviceName: status?.deviceName, unlockLabel: deps.unlockLabel(status?.unlockMethod) };
     }
   }

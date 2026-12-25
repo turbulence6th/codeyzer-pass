@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { isVerificationCancelled, messageOf, UNEXPECTED_ERROR, VERIFICATION_CANCELLED } from '../../app/errorMessages';
-import { asUserError, BackupFormatError, BackupPasswordError, DecryptionError, PairingError, SyncProtocolError, UserError } from '../../core/errors';
+import { asUserError, BackupFormatError, BackupPasswordError, DecryptionError, PairingError, PairingFaultError, SyncProtocolError, UserError } from '../../core/errors';
 import { OtpFormatError } from '../../core/otp';
 import { LinkError } from '../../services/desktopLink/DesktopLinkService';
 import { SecretAccessDeniedError } from '../../services/secretStore/SecretStore';
@@ -66,7 +66,7 @@ describe('hatanın kullanıcıya gösterilen iletisi (inceleme bulgusu A7)', () 
     ['yedeğin parolası', new BackupPasswordError('Yedek bu parolayla açılmadı.')],
     ['doğrulama kodu', new OtpFormatError('Kurulum anahtarı çok kısa.')],
     ['kimlik doğrulaması', new SecretAccessDeniedError()],
-    ['masaüstünün eklentiye cevabı', new LinkError('Bu tarayıcı Codeyzer Pass ile eşleştirilmemiş.', 'eslesmemis')],
+    ['masaüstünün eklentiye cevabı', new LinkError("Bu tarayıcı Codeyzer Pass'e bağlanmamış.", 'eslesmemis')],
   ])('%s hatası kullanıcı içindir', (_kind, error) => {
     const { entries, log } = journal();
     expect(error).toBeInstanceOf(UserError);
@@ -74,9 +74,18 @@ describe('hatanın kullanıcıya gösterilen iletisi (inceleme bulgusu A7)', () 
     expect(entries).toEqual([]);
   });
 
+  it('eşleşmenin teknik sebebi tek iletiyle gösterilir, sebebi günlüğe yazılır (ARAYUZ_KURALLARI.md 5.1)', () => {
+    const { entries, log } = journal();
+    const fault = new PairingFaultError('Eşleştirme kanıtı geçersiz.');
+    expect(fault.message).toBe('Eşleştirme kanıtı geçersiz.');
+    expect(messageOf(fault, undefined, log)).toBe('Bağlanılamadı. Yeni bir kodla yeniden dene.');
+    expect(entries).toEqual([fault.cause]);
+    expect((fault.cause as Error).message).toBe('Eşleştirme kanıtı geçersiz.');
+  });
+
   it('asUserError: kullanıcı hatası olduğu gibi kalır; teknik hata verilen iletiyle sarılır, sebebi korunur', () => {
     const own = new PairingError('Eşleştirme kodunun süresi doldu.');
-    expect(asUserError(own, 'Eşleşme tamamlanamadı.')).toBe(own);
+    expect(asUserError(own, 'Bağlanılamadı. Yeni bir kodla yeniden dene.')).toBe(own);
     const technical = new TypeError('fetch failed');
     const wrapped = asUserError(technical, "Google Drive'a bağlanılamadı. İnternet bağlantını kontrol edip yeniden dene.");
     expect(wrapped).toBeInstanceOf(UserError);

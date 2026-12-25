@@ -1,11 +1,18 @@
 import { registerPlugin } from '@capacitor/core';
 import { getDesktopBridge } from '../desktop/desktopBridge';
 import { getPlatformType, PlatformType } from '../../utils/platformUtil';
-import type { PermissionKind, PermissionService, PermissionStatus, SettingsPage } from './PermissionService';
+import type { BackgroundPage, PermissionKind, PermissionService, PermissionStatus, SettingsPage } from './PermissionService';
+
+/** page: Android'de arka planda yenileme satırının açacağı sayfa (izin/BackgroundSettings.kt). */
+interface PluginStatus {
+  state: PermissionStatus['state'];
+  type?: PermissionStatus['biometry'];
+  page?: BackgroundPage;
+}
 
 interface PermissionsPlugin {
-  status(options: { kind: PermissionKind }): Promise<{ state: PermissionStatus['state']; type?: PermissionStatus['biometry'] }>;
-  request(options: { kind: PermissionKind }): Promise<{ state: PermissionStatus['state']; type?: PermissionStatus['biometry'] }>;
+  status(options: { kind: PermissionKind }): Promise<PluginStatus>;
+  request(options: { kind: PermissionKind }): Promise<PluginStatus>;
   openSettings(): Promise<void>;
 }
 
@@ -13,7 +20,8 @@ interface PermissionsPlugin {
  * Yerel eklenti, iki platformda aynı sözleşme. iOS (ios/App/App/Plugins/PermissionsPlugin.swift): yerel ağ, kamera,
  * Face ID ve arka planda yenileme anahtarları uygulamanın ayar sayfasındadır; iCloud'un sayfasını uygulamalar açamaz.
  * Android (android/app/src/main/java/com/codeyzer/pass/plugins/PermissionsPlugin.kt): uygulama kapalıyken eşitlemeyi
- * engelleyen pil kısıtlaması ve Xiaomi'de otomatik başlatma; ikisi de uygulama bilgisi sayfasından değişir.
+ * engelleyen pil kısıtlaması (üreticiye göre pil sayfası, Xiaomi'de Pil tasarrufu, Huawei'de Uygulama başlatma; açılacak
+ * sayfa durumla gelir) ve Xiaomi'de otomatik başlatma (uygulama bilgisi).
  */
 class NativePermissionService implements PermissionService {
   constructor(
@@ -23,18 +31,20 @@ class NativePermissionService implements PermissionService {
   ) {}
 
   async status(kind: PermissionKind): Promise<PermissionStatus> {
-    const { state, type } = await this.plugin.status({ kind });
-    return { state, biometry: type };
+    return toStatus(await this.plugin.status({ kind }));
   }
 
   async request(kind: PermissionKind): Promise<PermissionStatus> {
-    const { state, type } = await this.plugin.request({ kind });
-    return { state, biometry: type };
+    return toStatus(await this.plugin.request({ kind }));
   }
 
   async openSettings(page: SettingsPage): Promise<void> {
     if (page !== 'icloud') await this.plugin.openSettings();
   }
+}
+
+function toStatus({ state, type, page }: PluginStatus): PermissionStatus {
+  return { state, biometry: type, ...(page && { opens: page }) };
 }
 
 /**

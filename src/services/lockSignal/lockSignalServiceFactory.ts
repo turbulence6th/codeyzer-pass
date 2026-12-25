@@ -8,22 +8,51 @@ class DesktopLockSignalService implements LockSignalService {
     return getDesktopBridge().lockSignal.subscribe(onLock);
   }
 
+  onShortcutLock(handler: () => void): () => void {
+    return getDesktopBridge().lockSignal.onShortcutLock(handler);
+  }
+
   onWake(handler: () => void): () => void {
     return getDesktopBridge().lockSignal.onWake(handler);
   }
+
+  onLeave(handler: () => void): () => void {
+    return getDesktopBridge().lockSignal.onLeave(handler);
+  }
+
+  reportUnlocked(unlocked: boolean): void {
+    getDesktopBridge().lockSignal.reportUnlocked(unlocked);
+  }
 }
 
-/** Mobilde uygulama arka plana geçince hareketsizlik süresi uygulanır; ayrıca sinyal yoktur. */
-class NoLockSignalService implements LockSignalService {
+/**
+ * Telefon ve web: sistemin kilit isteği yoktur, uygulama arka plana geçince hareketsizlik süresi öne gelince uygulanır.
+ * Uygulamadan çıkmayı sayfanın görünürlüğü söyler (Capacitor'da uygulama arka plana geçince sayfa gizlenir).
+ */
+class DocumentLockSignalService implements LockSignalService {
   subscribe(): () => void {
+    return () => undefined;
+  }
+
+  onShortcutLock(): () => void {
     return () => undefined;
   }
 
   onWake(): () => void {
     return () => undefined;
   }
+
+  onLeave(handler: () => void): () => void {
+    const listener = () => {
+      if (document.visibilityState === 'hidden') handler();
+    };
+    document.addEventListener('visibilitychange', listener);
+    return () => document.removeEventListener('visibilitychange', listener);
+  }
+
+  reportUnlocked(): void {}
 }
 
 export function getLockSignalService(): LockSignalService {
-  return getPlatformType() === PlatformType.DESKTOP ? new DesktopLockSignalService() : new NoLockSignalService();
+  return getPlatformType() === PlatformType.DESKTOP ? new DesktopLockSignalService() : new DocumentLockSignalService();
 }

@@ -18,6 +18,7 @@ class ViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(FilesPlugin())
         bridge?.registerPluginInstance(MlKemPlugin())
         bridge?.registerPluginInstance(MlDsaPlugin())
+        bridge?.registerPluginInstance(TextScalePlugin())
     }
 
     /// Kasanın metinleri Yazma Araçları'na (Apple Intelligence, iOS 18) gitmez.

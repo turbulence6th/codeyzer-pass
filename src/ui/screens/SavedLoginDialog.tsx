@@ -4,7 +4,7 @@ import type { SavedLoginQuestion } from '../../app/VaultApp';
 import { hostOf, recordTitle } from '../../app/recordView';
 import { useAppState, useRun, useVault } from '../AppContext';
 import { Icon } from '../components/Icon';
-import { text } from '../theme/styles';
+import { radius, text } from '../theme/styles';
 import { colors } from '../theme/tokens';
 import { useT } from '../i18n';
 
@@ -51,7 +51,7 @@ export function SavedLoginDialog() {
       // Bildirimlerin (notistack, zIndex.snackbar) üstünde: önceki güncellemenin "Geri al"lı bildirimi sorunun altını
       // örtmesin (emülatörde görüldü). Bildirim soru kapanınca yeniden görünür; geri alma süresi işlemeye devam eder.
       sx={{ zIndex: (theme) => theme.zIndex.snackbar + 1 }}
-      slotProps={{ paper: { sx: { m: 2, p: 3, width: '100%', maxWidth: 420, borderRadius: '20px', bgcolor: colors.surface, border: `1px solid ${colors.border}` } } }}
+      slotProps={{ paper: { sx: { m: 2, p: 3, width: '100%', maxWidth: 420, borderRadius: radius('dialog', 20), bgcolor: colors.surface, border: `1px solid ${colors.border}` } } }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
         <Box
@@ -60,7 +60,7 @@ export function SavedLoginDialog() {
             width: 44,
             height: 44,
             flex: 'none',
-            borderRadius: '14px',
+            borderRadius: radius('small', 14),
             bgcolor: colors.elevated,
             color: colors.primaryText,
             display: 'flex',
@@ -74,7 +74,7 @@ export function SavedLoginDialog() {
           {t('{app} için kaydettiğin parola', { app: appName })}
         </Box>
       </Box>
-      <Box sx={{ mt: 2, px: 1.5, py: 1.25, borderRadius: '12px', bgcolor: colors.elevated, minWidth: 0 }}>
+      <Box sx={{ mt: 2, px: 1.5, py: 1.25, borderRadius: radius('card', 12), bgcolor: colors.elevated, minWidth: 0 }}>
         <Box sx={{ ...text.body, overflowWrap: 'anywhere' }}>{question.user || t('Kullanıcı adı yok')}</Box>
         <Box sx={{ ...text.small, mt: 0.25, overflowWrap: 'anywhere' }}>{question.app}</Box>
       </Box>

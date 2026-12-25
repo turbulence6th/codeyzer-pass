@@ -15,8 +15,18 @@ export type PermissionKind = 'camera' | 'biometry' | 'backgroundRefresh' | 'auto
 /** Sistem ayarlarında açılabilen sayfalar. iPhone'da hepsi uygulamanın kendi ayar sayfasıdır (iCloud hariç). */
 export type SettingsPage = 'localNetwork' | 'camera' | 'icloud' | 'app' | 'firewall';
 
+/**
+ * Arka planda eşitleme satırına dokununca açılan sistem sayfası (Android; ANDROID_UYGULAMASI.md 14.2): appBattery
+ * uygulamanın pil sayfası, batterySaver üreticinin uygulama başına pil tasarrufu sayfası, appLaunch üreticinin uygulama
+ * başlatma listesi, batteryOptimization Android'in Pil optimizasyonu listesi (satırın ölçtüğü ayar), appDetails uygulama
+ * bilgisi. Satırın metni o sayfanın adlarıyla ne seçileceğini söyler.
+ */
+export type BackgroundPage = 'appBattery' | 'batterySaver' | 'appLaunch' | 'batteryOptimization' | 'appDetails' | 'autostartList';
+
 export interface PermissionStatus {
   state: PermissionState;
+  /** Arka planda yenileme: dokununca açılacak sayfa (platform bildiriyorsa). */
+  opens?: BackgroundPage;
   /** Biyometrinin türü: düğmede "Face ID" ya da "Touch ID" yazar. */
   biometry?: 'face' | 'touch';
   /** Güvenlik duvarının engeli ya da bilinmezliği: satır sebebi ve yolu yazar. */

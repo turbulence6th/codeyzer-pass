@@ -63,6 +63,20 @@ export interface SyncEngineOptions<P = RecordPayload, S = unknown> {
    * bulgusu S7; conflicts). Yoksa çakışma aranmaz.
    */
   conflicts?: ConflictStore;
+  /**
+   * Verilirse başka cihazdan gelen silme işaretinin ezeceği okunabilir kayıtlar, üstüne yazılmadan önce verilir (son
+   * silinenler, KASA_VE_ANAHTARLAR.md 3.6): uygulama onları bu cihazda bir süre saklar. Hata atarsa gelen kayıtlar yazılmaz
+   * (sonraki turda yeniden gelir). Eşitleme bundan etkilenmez: silme işareti yine yazılır ve aktarılır.
+   */
+  onRemoteRemovals?: (removed: RemoteRemoval[]) => Promise<void>;
+  /**
+   * Verilirse bu cihazda zaten silinmiş kaydın, arada başka cihazda geri gelip (geri yükleme, değişiklik) yeniden silindiği
+   * anlaşılan kimlikleri, silme işareti yazılmadan önce verilir: gelen silme bu cihazdaki silme işaretinin üstüne kurulmuş
+   * (geçmişi onu içeriyor; silinmiş kayıt yeniden silinemez, arada silinmemiş bir hal vardı) ya da geçmişi yok (önceki
+   * sürüm: bilinmiyor). Uygulama bu cihazda sakladığı eski hali bırakır (son silinenler, KASA_VE_ANAHTARLAR.md 3.6). Aynı
+   * içeriğin birbirini görmeden yazılan iki silmesi verilmez. Hata atarsa gelen kayıtlar yazılmaz.
+   */
+  onSupersededRemovals?: (ids: string[]) => Promise<void>;
   /** Fiziksel saat (varsayılan Date.now). */
   now?: () => number;
   /** Gelen kayıt ve işlemlerde izin verilen en fazla ileri saat kayması (varsayılan 24 saat). */
@@ -96,6 +110,14 @@ export interface EngineChange<P = RecordPayload> {
    * deposunda saklandı.
    */
   conflicts?: string[];
+}
+
+/** Başka cihazdan gelen silme işaretinin ezdiği kayıt (onRemoteRemovals). */
+export interface RemoteRemoval {
+  /** Silinmeden önceki hal, depodaki gibi bu cihazın yerel anahtarıyla şifreli (özeti ve geçmişi dahil). */
+  lost: StoredRecord;
+  /** Silme işaretinin damgası (silen cihazın kimliği ve silme anı içinde). */
+  by: string;
 }
 
 interface IndexEntry {
@@ -185,6 +207,8 @@ interface EngineState<P, S> {
   unreadable: Set<string>;
   summarizer?: RecordSummarizer<P, S>;
   conflicts?: ConflictStore;
+  onRemoteRemovals?: (removed: RemoteRemoval[]) => Promise<void>;
+  onSupersededRemovals?: (ids: string[]) => Promise<void>;
   /** Silinmemiş, okunabilen kayıtların özetleri (summarizer varsa). */
   summaries: Map<string, S>;
   now: () => number;
@@ -287,6 +311,8 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
       unreadable,
       summarizer,
       conflicts: options.conflicts,
+      onRemoteRemovals: options.onRemoteRemovals,
+      onSupersededRemovals: options.onSupersededRemovals,
       summaries,
       now,
       sessionTimeoutMs: options.sessionTimeoutMs ?? DEFAULT_SESSION_TIMEOUT_MS,
@@ -442,10 +468,12 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
    * Var olan kayıt yalnız böyle yeniden kurulur: özetten kurulsaydı gizli alanlarını (parola, kod anahtarı, bilinmeyen
    * alanlar) kaybederdi. Bir yazma geçersizse hiçbiri yazılmaz. Dönen: yazılan kayıtlar ve değişen kayıtların önceki
    * şifreli halleri (geri almak için: açık metin tutulmaz).
+   * build ikinci olarak aynı kayıtların diskteki şifreli hallerini alır: yazmadan önce saklanacaklar (son silinenler)
+   * için.
    */
   update(
     ids: readonly string[],
-    build: (current: ReadonlyMap<string, VaultRecord<P>>) => RecordWrite<P>[] | Promise<RecordWrite<P>[]>
+    build: (current: ReadonlyMap<string, VaultRecord<P>>, stored: ReadonlyMap<string, StoredRecord>) => RecordWrite<P>[] | Promise<RecordWrite<P>[]>
   ): Promise<{ records: VaultRecord<P>[]; previous: Map<string, StoredRecord> }> {
     return this.exclusive(async () => {
       const current = new Map<string, VaultRecord<P>>();
@@ -458,7 +486,7 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
         current.set(id, open);
         stored.set(id, record);
       }
-      const writes = await build(current);
+      const writes = await build(current, stored);
       for (const write of writes) {
         if (write.id !== undefined && !isRecordId(write.id)) throw new Error('Geçersiz kayıt kimliği.');
         if ('payload' in write && !isObject(write.payload)) throw new Error('Kayıt içeriği bir nesne olmalı.');
@@ -920,6 +948,11 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
     const conflicts = await this.overwrittenEdits(accepted);
     // Ezilen hal, üstüne yazılmadan önce saklanır: arada kapanan uygulama onu kaybettirmez (yeniden gelen hal yine bulur)
     if (conflicts.length > 0) await this.state.conflicts?.putMany(conflicts);
+    // Silinen kayıt da üstüne yazılmadan önce verilir (son silinenler)
+    const removals = await this.remoteRemovals(accepted);
+    if (removals.length > 0) await this.state.onRemoteRemovals?.(removals);
+    const superseded = this.supersededRemovals(accepted);
+    if (superseded.length > 0) await this.state.onSupersededRemovals?.(superseded);
     await this.persist(accepted, from, covered, conflicts.map(({ lost }) => lost.id));
     return accepted.length;
   }
@@ -941,6 +974,30 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
       if (lost && lost.hlc === current.hlc) found.push({ lost, winner: record.hlc, at: this.state.now() });
     }
     return found;
+  }
+
+  /** Gelen silme işaretlerinin ezeceği, bu cihazda silinmemiş ve okunabilen kayıtlar (onRemoteRemovals verildiyse). */
+  private async remoteRemovals(incoming: readonly VaultRecord<P>[]): Promise<RemoteRemoval[]> {
+    if (!this.state.onRemoteRemovals) return [];
+    const found: RemoteRemoval[] = [];
+    for (const record of incoming) {
+      const current = this.state.index.get(record.id);
+      if (!record.deleted || !current || current.deleted) continue;
+      const lost = await this.state.records.get(record.id);
+      if (lost && lost.hlc === current.hlc && !lost.deleted) found.push({ lost, by: record.hlc });
+    }
+    return found;
+  }
+
+  /** Bu cihazdaki silme işaretinin üstüne, arada geri gelen kayıttan kurulmuş gelen silmeler (onSupersededRemovals). */
+  private supersededRemovals(incoming: readonly VaultRecord<P>[]): string[] {
+    if (!this.state.onSupersededRemovals) return [];
+    return incoming
+      .filter((record) => {
+        const current = this.state.index.get(record.id);
+        return record.deleted && current?.deleted && (!record.history || covers(record.history, current.hlc));
+      })
+      .map((record) => record.id);
   }
 
   /**

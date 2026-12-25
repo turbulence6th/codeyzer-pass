@@ -62,6 +62,9 @@ describe('Giden ve gelen kutuları (kasa kilitliyken eşitleme)', () => {
       cloud: { icloud: { r2: hlc(2) } },
       outbox: { r3: hlc(3), r1: hlc(4) },
       letters: 3,
+      // Kart da pencere gibi gönderimleri sayar: başka cihazın aktarılan değişikliği ve cihaz listesi işlemleri dahil
+      lettersHere: 1,
+      lettersInCloud: 1,
     });
   });
 

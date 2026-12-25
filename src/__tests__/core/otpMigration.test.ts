@@ -16,7 +16,7 @@ describe('Google Authenticator aktarma kodu', () => {
     expect(bytesToBase32(github.params?.secret as Uint8Array)).toBe('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP');
     expect(cloudflare).toMatchObject({ issuer: 'Cloudflare', account: 'deniz', params: { algorithm: 'SHA256', digits: 8 } });
     expect(bytesToBase32(cloudflare.params?.secret as Uint8Array)).toBe('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
-    expect(hotp).toEqual({ issuer: 'Banka', account: 'Eski sayaç', unsupported: 'Sayaç tabanlı (HOTP) kod' });
+    expect(hotp).toEqual({ issuer: 'Banka', account: 'Eski sayaç', unsupported: 'Sayaç tabanlı kod' });
     expect(md5).toEqual({ issuer: 'Eski', account: 'md5 hesap', unsupported: 'Desteklenmeyen algoritma' });
   });
 

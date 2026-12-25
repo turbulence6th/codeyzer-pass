@@ -1,7 +1,7 @@
 import { getDomain } from 'tldts';
 import type { RecordSummary, StrengthLevel } from './recordSummary';
 import { publicSiteOf } from '../services/siteIcon/SiteIconService';
-import { androidAppsOf } from '../types/Parola';
+import { androidAppsOf, isWarningHidden } from '../types/Parola';
 import type { ParolaMetadata } from '../types/Parola';
 import { analyzePasswordStrength, getStrengthText, PasswordStrength } from '../utils/passwordUtils';
 import { t, tCount } from '../i18n/locale';
@@ -109,14 +109,96 @@ export function strengthOf(password: string): PasswordStrength {
   return analyzePasswordStrength(password);
 }
 
-/** Zayıf parolalı kayıt: güç düzeyi özette (parola okunmaz). */
+const weakPassword = (record: RecordSummary): boolean => record.parola && record.guc === 'zayif';
+const reusedPassword = (record: RecordSummary): boolean => record.parola && (record.reusedWith?.length ?? 0) > 0;
+
+/**
+ * Zayıf parola uyarısı: listenin "Zayıf" etiketi ve süzgeci (güç düzeyi özette; parola okunmaz). Kullanıcı kaydın uyarısını
+ * gizlediyse (uyariGizli) yoktur; ayrıntıdaki güç göstergesi yine düzeyi gösterir.
+ */
 export function isWeak(record: RecordSummary): boolean {
-  return record.parola && record.guc === 'zayif';
+  return weakPassword(record) && !isWarningHidden(record.metadata);
 }
 
-/** Aynı parolayı başka kayıt da kullanıyor: listenin "Tekrar eden" etiketi ve süzgeci (izden; parola okunmaz). */
+/** Aynı parolayı başka kayıt da kullanıyor: listenin "Tekrar eden" etiketi ve süzgeci (izden; parola okunmaz); gizlenmiş uyarıda yok. */
 export function isReused(record: RecordSummary): boolean {
-  return record.parola && (record.reusedWith?.length ?? 0) > 0;
+  return reusedPassword(record) && !isWarningHidden(record.metadata);
+}
+
+/**
+ * Ayrıntıdaki sessiz eylem (ARAYUZ_KURALLARI.md 5.16): parolası zayıf ya da tekrar eden kayıtta "Bu uyarıyı gösterme"
+ * (gizle), gizlenmiş uyarıda "Uyarıyı yeniden göster" (goster). Uyarılacak bir şey kalmadıysa (parola güçlendi, artık
+ * tekrar etmiyor) eylem yoktur.
+ */
+export function warningAction(record: RecordSummary): 'gizle' | 'goster' | undefined {
+  if (!weakPassword(record) && !reusedPassword(record)) return undefined;
+  return isWarningHidden(record.metadata) ? 'goster' : 'gizle';
+}
+
+/**
+ * Satırdaki tek parola etiketi (ARAYUZ_KURALLARI.md 5.18): zayıf ve tekrar eden ikisi birden ise "Zayıf" (adı kesmesin diye
+ * satırda tek etiket); ikisinin de süzgeci ve sayısı ayrı kalır. Gizlenmiş uyarıda etiket yok.
+ */
+export function recordBadge(record: RecordSummary): 'zayif' | 'tekrar' | undefined {
+  if (isWeak(record)) return 'zayif';
+  if (isReused(record)) return 'tekrar';
+  return undefined;
+}
+
+/**
+ * Ayrıntıdaki tek uyarı satırı (ARAYUZ_KURALLARI.md 5.18): tekrar eden parolada kaç hesapta kullanıldığı (bu kayıt dahil),
+ * yalnız zayıfta "zayif". Satıra dokununca eylemleri ("Sitede değiştir", aynı parolalı hesaplar, "Bu uyarıyı gösterme")
+ * açılır. Gizlenmiş uyarıda ve uyarısız kayıtta satır yok.
+ */
+export function passwordWarning(record: RecordSummary): { kind: 'tekrar'; count: number } | { kind: 'zayif' } | undefined {
+  if (isReused(record)) return { kind: 'tekrar', count: (record.reusedWith?.length ?? 0) + 1 };
+  if (isWeak(record)) return { kind: 'zayif' };
+  return undefined;
+}
+
+/**
+ * Sitenin parola değiştirme sayfası (`/.well-known/change-password`, W3C; Safari, Chrome ve parola yöneticileri bu adresi
+ * kullanır): site onu kendi değiştirme sayfasına yönlendirir, desteklemiyorsa çoğunlukla ana sayfasına ya da "bulunamadı"
+ * sayfasına düşülür. Yalnız herkese açık sitenin web adresinde (publicSiteOf), varsayılan portta ve kullanıcı bilgisi
+ * olmadan; her zaman https (masaüstü yalnız https bağlantısını tarayıcıda açar). Uygulama adrese kendisi istek göndermez:
+ * kullanıcının tarayıcısında açılır (ARAYUZ_KURALLARI.md 5.16).
+ */
+export function changePasswordUrl(url?: string): string | undefined {
+  const value = url?.trim();
+  if (!value || !publicSiteOf(value)) return undefined;
+  try {
+    const parsed = new URL(value.includes('://') ? value : `https://${value}`);
+    if (!/^https?:$/.test(parsed.protocol) || parsed.port || parsed.username || parsed.password) return undefined;
+    return `https://${parsed.hostname}/.well-known/change-password`;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Ayrıntıdaki "Sitede değiştir": parolası zayıf ya da başka hesapta da kullanılan, web adresi olan kayıtta. */
+export function changePasswordAction(record: RecordSummary): string | undefined {
+  return isWeak(record) || isReused(record) ? changePasswordUrl(record.metadata.url) : undefined;
+}
+
+/** Açık parolanın parçası: harf, rakam ya da sembol (boşluk ve emoji dahil her şey). */
+export interface PasswordPart {
+  text: string;
+  kind: 'harf' | 'rakam' | 'sembol';
+}
+
+/**
+ * Açık gösterilen parolayı harf, rakam ve sembol dizilerine böler (1Password ve Bitwarden gibi rakamlar ve semboller ayrı
+ * renkte: 0 ile O, 1 ile l ayırt edilir). Parçalar birleşince parolanın kendisidir: seçip kopyalanan metin değişmez.
+ */
+export function passwordParts(password: string): PasswordPart[] {
+  const parts: PasswordPart[] = [];
+  for (const char of password) {
+    const kind: PasswordPart['kind'] = /\p{L}/u.test(char) ? 'harf' : /[0-9]/.test(char) ? 'rakam' : 'sembol';
+    const last = parts[parts.length - 1];
+    if (last?.kind === kind) last.text += char;
+    else parts.push({ text: char, kind });
+  }
+  return parts;
 }
 
 /** Dört çubuklu güç göstergesi: güç düzeyinden dolu çubuk sayısı, renk ve metin (kayıt ayrıntısı, özetteki düzey). */

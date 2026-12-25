@@ -1,6 +1,7 @@
 {
   "appStore": "https://apps.apple.com/app/id6829391247",
   "googlePlay": "https://play.google.com/store/apps/details?id=com.codeyzer.pass",
+  "googlePlayFromSite": "https://play.google.com/store/apps/details?id=com.codeyzer.pass&referrer=utm_source%3Dpass.codeyzer.com%26utm_medium%3Dweb%26utm_campaign%3Dsite",
   "appGallery": "https://appgallery.huawei.com/app/C120092289",
   "chromeWebStore": "https://chromewebstore.google.com/detail/dbbjgbbdbfjpckknlppoalklnmkohhln",
   "desktopMac": "https://github.com/turbulence6th/codeyzer-pass/releases/latest/download/Codeyzer-Pass-arm64.dmg",

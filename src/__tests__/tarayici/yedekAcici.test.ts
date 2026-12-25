@@ -281,8 +281,8 @@ describe.skipIf(!chromium)('Yedek açıcı gerçek tarayıcıda', () => {
       // Bütün kayıtlar açılır, her düğmeye basılır: dışarı hiçbir şey yazılmaz
       await page.evaluate("for (const ayrinti of document.querySelectorAll('.kayit details')) ayrinti.open = true", 'sayfa');
       await bekle(() => page.evaluate<boolean>("[...document.querySelectorAll('.kayit')].every((oge) => oge.querySelectorAll('.alan').length > 0)", 'sayfa'));
-      // 16 parola ve 2 kurulum anahtarı: her biri gösterilip yeniden gizlenir
-      expect(await herDugmeyeBas(page)).toBe(18);
+      // 16 parola, 2 kurulum anahtarı ve 1 gizli not: her biri gösterilip yeniden gizlenir
+      expect(await herDugmeyeBas(page)).toBe(19);
       await sleep(1_500);
       await disariYazmadi(page, cdp, indirilen);
 

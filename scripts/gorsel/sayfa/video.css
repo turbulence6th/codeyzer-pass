@@ -1,0 +1,167 @@
+/* Tanıtım videosunun kare sayfası: kare.css'in zemini, başlığı ve cihaz gövdesi üstüne MacBook, ekran katmanları, dokunma
+   halkası, vurgu çerçevesi ve kapanış kartı. Ölçüler sayfa betiğinden (video.mjs) piksel olarak gelir. */
+
+.sahne,
+.oynak {
+  position: absolute;
+  inset: 0;
+}
+
+.sahne {
+  will-change: opacity, transform;
+}
+
+/* Ekranın durumları üst üste: sonraki durum öncekinin üstünde belirir */
+.ekran img.katman {
+  position: absolute;
+  inset: 0;
+}
+
+/* ── MacBook (promokit devices LAPTOP'un sadeleşmiş hali: kapak, menteşe, gövde, başparmak oyuğu; marka ve logo yok) ── */
+.kapak {
+  position: absolute;
+  background: linear-gradient(180deg, #4a4f58, #22252b 55%, #30343b);
+}
+
+.kapak .yuz {
+  background: #07080a;
+}
+
+.mentese {
+  position: absolute;
+  background: linear-gradient(180deg, #15171b, #2a2e35);
+}
+
+.taban {
+  position: absolute;
+  background: linear-gradient(180deg, #7a808b 0%, #4a4f58 22%, #2f333a 70%, #1c1f24 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22);
+}
+
+.oyuk {
+  position: absolute;
+  background: linear-gradient(180deg, #2a2e35, #3b4048);
+}
+
+.golge {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.55), transparent);
+}
+
+.mac-kamera {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 38%, #303e5c 0 22%, #111419 26% 100%);
+}
+
+/* ── dokunma halkası ve vurgu çerçevesi ── */
+.halka {
+  position: absolute;
+  border-radius: 50%;
+  border: 3px solid rgb(255 255 255 / 0.92);
+  background: rgb(255 255 255 / 0.22);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.25),
+    0 6px 18px rgb(0 0 0 / 0.35);
+}
+
+.cerceve {
+  position: absolute;
+  border: 3px solid var(--vurgu);
+  box-shadow:
+    0 0 0 4px rgb(94 234 212 / 0.16),
+    0 0 28px rgb(94 234 212 / 0.35);
+}
+
+/* ── Shorts'un marka bloğu (son sahnede boş alanda; kartın ad ve adres stilleri) ── */
+.marka {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.marka > * {
+  will-change: opacity, transform;
+}
+
+/* ── kapanış kartı ── */
+.kart {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.kart > * {
+  will-change: opacity, transform;
+}
+
+.kart .ad,
+.marka .ad {
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.kart .ad b,
+.marka .ad b {
+  font-weight: 800;
+  background: linear-gradient(100deg, var(--vurgu) 10%, var(--vurgu-acik) 55%, var(--vurgu) 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.kart .slogan {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.kart .gercekler {
+  color: var(--soluk);
+  font-weight: 600;
+}
+
+.kart .adres,
+.marka .adres {
+  color: var(--vurgu);
+  font-weight: 700;
+  border: 1.5px solid rgb(94 234 212 / 0.35);
+  background: rgb(11 122 117 / 0.16);
+  border-radius: 999px;
+}
+
+/* Cihazların arkasındaki ışık: kare.css'in .parilti'sinden geniş ve yumuşak (videoda bütün kareyi kaplar; doğrusal
+   sönüş geniş alanda kenar gibi görünüyordu, burada yavaşça biter) */
+.isik {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgb(var(--petrol) / 0.4),
+    rgb(var(--petrol) / 0.27) 25%,
+    rgb(var(--petrol) / 0.15) 45%,
+    rgb(var(--petrol) / 0.07) 63%,
+    rgb(var(--petrol) / 0.025) 80%,
+    transparent
+  );
+}
+
+/* Kapak zemini (Codeyzer Screen'in kapak-play.py'si gibi): sağda, cihazların arkasında koyu petrol ışık, kenarlara doğru
+   Play'in koyu sayfasına yakın bir tona iner; nokta ızgarası yok (480×360'a küçülünce gürültü olur) */
+.kapak-zemin {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle 704px at 66% 46%, #0d4d49 0%, #0b2f2e 40%, #0b1416 75%, #0a0d10 100%);
+}
+
+.kart .platformlar {
+  color: var(--metin);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}

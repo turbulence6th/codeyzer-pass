@@ -21,7 +21,7 @@ import { saveShot, waitFor } from './ortam';
  * Her aşamada denetlenen: hiçbir kayıt, cihaz listesi işlemi ve cihaz kaybolmaz; anahtar çelişkisi yok; yeni sürümdeki
  * cihazın KEM deposu (kem-anahtarlari) var, eskisi (mlkem-anahtari) silinmiş, duyurusu ML-KEM-1024 ve ML-DSA-87'yi ve ML-DSA-87
  * imzasız önceki işlemlerini (priorOps) taşır. Gösterge: çeviklikten önceki sürümden geçişte yeni sürümdeki cihaz kendini ve
- * yeni eşlerini 'ready', eski eşlerini 'update-device' görür ve "Bu cihaz güncel değil" der; çeviklikli sürümden geçişte
+ * yeni eşlerini 'ready', eski eşlerini 'update-device' görür ve 'Güncelleme gerekiyor' der; çeviklikli sürümden geçişte
  * (yeni algoritma yokken) herkes 'ready', not yok. Son aşamada her kayıt her cihazda, bütün cihazlar 'ready', Cihazlar
  * ekranında not yok. Cihazlar ekranının görüntüsü her aşamada her cihazdan alınır.
  *
@@ -53,6 +53,7 @@ const FIRST = PLAN?.asama === 'kur';
 const MAC_PROFILE = 'uctan-uca-2s-mac';
 /** Notların metinleri (quantumNotice.ts; eski sürümünkiler de): son aşamada hiçbiri görünmemeli. */
 const NOTES = [
+  'Güncelleme gerekiyor',
   'Bu cihaz güncel değil',
   'Bu cihazdaki Codeyzer Pass eski',
   'Bu cihaz için başka bir anahtar bildirildi',
@@ -305,7 +306,7 @@ describe.skipIf(!PLAN)(`İki sürüm: aşama ${PLAN?.sira} (${PLAN?.asama}; ${Ob
         expect.soft(quantum, `${app.name} (${version}): quantum`).toEqual(Object.fromEntries(devices.map((other) => [other.name, 'ready'])));
       }
       if (version === 'yeni') {
-        // Gösterge (çeviklikten önceki sürümden geçişte): kendisi ve yeni eşleri ready, eski eşleri update-device ("Bu cihaz güncel değil")
+        // Gösterge (çeviklikten önceki sürümden geçişte): kendisi ve yeni eşleri ready, eski eşleri update-device ('Güncelleme gerekiyor')
         const want = Object.fromEntries(devices.map((other) => [other.name, other === app || versionOf(other) === 'yeni' || state.eskiCeviklikli ? 'ready' : 'update-device']));
         expect.soft(quantum, `${app.name}: quantum`).toEqual(want);
         // KEM deposu geçti, duyuru yeni anahtarları ve ML-DSA-87 imzasız önceki işlemlerini taşır
@@ -333,7 +334,7 @@ describe.skipIf(!PLAN)(`İki sürüm: aşama ${PLAN?.sira} (${PLAN?.asama}; ${Ob
       note(`${app.name} (${versionOf(app)}) Cihazlar ekranındaki notlar: ${shown.join(' | ') || 'yok'}`);
       if (state.eskiCeviklikli) expect.soft(shown, `${app.name} (${versionOf(app)}): not (çeviklikli sürümle karışık dönemde de yok)`).toEqual([]);
       else if (versionOf(app) === 'yeni' && devices.some((other) => versionOf(other) === 'eski')) {
-        expect.soft(shown, `${app.name}: eski eşler için not`).toContain('Bu cihaz güncel değil');
+        expect.soft(shown, `${app.name}: eski eşler için not`).toContain('Güncelleme gerekiyor');
       }
       if (PLAN!.son) expect.soft(shown, `${app.name}: son aşamada not`).toEqual([]);
     }

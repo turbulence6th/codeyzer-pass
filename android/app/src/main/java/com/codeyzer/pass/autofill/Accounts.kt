@@ -5,9 +5,16 @@ import com.codeyzer.pass.vault.VaultCrypto
 
 /**
  * matched: doldurmayı isteyen siteye ya da uygulamaya uyan hesaplar (tek hesap uyuyorsa sormadan doldurulur); suggested:
- * başka bir uygulamanın bildirdiği sayfanın sitesine uyanlar (sadece seçilince doldurulur); others: kalanlar.
+ * başka bir uygulamanın bildirdiği sayfanın sitesine uyanlar (sadece seçilince doldurulur); others: kalanlar; linked:
+ * güvenilen tarayıcıda sayfanın sitesine bağlı sitelerin hesapları (CHROME_EKLENTISI.md 6.15): listede uyanların altında
+ * kendi siteleriyle, seçilince onaysız doldurulur ama tek olsa da sormadan doldurulmaz.
  */
-data class AccountList(val matched: List<VaultEntry>, val suggested: List<VaultEntry>, val others: List<VaultEntry>)
+data class AccountList(
+    val matched: List<VaultEntry>,
+    val suggested: List<VaultEntry>,
+    val others: List<VaultEntry>,
+    val linked: List<VaultEntry> = emptyList(),
+)
 
 /** Panelden seçilen hesabı doldurmadan önce sorulacak onay (Accounts.fillCheck; inceleme bulguları H4, H5). */
 sealed interface FillCheck {
@@ -29,7 +36,8 @@ object Accounts {
      * uygulamanın sertifika özetleri; inceleme bulgusu O11); uygulama bir sayfa bildirdiyse (kendi web görünümü) bağlı hesabın sitesi o sayfanınki olmalı,
      * adresi olmayan kaydın karşılaştırılacak sitesi yoktur: uygulama içi tarayıcıda açılan başka bir site (oltalama) bağlı
      * hesabı alamaz. Uygulamanın kendi web görünümündeki sayfanın sitesine uyanlar sadece öneridir. site: kayıt edilebilir
-     * alan adı (PublicSuffixList.site). Silinmiş kayıtlar zaten listede yoktur.
+     * alan adı (PublicSuffixList.site). linked: kaydın alan adı sayfanınkine bağlı mı (LinkedSites.linked; yalnız güvenilen
+     * tarayıcıda sorulur). Silinmiş kayıtlar zaten listede yoktur.
      */
     fun list(
         all: List<VaultEntry>,
@@ -39,20 +47,22 @@ object Accounts {
         links: Map<String, List<AppLink>>,
         fingerprints: Set<String>,
         site: (String) -> String,
+        linked: (record: String, page: String) -> Boolean = { _, _ -> false },
     ): AccountList {
-        val place = Place(packageName, webDomain, trustedDomain, links, fingerprints, site)
+        val place = Place(packageName, webDomain, trustedDomain, links, fingerprints, site, linked)
         val matched = all.filter(place::matches)
-        val rest = all - matched.toSet()
+        val linkedOnes = (all - matched.toSet()).filter(place::linked)
+        val rest = all - matched.toSet() - linkedOnes.toSet()
         val suggested = if (trustedDomain) emptyList() else rest.filter(place::onPage)
         val order = compareBy<VaultEntry>({ it.title.lowercase() }, { it.username.lowercase() })
-        return AccountList(matched.sortedWith(order), suggested.sortedWith(order), (rest - suggested.toSet()).sortedWith(order))
+        return AccountList(matched.sortedWith(order), suggested.sortedWith(order), (rest - suggested.toSet()).sortedWith(order), linkedOnes.sortedWith(order))
     }
 
     /**
      * Hesap doldurmayı isteyen yere uyuyor mu: list'in "matched" kuralı (site, uygulama ve imza). Alanın altındaki öneriden
      * seçilen hesap doldurulmadan önce bununla yeniden denetlenir (inceleme bulgusu H12): öneriyi açan amaçta kayıt
      * kimliği dışarıdan değiştirilemese de karar, kaydın kendisine bakılarak etkinlikte verilir. Uymuyorsa liste açılır,
-     * hesap gerekirse onayla doldurulur (fillCheck).
+     * hesap gerekirse onayla doldurulur (fillCheck). Bağlı sitenin hesabı da uyar: öneride kaydın kendi sitesi yazıyordu.
      */
     fun fits(
         credential: VaultEntry,
@@ -62,7 +72,8 @@ object Accounts {
         links: Map<String, List<AppLink>>,
         fingerprints: Set<String>,
         site: (String) -> String,
-    ): Boolean = Place(packageName, webDomain, trustedDomain, links, fingerprints, site).matches(credential)
+        linked: (record: String, page: String) -> Boolean = { _, _ -> false },
+    ): Boolean = Place(packageName, webDomain, trustedDomain, links, fingerprints, site, linked).let { it.matches(credential) || it.linked(credential) }
 
     /** Doldurmayı isteyen yer: sayfanın sitesi (kayıt edilebilir alan adı) bir kez hesaplanır. */
     private class Place(
@@ -72,8 +83,10 @@ object Accounts {
         private val links: Map<String, List<AppLink>>,
         private val fingerprints: Set<String>,
         private val site: (String) -> String,
+        private val linkedTo: (record: String, page: String) -> Boolean,
     ) {
-        private val page = VaultCrypto.hostOf(webDomain)?.let(site)
+        private val pageHost = VaultCrypto.hostOf(webDomain)
+        private val page = pageHost?.let(site)
 
         fun onPage(credential: VaultEntry): Boolean = page != null && credential.host?.let(site) == page
 
@@ -82,6 +95,12 @@ object Accounts {
                 (page == null || credential.host == null || onPage(credential))
 
         fun matches(credential: VaultEntry): Boolean = if (trustedDomain && page != null) onPage(credential) else inApp(credential)
+
+        /** Güvenilen tarayıcıda kaydın alan adı sayfanınkine bağlı (aynı site değil; liste ancak o zaman yüklenir). */
+        fun linked(credential: VaultEntry): Boolean {
+            val host = credential.host ?: return false
+            return trustedDomain && pageHost != null && !onPage(credential) && linkedTo(host, pageHost)
+        }
     }
 
     /**
@@ -101,7 +120,7 @@ object Accounts {
      */
     fun fillCheck(account: VaultEntry, accounts: AccountList, trustedDomain: Boolean, page: String?, linked: Boolean, linkable: Boolean): FillCheck? =
         when {
-            trustedDomain -> if (page != null && accounts.matched.none { it.id == account.id }) FillCheck.OtherSite(page) else null
+            trustedDomain -> if (page != null && (accounts.matched + accounts.linked).none { it.id == account.id }) FillCheck.OtherSite(page) else null
             linked -> null
             else -> FillCheck.Unverified(page, linkable)
         }

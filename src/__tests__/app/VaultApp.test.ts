@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UNDO_WINDOW_MS, VaultApp } from '../../app/VaultApp';
+import { LEAVE_GRACE_MS, LeaveGuard } from '../../app/leaveLock';
 import type { DeviceView } from '../../app/VaultApp';
+import type { SyncCoordinator } from '../../app/SyncCoordinator';
 import { RETRY_TAKEN_MS } from '../../app/postOffice';
 import { peerHas, reachOf, waitsInCloud } from '../../app/reach';
 import {
@@ -435,6 +437,208 @@ describe('VaultApp - kurulum ve kilit', () => {
     expect(app.getState().phase).toBe('unlocked');
   });
 
+  it('"Uygulamadan çıkınca" seçiliyse arka plana geçince kilitlenmeli; seçili değilse kilitlenmemeli', async () => {
+    const app = uygulama(testPlatform().platform);
+    await app.start();
+    await app.createVault('Telefon');
+
+    app.onBackground();
+    expect(app.getState().phase).toBe('unlocked');
+
+    await app.updateSettings({ lockOnLeave: true });
+    app.onBackground();
+    expect(app.getState().phase).toBe('locked');
+  });
+
+  it('"Uygulamadan çıkınca" seçiliyken uygulamadan çıkaran iş sürerken (dosya seçici) kilitlenmemeli', async () => {
+    const guard = new LeaveGuard();
+    const app = new VaultApp(testPlatform().platform, { backupIterations: async () => 1_000, leaveGuard: guard });
+    acik.push(app);
+    await app.start();
+    await app.createVault('Telefon');
+    await app.updateSettings({ lockOnLeave: true });
+
+    let bitir!: () => void;
+    const secici = guard.during(() => new Promise<void>((resolve) => (bitir = resolve)));
+    app.onBackground();
+    app.onForeground();
+    expect(app.getState().phase).toBe('unlocked');
+    bitir();
+    await secici;
+    app.onBackground();
+    expect(app.getState().phase).toBe('locked');
+  });
+
+  it('"Uygulamadan çıkınca" seçiliyken de 5 dakika hareketsizlik kilitlemeli (saklanan dakika 60 olsa da); QR gösterilirken çıkış kilitlememeli', async () => {
+    let now = Date.UTC(2026, 9, 28, 12);
+    const app = uygulama(testPlatform({ network: new NetworkHub().join() }).platform, () => now);
+    await app.start();
+    await app.createVault('Mac');
+    await app.updateSettings({ autoLockMinutes: 60 });
+    await app.updateSettings({ lockOnLeave: true });
+
+    app.touch();
+    await app.startInvite();
+    expect(app.getState().pairing).toBeDefined();
+    app.onBackground();
+    expect(app.getState().phase).toBe('unlocked');
+    app.closePairing();
+
+    now += 5 * 60_000 - 1;
+    app.checkIdle();
+    expect(app.getState().phase).toBe('unlocked');
+    now += 1;
+    app.checkIdle();
+    expect(app.getState().phase).toBe('locked');
+  });
+
+  it('QR\'ın süresi dolunca (eşleşme ekranı açık kalsa da) çıkış ve hareketsizlik yine kilitlemeli: yalnız QR ve onay muaf', async () => {
+    for (const lockOnLeave of [true, false]) {
+      let now = Date.UTC(2026, 9, 28, 12);
+      const app = uygulama(testPlatform({ network: new NetworkHub().join() }).platform, () => now);
+      await app.start();
+      await app.createVault('Mac');
+      await app.updateSettings({ lockOnLeave });
+
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        await app.startInvite();
+        now += 5 * 60_000 + 1_000;
+        await vi.advanceTimersByTimeAsync(5 * 60_000 + 1_000);
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(app.getState().pairing).toMatchObject({ stage: 'failed', message: 'Kodun süresi doldu.' });
+      if (lockOnLeave) app.onBackground();
+      else app.checkIdle();
+      expect(app.getState().phase).toBe('locked');
+    }
+  });
+
+  it('"Uygulamadan çıkınca": beklenen çıkıştan sonra dışarıda uzun kalınırsa dönüşü beklemeden kilitlenmeli', async () => {
+    let now = Date.UTC(2026, 9, 28, 12);
+    const guard = new LeaveGuard(() => now);
+    const app = new VaultApp(testPlatform().platform, { now: () => now, backupIterations: async () => 1_000, leaveGuard: guard });
+    acik.push(app);
+    await app.start();
+    await app.createVault('Telefon');
+    await app.updateSettings({ lockOnLeave: true });
+
+    guard.expect();
+    app.onBackground();
+    now += 4 * 60_000;
+    // Hareketsizlik sayacından ayırmak için: süre çıkıştan sayılır
+    app.touch();
+    now += LEAVE_GRACE_MS - 4 * 60_000;
+    app.checkIdle();
+    expect(app.getState().phase).toBe('unlocked');
+    now += 1;
+    app.checkIdle();
+    expect(app.getState().phase).toBe('locked');
+  });
+
+  it('uzun süren dosya seçici (6 dk) bitince dönüş kilitlememeli: hareketsizlik iş sürerken sayılmaz', async () => {
+    for (const lockOnLeave of [true, false]) {
+      let now = Date.UTC(2026, 9, 28, 12);
+      const guard = new LeaveGuard(() => now);
+      const app = new VaultApp(testPlatform().platform, { now: () => now, backupIterations: async () => 1_000, leaveGuard: guard });
+      acik.push(app);
+      await app.start();
+      await app.createVault('Telefon');
+      await app.updateSettings({ lockOnLeave });
+
+      let bitir!: () => void;
+      const secici = guard.during(() => new Promise<void>((resolve) => (bitir = resolve)));
+      app.onBackground();
+      now += 6 * 60_000;
+      app.checkIdle();
+      expect(app.getState().phase).toBe('unlocked');
+      bitir();
+      await secici;
+      app.onForeground();
+      expect(app.getState().phase).toBe('unlocked');
+      // İşin bitişinden 5 dakika sonra hareketsizlik yine kilitler
+      now += 5 * 60_000;
+      app.checkIdle();
+      expect(app.getState().phase).toBe('locked');
+    }
+  });
+
+  it('dosya seçici açık bırakılıp gidilirse saatler sonra seçici kapanınca kasa açık kalmamalı (iş sınırsız muaf tutmaz)', async () => {
+    for (const lockOnLeave of [true, false]) {
+      let now = Date.UTC(2026, 9, 28, 12);
+      const guard = new LeaveGuard(() => now);
+      const app = new VaultApp(testPlatform().platform, { now: () => now, backupIterations: async () => 1_000, leaveGuard: guard });
+      acik.push(app);
+      await app.start();
+      await app.createVault('Telefon');
+      await app.updateSettings({ lockOnLeave });
+
+      let bitir!: () => void;
+      const secici = guard.during(() => new Promise<void>((resolve) => (bitir = resolve)));
+      app.onBackground();
+      // Telefonun arka planında zamanlayıcı durur: checkIdle çalışmaz
+      now += 3 * 60 * 60_000;
+      // Biri dönüp seçiciyi kapatıyor: sonuç uygulama öne gelmeden döner
+      bitir();
+      await secici;
+      app.onForeground();
+      expect(app.getState().phase).toBe('locked');
+    }
+  });
+
+  it('beklenen çıkıştan (sistem ayarı) uzun süre sonra dönünce kilitlenmeli', async () => {
+    let now = Date.UTC(2026, 9, 28, 12);
+    const guard = new LeaveGuard(() => now);
+    const app = new VaultApp(testPlatform().platform, { now: () => now, backupIterations: async () => 1_000, leaveGuard: guard });
+    acik.push(app);
+    await app.start();
+    await app.createVault('Telefon');
+    await app.updateSettings({ lockOnLeave: true });
+
+    guard.expect();
+    app.onBackground();
+    now += 60_000;
+    app.onForeground();
+    expect(app.getState().phase).toBe('unlocked');
+
+    guard.expect();
+    app.onBackground();
+    now += LEAVE_GRACE_MS + 1;
+    app.onForeground();
+    expect(app.getState().phase).toBe('locked');
+  });
+
+  it('yedek dosyası kaydedilince son yedeğin zamanı cihazın ayarına yazılmalı; yedeği hazırlamak yazmamalı', async () => {
+    const now = Date.UTC(2026, 11, 23, 12);
+    const test = testPlatform();
+    const app = uygulama(test.platform, () => now);
+    await app.start();
+    await app.createVault('Mac');
+    await app.createBackup('usb-bellek-2026');
+    expect(app.getState().settings.lastBackupAt).toBeUndefined();
+
+    await app.noteBackupSaved();
+    expect(app.getState().settings.lastBackupAt).toBe(now);
+    expect(JSON.parse(test.storage.items.get('test.ayarlar') as string).lastBackupAt).toBe(now);
+  });
+
+  it('bu cihazdaki kasa silinince son yedeğin zamanı da silinmeli: yeni kasa eski kasanın yedeğiyle başlamaz', async () => {
+    const now = Date.UTC(2026, 11, 23, 12);
+    const test = testPlatform();
+    const app = uygulama(test.platform, () => now);
+    await app.start();
+    await app.createVault('Mac');
+    await app.noteBackupSaved();
+    expect(app.getState().settings.lastBackupAt).toBe(now);
+
+    await app.resetDevice();
+    expect(app.getState().settings.lastBackupAt).toBeUndefined();
+    expect(JSON.parse(test.storage.items.get('test.ayarlar') as string).lastBackupAt).toBeUndefined();
+    await app.createVault('Mac');
+    expect(app.getState().settings.lastBackupAt).toBeUndefined();
+  });
+
   it('kopyalanan parola ayarlanan süre sonunda panodan silinmeli, kullanıcı adı silinmemeli', async () => {
     const test = testPlatform();
     const app = uygulama(test.platform);
@@ -729,7 +933,7 @@ describe('VaultApp - kurulum ve kilit', () => {
     await app.createVault('Masaüstü');
     app.lock();
     const anahtar: MsgId =
-      'Kasanın anahtarı bu bilgisayardaki sistemin anahtarına bağlıydı ve o anahtar değişmiş (işletim sistemi yeniden kurulmuş ya da kasanın dosyaları başka bir bilgisayardan gelmiş olabilir): kasa bu bilgisayarda artık açılamaz. Kasası açık başka bir cihazda bu bilgisayarı listeden çıkar, sonra bu bilgisayarı yeniden bağla ya da şifreli yedekten geri yükle.';
+      'Kasanın anahtarı bu bilgisayardaki sistemin anahtarına bağlıydı ve o anahtar değişmiş (işletim sistemi yeniden kurulmuş ya da kasanın dosyaları başka bir bilgisayardan gelmiş olabilir): kasa bu bilgisayarda artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.';
     test.secrets.failure = new SecretLostError(anahtar);
     setLocale('en');
     try {
@@ -1332,6 +1536,23 @@ describe('VaultApp - eşleştirme ve eşitleme', () => {
     await expect(a.renameDevice('   ')).rejects.toThrow('Cihaza bir ad ver.');
   });
 
+  it('ad değiştirildikten sonra eklenen, düzenlenen ve silinen kayıt listede hemen görünmeli', async () => {
+    // Satıştaki sürümde ad değişince liste kilitlenip açılana kadar donuyordu (8 Aralık 2026'da bulundu): oturum kopyalanıyor,
+    // motorun değişiklik dinleyicisi eski oturumun listesini siliyordu
+    const { platform } = testPlatform();
+    const app = uygulama(platform);
+    await app.start();
+    await app.createVault('Mac');
+    await app.saveRecord(kayit('GitHub', 'deniz', 'Tz9#vQ2!pL@4'));
+    await app.renameDevice('MacBook');
+
+    await app.saveRecord(kayit('Slack', 'deniz', 'Qw3$eR5^tY7&'));
+    expect(app.getState().records.map((record) => record.metadata.serviceName).sort()).toEqual(['GitHub', 'Slack']);
+    const slack = app.getState().records.find((record) => record.metadata.serviceName === 'Slack')!;
+    await app.deleteRecord(slack.id);
+    expect(app.getState().records.map((record) => record.metadata.serviceName)).toEqual(['GitHub']);
+  });
+
   it('karşı cihaza ulaşılamazken yapılan değişiklik bekleyen sayılmalı', async () => {
     const { a, b, katilim } = await eslesmisIkili();
     a.confirmPairing(true);
@@ -1601,6 +1822,7 @@ describe('VaultApp - bu cihazdaki kasayı silmek: kendini çıkarma (3.16)', () 
       resetClients: async () => {
         tarayicilarUnutuldu = true;
       },
+      onApproval: () => undefined,
     };
     const app = uygulama(test.platform);
     await app.start();
@@ -1829,6 +2051,28 @@ describe('VaultApp - ters yön eşleştirme (bilgisayar QR gösterir, telefon ok
     expect(b.getState().records.map((record) => record.kullaniciAdi)).toEqual(['deniz']);
   });
 
+  it('kod okunduktan sonra anahtarlar duyurulurken ekrandan çıkılırsa davet açılmamalı', async () => {
+    const { a, qr } = await kodGosterenBilgisayar();
+    await a.startInvite();
+    let birak!: () => void;
+    const tutulan = new Promise<void>((resolve) => (birak = resolve));
+    let tutuldu = false;
+    const hasUnlistedPriorOps = SyncEngine.prototype.hasUnlistedPriorOps;
+    vi.spyOn(SyncEngine.prototype, 'hasUnlistedPriorOps').mockImplementation(async function (this: SyncEngine<never, never>, ...args) {
+      tutuldu = true;
+      await tutulan;
+      return hasUnlistedPriorOps.apply(this, args);
+    } as typeof hasUnlistedPriorOps);
+
+    const okutma = a.addDeviceFromCode(qr);
+    await waitFor(() => tutuldu);
+    a.closePairing();
+    birak();
+    await okutma;
+
+    expect(a.getState().pairing).toBeUndefined();
+  });
+
   it('bilgisayarda reddedilirse kasa gelmemeli, telefon cihazı eklememeli', async () => {
     const { a, b, bilgisayar, katilim, qr } = await kodGosterenBilgisayar();
     await a.addDeviceFromCode(qr);
@@ -2018,9 +2262,9 @@ describe('VaultApp - cihaz eklerken kimlik ve yeni cihaz bildirimi (inceleme bul
     const { mac, a } = await kasaliMac();
     const asil = mac.secrets.load.bind(mac.secrets);
     let birak = () => {};
-    const load = vi.spyOn(mac.secrets, 'load').mockImplementation(async (key: string) => {
+    const load = vi.spyOn(mac.secrets, 'load').mockImplementation(async (key: string, reason: string) => {
       await new Promise<void>((resolve) => (birak = resolve));
-      return asil(key);
+      return asil(key, reason);
     });
 
     // React'in geliştirme kipi efekti iki kez çalıştırır: ilk ekran kapanır, ikincisi açılır
@@ -2040,6 +2284,28 @@ describe('VaultApp - cihaz eklerken kimlik ve yeni cihaz bildirimi (inceleme bul
     birak();
     await ucuncu;
     expect(a.getState().pairing).toBeUndefined();
+  });
+
+  it('davet açılırken ekrandan çıkılırsa ("Değiştir") davet açık kalmamalı, kod beklenmemeli', async () => {
+    const { a } = await kasaliMac();
+    const coordinator = (a as unknown as { session: { coordinator: SyncCoordinator } }).session.coordinator;
+    const davetAcik = () => (coordinator as unknown as { invite?: unknown }).invite !== undefined;
+    const asil = coordinator.openInvite.bind(coordinator);
+    let birak = () => {};
+    let cagrildi = false;
+    vi.spyOn(coordinator, 'openInvite').mockImplementation(async (...args) => {
+      cagrildi = true;
+      await new Promise<void>((resolve) => (birak = resolve));
+      return asil(...args);
+    });
+
+    const davet = a.startInvite();
+    await waitFor(() => cagrildi);
+    a.closePairing();
+    birak();
+    await davet;
+    expect(a.getState().pairing).toBeUndefined();
+    expect(davetAcik()).toBe(false);
   });
 
   it('yeni cihaz ekleyen dahil her cihazda "Tamam" denene kadar bildirilmeli; ekleyen ve tarih görünmeli', async () => {
@@ -2458,6 +2724,17 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
 
   const siteler = (app: VaultApp) => app.getState().records.map((record) => record.metadata.serviceName).sort();
 
+  /**
+   * Evden uzakta: iki cihazda otomatik eşitleme kapanır, yerel ağdan mektup gitmez. Eşleşmeden sonra cihazlar birbirini ağda
+   * ancak şimdi bulmuş olabilir; otomatik eşitleme açıkken başlayan tur kapatınca da biter. Beklenmezse o tur testin birazdan
+   * yazacağı mektubu yerel ağdan taşır (iCloud'dan gitmez, durum mektubu yazılmaz). Tur bitince yenisi başlamaz.
+   */
+  async function evdenUzakta(a: VaultApp, b: VaultApp) {
+    await a.updateSettings({ autoSync: false });
+    await b.updateSettings({ autoSync: false });
+    await waitFor(() => !a.getState().devices.some((device) => device.syncing) && !b.getState().devices.some((device) => device.syncing));
+  }
+
   it('iCloud kutusuna boşta seyrek bakılmalı: etkinlikten sonraki bir saatte 2, sonra 10 dakikada bir; kullanıcının dokunuşu yeniden sıklaştırmalı (inceleme bulgusu S31)', async () => {
     let now = Date.now();
     const { bulut, a, b } = await eslesmis({ now: () => now, tickMs: 50 });
@@ -2543,8 +2820,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
   it('iCloud bildirimiyle hemen gelmeli; işleyen cihaz ulaştığını göndericiye bildirmeli (bekleyen kalmamalı)', async () => {
     const { mac, a, b } = await eslesmis();
     // Yerel ağda kimse eşitleme başlatmasın: yalnızca iCloud yolu
-    await a.updateSettings({ autoSync: false });
-    await b.updateSettings({ autoSync: false });
+    await evdenUzakta(a, b);
 
     await a.saveRecord(kayit('Slack', 'deniz-is', 's2', 'slack.com'));
     expect(a.getState().sync.pendingCount).toBeGreaterThan(0);
@@ -2585,8 +2861,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
 
   it('iCloud\'dan gelen kayıt yazan cihazda sayılmalı; iki tarafta da son eşitlemenin yolu iCloud görünmeli', async () => {
     const { a, b } = await eslesmis();
-    await a.updateSettings({ autoSync: false });
-    await b.updateSettings({ autoSync: false });
+    await evdenUzakta(a, b);
 
     await a.saveRecord(kayit('Slack', 'deniz-is', 's2', 'slack.com'));
     await waitFor(() => siteler(b).includes('Slack'));
@@ -2677,8 +2952,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
 
   it('iCloud bildirimi gelmese de uygulama öne gelince kutuya hemen bakılmalı', async () => {
     const { bulut, a, b, telefonId } = await eslesmis();
-    await a.updateSettings({ autoSync: false });
-    await b.updateSettings({ autoSync: false });
+    await evdenUzakta(a, b);
     // iOS sessiz bildirimleri kısabilir
     bulut.notify = false;
 
@@ -2695,8 +2969,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
 
   it('arka planda gelen kutusuna giren mektup, uygulama öne gelince hemen işlenmeli', async () => {
     const { bulut, telefon, a, b, telefonId } = await eslesmis();
-    await a.updateSettings({ autoSync: false });
-    await b.updateSettings({ autoSync: false });
+    await evdenUzakta(a, b);
     bulut.notify = false;
     await a.saveRecord(kayit('Slack', 'deniz-is', 's2', 'slack.com'));
     await waitFor(() => bulut.count(telefonId) > 0);
@@ -2716,8 +2989,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
   it('kutudan silinen mektup yalnız ipucu: alıcı bildiğini söylemezse yeniden bırakılmalı (inceleme bulgusu H7)', async () => {
     let now = Date.now();
     const { bulut, a, b, telefonId } = await eslesmis({ now: () => now, tickMs: 50 });
-    await a.updateSettings({ autoSync: false });
-    await b.updateSettings({ autoSync: false });
+    await evdenUzakta(a, b);
     // Telefon kutusuna bakmıyor (bildirim gelmiyor, kasası kilitli): mektup kutuda bekler
     bulut.muted.add(telefonId);
     b.lock();
@@ -2749,8 +3021,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
   it('kilitli alıcının gelen kutusu doluysa bulut mektubu kutuda kalmalı, kasa açılınca gelmeli (inceleme bulgusu H7)', async () => {
     const { bulut, a, b, telefon, telefonId } = await eslesmis();
     // Evden uzakta: yalnız iCloud (aynı ağda Mac önce oradan bırakmayı dener, dolu kutu almaz, mektup Mac'te kalır)
-    await a.updateSettings({ autoSync: false });
-    await b.updateSettings({ autoSync: false });
+    await evdenUzakta(a, b);
     b.lock();
     // Kutu sahte zarflarla dolu (bulut hesabına giren biri doldurdu)
     const sahte = Array.from({ length: 500 }, (_, i) => ({ envelope: { v: 1, epk: `sahte-${i}`, sid: 'x', ct: 'y' }, from: 'sahte', receivedAt: 1 }));
@@ -2774,8 +3045,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
     const { bulut, a, b, telefonId } = await eslesmis({ now: () => now, tickMs: 50 });
     const macId = a.getState().self?.deviceId as string;
     // Evden uzakta: yerel ağdan eşitleme yok; iPhone'a iCloud bildirimi gelmiyor (iOS sessiz bildirimleri kısıyor), Mac'e geliyor
-    await a.updateSettings({ autoSync: false });
-    await b.updateSettings({ autoSync: false });
+    await evdenUzakta(a, b);
     bulut.muted.add(telefonId);
     const ilerle = async (ms: number) => {
       now += ms;
@@ -2962,8 +3232,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
 
   it('iCloud doluyken de kendi kutusundaki mektuplar alınmalı: bırakamamak okumayı durdurmamalı (inceleme bulgusu S2)', async () => {
     const { bulut, a, b } = await eslesmis();
-    await a.updateSettings({ autoSync: false });
-    await b.updateSettings({ autoSync: false });
+    await evdenUzakta(a, b);
     // Evden uzaktaki iPhone'un değişikliği Mac'in kutusunda (Mac'e bildirim gelmedi)
     const macId = a.getState().self?.deviceId as string;
     bulut.muted.add(macId);
@@ -3001,8 +3270,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
 
   it('takılan bulut isteği o bulutu durdurmamalı: bulut turu en geç 5 dakikada bırakılır (inceleme bulgusu S14)', async () => {
     const { bulut, a, b } = await eslesmis();
-    await a.updateSettings({ autoSync: false });
-    await b.updateSettings({ autoSync: false });
+    await evdenUzakta(a, b);
     const macId = a.getState().self?.deviceId as string;
     bulut.muted.add(macId);
     await b.saveRecord(kayit('Figma', 'deniz', 's3', 'figma.com'));
@@ -3049,8 +3317,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
 
   it('büyük değişiklik mektuplara bölünmeli: her mektup iCloud\'un kaydına sığmalı, hepsi gelmeli (inceleme bulgusu S5)', async () => {
     const { bulut, a, b, telefonId } = await eslesmis();
-    await a.updateSettings({ autoSync: false });
-    await b.updateSettings({ autoSync: false });
+    await evdenUzakta(a, b);
     const once = bulut.sent.get(telefonId) ?? 0;
     const mektup = vi.spyOn(SyncEngine.prototype, 'sealUpdate');
 
@@ -3058,7 +3325,8 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
     await a.importRecords(
       Array.from({ length: 1500 }, (_, i) => ({ id: `toplu-${i}`, ...kayit(`Site ${i}`, `kisi${i}`, 'p'.repeat(600), `site${i}.example`) }))
     );
-    await waitFor(() => b.getState().records.length === 1501, 30_000);
+    // Ağır iş (~1,5 MB mühürlenip açılır): tek başına ~40 sn sürer, bütün testlerle yük altında daha uzun
+    await waitFor(() => b.getState().records.length === 1501, 100_000);
 
     const zarflar = await Promise.all(mektup.mock.results.map((result) => result.value as Promise<SealedEnvelope>));
     expect(zarflar.length).toBeGreaterThan(3);
@@ -3066,7 +3334,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
     // Hepsi iCloud'dan gitti (durum mektupları da aynı kutuya düşer)
     expect((bulut.sent.get(telefonId) ?? 0) - once).toBeGreaterThanOrEqual(zarflar.length);
     mektup.mockRestore();
-  }, 60_000);
+  }, 150_000);
 });
 
 describe('VaultApp - aktarma (değişikliği alan cihaz kime gönderir)', () => {

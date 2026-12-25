@@ -5,6 +5,7 @@ import { Field } from '../components/Controls';
 import { Page, StepHeader } from '../components/Page';
 import { UnlockSetupNotice, useUnlockReadiness } from '../components/UnlockSetupNotice';
 import { text } from '../theme/styles';
+import { colors } from '../theme/tokens';
 import { useT } from '../i18n';
 
 export function NewVaultScreen() {
@@ -43,6 +44,10 @@ export function NewVaultScreen() {
           autoFocus
           inputProps={{ maxLength: 40, autoComplete: 'off' }}
         />
+        {/* Hesap yok, kurtaran da yok: ilk adımda sakin bir cümleyle (ARAYUZ_KURALLARI.md 5.13) */}
+        <Box component="p" sx={{ m: 0, mt: -0.5, fontSize: 13, lineHeight: '19px', color: colors.muted }}>
+          {t('Hesap yok, kasan yalnız cihazlarında. İkinci bir cihaz ya da şifreli yedek kayıtlarını korur.')}
+        </Box>
         <Box sx={{ flex: 1 }} />
         <UnlockSetupNotice readiness={readiness} />
         <Button type="submit" variant="contained" size="large" disabled={!name.trim() || busy > 0 || !readiness.ready}>

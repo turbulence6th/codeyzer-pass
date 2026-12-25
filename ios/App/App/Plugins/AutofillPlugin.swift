@@ -24,7 +24,7 @@ public class AutofillPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Parola önerileri (kullanıcı adı ve parolası olan kayıtlar), iOS 18'de doğrulama kodu önerileri (kodu olan kayıtlar),
+    /// Parola önerileri (parolası olan kayıtlar; kullanıcı adı yoksa kaydın adıyla), iOS 18'de doğrulama kodu önerileri (kodu olan kayıtlar),
     /// iOS 17'de geçiş anahtarı önerileri (anahtarın kimliği; özel anahtar değil).
     @objc func updateIdentities(_ call: CAPPluginCall) {
         guard let items = call.getArray("identities", JSObject.self) else { return call.reject("Kimlik listesi gerekli.") }
@@ -40,7 +40,9 @@ public class AutofillPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             guard let host = item["host"] as? String, !host.isEmpty else { continue }
             let service = ASCredentialServiceIdentifier(identifier: host, type: .domain)
-            if let user = item["user"] as? String, !user.isEmpty, item["password"] as? Bool != false {
+            // Kullanıcı adı olmayan kayıt kaydın adıyla (passwordLabel; uzantıdaki AutofillSite.password ile aynı kural)
+            let user = (item["user"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? (item["passwordLabel"] as? String)
+            if let user, !user.isEmpty, item["password"] as? Bool != false {
                 passwords.append(ASPasswordCredentialIdentity(serviceIdentifier: service, user: user, recordIdentifier: id))
             }
             if let label = item["otpLabel"] as? String, !label.isEmpty {

@@ -40,7 +40,7 @@ Biçim katıdır: her satır `- Ad: \`değer\``. `npm run magaza -- chrome-web-s
 ### Açıklama
 
 ```text
-Codeyzer Pass, sunucusu olmayan bir parola yöneticisi. Bu eklenti Chrome'da, bilgisayarındaki Codeyzer Pass uygulamasının (Mac ya da Windows) kasasından doldurur. Eklenti parola saklamaz: kasa bilgisayarındaki uygulamada, şifreli durur.
+Codeyzer Pass, sunucusu olmayan bir parola yöneticisi. Bu eklenti Chrome'da, bilgisayarındaki Codeyzer Pass uygulamasının (Mac, Windows ya da Linux) kasasından doldurur. Eklenti parola saklamaz: kasa bilgisayarındaki uygulamada, şifreli durur.
 
 GİRİŞ ALANINDA ÖNERİR
 • Giriş alanına tıkla, açık sitenin hesapları alanın altında çıkar; seçtiğin hesap tek tıkla dolar.
@@ -54,7 +54,7 @@ PAROLAYI KAYDETMEYİ ÖNERİR
 
 GÜVENLİK
 • Eklenti yalnızca aynı bilgisayardaki Codeyzer Pass uygulamasıyla, Chrome'un yerel mesajlaşmasıyla konuşur; internete bağlanmaz.
-• İlk bağlantıda bilgisayardaki uygulamada onay istenir; kasa kilitliyse uygulama Touch ID ya da Windows Hello ile açtırır.
+• İlk bağlantıda bilgisayardaki uygulamada onay istenir; kasa kilitliyse uygulama Touch ID, Windows Hello ya da Linux'ta masaüstünün yetki penceresiyle açtırır.
 • Parola yalnızca seçtiğin hesap için alınır; sayfanın içeriği hiçbir yere gönderilmez.
 
 DİĞER CİHAZLARINLA EŞİTLENİR
@@ -63,7 +63,7 @@ DİĞER CİHAZLARINLA EŞİTLENİR
 TOPLANACAK BİR ŞEY YOK
 Hesap yok, analitik yok, reklam yok; bizim sunucumuz yok.
 
-GEREKLİ: Codeyzer Pass'in Mac ya da Windows uygulaması. Chrome, Brave, Edge ve Opera'da çalışır.
+GEREKLİ: Codeyzer Pass'in Mac, Windows ya da Linux uygulaması; buradan indir: https://pass.codeyzer.com/tr/#platforms. Mac'te ve Windows'ta Chrome, Brave, Edge ve Opera'da; Linux'ta Chrome, Brave, Edge ve Chromium'un dağıtım paketlerinde çalışır (Snap ve Flatpak sürümlerinde değil).
 ```
 
 ## English (`en`)
@@ -71,7 +71,7 @@ GEREKLİ: Codeyzer Pass'in Mac ya da Windows uygulaması. Chrome, Brave, Edge ve
 ### Description
 
 ```text
-Codeyzer Pass is a password manager without a server. This extension fills in Chrome from the vault of the Codeyzer Pass app on your computer (Mac or Windows). The extension stores no passwords: the vault stays in the app on your computer, encrypted.
+Codeyzer Pass is a password manager without a server. This extension fills in Chrome from the vault of the Codeyzer Pass app on your computer (Mac, Windows or Linux). The extension stores no passwords: the vault stays in the app on your computer, encrypted.
 
 SUGGESTS RIGHT IN THE LOGIN FIELD
 • Click a login field and the current site's accounts appear below it; the account you pick fills in with one click.
@@ -85,7 +85,7 @@ OFFERS TO SAVE PASSWORDS
 
 SECURITY
 • The extension talks only to the Codeyzer Pass app on the same computer, through Chrome's native messaging; it never connects to the internet.
-• The first connection asks for your approval in the app on your computer; if the vault is locked, the app unlocks it with Touch ID or Windows Hello.
+• The first connection asks for your approval in the app on your computer; if the vault is locked, the app unlocks it with Touch ID, Windows Hello or, on Linux, your desktop's authentication prompt.
 • A password is fetched only for the account you pick; page contents are never sent anywhere.
 
 SYNCS WITH YOUR OTHER DEVICES
@@ -94,7 +94,7 @@ SYNCS WITH YOUR OTHER DEVICES
 NOTHING TO COLLECT
 No account, no analytics, no ads; we have no server.
 
-REQUIRES: the Codeyzer Pass app for Mac or Windows. Works in Chrome, Brave, Edge and Opera.
+REQUIRES: the Codeyzer Pass app for Mac, Windows or Linux; download it here: https://pass.codeyzer.com/en/#platforms. Works in Chrome, Brave, Edge and Opera on Mac and Windows, and in the distribution packages of Chrome, Brave, Edge and Chromium on Linux (not in their Snap or Flatpak versions).
 ```
 
 ## Gizlilik uygulamaları
@@ -132,10 +132,10 @@ Codeyzer Pass is a password manager. The extension fills and saves login credent
 
 ## Test talimatları
 
-Panelde öğenin "Test instructions" bölümü, inceleyici için, İngilizce. Kullanıcı adı ve parola alanları boş kalır (hesap yok); metin "Additional instructions"a girer, en çok 500 karakter (3 Aralık 2026'da ilk gönderimde boş bulundu; uzun metin sığmadı, kısaltıldı). Eklenti Linux'ta henüz çalışmadığı için (site: "Chrome eklentisi Mac'te ve Windows'ta ... çalışır; Linux'ta henüz yok") inceleme Mac'e ya da Windows'a yönlendirilir; Linux eklentiyle çalışınca bu satır güncellenir.
+Panelde öğenin "Test instructions" bölümü, inceleyici için, İngilizce. Kullanıcı adı ve parola alanları boş kalır (hesap yok); metin "Additional instructions"a girer, en çok 500 karakter (3 Aralık 2026'da ilk gönderimde boş bulundu; uzun metin sığmadı, kısaltıldı). Eklenti 4.0.6'dan beri Linux'ta da çalışır (masaüstü 4.0.6, 19 Aralık 2026): inceleme üç sistemde de yapılabilir; Linux'ta Snap ya da Flatpak tarayıcı köprüye ulaşamaz, bu yüzden dağıtım paketi denir.
 
 ```text
-No account needed. The extension stores no passwords; it uses the Codeyzer Pass desktop app's vault via native messaging. Test on macOS or Windows (not Linux yet):
+No account needed. The extension stores no passwords; it uses the desktop app's vault via native messaging. Test on macOS, Windows or Linux (not Snap/Flatpak Chrome):
 1. Install the app from pass.codeyzer.com and choose "Create new vault".
 2. Add an item ("New item") with a site, username and password.
 3. Click the toolbar icon, "Pair with the desktop app", approve the same code in the app.

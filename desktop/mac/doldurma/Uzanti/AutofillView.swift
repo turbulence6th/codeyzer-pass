@@ -187,7 +187,8 @@ private struct AccountRow: View {
                 Avatar(title: account.title)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(account.title).font(.system(size: 14, weight: .semibold)).foregroundColor(Palette.text).lineLimit(1)
-                    Text(account.username.isEmpty ? (account.host ?? Loc.t("Kullanıcı adı yok")) : account.username)
+                    // Bağlı sitenin hesabında kaydın alan adı da (AutofillList.detail; CHROME_EKLENTISI.md 6.15)
+                    Text(AutofillList.detail(account))
                         .font(.system(size: 12))
                         .foregroundColor(Palette.muted)
                         .lineLimit(1)

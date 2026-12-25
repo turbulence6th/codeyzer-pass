@@ -1,12 +1,14 @@
 import type { AutofillIdentity, AutofillService } from '../services/autofill/AutofillService';
 import { androidAppsOf, androidCertsOf } from '../types/Parola';
+import { linkedTargets } from './linkedSites';
 import type { RecordSummary } from './recordSummary';
 import type { VisibilityService } from '../services/visibility/VisibilityService';
 import { recordTitle, savedOverHttp, siteOf } from './recordView';
 import type { VaultApp } from './VaultApp';
 
 /**
- * Önerilecek kimlikler: adresi olan kayıtlar; kullanıcı adı ve parolası olanlara parola önerisi, doğrulama kodu olanlara
+ * Önerilecek kimlikler: adresi olan kayıtlar; parolası olanlara parola önerisi (kullanıcı adı yoksa kaydın adıyla:
+ * passwordLabel, banka PIN'i gibi yalnız parolalı kayıt; boş kullanıcı adı öneri şeridinde boş görünürdü), doğrulama kodu olanlara
  * kod önerisi (iOS 18, macOS 15). Parola ve kod anahtarı alınmaz. Site kayıt edilebilir alan adıdır (us04web.zoom.us →
  * zoom.us): uygulamaların bildirdiği ilişkili alan (Zoom: webcredentials:zoom.us) ve sitenin alt alan adları bununla
  * eşleşir; Chrome eklentisinin eşleştirmesiyle de aynıdır. apps (Android): hesabın adı ve bağlı uygulamaları da yazılır,
@@ -14,32 +16,56 @@ import type { VaultApp } from './VaultApp';
  * kaydedilen hesap işaretlenir (şifrelenmemiş sayfada sadece o kilit açılmadan önerilir). passkeys (iOS):
  * geçiş anahtarı olan kayıt anahtarın kimliğiyle de önerilir (özel anahtar değil); adresi olmasa da.
  */
-export function autofillIdentities(records: readonly RecordSummary[], options: { apps?: boolean; passkeys?: boolean } = {}): AutofillIdentity[] {
+export function autofillIdentities(
+  records: readonly RecordSummary[],
+  options: { apps?: boolean; passkeys?: boolean; linked?: boolean } = {},
+): AutofillIdentity[] {
   return records.flatMap((record) => {
     const host = siteOf(record.metadata.url);
     const apps = options.apps ? androidAppsOf(record.metadata) : [];
     const appCerts = options.apps ? androidCertsOf(record.metadata) : {};
     const user = record.kullaniciAdi.trim();
     const key = options.passkeys ? record.passkey : undefined;
-    const login = Boolean((host || apps.length > 0) && (user || record.otp));
+    const login = Boolean((host || apps.length > 0) && (user || record.otp || record.parola));
     if (!login && !key) return [];
-    return [
-      {
-        id: record.id,
-        user: login ? user : '',
-        host: login ? host ?? '' : '',
-        ...(!record.parola && { password: false as const }),
-        ...(login && record.otp && { otpLabel: user || recordTitle(record) }),
-        ...(options.apps && {
-          title: recordTitle(record),
-          ...(apps.length > 0 && { apps }),
-          ...(Object.keys(appCerts).length > 0 && { appCerts }),
-          ...(login && savedOverHttp(record.metadata.url) && { http: true as const }),
-        }),
-        ...(key && { passkey: { rpId: key.rpId, userName: key.userName, credentialId: key.credentialId, userHandle: key.userHandle } }),
-      },
-    ];
+    const identity: AutofillIdentity = {
+      id: record.id,
+      user: login ? user : '',
+      host: login ? host ?? '' : '',
+      ...(!record.parola && { password: false as const }),
+      ...(login && !user && record.parola && { passwordLabel: recordTitle(record) }),
+      ...(login && record.otp && { otpLabel: user || recordTitle(record) }),
+      ...(options.apps && {
+        title: recordTitle(record),
+        ...(apps.length > 0 && { apps }),
+        ...(Object.keys(appCerts).length > 0 && { appCerts }),
+        ...(login && savedOverHttp(record.metadata.url) && { http: true as const }),
+      }),
+      ...(key && { passkey: { rpId: key.rpId, userName: key.userName, credentialId: key.credentialId, userHandle: key.userHandle } }),
+    };
+    return options.linked ? [identity, ...linkedIdentities(identity, record.metadata.url)] : [identity];
   });
+}
+
+/**
+ * Bağlı siteler (CHROME_EKLENTISI.md 6.15; iPhone ve Mac): kaydın kimliği önerilebileceği her bağlı sitenin alan adıyla da
+ * yazılır, öneride görünen adın yanında kaydın kendi sitesi ("oyuncu · steampowered.com"): kullanıcı hangi sitenin
+ * hesabını seçtiğini görür. Apple yalnız bir alt alanı yazdıysa kimlik o alanla yazılır (verify.salesforce.com, kayıt
+ * edilebilir alan adı değil: sistem öneriyi alanın bütün alt alanlarında gösterir); bağlı alan kaydın adresine (url) göre
+ * bulunur (yalnız soundok.koivis.com'un hesabı). Seçilince uzantı kaydı kimliğiyle açar, kutuya kaydın kendi kullanıcı adını
+ * yazar. Geçiş anahtarı bağlı sitede önerilmez (sitenin kimliği WebAuthn'da kesindir).
+ */
+function linkedIdentities(identity: AutofillIdentity, url: string | undefined): AutofillIdentity[] {
+  if (!identity.host) return [];
+  const label = (text: string) => `${text} · ${identity.host}`;
+  return linkedTargets(url).map((host) => ({
+    id: identity.id,
+    user: identity.user && label(identity.user),
+    host,
+    ...(identity.password === false && { password: false as const }),
+    ...(identity.passwordLabel && { passwordLabel: label(identity.passwordLabel) }),
+    ...(identity.otpLabel && { otpLabel: label(identity.otpLabel) }),
+  }));
 }
 
 export interface AutofillConnection {
@@ -166,7 +192,7 @@ export function connectAutofill(
       return;
     }
     const identities =
-      phase === 'setup' ? [] : autofillIdentities(records, { apps: autofill.appSuggestions, passkeys: autofill.passkeySuggestions });
+      phase === 'setup' ? [] : autofillIdentities(records, { apps: autofill.appSuggestions, passkeys: autofill.passkeySuggestions, linked: autofill.linkedSiteIdentities });
     wanted = { identities, signature: JSON.stringify(identities) };
     write();
   };

@@ -1,4 +1,4 @@
-import { CATEGORIES, PHRASE_CATEGORIES, type FieldKeywords, type KeywordCategory } from './types';
+import { BOUNDED_CATEGORIES, CATEGORIES, PHRASE_CATEGORIES, type FieldKeywords, type KeywordCategory } from './types';
 
 /** Yalnız ASCII metin (alan adları, kimlikler, sınıflar çoğunlukla böyledir): Unicode adımları gerekmez. */
 const ASCII = /^[\x00-\x7f]*$/;
@@ -98,14 +98,19 @@ class Matcher implements CategoryMatcher {
   private readonly sequences = new Map<string, Sequence[]>();
   /** Metin içinde aranan girişler: ifadeler ve bitişik yazan dillerin sözcükleri. */
   private readonly infixes: string[] = [];
+  /** Metin içinde sözcük sınırına bağlı aranan ifadeler (BOUNDED_CATEGORIES). */
+  private readonly bounded: string[] = [];
+  /** Sözcüğün ortasındaki ifadenin önündeki parça kullanıcı adı sözcüğü mü ("userloginform"; compileKeywords verir). */
+  joins: (before: string) => boolean = () => false;
 
-  add(entry: string, inText: boolean): void {
+  add(entry: string, how: 'word' | 'text' | 'bounded'): void {
     const prefix = entry.endsWith('*');
     const tokens = words(prefix ? entry.slice(0, -1) : entry);
     if (tokens.length === 0) return;
-    if (inText) {
+    if (how !== 'word') {
       const infix = tokens.join('');
-      if (!this.infixes.includes(infix)) this.infixes.push(infix);
+      const list = how === 'bounded' ? this.bounded : this.infixes;
+      if (!list.includes(infix)) list.push(infix);
     } else if (tokens.length > 1) {
       pushNew(this.sequences, tokens[0], { rest: tokens.slice(1), prefix }, sameSequence);
     } else if (prefix) {
@@ -124,13 +129,15 @@ class Matcher implements CategoryMatcher {
       const sequences = this.sequences.get(token);
       if (sequences?.some((sequence) => follows(tokens, index + 1, sequence))) return true;
     }
-    if (this.infixes.length === 0) return false;
+    if (this.infixes.length === 0 && this.bounded.length === 0) return false;
     const text = compact ?? tokens.join('');
-    return this.infixes.some((infix) => text.includes(infix));
+    if (this.infixes.some((infix) => text.includes(infix))) return true;
+    return this.bounded.length > 0 && this.bounded.some((infix) => atBoundary(text, infix, tokens, this.joins));
   }
 
   entries(): string[] {
     const list = [...this.exact];
+    for (const infix of this.bounded) if (!this.infixes.includes(infix)) list.push(`*${infix}*`);
     for (const bucket of this.prefixes.values()) for (const prefix of bucket) list.push(`${prefix}*`);
     for (const [first, bucket] of this.sequences) {
       for (const { rest, prefix } of bucket) list.push(`${[first, ...rest].join(' ')}${prefix ? '*' : ''}`);
@@ -138,6 +145,37 @@ class Matcher implements CategoryMatcher {
     for (const infix of this.infixes) list.push(`*${infix}*`);
     return list.sort();
   }
+}
+
+/** Sözcüğün ortasında da aranan ifadenin en kısa uzunluğu: login, giris, signin, oturum ("auth" değil). */
+const STRONG_INFIX = 5;
+
+/**
+ * İfade birleşik metinde bir sözcüğün başında ya da sonunda geçiyor mu; dört harf ve kısası sözcüğün tamamı olmalı
+ * (BOUNDED_CATEGORIES). Beş harf ve uzunu sözcüğün ortasında da tutar, önündeki parça kullanıcı adı sözcüğüyse
+ * (joins): bitişik yazılmış "userloginform", "kullanicigirisi", "uyegirisformu" (23 Aralık 2026 incelemesi);
+ * "designinspiration", "bloginfo" değil. Birleşik metin sözcüklerin bitiştirilmiş halidir: sınırlar sözcük
+ * uzunluklarından bulunur.
+ */
+function atBoundary(text: string, infix: string, tokens: readonly string[], joins: (before: string) => boolean): boolean {
+  let index = text.indexOf(infix);
+  if (index === -1) return false;
+  const starts: number[] = [0];
+  for (const token of tokens) starts.push(starts[starts.length - 1] + token.length);
+  const bounds = new Set<number>(starts);
+  const whole = infix.length <= 4;
+  for (; index !== -1; index = text.indexOf(infix, index + 1)) {
+    const start = bounds.has(index);
+    const end = bounds.has(index + infix.length);
+    if (whole ? start && end : start || end) return true;
+    if (infix.length >= STRONG_INFIX && !start) {
+      // İfadenin içinde başladığı sözcüğün başı
+      let tokenStart = 0;
+      for (const bound of starts) if (bound < index) tokenStart = bound;
+      if (joins(text.slice(tokenStart, index))) return true;
+    }
+  }
+  return false;
 }
 
 /** Birkaç sözcüklü girişin kalanı start'tan başlayarak art arda geliyor mu. */
@@ -152,16 +190,17 @@ function follows(tokens: readonly string[], start: number, { rest, prefix }: Seq
 /**
  * Verilen dillerin sözcüklerinden kategori başına eşleştirici kurar (saf: testler kendi dillerini verir). Sözcükler sayfadaki
  * metinle aynı yoldan sadeleşir (words). İfade kategorileri ve bitişik yazan dillerin sözcükleri metnin birleşik halinde
- * aranır; diğerleri tam sözcük, önek ("*") ya da art arda sözcüklerdir. Boş dil hiçbir şey eklemez.
+ * aranır (formun ipuçları sözcük sınırında: BOUNDED_CATEGORIES); diğerleri tam sözcük, önek ("*") ya da art arda sözcüklerdir. Boş dil hiçbir şey eklemez.
  */
 export function compileKeywords(languages: Iterable<FieldKeywords>): KeywordMatcher {
   const matchers = {} as Record<KeywordCategory, Matcher>;
   for (const category of CATEGORIES) matchers[category] = new Matcher();
   for (const language of languages) {
     for (const category of CATEGORIES) {
-      const inText = PHRASE_CATEGORIES.has(category) || language.continuous === true;
-      for (const entry of language[category]) matchers[category].add(entry, inText);
+      const how = language.continuous ? 'text' : BOUNDED_CATEGORIES.has(category) ? 'bounded' : PHRASE_CATEGORIES.has(category) ? 'text' : 'word';
+      for (const entry of language[category]) matchers[category].add(entry, how);
     }
   }
+  for (const category of BOUNDED_CATEGORIES) matchers[category].joins = (before) => matchers.username.test([before]);
   return matchers;
 }

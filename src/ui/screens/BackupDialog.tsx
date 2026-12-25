@@ -7,7 +7,7 @@ import { useAppState, usePlatform, useRun, useVault } from '../AppContext';
 import { Field, GhostIconButton, Notice } from '../components/Controls';
 import { StrengthBars } from '../components/StrengthBars';
 import { useIsDesktop } from '../hooks';
-import { text } from '../theme/styles';
+import { radius, text } from '../theme/styles';
 import { belowTopInset } from '../theme/theme';
 import { colors } from '../theme/tokens';
 import { tCount } from '../../i18n/locale';
@@ -15,7 +15,8 @@ import { backupSavedNotice } from '../backupOpenerNotice';
 import { useT } from '../i18n';
 
 /**
- * Şifreli yedek (AGENTS.md 3.13): kullanıcının seçtiği parolayla şifreli tek dosya, USB bellekte saklanmak için.
+ * Şifreli yedek (AGENTS.md 3.13): kullanıcının seçtiği parolayla şifreli tek dosya, cihazın dışında (USB bellek, başka bir
+ * bilgisayar) saklanmak için: telefonda İndirilenler'e kaydedilen yedek telefonla birlikte kaybolurdu.
  * Kaydetmeden önce kimlik yeniden doğrulanır (VaultApp.createBackup), yeri sistemin kaydetme penceresinde kullanıcı seçer.
  * Pencere bulutu engelleyemez (iPhone'da iCloud Drive, Android'de Drive seçilebilir): parolalı dosya buluta yüklenmesin diye
  * uyarır, bulut için kurtarma anahtarlı yedeği gösterir. Kaydedilince bildirim yedek açıcıyı da kaydetmeyi önerir.
@@ -77,6 +78,8 @@ export function BackupDialog({ open, onClose }: { open: boolean; onClose(): void
       if (!backup) return;
       const saved = await run(() => files.save({ name: backup.fileName, mimeType: 'application/json', text: backup.text }));
       if (saved) {
+        // Ayarlar › Yedekleme "Son yedek" ve tek cihazlı kasanın güvence şeridi; yazılamasa da yedek kaydedildi
+        void app.noteBackupSaved().catch(() => undefined);
         // Yedeği uygulamasız açan dosya yedeğin yanında dursun: tek dokunuşla (kimlik sormaz, kasa verisi taşımaz)
         const notice = backupSavedNotice(backup.count);
         notify(notice.message, 'success', { duration: notice.duration, action: { label: notice.action, onClick: () => void saveOpener() } });
@@ -95,7 +98,7 @@ export function BackupDialog({ open, onClose }: { open: boolean; onClose(): void
       fullWidth
       maxWidth="sm"
       aria-labelledby="yedek-basligi"
-      slotProps={{ paper: { sx: desktop ? { borderRadius: '20px', border: `1px solid ${colors.border}` } : undefined } }}
+      slotProps={{ paper: { sx: desktop ? { borderRadius: radius('dialog', 20), border: `1px solid ${colors.border}` } : undefined } }}
     >
       <Box
         component="form"
@@ -122,8 +125,8 @@ export function BackupDialog({ open, onClose }: { open: boolean; onClose(): void
         <Box component="p" sx={text.muted}>
           {tCount(
             records.length,
-            'Kasandaki {count} kayıt (parolalar, doğrulama kodları, geçiş anahtarları) bu parolayla şifrelenip tek bir dosyaya yazılır. Dosyayı USB belleğe kaydet. Parolayı unutursan yedek açılamaz; Codeyzer Pass da açamaz.·tekil',
-            'Kasandaki {count} kayıt (parolalar, doğrulama kodları, geçiş anahtarları) bu parolayla şifrelenip tek bir dosyaya yazılır. Dosyayı USB belleğe kaydet. Parolayı unutursan yedek açılamaz; Codeyzer Pass da açamaz.'
+            'Kasandaki {count} kayıt bu parolayla şifrelenip tek dosyaya yazılır. Dosyayı bu cihazın dışında sakla (USB bellek ya da başka bir bilgisayar): cihazla birlikte kaybolmasın. Parolayı unutursan yedek açılamaz, Codeyzer Pass da açamaz; cihazın duruyorken yenisini al.·tekil',
+            'Kasandaki {count} kayıt bu parolayla şifrelenip tek dosyaya yazılır. Dosyayı bu cihazın dışında sakla (USB bellek ya da başka bir bilgisayar): cihazla birlikte kaybolmasın. Parolayı unutursan yedek açılamaz, Codeyzer Pass da açamaz; cihazın duruyorken yenisini al.'
           )}
         </Box>
 
@@ -156,7 +159,7 @@ export function BackupDialog({ open, onClose }: { open: boolean; onClose(): void
           <StrengthBars password={password} />
         ) : (
           <Box component="p" sx={{ m: 0, fontSize: 13, color: colors.muted }}>
-            {t('En az {count} karakter; gösterge en az “Güçlü” diyorsa {strong}. Uzun bir cümle hem güçlü hem akılda kalır.', BACKUP_RULE_PARAMS)}
+            {t('En az {count} karakter (güçlü bir parolada {strong} yeter). Uzun bir cümle hem güçlü hem akılda kalır.', BACKUP_RULE_PARAMS)}
           </Box>
         )}
         <Field
@@ -174,7 +177,8 @@ export function BackupDialog({ open, onClose }: { open: boolean; onClose(): void
             : t('Bu dosyayı buluta (Google Drive gibi) yükleme, e-postayla da gönderme. Koruma parolanın gücü kadardır: dosyayı ele geçiren biri parolayı bilgisayarda deneyebilir.')}
         </Notice>
 
-        <Box sx={{ flex: 1 }} />
+        {/* Telefonda düğmeler ekranın dibinde; masaüstünde boşluk yalnız bir ara daha eklerdi (800 px'te düğme taşıyordu) */}
+        {!desktop && <Box sx={{ flex: 1 }} />}
         {missing && (
           <Box
             component="p"

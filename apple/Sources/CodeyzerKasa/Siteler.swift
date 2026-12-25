@@ -133,16 +133,60 @@ public struct PublicSuffixList: Sendable {
 /// iPhone otomatik doldurma uzantısının site kuralları (inceleme bulgusu O2): listenin üstündeki "github.com için"
 /// bölümü, öneri deposuna yazılan site ve öneri seçilince doldurulacak kayıt. Uygulamadaki src/app/autofill.ts ile aynı
 /// kural (siteOf): uygulama kilit açılınca bütün önerileri yeniden yazar, uzantı mektupla gelen hesapları ekler.
+/// Parola önerisinin sitesi ve öneride görünen adı (AutofillSite.password).
+public struct PasswordSuggestion: Equatable {
+    public let site: String
+    public let user: String
+
+    public init(site: String, user: String) {
+        self.site = site
+        self.user = user
+    }
+}
+
 public enum AutofillSite {
     /// Sayfanın siteleri: sistemin verdiği adreslerin ve alan adlarının (geçiş anahtarında sitenin kimliği de) siteleri.
     public static func sites(_ hosts: [String]) -> Set<String> {
         Set(hosts.map(PublicSuffixList.shared.site))
     }
 
-    /// Sitesi sayfanın sitelerinden biri olan kayıtlar (sıra korunur).
-    public static func matching(_ credentials: [VaultEntry], sites: Set<String>) -> [VaultEntry] {
+    /// Sayfanın alan adları (bağlı sitelerin eşleşmesi alan adıyla: Apple'ın yalnız alt alanını yazdığı ad, 6.15): küçük harfle,
+    /// sondaki nokta ve baştaki www. atılarak.
+    public static func pages(_ hosts: [String]) -> Set<String> {
+        Set(hosts.compactMap { host in
+            var name = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            while name.hasSuffix(".") { name.removeLast() }
+            if name.hasPrefix("www.") { name.removeFirst(4) }
+            return name.isEmpty ? nil : name
+        })
+    }
+
+    /// Sitesi sayfanın sitelerinden biri olan kayıtlar (sıra korunur), sonra bağlı sitelerin kayıtları (CHROME_EKLENTISI.md
+    /// 6.15; listede kaydın kendi sitesiyle gösterilir, isLinked). pages: sayfanın alan adları (pages(_:)).
+    public static func matching(_ credentials: [VaultEntry], pages: Set<String>) -> [VaultEntry] {
         let list = PublicSuffixList.shared
-        return credentials.filter { credential in sites.contains { list.isSite($0, of: credential.host) } }
+        let sites = Set(pages.map(list.site))
+        let own = credentials.filter { credential in sites.contains { list.isSite($0, of: credential.host) } }
+        let ids = Set(own.map(\.id))
+        return own + credentials.filter { !ids.contains($0.id) && isLinked($0, pages: pages) }
+    }
+
+    /// Kaydın alan adı sayfanın alan adlarından birine bağlı (aynı site değil; CHROME_EKLENTISI.md 6.15).
+    public static func isLinked(_ credential: VaultEntry, pages: Set<String>) -> Bool {
+        guard let host = credential.host else { return false }
+        let list = PublicSuffixList.shared
+        if pages.contains(where: { list.isSite(list.site($0), of: host) }) { return false }
+        return pages.contains { LinkedSites.shared.linked(record: host, page: $0) }
+    }
+
+    /// Bağlı sitelerin önerileri (iPhone'un öneri deposu alan adıyla eşleştirir): öneri kaydın önerilebileceği her bağlı alan
+    /// adıyla da yazılır, görünen adın yanında kaydın kendi sitesiyle ("oyuncu · steampowered.com"). Bağlı alan kaydın alan
+    /// adına (host) göre bulunur; Apple yalnız alt alanı yazdıysa öneri o alanla yazılır (verify.salesforce.com: iOS öneriyi
+    /// alanın alt alanlarında da gösterir, salesforce.com'la yazılsa her kiracıda çıkardı). Uygulamadaki src/app/autofill.ts ›
+    /// linkedIdentities ile aynı.
+    public static func linked(_ suggestion: PasswordSuggestion, host: String?) -> [PasswordSuggestion] {
+        guard let host else { return [] }
+        return LinkedSites.shared.targets(host).map { PasswordSuggestion(site: $0, user: "\(suggestion.user) · \(suggestion.site)") }
     }
 
     /// Listeden seçilen hesap sayfanın sitesine uymuyor (inceleme bulgusu H5; Chrome eklentisinin kuralı, src/ui/fillNotice.ts):
@@ -152,17 +196,27 @@ public enum AutofillSite {
         !sites.isEmpty && !matched.contains { $0.id == credential.id }
     }
 
+    /// Parola önerisi (ASPasswordCredentialIdentity): kayıt edilebilir alan adı ve öneride görünen ad. Kullanıcı adı olmayan
+    /// kayıtta (yalnız parolalı, banka PIN'i gibi) ad kaydın adıdır: boş kullanıcı adı öneri şeridinde boş görünürdü. Parola
+    /// öneriye girmez; öneri seçilince uzantı kaydı kimliğiyle açar, kutuya kaydın kendi kullanıcı adını yazar. Adresi ya da
+    /// parolası olmayan kayıtta nil (uygulamadaki src/app/autofill.ts › passwordLabel ile aynı kural).
+    public static func password(for credential: VaultEntry) -> PasswordSuggestion? {
+        guard credential.hasPassword, let site = suggestion(for: credential) else { return nil }
+        return PasswordSuggestion(site: site, user: credential.username.isEmpty ? credential.title : credential.username)
+    }
+
     /// Öneri deposuna yazılacak site; adresi olmayan kayıtta nil. iOS öneriyi bu alan adında ve alt alanlarında gösterir.
     public static func suggestion(for credential: VaultEntry) -> String? {
         credential.host.map(PublicSuffixList.shared.site)
     }
 
-    /// Öneri seçildi (domain: önerinin alan adı): kaydı hâlâ önerinin sitesindeyse o kayıt sorulmadan doldurulur. Değilse
+    /// Öneri seçildi (domain: önerinin alan adı): kaydı hâlâ önerinin sitesindeyse ya da ona bağlı sitedeyse (6.15; öneride
+    /// kaydın sitesi yazıyordu) o kayıt sorulmadan doldurulur. Değilse
     /// nil, liste açılır: öneri önceki sürümün yaklaşık alan adıyla yazılmış (github.io; iOS onu kotu.github.io'da da
     /// gösterir) ya da kaydın adresi öneri yazıldıktan sonra başka cihazda değişmiş olabilir.
     public static func suggested(_ id: String, domain: String?, in credentials: [VaultEntry]) -> VaultEntry? {
         guard let domain, let credential = credentials.first(where: { $0.id == id }) else { return nil }
         let list = PublicSuffixList.shared
-        return list.isSite(list.site(domain), of: credential.host) ? credential : nil
+        return list.isSite(list.site(domain), of: credential.host) || isLinked(credential, pages: pages([domain])) ? credential : nil
     }
 }

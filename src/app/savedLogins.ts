@@ -8,7 +8,9 @@ import {
   type ParolaMetadata,
   withAndroidApps,
   withAndroidCerts,
+  withPasswordCheck,
 } from '../types/Parola';
+import { siteMatch } from './linkedSites';
 import { recordTitle, siteOf } from './recordView';
 
 /**
@@ -212,7 +214,8 @@ export function pendingLoginChanges(
   const waiting = new Set<string>();
   const STRENGTH: Record<PendingLoginChange['change'], number> = { baglandi: 0, guncellendi: 1, yeni: 2 };
   const write = (slot: Slot, payload: RecordPayload, change: PendingLoginChange['change']) => {
-    slot.payload = payload;
+    // Parola değiştiyse gizlenen uyarı kalkar (withPasswordCheck)
+    slot.payload = withPasswordCheck(slot.payload, payload);
     slot.changedAt = -Infinity;
     if (!slot.change || STRENGTH[change] > STRENGTH[slot.change]) slot.change = change;
   };
@@ -233,7 +236,10 @@ export function pendingLoginChanges(
     const sorted = [...candidates.filter((slot) => !nameOnly(slot)), ...candidates.filter(nameOnly)];
     const change = login.kind === 'degistir' && login.current !== undefined;
     const pool = change && !login.user ? sorted : sorted.filter(sameUser);
-    if (pool.some((slot) => slot.payload.data.parola === login.password)) {
+    // Bağlı sitenin (CHROME_EKLENTISI.md 6.15) aynı kullanıcılı kaydının parolası aynıysa zaten kayıtlı; değilse o kayıt
+    // ne güncellenir ne aday olur (kaydın sitesi değişmez)
+    const linkedSame = (slot: Slot) => linkedSite(slot.payload.metadata, login) && sameUser(slot) && slot.payload.data.parola === login.password;
+    if (pool.some((slot) => slot.payload.data.parola === login.password) || (login.user && slots.some(linkedSame))) {
       outcomes[index] = 'ayni';
       continue;
     }
@@ -338,6 +344,11 @@ function belongs(metadata: ParolaMetadata, login: PendingLogin): boolean {
   if (!app || !androidAppsOf(metadata).includes(app)) return false;
   const known = androidCertsOf(metadata)[app] ?? [];
   return known.length === 0 || (login.appCerts ?? []).some((cert) => known.includes(cert));
+}
+
+/** Kayıt bekleyen kaydın sitesine bağlı bir sitenin mi (CHROME_EKLENTISI.md 6.15; aynı site değil). */
+function linkedSite(metadata: ParolaMetadata, login: PendingLogin): boolean {
+  return Boolean(login.url) && siteMatch(metadata.url, login.url) === 'bagli';
 }
 
 /**

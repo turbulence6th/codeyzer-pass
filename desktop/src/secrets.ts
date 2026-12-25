@@ -19,7 +19,7 @@ const UNLOCK_MESSAGE: MsgId = 'Codeyzer Pass kasasının kilidini aç';
 /** Ağ sırları (keşif ve posta anahtarları) kasa kilitliyken de sorulmadan okunur: doğrulamaya bağlanmaz. */
 const BACKGROUND_SECRET = /\.ag-sirlari$/;
 const NO_KEYRING: MsgId =
-  'Bu bilgisayarda kasanın anahtarlarını saklayacak bir anahtarlık yok (GNOME Anahtarlığı ya da KWallet): kasa kurulamaz. Masaüstünün anahtarlığı açılınca kurulabilir.';
+  'Bu bilgisayarda kasanın anahtarlarını saklayacak bir anahtarlık yok (GNOME Anahtarlığı ya da KWallet): kasa oluşturulamaz. Masaüstünün anahtarlığı açılınca oluşturulabilir.';
 /**
  * safeStorage'ın anahtarı değişti (read): ne olmuş olabilir ve ne yapılacağı (kilit ekranının kartı, 3.2). Chromium
  * deposunda bulamadığı ya da açamadığı anahtarın yerine sessizce yenisini oluşturur; eskisiyle şifrelenen dosyalar bu
@@ -35,13 +35,13 @@ const KEYCHAIN_CLOSED: MsgId =
 
 const KEY_STORE_LOST: Partial<Record<NodeJS.Platform, MsgId>> = {
   darwin:
-    "Kasanın anahtarı bu Mac'in anahtar zincirinde yok (Mac'in giriş parolası sıfırlandıysa macOS yeni bir anahtar zinciri açmış olabilir): kasa bu Mac'te artık açılamaz. Kasası açık başka bir cihazda bu Mac'i listeden çıkar, sonra bu Mac'i yeniden bağla ya da şifreli yedekten geri yükle.",
+    "Kasanın anahtarı bu Mac'in anahtar zincirinde yok (Mac'in giriş parolası sıfırlandıysa macOS yeni bir anahtar zinciri açmış olabilir): kasa bu Mac'te artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.",
   // DPAPI'nin anahtarı hesabın parolasına bağlıdır: kullanıcının kendi değiştirdiği parola anahtarları korur, sıfırlanan korumaz
   win32:
-    'Kasanın anahtarı bu Windows hesabıyla açılamıyor (hesabın parolası unutulup sıfırlandıysa ya da bir yönetici sıfırladıysa Windows eski anahtarları açamaz): kasa bu bilgisayarda artık açılamaz. Kasası açık başka bir cihazda bu bilgisayarı listeden çıkar, sonra bu bilgisayarı yeniden bağla ya da şifreli yedekten geri yükle.',
+    'Kasanın anahtarı bu Windows hesabıyla açılamıyor (hesabın parolası unutulup sıfırlandıysa ya da bir yönetici sıfırladıysa Windows eski anahtarları açamaz): kasa bu bilgisayarda artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.',
   // Chromium anahtarlığı masaüstüne göre seçer: GNOME'da kurulan kasanın anahtarı KDE'de aranmaz
   linux:
-    "Kasanın anahtarı masaüstünün anahtarlığında yok. Kasa başka bir masaüstünde kurulduysa anahtarı onun anahtarlığındadır (GNOME'da kurulan kasanınki GNOME Anahtarlığı'nda, KDE'de kurulanınki KWallet'te): o masaüstüyle oturum açınca kasa açılır. Anahtarlık sıfırlandıysa kasa bu bilgisayarda artık açılamaz: kasası açık başka bir cihazda bu bilgisayarı listeden çıkar, sonra bu bilgisayarı yeniden bağla ya da şifreli yedekten geri yükle.",
+    "Kasanın anahtarı masaüstünün anahtarlığında yok. Kasa başka bir masaüstünde oluşturulduysa anahtarı onun anahtarlığındadır (GNOME'da oluşturulan kasanınki GNOME Anahtarlığı'nda, KDE'de oluşturulanınki KWallet'te): o masaüstüyle oturum açınca kasa açılır. Anahtarlık sıfırlandıysa kasa bu bilgisayarda artık açılamaz: bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.",
 };
 
 /**
@@ -206,7 +206,7 @@ export class SecretVault {
   private keyStoreLost(cause?: unknown): AuthKeyLostError {
     const message: MsgId =
       KEY_STORE_LOST[process.platform] ??
-      'Kasanın anahtarı bu bilgisayarın anahtar deposunda yok: kasa bu bilgisayarda artık açılamaz. Kasası açık başka bir cihazda bu bilgisayarı listeden çıkar, sonra bu bilgisayarı yeniden bağla ya da şifreli yedekten geri yükle.';
+      'Kasanın anahtarı bu bilgisayarın anahtar deposunda yok: kasa bu bilgisayarda artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.';
     return new AuthKeyLostError(message, { cause });
   }
 

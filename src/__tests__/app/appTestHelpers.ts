@@ -37,6 +37,10 @@ export class MemorySecrets implements SecretStore {
   /** Kilidi açacak doğrulama kurulu mu (ör. Windows Hello'suz bilgisayar). */
   readiness: UnlockReadiness = UNLOCK_READY;
   setupOpened = 0;
+  /** Doğrulamalı okumaların sebepleri, sırayla: sistemin sorduğu her doğrulama penceresi. */
+  readonly reasons: string[] = [];
+  /** Verilirse doğrulamalı okuma bu bitene dek sürer (sistemin penceresi açık). */
+  hold?: Promise<void>;
 
   async unlockMethod(): Promise<UnlockMethod> {
     return 'face';
@@ -50,7 +54,9 @@ export class MemorySecrets implements SecretStore {
     this.setupOpened++;
   }
 
-  async load(key: string): Promise<string | null> {
+  async load(key: string, reason: string): Promise<string | null> {
+    this.reasons.push(reason);
+    await this.hold;
     if (this.deny) throw new SecretAccessDeniedError();
     if (this.failure !== undefined) throw this.failure;
     return this.items.get(key) ?? null;
@@ -481,7 +487,12 @@ export function testPlatform(
     storage,
     secrets,
     clipboard,
-    device: { platform: () => options.platform ?? 'macos', defaultName: async () => options.name ?? 'Test Mac', applyLocale: async () => undefined },
+    device: {
+      platform: () => options.platform ?? 'macos',
+      defaultName: async () => options.name ?? 'Test Mac',
+      applyLocale: async () => undefined,
+      browserExportGuide: () => ({ phoneFallback: false, safari: false }),
+    },
     network: options.network ?? new UnsupportedPeerNetworkService(),
     cloudPost: options.cloud ?? new NoCloudPostService(),
     drive: options.drive ?? new NoDriveTransport(),

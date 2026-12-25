@@ -11,11 +11,11 @@ describe('yedekten sonra açıcının önerisi', () => {
 });
 
 describe('Ayarlar › Yedekleme satırları', () => {
-  it('dosya kaydedilebilen yerde açıcının kendi satırı yedeğin hemen altında', () => {
-    expect(backupRows(true)).toEqual(['authenticator', 'backup', 'opener', 'restore']);
+  it("dosya açılabilen yerde Chrome'dan aktarma kodların altında, açıcının kendi satırı yedeğin hemen altında", () => {
+    expect(backupRows(true)).toEqual(['authenticator', 'chrome', 'backup', 'opener', 'restore']);
   });
 
-  it('dosya kaydedilemeyen yerde (eklenti) yalnız kod aktarma', () => {
+  it('dosya kaydedilemeyen yerde (eklenti) yalnız kod aktarma; Chrome dosyası da seçilemez', () => {
     expect(backupRows(false)).toEqual(['authenticator']);
   });
 });

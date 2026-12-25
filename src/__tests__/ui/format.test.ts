@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { clockOffsetAmount, clockOffsetLabel, inSentence, unlockIcon, unlockLabel } from '../../ui/format';
+import { clockOffsetAmount, clockOffsetLabel, inSentence, lastBackupLabel, otpSecondsLeft, unlockIcon, unlockLabel } from '../../ui/format';
+import { setLocale } from '../../i18n/locale';
 
 describe('Kilit açma yazıları', () => {
   it("Mac'te yöntem adı yazılmaz: hangisinin sorulacağını sistemin penceresi gösterir, düğmede sadece \"Kilidi aç\"", () => {
@@ -44,5 +45,51 @@ describe('saat farkı', () => {
     expect(clockOffsetAmount(-2 * 24 * 60 * DAKIKA)).toBe('2 gün geri');
     expect(clockOffsetLabel(7 * DAKIKA)).toBe('Saati 7 dk ileri');
     expect(clockOffsetLabel(DAKIKA)).toBeUndefined();
+  });
+});
+
+describe('son yedek (Ayarlar › Yedekleme)', () => {
+  const GUN = 24 * 60 * 60_000;
+  const simdi = new Date(2026, 11, 23, 15, 0).getTime();
+
+  it('hiç alınmadıysa "hiç", sonra gün, hafta, ay ve yıl olarak söyler', () => {
+    expect(lastBackupLabel(undefined, simdi)).toBe('Son yedek: hiç');
+    expect(lastBackupLabel(simdi - 60_000, simdi)).toBe('Son yedek: bugün');
+    expect(lastBackupLabel(simdi - GUN, simdi)).toBe('Son yedek: dün');
+    expect(lastBackupLabel(simdi - 3 * GUN, simdi)).toBe('Son yedek: 3 gün önce');
+    expect(lastBackupLabel(simdi - 7 * GUN, simdi)).toBe('Son yedek: 1 hafta önce');
+    expect(lastBackupLabel(simdi - 20 * GUN, simdi)).toBe('Son yedek: 2 hafta önce');
+    expect(lastBackupLabel(simdi - 31 * GUN, simdi)).toBe('Son yedek: 1 ay önce');
+    expect(lastBackupLabel(simdi - 95 * GUN, simdi)).toBe('Son yedek: 3 ay önce');
+    expect(lastBackupLabel(simdi - 400 * GUN, simdi)).toBe('Son yedek: 1 yıl önce');
+    expect(lastBackupLabel(simdi - 800 * GUN, simdi)).toBe('Son yedek: 2 yıl önce');
+  });
+
+  it('saat ileri alınmışsa (gelecekteki zaman) "bugün" der', () => {
+    expect(lastBackupLabel(simdi + 3 * GUN, simdi)).toBe('Son yedek: bugün');
+  });
+
+  it('İngilizcede tekil ve çoğul ayrı cümledir', () => {
+    setLocale('en');
+    try {
+      expect(lastBackupLabel(undefined, simdi)).toBe('Last backup: never');
+      expect(lastBackupLabel(simdi - 31 * GUN, simdi)).toBe('Last backup: 1 month ago');
+      expect(lastBackupLabel(simdi - 95 * GUN, simdi)).toBe('Last backup: 3 months ago');
+    } finally {
+      setLocale('tr');
+    }
+  });
+});
+
+describe('doğrulama kodunun kalan süresi', () => {
+  it('halkanın yanında kısa yazı: "12 sn"; İngilizcede "12s"', () => {
+    expect(otpSecondsLeft(12)).toBe('12 sn');
+    expect(otpSecondsLeft(5)).toBe('5 sn');
+    setLocale('en');
+    try {
+      expect(otpSecondsLeft(12)).toBe('12s');
+    } finally {
+      setLocale('tr');
+    }
   });
 });

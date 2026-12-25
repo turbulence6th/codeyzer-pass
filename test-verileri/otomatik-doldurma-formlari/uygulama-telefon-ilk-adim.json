@@ -1,0 +1,32 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), deneme uygulamasının yerel ekranı (com.ornek.deneme), 23 Aralık 2026",
+ "aciklama": "Çok adımlı girişin ilk adımı: yalnız telefon kutusu, etkinliğin adında giriş geçiyor (emin).",
+ "uygulama": "com.ornek.deneme",
+ "etkinlik": "com.ornek.deneme.TelefonGirisActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "anahtar": "a0",
+     "width": 1080,
+     "height": 118,
+     "focused": true,
+     "field": {
+      "inputType": 3,
+      "idEntry": "phone",
+      "hint": "Telefon numarası"
+     }
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": "a0",
+  "parola": null,
+  "kaydet": null,
+  "emin": true,
+  "alanAdi": null
+ }
+}

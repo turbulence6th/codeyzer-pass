@@ -12,7 +12,7 @@ import type { ActiveTab, BrowserTabService, FillOutcome } from '../../services/b
 import { getBrowserTabService } from '../../services/browserTab/browserTabServiceFactory';
 import type { BrowserAutofillSettingsStatus, BrowserFeature, BrowserFeatureState } from '../../services/browserAutofill/BrowserAutofillSettingsService';
 import { getBrowserAutofillSettingsService } from '../../services/browserAutofill/browserAutofillSettingsServiceFactory';
-import type { DesktopLinkService, DesktopStatus, OneTimeCode, SiteAccount } from '../../services/desktopLink/DesktopLinkService';
+import { type DesktopLinkService, type DesktopStatus, LinkError, type OneTimeCode, type SiteAccount } from '../../services/desktopLink/DesktopLinkService';
 import { desktopPlace } from '../../services/desktopLink/desktopPlace';
 import { getDesktopLinkService } from '../../services/desktopLink/desktopLinkServiceFactory';
 import type { EditableRecord } from '../../services/desktopLink/protocol';
@@ -29,6 +29,8 @@ import { StrengthBars } from '../components/StrengthBars';
 import { Toast } from '../components/Toast';
 import { spacedCode, unlockLabel } from '../format';
 import { type LiveOtp, useNow } from '../hooks';
+import { autoPairNow, isWelcomePage, tabFocused, welcomeView } from '../extensionWelcome';
+import { downloadPageUrl } from '../links';
 import { text } from '../theme/styles';
 import { createAppTheme } from '../theme/theme';
 import { useT } from '../i18n';
@@ -43,8 +45,17 @@ const STATUS_POLL_MS = 3000;
 const CONNECTING_DELAY_MS = 300;
 /** Masaüstü uygulamasının kaydettiği adres şeması (Electron: app.setAsDefaultProtocolClient). */
 const DESKTOP_URL = 'codeyzer-pass://';
-/** İndirme sayfası yayınlanınca doldurulacak; boşken düğme gösterilmez. */
-const DESKTOP_DOWNLOAD_URL: string | undefined = undefined;
+
+/**
+ * Karşılama sekmesi (ilk kurulumda arka plan çalışanının açtığı aynı sayfa, CHROME_EKLENTISI.md 6.6): açılır pencerenin
+ * ekranları sekmenin ortasında, aynı boyda.
+ */
+const WELCOME = isWelcomePage(typeof window === 'undefined' ? '' : window.location.search);
+/**
+ * Karşılama sekmesinin kendiliğinden gönderdiği eşleştirmeler (StrictMode'un çift çalıştırmasında da bir kez) ve sonuncusu
+ * "uygulama henüz açılıyor" mu aldı (o zaman bir kez daha denenir, autoPairNow).
+ */
+const autoPair = { tries: 0, notReady: false };
 
 /** Chrome eklentisi: parola saklamaz; hesapları masaüstündeki açık kasadan okur ve oraya yazar (native messaging). */
 export function ExtensionApp() {
@@ -56,7 +67,17 @@ export function ExtensionApp() {
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <GlobalStyles styles={{ 'html, body, #root': { width: POPUP.width, height: POPUP.height, minHeight: POPUP.height, overflow: 'hidden' } }} />
+      <GlobalStyles
+        styles={
+          WELCOME
+            ? {
+                'html, body': { height: '100%' },
+                body: { display: 'flex', alignItems: 'center', justifyContent: 'center' },
+                '#root': { width: POPUP.width, height: POPUP.height, minHeight: POPUP.height, overflow: 'hidden', borderRadius: 16, border: `1px solid ${colors.border}` },
+              }
+            : { 'html, body, #root': { width: POPUP.width, height: POPUP.height, minHeight: POPUP.height, overflow: 'hidden' } }
+        }
+      />
       {/* Açılır pencerede alt kısım düğmelerle dolu: bildirimler üstte çıkar */}
       <SnackbarProvider
         maxSnack={1}
@@ -75,6 +96,8 @@ function Popup() {
   const link = useMemo(() => getDesktopLinkService(), []);
   const [status, setStatus] = useState<DesktopStatus>();
   const refresh = useCallback(() => void link.status().then(setStatus), [link]);
+  // Karşılama sekmesinde eşleşince kasanın listesi yerine "bağlandı": sekmede açık bir site yok
+  const welcomed = WELCOME && status ? welcomeView(status) : undefined;
 
   useEffect(() => {
     let active = true;
@@ -107,7 +130,7 @@ function Popup() {
             </Pill>
           ) : status.connected ? (
             <Pill tone="warning" dot size="sm">
-              {t('Eşleşmedi')}
+              {t('Onay gerekiyor')}
             </Pill>
           ) : (
             <Pill tone="neutral" dot size="sm">
@@ -117,9 +140,11 @@ function Popup() {
       </Box>
       {!status && <Connecting />}
       {status && !status.connected && <NotConnected />}
-      {status?.connected && !status.paired && <PairDesktop link={link} onPaired={refresh} />}
-      {status?.paired && !status.unlocked && <DesktopLocked link={link} status={status} onUnlocked={refresh} />}
-      {status?.paired && status.unlocked && (
+      {status?.connected && !status.paired && <PairDesktop link={link} status={status} onPaired={refresh} />}
+      {welcomed === 'bagli' && <WelcomeDone />}
+      {(welcomed === 'kasa-yok' || (!welcomed && status?.paired && !status.unlocked && status.noVault)) && <NoVault />}
+      {!welcomed && status?.paired && !status.unlocked && !status.noVault && <DesktopLocked link={link} status={status} onUnlocked={refresh} />}
+      {!welcomed && status?.paired && status.unlocked && (
         <UnlockedPopup link={link} deviceName={status.deviceName} onLocked={() => setStatus({ ...status, unlocked: false })} />
       )}
     </Box>
@@ -192,27 +217,67 @@ function NotConnected() {
   return (
     <CenteredState
       icon="dizustuYok"
-      title={t('Masaüstü uygulaması çalışmıyor')}
-      detail={t("Eklenti parolaları Codeyzer Pass Masaüstü'nden alır; kendisi hiçbir parola saklamaz.")}
+      title={place.t("Mac'teki uygulama açık değil", 'Bilgisayardaki uygulama açık değil')}
+      detail={place.t(
+        "Eklenti parolaları Mac'teki Codeyzer Pass uygulamasından alır; kendisi parola saklamaz.",
+        'Eklenti parolaları bilgisayardaki Codeyzer Pass uygulamasından alır; kendisi parola saklamaz.',
+      )}
     >
-      <Box sx={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+      <Box sx={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1 }}>
         <Button variant="contained" onClick={openDesktop}>
           {t('Masaüstü uygulamasını aç')}
         </Button>
-        {DESKTOP_DOWNLOAD_URL && (
-          <Button variant="outlined" href={DESKTOP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer">
-            <Icon name="indir" size={18} />
-            {t('Uygulamayı indir')}
-          </Button>
-        )}
+        {/* Eklenti uygulamadan önce kurulmuş olabilir: adres şeması o zaman hiçbir şey açmaz (CHROME_EKLENTISI.md 6.1) */}
+        <Button variant="text" href={downloadPageUrl(getLocale())} target="_blank" rel="noopener noreferrer">
+          <Icon name="indir" size={18} />
+          {t('Kurulu değilse indir')}
+        </Button>
       </Box>
       <Box component="p" sx={{ m: 0, mt: 2, fontSize: 12, lineHeight: '18px', color: colors.muted }}>
-        {/* Tarayıcı bağlantısı uygulama açılırken kaydedilir; ayarlarda bir tarayıcının bağlantısını kaldırmak yalnız onayını siler (inceleme bulgusu A11) */}
+        {/* Uygulama köprünün kaydını açılışta, penceresi öne gelince ve aralıkla yeniler: uygulamadan sonra kurulan tarayıcı
+            pencere açılınca bağlanır (CHROME_EKLENTISI.md 6.3). Kapatıp açmak eski sürümler ve takılan bağlantı için kalır;
+            ayarlarda bir tarayıcının bağlantısını kaldırmak yalnız onayını siler (inceleme bulgusu A11) */}
         {place.t(
-          "Uygulama açık ama bağlanmıyorsa Codeyzer Pass'i menü çubuğundaki simgesinden kapatıp yeniden aç, sonra tarayıcıyı yeniden başlat.",
-          "Uygulama açık ama bağlanmıyorsa Codeyzer Pass'i bildirim alanındaki simgesinden kapatıp yeniden aç, sonra tarayıcıyı yeniden başlat.",
+          'Uygulama açık ama bağlanmıyorsa penceresini menü çubuğundaki simgesinden aç; bağlantı kendiliğinden tamamlanır. Yine olmazsa uygulamayı kapatıp yeniden aç.',
+          'Uygulama açık ama bağlanmıyorsa penceresini bildirim alanındaki simgesinden aç; bağlantı kendiliğinden tamamlanır. Yine olmazsa uygulamayı kapatıp yeniden aç.',
         )}
       </Box>
+    </CenteredState>
+  );
+}
+
+/** Karşılama sekmesinde tarayıcı onaylanınca: eklentinin nerede çalıştığı ve simgenin nerede durduğu. */
+function WelcomeDone() {
+  const t = useT();
+  return (
+    <CenteredState
+      icon="onay"
+      title={t('Bu tarayıcı bağlandı')}
+      detail={t('Giriş sayfalarında kullanıcı adı kutusuna tıklayınca hesapların altında çıkar. Bu sekmeyi kapatabilirsin.')}
+    >
+      <Box component="p" sx={{ m: 0, fontSize: 13, lineHeight: '19px', color: colors.muted }}>
+        {t("Codeyzer Pass simgesini araç çubuğunda görmek için yapboz biçimli Uzantılar düğmesine tıkla ve Codeyzer Pass'i sabitle.")}
+      </Box>
+    </CenteredState>
+  );
+}
+
+/**
+ * Tarayıcı eşleşmiş ama masaüstünde henüz kasa yok (durumun isteğe bağlı noVault alanı; CHROME_EKLENTISI.md 6.7): "Kilidi aç"
+ * "Bu cihazda henüz kasa yok." diye hata veriyordu. Önceki uygulama alanı göndermez, o zaman kilitli ekranı çıkar.
+ */
+function NoVault() {
+  const t = useT();
+  const place = desktopPlace();
+  return (
+    <CenteredState
+      icon="kalkan"
+      title={t('Henüz kasa yok')}
+      detail={place.t("Önce Mac'teki uygulamada kasanı oluştur ya da telefonuna bağlan.", 'Önce bilgisayardaki uygulamada kasanı oluştur ya da telefonuna bağlan.')}
+    >
+      <Button variant="contained" fullWidth onClick={openDesktop}>
+        {t('Masaüstünde aç')}
+      </Button>
     </CenteredState>
   );
 }
@@ -221,7 +286,7 @@ function NotConnected() {
  * İlk bağlantı: tarayıcı masaüstü uygulamasında bir kez onaylanır. Uygulama öne gelince Chrome açılır pencereyi kapatabilir;
  * kod istemci anahtarından türediği için pencere yeniden açılınca aynı kod görünür.
  */
-function PairDesktop({ link, onPaired }: { link: DesktopLinkService; onPaired(): void }) {
+function PairDesktop({ link, status, onPaired }: { link: DesktopLinkService; status: DesktopStatus; onPaired(): void }) {
   const t = useT();
   const { notifyError } = useNotifier();
   const place = desktopPlace();
@@ -232,13 +297,41 @@ function PairDesktop({ link, onPaired }: { link: DesktopLinkService; onPaired():
     void link.pairingCode().then(setCode);
   }, [link]);
 
-  const pair = async () => {
+  // Sekme önde ve odakta mı: arkadaki sekme kendiliğinden onay istemez, kullanıcı dönünce başlar (6.6)
+  const [focused, setFocused] = useState(() => typeof document !== 'undefined' && tabFocused(document));
+  useEffect(() => {
+    if (!WELCOME) return;
+    const update = () => setFocused(tabFocused(document));
+    window.addEventListener('focus', update);
+    window.addEventListener('blur', update);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.removeEventListener('focus', update);
+      window.removeEventListener('blur', update);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, []);
+
+  // Karşılama sekmesi eşleştirmeyi kendisi başlatır: masaüstünün onay penceresi doğrudan çıkar, kod burada görünür (6.6).
+  // Uygulama henüz açılıyorsa bir sonraki durum yoklamasında bir kez daha dener.
+  useEffect(() => {
+    if (!autoPairNow({ welcome: WELCOME, status, tries: autoPair.tries, notReady: autoPair.notReady, focused })) return;
+    autoPair.tries += 1;
+    void pair(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, focused]);
+
+  const pair = async (auto = false) => {
     setWaiting(true);
     try {
       await link.pair();
       onPaired();
     } catch (error) {
-      notifyError(messageOf(error, t('Eşleştirilemedi.')));
+      const notReady = error instanceof LinkError && error.code === 'hazir-degil';
+      if (auto) autoPair.notReady = notReady;
+      // Kendiliğinden yeniden denenecekse ileti çıkmaz: kullanıcı bir şey yapmadı, birazdan onay penceresi açılır
+      const retries = auto && notReady && autoPairNow({ welcome: WELCOME, status, tries: autoPair.tries, notReady, focused: true });
+      if (!retries) notifyError(messageOf(error, t('Bağlanılamadı.')));
       setWaiting(false);
     }
   };
@@ -246,7 +339,7 @@ function PairDesktop({ link, onPaired }: { link: DesktopLinkService; onPaired():
   return (
     <CenteredState
       icon="dizustu"
-      title={place.t('Mac uygulamasıyla eşleştir', 'Masaüstü uygulamasıyla eşleştir')}
+      title={place.t('Mac uygulamasına bağla', 'Masaüstü uygulamasına bağla')}
       detail={place.t(
         "Bu tarayıcının kasana erişebilmesi için Mac'te bir kez onay gerekir. Mac'te çıkan pencerede bu kodu görmelisin:",
         'Bu tarayıcının kasana erişebilmesi için bilgisayarda bir kez onay gerekir. Bilgisayarda çıkan pencerede bu kodu görmelisin:',
@@ -256,7 +349,7 @@ function PairDesktop({ link, onPaired }: { link: DesktopLinkService; onPaired():
       }
     >
       <Button variant="contained" fullWidth disabled={waiting || !code} onClick={() => void pair()}>
-        {waiting ? place.t("Mac'te onay bekleniyor…", 'Bilgisayarda onay bekleniyor…') : t('Eşleştir')}
+        {waiting ? place.t("Mac'te onay bekleniyor…", 'Bilgisayarda onay bekleniyor…') : t('Bağla')}
       </Button>
     </CenteredState>
   );
@@ -572,7 +665,7 @@ function AccountList({
       label: t('Parola üret'),
       run: () => void generateAndCopy(),
     },
-    { icon: 'ekle', label: t('Yeni kayıt'), run: onNew },
+    { icon: 'ekle', label: t('Parola ekle'), run: onNew },
     { icon: 'dizustu', label: t('Masaüstünde aç'), run: openDesktop },
   ];
 
@@ -618,7 +711,8 @@ function AccountList({
                       {account.username || account.title}
                     </Box>
                     <Box component="span" sx={{ fontSize: 12, color: colors.muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {account.title}
+                      {/* Bağlı sitenin hesabı kendi sitesiyle (CHROME_EKLENTISI.md 6.15) */}
+                      {account.linkedSite && account.linkedSite !== account.title ? `${account.title} · ${account.linkedSite}` : account.title}
                     </Box>
                     {account.unsecured && (
                       <Box component="span" sx={{ fontSize: 12, color: colors.warningText }}>
@@ -718,7 +812,7 @@ function BrowserPasswordManagerCard() {
   const state = status.features.parolalar;
 
   const dismiss = () => {
-    if (state !== 'kapali') notifyInfo(t('İstediğin zaman alttaki Ayarlar’dan kapatabilirsin.'));
+    if (state !== 'kapali') notifyInfo(t("İstediğin zaman alttaki Ayarlar'dan kapatabilirsin."));
     setStatus({ ...status, dismissed: true });
     void service.dismiss();
   };
@@ -734,7 +828,7 @@ function BrowserPasswordManagerCard() {
       ? {
           title: t('Tarayıcının parola yöneticisi kapalı'),
           body: t(
-            'Tarayıcı artık parola kaydetmeyi sormaz. Ona önceden kaydettiğin parolalar varsa onları önermeye devam eder: Codeyzer Pass’te olduklarını kontrol edip tarayıcıdan silebilirsin.',
+            "Tarayıcı artık parola kaydetmeyi sormaz. Ona önceden kaydettiğin parolalar varsa onları önermeye devam eder: Codeyzer Pass'te olduklarını kontrol edip tarayıcıdan silebilirsin.",
           ),
           primary: { label: t('Tarayıcının parolaları'), run: () => void service.openSaved() },
           secondary: { label: t('Tamam'), run: dismiss },
@@ -748,7 +842,7 @@ function BrowserPasswordManagerCard() {
         : {
             title: t('Tarayıcı da parola öneriyor'),
             body: t(
-              'Tarayıcının kendi parola listesi ve kaydetme sorusu Codeyzer Pass’inkilerle üst üste çıkıyor. Kapatırsan parolaları sadece Codeyzer Pass önerir ve kaydeder.',
+              "Tarayıcının kendi parola listesi ve kaydetme sorusu Codeyzer Pass'inkilerle üst üste çıkıyor. Kapatırsan parolaları sadece Codeyzer Pass önerir ve kaydeder.",
             ),
             primary: { label: t('Tarayıcınınkini kapat'), run: turnOff },
             secondary: { label: t('Şimdi değil'), run: dismiss },
@@ -783,18 +877,18 @@ function BrowserPasswordManagerCard() {
   );
 }
 
-const LOCKED_SETTING: MsgId = 'Tarayıcı bu ayarı değiştirmeye izin vermedi: başka bir eklenti ya da kuruluş ilkesi denetliyor.';
+const LOCKED_SETTING: MsgId = 'Tarayıcı bu ayarı değiştirmeye izin vermedi: başka bir eklenti ya da kuruluş ilkesi yönetiyor.';
 
 /** Ayarlardaki anahtarların metinleri: açıkken neyin üst üste çıktığı, kapalıyken neyin kaybedildiği. */
 const FEATURE_TEXT: Record<BrowserFeature, { title: MsgId; on: MsgId; off: MsgId }> = {
   parolalar: {
     title: 'Tarayıcının parola yöneticisi',
-    on: 'Açık: tarayıcı da parola öneriyor ve girişten sonra kaydetmeyi soruyor; Codeyzer Pass’in listesi ve sorusuyla üst üste çıkar.',
+    on: "Açık: tarayıcı da parola öneriyor ve girişten sonra kaydetmeyi soruyor; Codeyzer Pass'in listesi ve sorusuyla üst üste çıkar.",
     off: 'Kapalı: tarayıcı parola kaydetmeyi sormaz, parolaları Codeyzer Pass kaydeder. Tarayıcıya önceden kaydettiğin parolaları tarayıcı önermeye devam eder.',
   },
   'form-gecmisi': {
     title: 'Tarayıcının form geçmişi ve adresleri',
-    on: 'Açık: tarayıcı kutulara daha önce yazdıklarını öneriyor; kullanıcı adı kutusunda Codeyzer Pass’in listesiyle üst üste çıkar.',
+    on: "Açık: tarayıcı kutulara daha önce yazdıklarını öneriyor; kullanıcı adı kutusunda Codeyzer Pass'in listesiyle üst üste çıkar.",
     off: 'Kapalı: tarayıcı daha önce yazdıklarını önermez. Bu tarayıcıda tek ayar olduğu için adres ve telefon da doldurmaz; Codeyzer Pass adres doldurmuyor.',
   },
 };
@@ -849,7 +943,7 @@ function PopupSettings({ onDone }: { onDone(): void }) {
                 {state !== 'kilitli' && <ToggleSwitch checked={on} onChange={(next) => toggle(feature, next)} label={text.title} />}
               </Box>
               <Box component="p" sx={{ m: 0, fontSize: 13, lineHeight: '19px', color: colors.muted }}>
-                {state === 'kilitli' ? t('Başka bir eklenti ya da kuruluş ilkesi denetliyor; Codeyzer Pass değiştiremiyor.') : on ? text.on : text.off}
+                {state === 'kilitli' ? t('Başka bir eklenti ya da kuruluş ilkesi yönetiyor; Codeyzer Pass değiştiremiyor.') : on ? text.on : text.off}
               </Box>
               {feature === 'parolalar' && state === 'kapali' && (
                 <Button variant="text" size="small" onClick={() => void service.openSaved()} sx={{ alignSelf: 'flex-start', height: 32, px: 1, ml: -1, borderRadius: '10px', fontSize: 13 }}>
@@ -957,13 +1051,13 @@ function RecordForm({
             {accountId ? t('Kaydı düzenle') : t('Yeni kayıt')}
           </Box>
         </Box>
-        <Field label={t('Site ya da uygulama adı')} value={values.serviceName} onChange={set('serviceName')} placeholder="GitHub" autoFocus={!accountId && !values.serviceName} />
-        <Field label={t('Web adresi')} value={values.url} onChange={set('url')} placeholder="https://github.com" inputProps={{ spellCheck: false }} />
+        <Field label={t('Site ya da uygulama adı')} value={values.serviceName} onChange={set('serviceName')} placeholder={t('ör. Trendyol')} autoFocus={!accountId && !values.serviceName} />
+        <Field label={t('Web adresi')} value={values.url} onChange={set('url')} placeholder={t('ör. trendyol.com')} inputProps={{ spellCheck: false }} />
         <Field
           label={t('Kullanıcı adı')}
           value={values.username}
           onChange={set('username')}
-          placeholder={t('deniz@ornek.com')}
+          placeholder={t('ör. deniz@ornek.com')}
           inputProps={{ autoComplete: 'off', spellCheck: false }}
         />
         <Field
@@ -1024,14 +1118,14 @@ function RecordForm({
           aria-describedby={missing ? 'eklenti-kayit-eksik' : undefined}
           sx={{ flex: 1 }}
         >
-          {accountId ? t('Kaydet') : t('Kasaya ekle')}
+          {t('Kaydet')}
         </Button>
       </Box>
       {accountId && (
         <ConfirmDialog
           open={confirmDelete}
           title={t('{name} silinsin mi?', { name: title })}
-          message={t('Kayıt kasadan silinir; eşitlendiğinde diğer cihazlarından da kalkar.')}
+          message={t("Kayıt bütün cihazlarından silinir. 30 gün içinde bilgisayardaki uygulamada Son silinenler'den geri alabilirsin.")}
           confirmLabel={t('Kaydı sil')}
           onConfirm={() => {
             setConfirmDelete(false);

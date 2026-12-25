@@ -1,9 +1,9 @@
 import React from 'react';
 import { Box, ButtonBase, InputBase, InputBaseProps } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
-import { colors } from '../theme/tokens';
+import { accent, colors } from '../theme/tokens';
 import { useT } from '../i18n';
-import { MIN_TOUCH, surface, text } from '../theme/styles';
+import { MIN_TOUCH, radius, surface, text, touchArea } from '../theme/styles';
 import { Icon, IconName } from './Icon';
 
 /** 44 px saydam simge düğmesi (kopyala, göster...). Erişilebilir ad zorunlu. */
@@ -14,29 +14,39 @@ export function GhostIconButton({
   pressed,
   size = 44,
   bordered,
+  shortcut,
+  menu,
 }: {
   icon: IconName;
   label: string;
-  onClick?: () => void;
+  onClick?: (event: React.MouseEvent<HTMLElement>) => void;
   pressed?: boolean;
   size?: number;
   bordered?: boolean;
+  /** Klavye kısayolu (masaüstü kasa, 5.15): ipucunda etiketiyle yazar, `aria-keyshortcuts` olur. */
+  shortcut?: { label: string; aria: string };
+  /** Düğme menü açar (⋯): `aria-haspopup` ve açıkken `aria-expanded`; `pressed` yerine. */
+  menu?: { open: boolean };
 }) {
   return (
     <ButtonBase
       aria-label={label}
-      aria-pressed={pressed}
+      aria-pressed={menu ? undefined : pressed}
+      aria-haspopup={menu ? 'menu' : undefined}
+      aria-expanded={menu ? menu.open : undefined}
+      title={shortcut && `${label} (${shortcut.label})`}
+      aria-keyshortcuts={shortcut?.aria}
       onClick={onClick}
       sx={{
         width: size,
         height: size,
         flex: 'none',
-        borderRadius: '12px',
+        borderRadius: radius('control', 12),
         color: bordered ? colors.text : colors.muted,
         bgcolor: bordered ? colors.surface : 'transparent',
         border: bordered ? `1px solid ${colors.border}` : 'none',
         '&:hover': { bgcolor: bordered ? colors.elevated : 'rgba(255, 255, 255, 0.05)', color: colors.text },
-        '&.Mui-focusVisible': { outline: `2px solid ${colors.primaryText}`, outlineOffset: 2 },
+        '&.Mui-focusVisible': { outline: `2px solid ${accent.ring}`, outlineOffset: 2 },
       }}
     >
       <Icon name={icon} size={20} />
@@ -55,12 +65,12 @@ export function BackLink({ to, label }: { to: string; label: string }) {
         height: 44,
         ml: '-8px',
         pr: 1,
-        borderRadius: '12px',
+        borderRadius: radius('control', 12),
         gap: 0.5,
         color: colors.text,
         fontSize: 15,
         fontWeight: 600,
-        '&.Mui-focusVisible': { outline: `2px solid ${colors.primaryText}` },
+        '&.Mui-focusVisible': { outline: `2px solid ${accent.ring}` },
       }}
     >
       <Icon name="geri" size={22} />
@@ -92,6 +102,8 @@ export function Field({ label, mono, trailing, id, ...props }: FieldProps) {
             flex: 1,
             minWidth: 0,
             ...(mono && { fontFamily: text.mono.fontFamily, fontVariantLigatures: text.mono.fontVariantLigatures }),
+            // Kutunun içindeki düğme (parolayı göster) kenara yaslanır
+            ...(props.endAdornment ? { pr: '2px' } : {}),
             // Çok satırlı alan yazdıkça uzar; tek satırken diğer alanlarla aynı boydadır
             ...(props.multiline && { height: 'auto', minHeight: surface.input.height, py: '12px' }),
           }}
@@ -129,11 +141,7 @@ export function SearchField({
         gap: 1.25,
         height,
         px: '14px',
-        borderRadius: '14px',
-        bgcolor: colors.surface,
-        border: `1px solid ${colors.border}`,
-        boxSizing: 'border-box',
-        '&:focus-within': { borderColor: colors.primary },
+        ...surface.searchField,
       }}
     >
       <Icon name="ara" color={colors.muted} />
@@ -176,9 +184,10 @@ export function SearchField({
 }
 
 /** Açık/kapalı anahtarı (tasarımdaki 48 × 28 anahtar). */
-export function ToggleSwitch({ checked, onChange, label }: { checked: boolean; onChange(checked: boolean): void; label: string }) {
+export function ToggleSwitch({ checked, onChange, label, id }: { checked: boolean; onChange(checked: boolean): void; label: string; id?: string }) {
   return (
     <ButtonBase
+      id={id}
       role="switch"
       aria-checked={checked}
       aria-label={label}
@@ -191,10 +200,12 @@ export function ToggleSwitch({ checked, onChange, label }: { checked: boolean; o
         boxSizing: 'border-box',
         p: '3px',
         justifyContent: checked ? 'flex-end' : 'flex-start',
-        bgcolor: checked ? colors.primary : colors.elevated,
-        border: `1px solid ${checked ? colors.primary : colors.border}`,
+        bgcolor: checked ? accent.fill : colors.elevated,
+        border: `1px solid ${checked ? accent.fill : colors.border}`,
         transition: 'background-color 120ms',
-        '&.Mui-focusVisible': { outline: `2px solid ${colors.primaryText}`, outlineOffset: 2 },
+        '&.Mui-focusVisible': { outline: `2px solid ${accent.ring}`, outlineOffset: 2 },
+        // Görünen anahtar 28 px, dokunma alanı 44 px (5.5); satırın kendisi de anahtarı çevirir (ToggleRowLabel)
+        ...touchArea(28),
       }}
     >
       <Box component="span" sx={{ width: 20, height: 20, borderRadius: 999, bgcolor: checked ? '#FFFFFF' : colors.muted }} />
@@ -213,7 +224,7 @@ export function FilterChip({ selected, onClick, children }: { selected: boolean;
       aria-pressed={selected}
       onClick={onClick}
       disableRipple
-      sx={{ height: MIN_TOUCH, flex: 'none', borderRadius: 999, '&.Mui-focusVisible > span': { outline: `2px solid ${colors.primaryText}`, outlineOffset: 2 } }}
+      sx={{ height: MIN_TOUCH, flex: 'none', borderRadius: 999, '&.Mui-focusVisible > span': { outline: `2px solid ${accent.ring}`, outlineOffset: 2 } }}
     >
       <Box
         component="span"
@@ -226,7 +237,7 @@ export function FilterChip({ selected, onClick, children }: { selected: boolean;
           borderRadius: 999,
           fontSize: 13,
           fontWeight: 700,
-          bgcolor: selected ? colors.primary : colors.surface,
+          bgcolor: selected ? accent.fill : colors.surface,
           color: selected ? '#FFFFFF' : colors.text,
           border: selected ? 'none' : `1px solid ${colors.border}`,
         }}
@@ -261,7 +272,7 @@ export function Notice({
         display: 'flex',
         gap: 1.5,
         p: '14px',
-        borderRadius: '14px',
+        borderRadius: radius('card', 14),
         bgcolor: warning ? colors.warningPanel : colors.surface,
         border: `1px solid ${warning ? colors.warningPanelBorder : colors.border}`,
       }}

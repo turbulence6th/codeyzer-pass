@@ -54,7 +54,7 @@ export function createCapture(options: CaptureOptions) {
       // Çok adımlı girişin ilk adımı: sadece kullanıcı adı, kullanıcının yazdığı ya da eklentinin doldurduğu (parola adımında
       // var olan kaydı o seçer). Kutu kullanıcı adına benzemeli: sohbete, yoruma ya da destek formuna yazılıp gönderilen
       // metin kullanıcı adı diye arka plana gitmez
-      const username = scope.find((input) => isOwn(input) && isUsernameStep(input, keywords) && usable(input));
+      const username = scope.find((input) => isOwn(input) && isUsernameStep(input, keywords, visible) && usable(input));
       return username && { kind: 'kullanici-adi', username: username.value.trim() };
     }
     if (!passwords.some(isTyped)) return undefined;

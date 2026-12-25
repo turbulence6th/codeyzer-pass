@@ -24,6 +24,7 @@ import { DevicesScreen } from './screens/DevicesScreen';
 import { GeneratorScreen } from './screens/GeneratorScreen';
 import { JoinScreen } from './screens/JoinScreen';
 import { LicensesScreen } from './screens/LicensesScreen';
+import { RecentlyDeletedScreen } from './screens/RecentlyDeletedScreen';
 import { LockScreen } from './screens/LockScreen';
 import { NewVaultScreen } from './screens/NewVaultScreen';
 import { PairingConfirmDialog } from './screens/PairingConfirmDialog';
@@ -31,16 +32,19 @@ import { ExtensionApprovalDialog } from './screens/ExtensionApprovalDialog';
 import { RecordScreen } from './screens/RecordDetail';
 import { RestoreVaultScreen } from './screens/RestoreBackup';
 import { SavedLoginDialog } from './screens/SavedLoginDialog';
-import { SettingsScreen } from './screens/SettingsScreen';
+import { AboutSettingsScreen, BackupSettingsScreen, SettingsScreen } from './screens/SettingsScreen';
 import { FailedScreen, LoadingScreen } from './screens/StatusScreens';
 import { ListMemoryContext, newListMemory, VaultScreen } from './screens/VaultScreen';
 import { WelcomeScreen } from './screens/WelcomeScreen';
 import { createAppTheme } from './theme/theme';
 import { useWindowControls } from './theme/windowControls';
+import { watchWindowActivation } from './theme/windowActivation';
+import { useSystemTextScale } from './theme/useSystemTextScale';
 import useNotifier from '../hooks/useNotifier';
 import { localeTag } from '../i18n';
 import { tCount } from '../i18n/locale';
 import { useLocale, useT } from './i18n';
+import { leavesApp } from './leaveClick';
 
 /** iOS, Android ve masaüstünün ortak arayüzü. Chrome eklentisi ExtensionApp'i kullanır. */
 export function App({
@@ -57,6 +61,11 @@ export function App({
   // Linux'ta pencere düğmelerinin yeri masaüstüne göre değişir: Electron'un bildirdiği alandan
   const controls = useWindowControls(platform.ui === 'linux');
   const theme = useMemo(() => createAppTheme(platform.ui, controls), [platform.ui, controls]);
+  // Telefonda yazılar sistemin yazı boyutunu izler (5.6)
+  useSystemTextScale();
+  // macOS'ta odaksız pencerede vurgu renkleri griye döner (5.6)
+  const dims = theme.platform.dimsWhenInactive;
+  useEffect(() => watchWindowActivation(dims), [dims]);
   return (
     <ThemeProvider theme={theme}>
       <CssBaseline />
@@ -177,7 +186,10 @@ function UnlockedRoutes() {
       <Route path="/cihazlar" element={<DevicesScreen />} />
       <Route path="/cihazlar/ekle" element={<AddDeviceScreen />} />
       <Route path="/ayarlar" element={<SettingsScreen />} />
+      <Route path="/ayarlar/yedekleme" element={<BackupSettingsScreen />} />
+      <Route path="/ayarlar/hakkinda" element={<AboutSettingsScreen />} />
       <Route path="/ayarlar/lisanslar" element={<LicensesScreen />} />
+      <Route path="/ayarlar/silinenler" element={<RecentlyDeletedScreen />} />
       <Route path="*" element={<Navigate to="/kasa" replace />} />
     </Routes>
   );
@@ -259,17 +271,25 @@ function useSavedLoginsNotice() {
   }, [saved, records, app, run, t, notify, notifySuccess, notifyWarning]);
 }
 
-/** Dokunma ve tuş vuruşları otomatik kilit sayacını sıfırlar; uygulama öne gelince süre kontrol edilir. */
+/**
+ * Dokunma ve tuş vuruşları otomatik kilit sayacını sıfırlar; uygulama öne gelince süre kontrol edilir. Dış bağlantıya ya da
+ * dosya kutusuna dokunmak "Uygulamadan çıkınca" kilidine çıkışın beklendiğini söyler (leaveClick.ts).
+ */
 function useActivityTracking(app: VaultApp) {
   useEffect(() => {
     const touch = () => app.touch();
+    const onClick = (event: MouseEvent) => {
+      if (leavesApp(event.target)) app.expectLeave();
+    };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') app.onForeground();
     };
     window.addEventListener('pointerdown', touch, { passive: true });
     window.addEventListener('keydown', touch);
+    window.addEventListener('click', onClick, { capture: true });
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
+      window.removeEventListener('click', onClick, { capture: true });
       window.removeEventListener('pointerdown', touch);
       window.removeEventListener('keydown', touch);
       document.removeEventListener('visibilitychange', onVisibility);

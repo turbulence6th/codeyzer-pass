@@ -33,7 +33,8 @@ struct Desktop: AutofillDesktop {
                 host: item["host"] as? String,
                 hasPassword: item["password"] as? Bool ?? false,
                 hasCode: item["otp"] as? Bool ?? false,
-                matched: item["matched"] as? Bool ?? false
+                matched: item["matched"] as? Bool ?? false,
+                linked: item["linked"] as? Bool ?? false
             )
         }
     }

@@ -170,6 +170,67 @@ describe('alan içi simge ve liste (sayfa tarafı)', () => {
     expect(overlay.root().querySelector('.simge')!.classList.contains('gorunur')).toBe(false);
   });
 
+  it('giriş olduğu kesin olmayan tek kullanıcı adı kutusunda simge ve liste ancak sitede hesap varsa çıkar', async () => {
+    const lone = '<form><label for="e">E-posta</label><input id="e" type="email" name="email"><button>Devam</button></form>';
+    const shown = () => overlay.root().querySelector('.simge')?.classList.contains('gorunur') ?? false;
+    const setUp = () => {
+      document.body.innerHTML = lone;
+      byId('e').getBoundingClientRect = () => new DOMRect(100, 200, 300, 40);
+    };
+    setUp();
+    summary = { state: 'acik', count: 0, codes: 0 };
+    // Sayfanın odaklaması masaüstüne sordurmaz (H13): hesap olup olmadığı bilinmez, simge çıkmaz
+    byId('e').focus();
+    await flush();
+    expect(inline.state()).toMatchObject({ field: byId('e'), withheld: true });
+    expect(shown()).toBe(false);
+    expect(askSummary).not.toHaveBeenCalled();
+    key('e', 'ArrowDown');
+    expect(inline.state().listOpen).toBe(false);
+    // Kullanıcının eylemi sorar: hesap yok, simge ve liste yine yok
+    click('e');
+    await flush();
+    expect(askSummary).toHaveBeenCalledTimes(1);
+    expect(inline.state()).toMatchObject({ withheld: true, listOpen: false });
+    expect(shown()).toBe(false);
+
+    // Kasa kilitliyse hesap olup olmadığı bilinmez: kullanıcı kutuya bastıysa simge çıkar (basınca "Kilidi aç"), liste
+    // kendiliğinden açılmaz. Önceden simge hiç çıkmıyordu: kariyer.net'in yalnız kullanıcı adı soran ilk adımında kilitli
+    // kasada eklenti görünmüyordu (25 Aralık 2026, kullanıcı; 1Password ve Bitwarden da kilitliyken gösterir)
+    setUp();
+    summary = { state: 'kilitli', count: 0, codes: 0 };
+    byId('e').focus();
+    await flush();
+    expect(shown()).toBe(false);
+    click('e');
+    await flush();
+    expect(inline.state()).toMatchObject({ field: byId('e'), withheld: false, listOpen: false });
+    expect(shown()).toBe(true);
+    // Odak gidip kutuya yeniden basınca simge yine çıkar (ilk denemede yalnız ilk basışta çıkıyordu)
+    byId('e').blur();
+    await flush();
+    click('e');
+    await flush();
+    expect(inline.state()).toMatchObject({ field: byId('e'), withheld: false });
+    expect(shown()).toBe(true);
+
+    // Sitede hesap var: simge çıkar, liste bir kez kendiliğinden açılır
+    setUp();
+    summary = { state: 'acik', count: 1, codes: 0 };
+    click('e');
+    await flush();
+    expect(inline.state()).toMatchObject({ field: byId('e'), withheld: false, listOpen: true });
+    expect(shown()).toBe(true);
+  });
+
+  it('giriş formunda (parola kutusu var) simge hesap olmasa da çıkar', async () => {
+    byId('u').getBoundingClientRect = () => new DOMRect(100, 200, 300, 40);
+    summary = { state: 'acik', count: 0, codes: 0 };
+    byId('u').focus();
+    expect(inline.state()).toMatchObject({ field: byId('u'), withheld: false });
+    expect(overlay.root().querySelector('.simge')!.classList.contains('gorunur')).toBe(true);
+  });
+
   it('giriş alanı olmayan kutuya geçince simge ve liste kapanır', async () => {
     click('u');
     await flush();

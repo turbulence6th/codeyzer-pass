@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { Box, Button, Slider } from '@mui/material';
-import { DEFAULT_PASSWORD_OPTIONS, generatePassword, PasswordGeneratorOptions } from '../../utils/passwordGenerator';
+import { Box, Button, ButtonBase } from '@mui/material';
+import { generateFromPreferences, GeneratorPreferences } from '../../utils/passwordGenerator';
 import { useCopy } from '../AppContext';
 import { ToggleSwitch } from '../components/Controls';
+import { KindChips, LengthSlider, useGeneratorPreferences } from '../components/GeneratorOptions';
 import { Icon } from '../components/Icon';
+import { PasswordText } from '../components/PasswordText';
 import { Screen } from '../components/Screen';
 import { StrengthBars } from '../components/StrengthBars';
 import { surface, text } from '../theme/styles';
@@ -11,27 +13,34 @@ import { colors, fonts } from '../theme/tokens';
 import type { MsgId } from '../../i18n';
 import { useT } from '../i18n';
 
-type CharacterOption = 'includeUppercase' | 'includeLowercase' | 'includeNumbers' | 'includeSymbols';
+type CharacterOption = 'uppercase' | 'lowercase' | 'numbers' | 'symbols';
 
 const CHARACTER_OPTIONS: Array<{ key: CharacterOption; label: MsgId; sample: string }> = [
-  { key: 'includeUppercase', label: 'Büyük harf', sample: 'A–Z' },
-  { key: 'includeLowercase', label: 'Küçük harf', sample: 'a–z' },
-  { key: 'includeNumbers', label: 'Rakam', sample: '0–9' },
-  { key: 'includeSymbols', label: 'Sembol', sample: '!@#' },
+  { key: 'uppercase', label: 'Büyük harf', sample: 'A–Z' },
+  { key: 'lowercase', label: 'Küçük harf', sample: 'a–z' },
+  { key: 'numbers', label: 'Rakam', sample: '0–9' },
+  { key: 'symbols', label: 'Sembol', sample: '!@#' },
 ];
 
 export function GeneratorScreen() {
   const t = useT();
   const copy = useCopy();
-  const [options, setOptions] = useState<PasswordGeneratorOptions>({ ...DEFAULT_PASSWORD_OPTIONS, length: 20 });
-  const [password, setPassword] = useState(() => generatePassword({ ...DEFAULT_PASSWORD_OPTIONS, length: 20 }));
+  // Cihazın son kullandığı ayarlarla açılır (kayıt formunun "Üret" seçenekleriyle ortak); değişiklik bırakınca yazılır
+  const [stored, save] = useGeneratorPreferences();
+  const [options, setOptions] = useState<GeneratorPreferences>(stored);
+  const [password, setPassword] = useState(() => generateFromPreferences(stored, 'screen'));
+  // Karakter türleri seyrek değişir: kapalı başlar, satırında açık türlerin örneği yazar (ARAYUZ_KURALLARI.md 5.18)
+  const [charsOpen, setCharsOpen] = useState(false);
+  const pin = options.kind === 'pin';
+  const lengthKey = pin ? 'pinLength' : 'length';
 
-  const update = (patch: Partial<PasswordGeneratorOptions>) => {
+  const update = (patch: Partial<GeneratorPreferences>, persist = true) => {
     const next = { ...options, ...patch };
     // En az bir karakter türü açık kalır
-    if (!next.includeUppercase && !next.includeLowercase && !next.includeNumbers && !next.includeSymbols) return;
+    if (!next.uppercase && !next.lowercase && !next.numbers && !next.symbols) return;
     setOptions(next);
-    setPassword(generatePassword(next));
+    setPassword(generateFromPreferences(next, 'screen'));
+    if (persist) save(next);
   };
 
   return (
@@ -46,7 +55,7 @@ export function GeneratorScreen() {
           aria-live="polite"
           sx={{ fontFamily: fonts.mono, fontVariantLigatures: 'none', fontSize: 22, lineHeight: '32px', fontWeight: 500, overflowWrap: 'anywhere', minHeight: 64 }}
         >
-          {password}
+          <PasswordText password={password} />
         </Box>
         <StrengthBars password={password} />
         <Box sx={{ display: 'flex', gap: 1.25 }}>
@@ -54,57 +63,70 @@ export function GeneratorScreen() {
             <Icon name="kopyala" size={18} />
             {t('Kopyala')}
           </Button>
-          <Button variant="outlined" sx={{ flex: 1 }} onClick={() => setPassword(generatePassword(options))}>
+          <Button variant="outlined" sx={{ flex: 1 }} onClick={() => setPassword(generateFromPreferences(options, 'screen'))}>
             <Icon name="yenile" size={18} />
             {t('Yenile')}
           </Button>
         </Box>
       </Box>
 
-      <Box sx={{ ...surface.card, p: 2.5, display: 'flex', flexDirection: 'column', gap: 1 }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
-          <Box component="label" htmlFor="uzunluk" sx={{ fontSize: 15, fontWeight: 600 }}>
-            {t('Uzunluk')}
+      <Box sx={{ ...surface.card, p: 2.5, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <KindChips kind={options.kind} onChange={(kind) => update({ kind })} />
+        {pin && (
+          <Box component="p" sx={{ m: 0, mt: -1, fontSize: 13, lineHeight: '18px', color: colors.muted }}>
+            {t('Yalnız rakam isteyen siteler için (ör. bankaların 6 haneli parolası).')}
           </Box>
-          <Box component="span" sx={{ fontFamily: fonts.mono, fontVariantLigatures: 'none', fontSize: 15, color: colors.primaryText }}>
-            {options.length}
-          </Box>
-        </Box>
-        <Slider
+        )}
+        <LengthSlider
           id="uzunluk"
-          min={8}
-          max={64}
-          value={options.length}
-          onChange={(_, value) => update({ length: value as number })}
-          aria-label={t('Parola uzunluğu')}
-          sx={{ color: colors.primary, '& .MuiSlider-thumb': { bgcolor: '#FFFFFF' } }}
+          kind={options.kind}
+          value={options[lengthKey]}
+          onChange={(length) => update({ [lengthKey]: length }, false)}
+          onCommit={(length) => save({ ...options, [lengthKey]: length })}
         />
       </Box>
 
-      <Box component="ul" sx={{ ...surface.card, m: 0, p: '4px 0', listStyle: 'none' }}>
-        {CHARACTER_OPTIONS.map((option, index) => (
-          <Box
-            component="li"
-            key={option.key}
-            sx={{
-              height: 52,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 1.5,
-              px: '14px',
-              borderTop: index === 0 ? 'none' : `1px solid ${colors.border}`,
-            }}
+      {!pin && (
+        <Box sx={{ ...surface.card, p: '4px 0' }}>
+          <ButtonBase
+            onClick={() => setCharsOpen((open) => !open)}
+            aria-expanded={charsOpen}
+            aria-controls="karakter-turleri"
+            sx={{ width: '100%', minHeight: 52, px: '14px', gap: 1.5, justifyContent: 'flex-start', textAlign: 'left', color: colors.text }}
           >
             <Box component="span" sx={{ flex: 1, fontSize: 15, fontWeight: 600 }}>
-              {t(option.label)}
+              {t('Karakter türleri')}
             </Box>
             <Box component="span" sx={{ fontFamily: fonts.mono, fontVariantLigatures: 'none', fontSize: 13, color: colors.muted }}>
-              {option.sample}
+              {CHARACTER_OPTIONS.filter((option) => options[option.key])
+                .map((option) => option.sample)
+                .join(' ')}
             </Box>
-            <ToggleSwitch checked={options[option.key]} onChange={(checked) => update({ [option.key]: checked })} label={t(option.label)} />
-          </Box>
-        ))}
-      </Box>
+            <Box component="span" sx={{ display: 'flex', color: colors.muted, transform: charsOpen ? 'rotate(180deg)' : 'none' }}>
+              <Icon name="asagi" size={18} />
+            </Box>
+          </ButtonBase>
+          {charsOpen && (
+            <Box component="ul" id="karakter-turleri" sx={{ m: 0, p: 0, listStyle: 'none' }}>
+              {CHARACTER_OPTIONS.map((option) => (
+                <Box
+                  component="li"
+                  key={option.key}
+                  sx={{ height: 52, display: 'flex', alignItems: 'center', gap: 1.5, px: '14px', borderTop: `1px solid ${colors.border}` }}
+                >
+                  <Box component="span" sx={{ flex: 1, fontSize: 15, fontWeight: 600 }}>
+                    {t(option.label)}
+                  </Box>
+                  <Box component="span" sx={{ fontFamily: fonts.mono, fontVariantLigatures: 'none', fontSize: 13, color: colors.muted }}>
+                    {option.sample}
+                  </Box>
+                  <ToggleSwitch checked={options[option.key]} onChange={(checked) => update({ [option.key]: checked })} label={t(option.label)} />
+                </Box>
+              ))}
+            </Box>
+          )}
+        </Box>
+      )}
     </Screen>
   );
 }

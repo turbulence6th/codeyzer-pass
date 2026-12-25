@@ -23,7 +23,7 @@ describe('saat farkı notu', () => {
     const ileri = clockNotice(es(3 * GUN));
     expect(ileri?.title).toBe('Bu cihazdan gelen değişiklikler alınamıyor');
     expect(ileri?.detail).toBe('İki cihazın saati arasında bir günden fazla fark var: değişiklikler saatler uyuşana kadar bekler.');
-    expect(ileri?.fix).toBe('İki cihazda da tarihin ve saatin otomatik ayarlandığını denetle; saatler düzelince eşitleme kendiliğinden sürer.');
+    expect(ileri?.fix).toBe('İki cihazda da tarihin ve saatin otomatik ayarlandığını kontrol et; saatler düzelince eşitleme kendiliğinden sürer.');
     // Bulut yolu: saat ölçülmedi, alınamayan değişiklik var
     expect(clockNotice(es(undefined, 2))?.title).toBe('Bu cihazdan gelen değişiklikler alınamıyor');
   });

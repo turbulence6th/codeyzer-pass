@@ -1,0 +1,127 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), Firefox 162.0.2 (GeckoView), deneme sitesinin klasik giriş sayfası (/klasik), 23 Aralık 2026",
+ "aciklama": "GeckoView formun alanlarını sayfadaki sıradan farklı bildirir: parola (a0) e-postadan (a1) önce. Açık ipucu olan kullanıcı adı sırasından bağımsız seçilir.",
+ "uygulama": "org.mozilla.firefox",
+ "etkinlik": "org.mozilla.fenix.HomeActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "width": 1080,
+     "height": 2424,
+     "children": [
+      {
+       "width": 1080,
+       "height": 2219,
+       "children": [
+        {
+         "width": 1080,
+         "height": 2219,
+         "children": [
+          {
+           "width": 1080,
+           "height": 2219,
+           "children": [
+            {
+             "width": 1080,
+             "height": 2219,
+             "children": [
+              {
+               "width": 1080,
+               "height": 2219,
+               "children": [
+                {
+                 "width": 1080,
+                 "height": 2219,
+                 "children": [
+                  {
+                   "width": 1080,
+                   "height": 2219,
+                   "children": [
+                    {
+                     "width": 1080,
+                     "height": 2219,
+                     "children": [
+                      {
+                       "webDomain": "deneme.localhost",
+                       "webScheme": "http",
+                       "htmlTag": "form",
+                       "html": {
+                        "action": "/hosgeldin"
+                       },
+                       "width": 1080,
+                       "height": 2219,
+                       "focused": true,
+                       "children": [
+                        {
+                         "anahtar": "a0",
+                         "webDomain": "deneme.localhost",
+                         "webScheme": "http",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "current-password",
+                          "name": "password",
+                          "type": "password"
+                         },
+                         "width": 172,
+                         "height": 24,
+                         "field": {
+                          "hints": [
+                           "password"
+                          ],
+                          "inputType": 225
+                         }
+                        },
+                        {
+                         "anahtar": "a1",
+                         "webDomain": "deneme.localhost",
+                         "webScheme": "http",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "username",
+                          "name": "email",
+                          "type": "email"
+                         },
+                         "width": 172,
+                         "height": 23,
+                         "focused": true,
+                         "field": {
+                          "hints": [
+                           "username"
+                          ],
+                          "inputType": 161
+                         }
+                        }
+                       ]
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": "a1",
+  "parola": "a0",
+  "kaydet": "giris a1 a0 null",
+  "emin": true,
+  "alanAdi": "deneme.localhost"
+ }
+}

@@ -1,10 +1,10 @@
 import { registerPlugin } from '@capacitor/core';
 import type { DevicePlatform } from '../../core';
 import { t } from '../../i18n/locale';
-import { DeviceInfoService } from './DeviceInfoService';
+import { phoneExportGuide, type BrowserExportGuide, type DeviceInfoService, type RuntimeUpdate } from './DeviceInfoService';
 
 /** Android: cihazın kullanıcıya görünen adı (android/.../plugins/DeviceNamePlugin.kt). */
-const DeviceName = registerPlugin<{ get(): Promise<{ name: string }> }>('DeviceName');
+const DeviceName = registerPlugin<{ get(): Promise<{ name: string }>; webView(): Promise<{ update: RuntimeUpdate }> }>('DeviceName');
 
 /**
  * iOS ve Android. Android'de cihazın Ayarlar'daki adı (ör. "Redmi Pad 2"); okunamazsa tarayıcı kimliğindeki model kodu.
@@ -31,4 +31,14 @@ export class CapacitorDeviceInfoService implements DeviceInfoService {
   }
 
   async applyLocale(): Promise<void> {}
+
+  /** Android'de web görünümünün güncellenme yolu; eski yerel katman bildirmez (undefined). iOS'ta web görünümü sistemle gelir. */
+  async runtimeUpdate(): Promise<RuntimeUpdate | undefined> {
+    if (this.os !== 'android') return undefined;
+    return DeviceName.webView().then(({ update }) => (update === 'store' || update === 'system' ? update : undefined), () => undefined);
+  }
+
+  browserExportGuide(): BrowserExportGuide {
+    return phoneExportGuide(this.os === 'ios');
+  }
 }

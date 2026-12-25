@@ -9,7 +9,8 @@ Kurallar (testler denetler: `scripts/magaza/googlePlay.test.mjs`):
 - Görünen metinlerde kayıt "parola"dır, "şifre" sadece şifreleme için kullanılır (AGENTS.md 5.9). Play'de görünmeyen anahtar kelime alanı yoktur, arama açıklamaya bakar.
 - Başlıkta emoji, sıralama ("en iyi", "#1"), fiyat ya da tanıtım ifadesi ("ücretsiz", "yeni") olmaz; kısa açıklamada sıralama iddiası olmaz (Play meta veri politikası).
 - Sınırlar: ad 30, kısa açıklama 80, açıklama 4000 karakter (Türkçe harf tek karakter).
-- Ad dil başına bir arama eki taşır (kullanıcı kararı, 23 Kasım 2026; Codeyzer Screen'deki gibi): `Codeyzer Pass: Parola Kasası`, `Codeyzer Pass: Password Vault` ("Password Manager" 30 karaktere sığmıyor). Cihazdaki ad `Codeyzer Pass` kalır.
+- Ad dil başına bir arama eki taşır (kullanıcı kararı, 23 Kasım 2026; Codeyzer Screen'deki gibi): `Codeyzer Pass: Parola Kasası`, `Codeyzer Pass Password Manager` (19 Aralık 2026'da `Codeyzer Pass: Password Vault`'tan; aranan ifade "password manager", iki noktasız tam 30 karakter; Türkçede "Parola Yöneticisi" sığmıyor). Cihazdaki ad `Codeyzer Pass` kalır. 20 Aralık 2026'da Türkçe ad `Codeyzer Pass Şifre Yöneticisi` oldu (tam 30 karakter; kullanıcının kararı: "arama için şifre keywordü kullanabiliriz", Türkçede çoğu kişi "şifre" diye arar); "şifre" kayıt anlamında yalnız adda geçer, açıklamalarda "parola" kalır. Kısa açıklamalar aynı gün Google Authenticator kancasıyla yeniden yazıldı ("Parolalar ve doğrulama kodları tek yerde"), "Bilmen gerekenler" erken erişim ve fiyat sözüyle başlar (`dokumanlar/LISANS_VE_GUVEN.md` 5).
+- Açıklama güven bloğuyla başlar ("Söylediklerimize inanmak zorunda değilsin": kaynak kodu, güvenlik sayfası) ve "Bilmen gerekenler"le biter (başka yöneticiden içe aktarma yok, tarayıcının dosyası var; diller, yedek, denetim yok; 19 Aralık 2026, büyüme planının 1. adımı).
 
 Görseller `magaza/ekran-goruntuleri/google-play/<dil>/` altındadır (git'e girmez):
 - `simge.png`: 512×512 PNG, en çok 1 MB (köşeler kare: Play kendisi yuvarlar).
@@ -56,19 +57,23 @@ Uygulamanın kendi işleri veri toplamaz: hesap, analitik, reklam ve çökme rap
 ### Ad (30)
 
 ```text
-Codeyzer Pass: Parola Kasası
+Codeyzer Pass Şifre Yöneticisi
 ```
 
 ### Kısa açıklama (80)
 
 ```text
-Sunucusuz parola yöneticisi. Hesap yok, ana parola yok; kasan sadece sende.
+Parolalar ve doğrulama kodları tek yerde. Hesap yok, ana parola yok, sunucu yok.
 ```
 
 ### Açıklama (4000)
 
 ```text
-Codeyzer Pass, sunucusu olmayan bir parola yöneticisi. Kasan bir sunucuda değil, kendi cihazlarında durur. Hesap açmazsın, e-posta vermezsin, hatırlaman gereken bir ana parola da yoktur: kasayı parmak izin ya da ekran kilidin açar.
+Codeyzer Pass, sunucusu olmayan bir parola yöneticisi. Kasan bizim bir sunucumuzda değil, yalnızca kendi cihazlarında durur: bizde olmayan bir şey bizden çalınamaz. Hesap açmazsın, e-posta vermezsin, hatırlaman gereken bir ana parola da yoktur: kasayı parmak izin ya da ekran kilidin açar.
+
+SÖYLEDİKLERİMİZE İNANMAK ZORUNDA DEĞİLSİN
+• Kaynak kodu GitHub’da açık: uygulamanın ne yaptığını herkes inceleyebilir.
+• Neye karşı koruduğu ve neye karşı korumadığı güvenlik sayfasında: pass.codeyzer.com/tr/guvenlik/
 
 UYGULAMALARDA VE CHROME’DA DOLDURUR
 • Codeyzer Pass’i otomatik doldurma hizmeti olarak seç; giriş alanına dokununca hesapların klavyenin öneri şeridinde ya da alanın altında çıkar.
@@ -80,12 +85,13 @@ UYGULAMALARDA VE CHROME’DA DOLDURUR
 İKİ ADIMLI DOĞRULAMA KODLARI
 • Sitenin QR kodunu okut ya da kurulum anahtarını yapıştır; kod, hesabın parolasıyla aynı kayıtta durur.
 • Google Authenticator’daki kodlarını “Hesapları aktar” QR’larıyla tek seferde taşı. QR’lar cihazın içinde okunur.
+• Chrome, Brave ya da Edge’deki parolalarını, tarayıcının dışa aktardığı dosyayla tek seferde taşı. Dosya yalnız cihazında okunur; kasandaki kayıtlar değişmez.
 
 DİĞER CİHAZLARINLA EŞİTLENİR
-• Mac uygulamasındaki ya da iPhone’daki QR kodunu okut; iki ekranda aynı güvenlik kodunu gördüğünde onayla.
+• Bilgisayarındaki (Mac, Windows ya da Linux) ya da iPhone’undaki Codeyzer Pass’in gösterdiği QR kodunu okut; iki ekranda aynı güvenlik kodunu gördüğünde onayla.
 • Aynı Wi-Fi’dayken cihazların birbirini bulur ve doğrudan eşitlenir, internet bile gerekmez. Uygulama kapalıyken de bekleyen değişiklikler arka planda alınır.
 • Evden uzaktayken istersen kendi Google Drive’ını bağla: değişiklikler Drive’ındaki gizli uygulama klasöründen geçer. Her mesaj alıcı cihaza mühürlenir; Google da biz de içini göremeyiz. Uygulama Drive’ındaki diğer dosyalarını göremez.
-• Chrome eklentisi de Mac’teki kasadan doldurur.
+• Chrome eklentisi de bilgisayarındaki kasadan doldurur.
 
 GÜVENLİK
 • Her cihaz kasasını kendi anahtarıyla şifreler (AES-256-GCM). Anahtar Android Keystore’a bağlıdır; parmak izi ya da ekran kilidi olmadan açılmaz.
@@ -98,6 +104,19 @@ YEDEK
 
 TOPLANACAK BİR ŞEY YOK
 Hesap yok, analitik yok, reklam yok; Codeyzer Pass senden veri toplamaz. Kayıtlarındaki sitelerin simgeleri aracı bir servisten değil, doğrudan sitelerin kendisinden alınır.
+
+BİLMEN GEREKENLER
+• Erken erişimdeyiz: bütün özellikler ücretsiz. Tam sürüm çıktığında bazı özellikler ücretli olacak; erken erişimde kasasını kuranlar için hepsi ücretsiz kalır.
+• Başka bir parola yöneticisinden içe aktarma yok; tarayıcının parola dosyası (Chrome, Brave, Edge) ve Google Authenticator kodları taşınır. Dosyadaki notlar da kayıtların notuna aktarılır.
+• Uygulama Türkçe ve İngilizce.
+• Kasanın bizde kopyası yok: tek cihaz kullanıyorsan şifreli yedek al.
+• Uygulama bağımsız bir güvenlik denetiminden geçmedi; kaynak kodu incelemeye açık.
+```
+
+### Video
+
+```text
+https://www.youtube.com/watch?v=L6jt-oorHG4
 ```
 
 ## English (`en-US`)
@@ -105,19 +124,23 @@ Hesap yok, analitik yok, reklam yok; Codeyzer Pass senden veri toplamaz. Kayıtl
 ### Ad (30)
 
 ```text
-Codeyzer Pass: Password Vault
+Codeyzer Pass Password Manager
 ```
 
 ### Kısa açıklama (80)
 
 ```text
-Serverless password manager. No account, no master password, only your devices.
+Passwords and 2FA codes in one place. No account, no master password, no server.
 ```
 
 ### Açıklama (4000)
 
 ```text
-Codeyzer Pass is a password manager without a server. Your vault lives on your own devices, not on a server. There’s no account to create, no email to give and no master password to remember: your fingerprint or screen lock opens the vault.
+Codeyzer Pass is a password manager without a server. Your vault lives only on your own devices, not on a server of ours: what we never hold can’t be stolen from us. There’s no account to create, no email to give and no master password to remember: your fingerprint or screen lock opens the vault.
+
+SO YOU DON’T HAVE TO TAKE OUR WORD FOR IT
+• The source code is public on GitHub: anyone can check what the app does.
+• What it protects against, and what it doesn’t, is on our security page: pass.codeyzer.com/en/security/
 
 FILLS IN APPS AND CHROME
 • Choose Codeyzer Pass as your autofill service; tap a login field and your accounts appear in the keyboard’s suggestion strip or below the field.
@@ -129,12 +152,13 @@ FILLS IN APPS AND CHROME
 TWO-FACTOR CODES
 • Scan the site’s QR code or paste the setup key; the code lives in the same entry as the account’s password.
 • Move all your codes from Google Authenticator in one go with its “Transfer accounts” QR codes. QR codes are read on the device.
+• Move your passwords from Chrome, Brave or Edge in one go with the file your browser exports; it’s read only on your device.
 
 SYNCS WITH YOUR OTHER DEVICES
-• Scan the QR code in the Mac app or on your iPhone, then confirm when both screens show the same security code.
+• Scan the QR code shown by Codeyzer Pass on your computer (Mac, Windows or Linux) or iPhone, then confirm when both screens show the same security code.
 • On the same Wi-Fi your devices find each other and sync directly; you don’t even need the internet. Pending changes are picked up in the background even when the app is closed.
 • Away from home, you can connect your own Google Drive: changes pass through the hidden app folder in your Drive. Every message is sealed to the receiving device; neither Google nor we can read it. The app can’t see your other files in Drive.
-• The Chrome extension fills from the vault on your Mac too.
+• The Chrome extension fills from the vault on your computer too.
 
 SECURITY
 • Each device encrypts its vault with its own key (AES-256-GCM). The key is bound to the Android Keystore and doesn’t open without your fingerprint or screen lock.
@@ -148,6 +172,16 @@ BACKUP
 NOTHING TO COLLECT
 No account, no analytics, no ads; Codeyzer Pass collects no data from you. The icons of the websites in your entries come straight from the websites themselves, not from a third-party service.
 
-LANGUAGES
-English and Turkish. The app follows your device’s language; you can change it in Settings.
+GOOD TO KNOW
+• We’re in early access: every feature is free. When the full version comes out, some features will be paid; for everyone who set up their vault during early access, they all stay free.
+• There’s no import from other password managers; a browser’s passwords file (Chrome, Brave, Edge) and Google Authenticator codes can be moved. Notes in the file come along to your items.
+• The app is in English and Turkish; it follows your device’s language, and you can change it in Settings.
+• We have no copy of your vault: if you use a single device, keep an encrypted backup.
+• The app hasn’t had an independent security audit; its source code is open for review.
+```
+
+### Video
+
+```text
+https://www.youtube.com/watch?v=L6jt-oorHG4
 ```

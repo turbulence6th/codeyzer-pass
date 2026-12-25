@@ -30,6 +30,26 @@ describe('bu cihazdaki kasayı silme onayı', () => {
     }
   });
 
+  it('bu cihaz kasadan çıkarıldıysa: burada yapılan değişikliklerin diğer cihazlarda olmayabileceğini söylemeli ve önce yedek önermeli', () => {
+    const notice = resetNotice([{ isSelf: false }, { isSelf: true }], true, true);
+    expect(notice.message).toContain('diğer cihazlarında olmayabilir');
+    // Kasa diğer cihazlarda dursa da burada sonradan yapılanlar orada yok: "durur" güvencesi verilmez
+    expect(notice.message).not.toContain('Kasa diğer cihazlarında durur');
+    expect(notice.message).toContain('Silmeden önce şifreli yedek al.');
+    expect(notice.offerBackup).toBe(true);
+    // Yedek alınamayan yerde yedek önerilmez, uyarı kalır
+    const noBackup = resetNotice([{ isSelf: false }, { isSelf: true }], false, true);
+    expect(noBackup.message).toContain('diğer cihazlarında olmayabilir');
+    expect(noBackup.message).not.toContain('yedek');
+    expect(noBackup.offerBackup).toBe(false);
+    setLocale('en');
+    try {
+      expect(resetNotice([{ isSelf: false }, { isSelf: true }], true, true).message).toContain('may not be on your other devices');
+    } finally {
+      setLocale('tr');
+    }
+  });
+
   it('yedek alınamayan yerde yedek önerilmemeli', () => {
     const notice = resetNotice([{ isSelf: true }], false);
     expect(notice.message).toContain('yalnız bu cihazda');

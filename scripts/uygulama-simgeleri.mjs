@@ -5,7 +5,10 @@
 //            ios/App/App/Assets.xcassets/Splash.imageset/splash-2732x2732*.png  açılış ekranı ve gizlilik kapağı
 //   Mac      desktop/mac/icon.icon/  Icon Composer belgesi (paketin simgesi: electron-builder actool'la Assets.car derler);
 //            iPhone'unkiyle aynı, koyu ve renklendirilmiş görünümüyle
-//            desktop/assets/trayTemplate.png, trayTemplate@2x.png  menü çubuğu: 16 × 16 nokta şablon görsel, karosuz işaret
+//            desktop/assets/trayTemplate.png, trayTemplate@2x.png  menü çubuğu: 16 × 16 nokta şablon görsel, karosuz işaret;
+//            trayAcikTemplate.png, @2x  kasa açıkken kilidi açık işaret, 16 × 20 nokta (Windows: windows/tray-acik.ico)
+//            trayBeyaz.png, traySiyah.png, trayAcikBeyaz.png, trayAcikSiyah.png, @2x  Linux'un koyu ve açık paneli: kare,
+//            iki hâl tek yerleşimle
 //            desktop/mac/icon.icns  eski biçim: macOS 13–15'in yedeği (paketin afterPack'i actool'un eksik yedeğinin
 //            yerine koyar), Linux paketinin simgeleri ve DMG'nin cilt simgesi; macOS ızgarası, 1024 içinde 824 px ve gölge
 //   Windows  desktop/windows/icon.ico  16–256 px, 12 boyut; 16–48 px'te iç işaret büyür ve piksel sınırına hizalanır
@@ -25,12 +28,13 @@ import { fileURLToPath } from 'node:url';
 import { GROUND, MARK, TILE, svg, tile } from './simge-isareti.mjs';
 import {
   TINTED_LAYER,
-  TRAY_POINTS,
   WINDOWS_SIZES,
   icoContainer,
   iconComposerDocument,
   monochromePixels,
+  linuxTraySvg,
   tileIconSvg,
+  trayCanvas,
   traySvg,
 } from './simge-turetme.mjs';
 
@@ -92,10 +96,25 @@ await writeIconDocument(path.join(ROOT, 'desktop/mac/icon.icon'), 'macOS');
 // Mac, menü çubuğu (MASAUSTU_UYGULAMASI.md 7.4): şablon görsel, karosuz işaret; siyah ve alfa, macOS açık ve koyu menü
 // çubuğunda kendisi boyar. Alfa Android'in tek renkli katmanının türetmesi (şevronların merdiveni), yerleşim küçük boyut
 // yöntemiyle (simge-turetme.mjs › trayPlacement). Dosya adındaki "Template" Electron'a şablon olduğunu da söyler.
-for (const [scale, name] of [[1, 'trayTemplate.png'], [2, 'trayTemplate@2x.png']]) {
-  const size = TRAY_POINTS * scale;
-  const colored = await sharp(Buffer.from(traySvg(scale))).ensureAlpha().raw().toBuffer();
-  writeFileSync(path.join(ROOT, 'desktop/assets', name), await sharp(monochromePixels(colored, 0), { raw: { width: size, height: size, channels: 4 } }).png().toBuffer());
+// Kasa açıkken kilidi açık işaret (trayAcikTemplate; 20 Aralık 2026, seçenek B): kapalının yerleşimi aynen, yalnız kemer
+// kalkık; tuval altta ve üstte 2'şer nokta uzun (16 × 20), macOS ortaladığı için gövde iki hâlde aynı yerde (21 Aralık 2026).
+for (const [scale, name, open] of [[1, 'trayTemplate.png', false], [2, 'trayTemplate@2x.png', false], [1, 'trayAcikTemplate.png', true], [2, 'trayAcikTemplate@2x.png', true]]) {
+  const { width, height } = trayCanvas(scale, { open });
+  const colored = await sharp(Buffer.from(traySvg(scale, { open }))).ensureAlpha().raw().toBuffer();
+  writeFileSync(path.join(ROOT, 'desktop/assets', name), await sharp(monochromePixels(colored, 0), { raw: { width, height, channels: 4 } }).png().toBuffer());
+}
+// Linux'un tepsisi (MASAUSTU_UYGULAMASI.md 7.4; 20 Aralık 2026, kullanıcı: "Ubuntu trayi zaten mac gibi olacaktı"): Mac'inkiyle
+// aynı tek renkli işaret; Linux şablon görsel bilmez: koyu panelde beyaz (trayBeyaz), açık panelde siyah (traySiyah). Panel
+// simgeyi kare kutuya sığdırır: tuval kare, iki hâl tek yerleşimle (simge-turetme.mjs › linuxTrayPlacement; 21 Aralık 2026)
+for (const [scale, suffix] of [[1, ''], [2, '@2x']]) {
+  const { width, height } = trayCanvas(scale);
+  for (const open of [false, true]) {
+    const colored = await sharp(Buffer.from(linuxTraySvg(scale, { open }))).ensureAlpha().raw().toBuffer();
+    for (const [ink, color] of [['Beyaz', 255], ['Siyah', 0]]) {
+      const name = `tray${open ? 'Acik' : ''}${ink}${suffix}.png`;
+      writeFileSync(path.join(ROOT, 'desktop/assets', name), await sharp(monochromePixels(colored, color), { raw: { width, height, channels: 4 } }).png().toBuffer());
+    }
+  }
 }
 
 // Android: uyarlanabilir simge (minSdk 26). Ön katman 108 dp, sistem ortadaki 72 dp'yi şekle kırpar: 64'lük işaret oraya
@@ -137,4 +156,7 @@ writeFileSync(path.join(ROOT, 'public/favicon.ico'), icoContainer(favicon));
 // Windows: uygulama, görev çubuğu, bildirim alanı ve kurulum simgesi; küçük boyutlar hedef boyutta çizilir (büyük çizim küçültülmez)
 const windows = await Promise.all(WINDOWS_SIZES.map(async (size) => ({ size, png: await sharp(Buffer.from(tileIconSvg(size))).png().toBuffer() })));
 writeFileSync(path.join(ROOT, 'desktop/windows/icon.ico'), icoContainer(windows));
-console.log('simgeler: iPhone (AppIcon.icon, açılış), Mac (icon.icon, icon.icns, menü çubuğu), Windows (icon.ico), Android (uyarlanabilir ve tek renkli simge, açılış), Chrome (logo16–128), favicon.ico');
+// Kasa açıkken bildirim alanı (Windows): kilidi açık işaret, aynı karo ve küçük boyut yöntemi
+const windowsOpen = await Promise.all(WINDOWS_SIZES.map(async (size) => ({ size, png: await sharp(Buffer.from(tileIconSvg(size, { open: true }))).png().toBuffer() })));
+writeFileSync(path.join(ROOT, 'desktop/windows/tray-acik.ico'), icoContainer(windowsOpen));
+console.log('simgeler: iPhone (AppIcon.icon, açılış), Mac (icon.icon, icon.icns, menü çubuğu, kilidi açık hâli), Windows (icon.ico, tray-acik.ico), Linux tepsisi (trayBeyaz, traySiyah, kilidi açık hâlleri), Android (uyarlanabilir ve tek renkli simge, açılış), Chrome (logo16–128), favicon.ico');

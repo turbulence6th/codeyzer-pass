@@ -96,6 +96,23 @@ describe('ChromeDesktopLinkService: istemci kimliği ve bağlantı', () => {
     expect(posted[0].client).toMatchObject(stored);
   });
 
+  it('aynı anda açılan iki sayfa (karşılama sekmesi ve açılır pencere) tek kimlik üretir: eşleştirme kodu aynı', async () => {
+    const storage: Record<string, unknown> = {};
+    fakeChrome(storage);
+    // Sayfalar arası kilit tarayıcının Web Locks'u (happy-dom'da yok): sırayla çalıştıran taklit
+    let chain: Promise<unknown> = Promise.resolve();
+    const request = vi.fn((_name: string, callback: () => Promise<unknown>) => (chain = chain.then(callback)));
+    Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true });
+    try {
+      const [birinci, ikinci] = await Promise.all([new ChromeDesktopLinkService().pairingCode(), new ChromeDesktopLinkService().pairingCode()]);
+      expect(birinci).toBe(ikinci);
+      expect(await new ChromeDesktopLinkService().pairingCode()).toBe(birinci);
+      expect(request).toHaveBeenCalledWith(KEY, expect.any(Function));
+    } finally {
+      delete (navigator as { locks?: unknown }).locks;
+    }
+  });
+
   it('arka plan çalışanı kimlik üretmez: kimlik yoksa eşleştirilmemiş sayılır ve bağlanmaz', async () => {
     const storage: Record<string, unknown> = {};
     const { connectNative } = fakeChrome(storage);
@@ -117,26 +134,28 @@ describe('ChromeDesktopLinkService: istemci kimliği ve bağlantı', () => {
     await link.siteAccounts('http://deniz:gizli@127.0.0.1:4400/giris?x=1');
     await link.siteAccounts('about:blank');
     expect(posted.map((message) => message.request)).toEqual([
-      { type: 'site-hesaplari', url: 'https://login.microsoftonline.com' },
-      { type: 'site-hesaplari', url: 'http://127.0.0.1:4400' },
-      { type: 'site-hesaplari', url: '' },
+      { type: 'site-hesaplari', url: 'https://login.microsoftonline.com', bagli: true },
+      { type: 'site-hesaplari', url: 'http://127.0.0.1:4400', bagli: true },
+      { type: 'site-hesaplari', url: '', bagli: true },
     ]);
     expect(posted.every((message) => isExtensionRequest(message.request))).toBe(true);
   });
 
-  it('sitenin hesaplarında tek gelen simge bütün hesaplara dağıtılır; simgesiz istenince simge istenmez (inceleme bulgusu C11)', async () => {
+  it('sitenin hesaplarında tek gelen simge sitenin hesaplarına dağıtılır, bağlı sitenin hesabına değil; simgesiz istenince simge istenmez (inceleme bulgusu C11)', async () => {
     const simge = 'data:image/png;base64,QUFB';
     const hesaplar = [
       { id: 'a', title: 'GitHub', username: 'deniz', icon: simge },
       { id: 'b', title: 'GitHub iş', username: 'deniz-is' },
+      // Bağlı sitenin hesabı (6.15) kendi simgesiyle gelir; simgesi yoksa sayfanın sitesininkini almaz
+      { id: 'c', title: 'Başka', username: 'deniz', linkedSite: 'baska.com' },
     ];
     const { posted } = fakeChrome({ [KEY]: { id: 'ortak', key: 'anahtar' } }, (request) => (request.type === 'site-hesaplari' ? hesaplar : {}));
     const link = new ChromeDesktopLinkService({ createClient: false });
-    expect((await link.siteAccounts('https://github.com/login')).map((account) => account.icon)).toEqual([simge, simge]);
+    expect((await link.siteAccounts('https://github.com/login')).map((account) => account.icon)).toEqual([simge, simge, undefined]);
     await link.siteAccounts('https://github.com/login', { icons: false });
     expect(posted.map((message) => message.request)).toEqual([
-      { type: 'site-hesaplari', url: 'https://github.com' },
-      { type: 'site-hesaplari', url: 'https://github.com', simgesiz: true },
+      { type: 'site-hesaplari', url: 'https://github.com', bagli: true },
+      { type: 'site-hesaplari', url: 'https://github.com', simgesiz: true, bagli: true },
     ]);
     expect(posted.every((message) => isExtensionRequest(message.request))).toBe(true);
   });

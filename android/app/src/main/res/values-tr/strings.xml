@@ -6,7 +6,7 @@
     <string name="autofill_fill_with">Codeyzer Pass ile doldur</string>
     <string name="autofill_unsecured_connection">Şifrelenmemiş bağlantı</string>
     <!-- Otomatik doldurma: parolayı kaydetme (sistemin "Kaydet" önerisi) -->
-    <string name="autofill_save_description">Codeyzer Pass’i bir sonraki açışında kasana yazılır.</string>
+    <string name="autofill_save_description">Parola, Codeyzer Pass\'i bir sonraki açışında kasana eklenir.</string>
     <string name="autofill_save_failed">Kaydedilecek parola saklanamadı.</string>
     <string name="autofill_save_no_username">%1$s · kullanıcı adı yok</string>
     <!-- Otomatik doldurma: hesap listesi -->
@@ -21,8 +21,8 @@
     <string name="autofill_untitled">Adsız kayıt</string>
     <string name="autofill_unlock_reason">Parolayı doldurmak için</string>
     <string name="autofill_open_failed">Kasa açılamadı.</string>
-    <string name="autofill_keys_invalidated">Bu cihazın kilit ekranı değiştiği için anahtarları kullanılamıyor. Cihazı kasadan çıkarıp yeniden eşleştir.</string>
-    <string name="autofill_no_vault">Bu cihazda kasa yok: önce Codeyzer Pass\'i kur.</string>
+    <string name="autofill_keys_invalidated">Ekran kilidi kaldırıldığı için kasanın anahtarları silindi. Ne yapacağını görmek için Codeyzer Pass\'i aç.</string>
+    <string name="autofill_no_vault">Bu cihazda kasa yok: önce Codeyzer Pass\'i aç.</string>
     <string name="autofill_read_failed">Kasa okunamadı.</string>
     <string name="autofill_account_unreadable">Bu hesap okunamadı.</string>
     <!-- Otomatik doldurma: şifrelenmemiş sayfa -->

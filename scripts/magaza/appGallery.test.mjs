@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AgcApi, checkListing, collectAssets, loadCredentials, makeToken, parseListing, runAppGallery, setupAppGallery } from './appGallery.mjs';
+import { AgcApi, checkListing, collectAssets, loadCredentials, makeToken, parseListing, runAppGallery, setupAppGallery, remoteVideo } from './appGallery.mjs';
 import { POSIX_MODES, PROVA } from './ortak.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
@@ -27,6 +27,11 @@ function chunk(type, data) {
   crc.writeUInt32BE(zlib.crc32(body));
   return Buffer.concat([len, body, crc]);
 }
+/** En küçük JPEG başlığı (SOF0): readImageHeader ölçüyü buradan okur. */
+function jpeg(w, h) {
+  return Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, h >> 8, h & 255, w >> 8, w & 255, 0x03]), Buffer.alloc(20)]);
+}
+
 function png(w, h, seed = 'a', { alpha = false } = {}) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(w, 0);
@@ -150,6 +155,7 @@ class FakeAgc {
       if (!l) return fail(204144650, 'language not found');
       if (j.files.some((f) => !this.objects.has(f.fileDestUrl))) return fail(204144651, 'file not uploaded');
       if (j.fileType === 0) l.icon = this.dl(j.files[0].fileDestUrl);
+      if (j.fileType === 1) Object.assign(l, { videoUrl: this.dl(j.files[0].fileDestUrl), videoCover: this.dl(j.files[1].fileDestUrl), videoShowType: j.videoShowType });
       if (j.fileType === 2) l.deviceMaterials = [{ deviceType: 4, screenShots: j.files.map((f) => this.dl(f.fileDestUrl)), showType: j.imgShowType }];
       return ok();
     }
@@ -357,6 +363,28 @@ describe('AppGallery Connect', () => {
     expect(files.map((f) => [f.lang, f.fileType, f.files.length])).toEqual([['tr-TR', 2, 3]]);
   });
 
+  it('tanıtım videosu yalnız --video ile yüklenir: her dile video ve kapak (fileType 1, yatay); provada dosyası denetlenir', async () => {
+    const doc = DOC.replace('## Türkçe', '- Tanıtım videosu: `calisma/video/tanitim.mp4`\n- Video kapağı: `calisma/video/kapak.jpg`\n\n## Türkçe');
+    makeRoot({ doc, shots: SHOTS });
+    const fake = new FakeAgc();
+    await expect(run(fake, { video: true })).rejects.toThrow(/tanitim\.mp4 yok/);
+    fs.mkdirSync(path.join(tmp, 'calisma/video'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'calisma/video/tanitim.mp4'), Buffer.from('mp4 baytları'));
+    fs.writeFileSync(path.join(tmp, 'calisma/video/kapak.jpg'), jpeg(1280, 720));
+    expect((await run(fake)).join('\n')).toMatch(/tr-TR tanıtım videosu: yok \(yüklemek için --video\)/);
+    expect(fake.writes()).toEqual([]);
+    await run(fake, { commit: true, video: true });
+    const videos = fake.writes().filter((c) => c.path === '/api/publish/v2/app-file-info').map((c) => JSON.parse(c.body)).filter((f) => f.fileType === 1);
+    expect(videos.map((f) => [f.lang, f.videoShowType, f.files.map((x) => x.fileName)])).toEqual([
+      ['tr-TR', 1, ['tanitim.mp4', 'kapak.jpg']],
+      ['en-US', 1, ['tanitim.mp4', 'kapak.jpg']],
+    ]);
+    expect(fake.objects.get(new URL(fake.languages['tr-TR'].videoUrl).pathname.split('/').pop()).toString()).toBe('mp4 baytları');
+    fake.calls = [];
+    expect((await run(fake, { commit: true })).join('\n')).toMatch(/tr-TR tanıtım videosu: var, dokunulmaz/);
+    expect(fake.writes()).toEqual([]);
+  });
+
   it('dağıtım ülkelerinde Çin ana karası varsa uyarır, yoksa susar', async () => {
     makeRoot();
     const fake = new FakeAgc();
@@ -387,3 +415,18 @@ describe('AppGallery Connect', () => {
     expect(checkListing(parseListing(withId('C1001'))).join()).toMatch(/sadece rakam/);
   });
 });
+
+describe('AppGallery tanıtım videosu var mı (remoteVideo)', () => {
+  it('video adresi olan alan videodur; boş JSON metni (video kaldırılınca kalan "[]", "{}") video değildir', () => {
+    expect(remoteVideo({ introVideo: '[{"videoUrl":"https://x/v.mp4"}]' })).toBe(true);
+    expect(remoteVideo({ videoUrl: 'https://x/v.mp4', videoShowType: 1 })).toBe(true);
+    expect(remoteVideo({ introVideo: '[]' })).toBe(false);
+    expect(remoteVideo({ introVideo: '{}' })).toBe(false);
+    expect(remoteVideo({ introVideo: 'null' })).toBe(false);
+    expect(remoteVideo({ introVideo: ' ' })).toBe(false);
+    expect(remoteVideo({ videoShowType: 1 })).toBe(false);
+    expect(remoteVideo({ deviceMaterials: [{ introVideo: '[]' }, { videoUrl: 'https://x/v.mp4' }] })).toBe(true);
+    expect(remoteVideo(undefined)).toBe(false);
+  });
+});
+

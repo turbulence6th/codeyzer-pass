@@ -13,7 +13,7 @@ import { minutesLabel, unlockIcon, unlockLabel } from '../format';
 import { useIsDesktop } from '../hooks';
 import { lostKeysResetNotice } from '../resetNotice';
 import { text } from '../theme/styles';
-import { colors } from '../theme/tokens';
+import { accent, colors } from '../theme/tokens';
 import { tCount } from '../../i18n/locale';
 import { useT } from '../i18n';
 
@@ -86,10 +86,10 @@ export function LockScreen({ autoPrompt }: { autoPrompt: boolean }) {
           height: 112,
           borderRadius: 999,
           bgcolor: colors.surface,
-          border: `2px solid ${colors.primary}`,
+          border: `2px solid ${accent.border}`,
           color: colors.primaryText,
           '&:hover': { bgcolor: colors.elevated },
-          '&.Mui-focusVisible': { outline: `2px solid ${colors.primaryText}`, outlineOffset: 4 },
+          '&.Mui-focusVisible': { outline: `2px solid ${accent.ring}`, outlineOffset: 4 },
         }}
       >
         <Icon name={unlockIcon(unlockMethod)} size={48} strokeWidth={1.6} />
@@ -105,9 +105,11 @@ export function LockScreen({ autoPrompt }: { autoPrompt: boolean }) {
 
       <Box sx={{ flex: 1 }} />
       <Box component="p" sx={{ m: 0, mt: 1.5, fontSize: 13, color: colors.muted }}>
-        {settings.autoLockMinutes > 0
-          ? t('{duration} işlem yapılmazsa kasa kendiliğinden kilitlenir.', { duration: minutesLabel(settings.autoLockMinutes) })
-          : t('Otomatik kilit kapalı.')}
+        {settings.lockOnLeave
+          ? t('Uygulamadan çıkınca kasa kendiliğinden kilitlenir.')
+          : settings.autoLockMinutes > 0
+            ? t('{duration} işlem yapılmazsa kasa kendiliğinden kilitlenir.', { duration: minutesLabel(settings.autoLockMinutes) })
+            : t('Otomatik kilit kapalı.')}
       </Box>
       {ui === 'web' && unlockMethod === 'none' && (
         <Box component="p" sx={{ m: 0, mt: 1, fontSize: 12, color: colors.muted }}>

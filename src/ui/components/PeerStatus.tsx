@@ -1,7 +1,7 @@
 import React from 'react';
 import { Box } from '@mui/material';
 import type { AppState, DeviceView } from '../../app/VaultApp';
-import { timeAgo } from '../format';
+import { isDesktopPlatform, timeAgo } from '../format';
 import { colors } from '../theme/tokens';
 import { Icon, IconName } from './Icon';
 import { t, tCount } from '../../i18n/locale';
@@ -35,8 +35,8 @@ export function peerStatus(peer: DeviceView, issues: AppState['cloudIssues']): P
       icon: 'uyari',
       color: colors.warningText,
       label: t('Cihaz çıkarma bekliyor'),
-      text: t('Cihaz çıkarma bu cihaza henüz ulaşmadı'),
-      hint: t('Ulaşana kadar yeniden gönderilir. O zamana kadar bu cihaz, çıkardığın cihaza yeni parolaları göndermeye devam edebilir: aynı ağa getir ya da internete bağla.'),
+      text: t('Çıkardığın cihazı henüz bilmiyor'),
+      hint: t('{name} cihazı bunu öğrenene kadar çıkardığın cihaza yeni parolaları gönderebilir. Onu aç, aynı ağa getir ya da internete bağla.', { name: peer.info.name }),
     };
   }
   if (peer.syncing) return { icon: 'esitle', color: colors.primaryLight, label: t('Eşitleniyor'), text: t('Eşitleniyor…') };
@@ -44,8 +44,8 @@ export function peerStatus(peer: DeviceView, issues: AppState['cloudIssues']): P
     return {
       icon: 'saat',
       color: colors.warningText,
-      label: t('Bu cihazda bekliyor'),
-      text: tCount(missing, '{count} değişiklik bu cihazda bekliyor·tekil', '{count} değişiklik bu cihazda bekliyor'),
+      label: t('Gönderilmeyi bekliyor'),
+      text: tCount(missing, '{count} değişiklik gönderilmeyi bekliyor·tekil', '{count} değişiklik gönderilmeyi bekliyor'),
       hint: waitingHint(peer, 'here', issues),
     };
   }
@@ -65,6 +65,34 @@ export function peerStatus(peer: DeviceView, issues: AppState['cloudIssues']): P
       hint: waitingHint(peer, 'cloud', issues),
     };
   }
+  // Bu cihazın değişikliği yoksa da gönderim bekleyebilir: başka cihazın aktarılan değişikliği ya da cihaz listesi işlemi
+  // (pencerenin "Bekleyen değişiklikler"iyle aynı sayı)
+  const lettersHere = peer.waiting.lettersHere ?? 0;
+  if (lettersHere > 0) {
+    return {
+      icon: 'saat',
+      color: colors.warningText,
+      label: t('Gönderilmeyi bekliyor'),
+      text: t('Gidecek değişiklik var'),
+      hint: waitingHint(peer, 'here', issues),
+    };
+  }
+  const lettersInCloud = peer.waiting.lettersInCloud ?? 0;
+  if (lettersInCloud > 0) {
+    const route = peer.cloudRoute;
+    return {
+      icon: 'bulut',
+      color: colors.primaryLight,
+      label: route === 'icloud' ? t("iCloud'da bekliyor") : route === 'drive' ? t("Google Drive'da bekliyor") : t('Bulutta bekliyor'),
+      text:
+        route === 'icloud'
+          ? t("Gidecek değişiklik iCloud'da bekliyor")
+          : route === 'drive'
+            ? t("Gidecek değişiklik Google Drive'da bekliyor")
+            : t('Gidecek değişiklik bulutta bekliyor'),
+      hint: waitingHint(peer, 'cloud', issues),
+    };
+  }
   const nothing = t('Bu cihazdan gidecek değişiklik yok');
   const text = peer.nearby ? t('Aynı ağda') : peer.lastSyncAt ? `${VIA[peer.via ?? 'lan']}${timeAgo(peer.lastSyncAt)}` : nothing;
   return { icon: 'onay', color: colors.successText, label: nothing, text };
@@ -75,28 +103,45 @@ export function peerStatus(peer: DeviceView, issues: AppState['cloudIssues']): P
  * bırakılır, yoksa yolu açacak ayar söylenir). cloud: eşin bulut kutusunda, eş internete bağlanınca alır.
  */
 export function waitingHint(peer: DeviceView, where: 'here' | 'cloud', issues: AppState['cloudIssues']): string {
-  if (where === 'cloud') return t('O cihaz internete bağlanınca alır.');
+  const desktop = isDesktopPlatform(peer.info.platform);
+  const name = peer.info.name;
+  // Kapalı telefona internet yetmez: uygulama açılınca ya da arka plan işi çalışınca alır
+  if (where === 'cloud') {
+    return desktop ? t('{name} cihazı internete bağlanınca alır.', { name }) : t('{name} cihazı uygulama açılınca ya da arka planda eşitlenince alır.', { name });
+  }
   if (peer.nearby) return t('Aynı ağda, birazdan gider.');
   const route = peer.cloudRoute;
   if (route === 'icloud') {
-    return issues.icloud ? t("iCloud'a bırakılamıyor: Ayarlar › İzinler'e bak.") : t("Birazdan iCloud'a bırakılır.");
+    return issues.icloud ? t("iCloud'a bırakılamıyor: Ayarlar › İzinler'e bak.") : t("Birazdan iCloud'a gönderilir.");
   }
   if (route === 'drive') {
-    return issues.drive ? t("Google Drive'a bırakılamıyor: Ayarlar › İzinler'e bak.") : t("Birazdan Google Drive'a bırakılır.");
+    return issues.drive ? t("Google Drive'a bırakılamıyor: Ayarlar › İzinler'e bak.") : t("Birazdan Google Drive'a gönderilir.");
   }
+  // Masaüstü arka planda da (menü çubuğunda, bildirim alanında) dinler: aynı ağa gelince gider. Telefon ve tablet arka planda
+  // dinlemez: uygulama açılınca gider, açılmasa da arka plan işiyle (aynı ağdaki bilgisayardan ya da
+  // Drive'dan alır) gecikmeli gidebilir; "aynı ağda olunca" aynı ağdaki kapalı tablet için yanlıştı (kullanıcı, 25 Aralık
+  // 2026). Her durum tam cümle (AGENTS.md 16)
   // Drive bu cihazda açık ama hesap düşmüş ya da depolama dolu: okuyucular öğrenilemez, sebep "o cihaz" değildir
   if (peer.cloudFix === 'drive-there' && issues.drive) {
-    return t("Aynı ağda olunca gider. Google Drive bağlantısında sorun var: Ayarlar › İzinler'e bak.");
+    return desktop
+      ? t("Aynı ağda olunca gider. Google Drive bağlantısında sorun var: Ayarlar › İzinler'e bak.")
+      : t("{name} cihazı arka planda eşitlenince ya da uygulama açılınca gider. Google Drive bağlantısında sorun var: Ayarlar › İzinler'e bak.", { name });
   }
   switch (peer.cloudFix) {
     case 'icloud':
-      return t("Aynı ağda olunca gider. Uzaktayken de gitmesi için Ayarlar › Eşitleme'de iCloud'u aç.");
+      return desktop
+        ? t("Aynı ağda olunca gider. Uzaktayken de gitmesi için Ayarlar › Eşitleme'de iCloud'u aç.")
+        : t("{name} cihazı arka planda eşitlenince ya da uygulama açılınca gider. Uzaktayken de gitmesi için Ayarlar › Eşitleme'de iCloud'u aç.", { name });
     case 'drive-there':
-      return t("Aynı ağda olunca gider. Uzaktayken de gitmesi için o cihazda da Google Drive'ı aç.");
+      return desktop
+        ? t("Aynı ağda olunca gider. Uzaktayken de gitmesi için {name} cihazında da Google Drive'ı aç.", { name })
+        : t("{name} cihazı arka planda eşitlenince ya da uygulama açılınca gider. Uzaktayken de gitmesi için {name} cihazında da Google Drive'ı aç.", { name });
     case 'drive-here':
-      return t("Aynı ağda olunca gider. Uzaktayken de gitmesi için bu cihazda Google Drive'ı aç; o cihazda da açık olmalı.");
+      return desktop
+        ? t("Aynı ağda olunca gider. Uzaktayken de gitmesi için Ayarlar › Eşitleme'de Google Drive'ı aç; {name} cihazında da açık olmalı.", { name })
+        : t("{name} cihazı arka planda eşitlenince ya da uygulama açılınca gider. Uzaktayken de gitmesi için Ayarlar › Eşitleme'de Google Drive'ı aç; {name} cihazında da açık olmalı.", { name });
     default:
-      return t('Aynı ağda olunca gider.');
+      return desktop ? t('Aynı ağda olunca gider.') : t('{name} cihazı arka planda eşitlenince ya da uygulama açılınca gider.', { name });
   }
 }
 

@@ -19,7 +19,7 @@ const PKEXEC = '/usr/bin/pkexec';
 const SYSTEMD_CREDS = '/usr/bin/systemd-creds';
 
 const NO_POLKIT: MsgId =
-  "Bu bilgisayarda polkit yok: kasanın kilidi açılırken kimlik doğrulanamaz. Dağıtımın polkit paketi kurulunca (Debian ve Ubuntu'da polkitd) kasa kurulabilir.";
+  "Bu bilgisayarda polkit yok: kasanın kilidi açılırken kimlik doğrulanamaz. Dağıtımın polkit paketi kurulunca (Debian ve Ubuntu'da polkitd) kasa oluşturulabilir.";
 const NO_AGENT: MsgId =
   'Sistemin doğrulama penceresi açılamadı: masaüstünde polkit aracısı çalışmıyor. GNOME, KDE, Xfce, Cinnamon gibi masaüstleri kendisi başlatır; sadece pencere yöneticisi kullanılıyorsa (Sway, Hyprland, i3) bir aracı (ör. polkit-gnome) oturumla başlatılmalı.';
 /**
@@ -29,21 +29,21 @@ const NO_AGENT: MsgId =
 const NO_NEW_PRIVS: MsgId =
   "Kasanın kilidi bu açılışta açılamıyor: uygulama, sistemin doğrulamasına izin vermeyen bir yoldan açılmış. Codeyzer Pass'i kapatıp yeniden aç.";
 const NO_PKEXEC: MsgId =
-  "Bu bilgisayarda pkexec yok: kasanın anahtarı açılamaz. Dağıtımın pkexec paketi kurulunca (Debian ve Ubuntu'da pkexec) kasa kurulabilir.";
+  "Bu bilgisayarda pkexec yok: kasanın anahtarı açılamaz. Dağıtımın pkexec paketi kurulunca (Debian ve Ubuntu'da pkexec) kasa oluşturulabilir.";
 const NO_SYSTEMD_CREDS: MsgId =
-  'Bu bilgisayarda systemd-creds yok (systemd 252 ve sonrası gerekir): kasanın anahtarı bu bilgisayara bağlanamaz, kasa kurulamaz.';
+  'Bu bilgisayarda systemd-creds yok (systemd 252 ve sonrası gerekir): kasanın anahtarı bu bilgisayara bağlanamaz, kasa oluşturulamaz.';
 /** Sistemin anahtarı değişti: mühür bir daha açılmaz (kasa-anahtari: kayip:sistem-anahtari). */
 const LOST_SYSTEM_KEY: MsgId =
-  'Kasanın anahtarı bu bilgisayardaki sistemin anahtarına bağlıydı ve o anahtar değişmiş (işletim sistemi yeniden kurulmuş ya da kasanın dosyaları başka bir bilgisayardan gelmiş olabilir): kasa bu bilgisayarda artık açılamaz. Kasası açık başka bir cihazda bu bilgisayarı listeden çıkar, sonra bu bilgisayarı yeniden bağla ya da şifreli yedekten geri yükle.';
+  'Kasanın anahtarı bu bilgisayardaki sistemin anahtarına bağlıydı ve o anahtar değişmiş (işletim sistemi yeniden kurulmuş ya da kasanın dosyaları başka bir bilgisayardan gelmiş olabilir): kasa bu bilgisayarda artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.';
 /** TPM sıfırlandı (kasa-anahtari: kayip:tpm): SRK değişti, mühür bir daha açılmaz. */
 const LOST_TPM: MsgId =
-  "Kasanın anahtarı bu bilgisayarın güvenlik çipine (TPM) bağlıydı ve çip sıfırlanmış (BIOS'tan TPM'i temizlemek, bazı aygıt yazılımı güncellemeleri de bunu yapar): kasa bu bilgisayarda artık açılamaz. Kasası açık başka bir cihazda bu bilgisayarı listeden çıkar, sonra bu bilgisayarı yeniden bağla ya da şifreli yedekten geri yükle.";
+  "Kasanın anahtarı bu bilgisayarın güvenlik çipine (TPM) bağlıydı ve çip sıfırlanmış (BIOS'tan TPM'i temizlemek, bazı aygıt yazılımı güncellemeleri de bunu yapar): kasa bu bilgisayarda artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.";
 /**
  * TPM görünmüyor (kasa-anahtari: kayip:tpm-yok). BIOS'ta kapatılmış olabilir (açınca döner) ya da çip değişmiştir:
  * kart kasayı silmeyi önerir, ileti önce açmayı söyler.
  */
 const TPM_MISSING: MsgId =
-  "Kasanın anahtarı bu bilgisayarın güvenlik çipine (TPM) bağlı ama çip şu an görünmüyor. BIOS'ta kapatıldıysa açınca kasa yeniden açılır. Çip değiştiyse kasa bu bilgisayarda artık açılamaz: kasası açık başka bir cihazda bu bilgisayarı listeden çıkar, sonra bu bilgisayarı yeniden bağla ya da şifreli yedekten geri yükle.";
+  "Kasanın anahtarı bu bilgisayarın güvenlik çipine (TPM) bağlı ama çip şu an görünmüyor. BIOS'ta kapatıldıysa açınca kasa yeniden açılır. Çip değiştiyse kasa bu bilgisayarda artık açılamaz: bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.";
 
 /** Kural ya da yardımcı kurulu değil: ne yapılacağı; `{dir}` kuralın klasörü, `{helper}` yardımcının yolu. */
 function notInstalled(development: boolean): MsgId {

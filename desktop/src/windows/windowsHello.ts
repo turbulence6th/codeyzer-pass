@@ -19,7 +19,7 @@ const CREATE_MESSAGE: MsgId = 'Codeyzer Pass kasasını Windows Hello ile koru';
  * bir daha açılamaz. Kasa diğer cihazlarda ve yedekte durur.
  */
 const LOST: MsgId =
-  "Windows Hello'nun bu kasa için sakladığı anahtar silinmiş (Windows Hello'nun PIN'i kaldırılmış ya da sıfırlanmış olabilir): kasa bu bilgisayarda artık açılamaz. Kasası açık başka bir cihazda bu bilgisayarı listeden çıkar, sonra bu bilgisayarı yeniden bağla ya da şifreli yedekten geri yükle.";
+  "Windows Hello'nun bu kasa için sakladığı anahtar silinmiş (Windows Hello'nun PIN'i kaldırılmış ya da sıfırlanmış olabilir): kasa bu bilgisayarda artık açılamaz. Bu cihazdaki kasayı sil; sonra kasası açık başka bir cihazın varsa ondan yeniden bağlan, yoksa şifreli yedekten geri yükle.";
 /** Yardımcının ürettiği anahtar adı (desktop/windows/yardimci.cpp): 16 rastgele bayt, onaltılık. */
 const KEY_NAME = /^[0-9a-f]{32}$/;
 const BASE64 = '[A-Za-z0-9+/]+={0,2}';

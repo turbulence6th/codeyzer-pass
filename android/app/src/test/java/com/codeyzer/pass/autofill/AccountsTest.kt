@@ -35,6 +35,41 @@ class AccountsTest {
     }
 
     @Test
+    fun `bağlı sitenin hesabı ayrı listede, sormadan doldurulmaz ama seçilince onaysız dolar - CHROME_EKLENTISI 6_15`() {
+        val steam = hesap("steam", "Steam", url = "https://store.steampowered.com")
+        val eski = hesap("eski", "Discord eski", url = "discordapp.com")
+        val kasa = all + steam + eski
+        val bagli = LinkedSitesTest.list::linked
+        val list = Accounts.list(kasa, "com.android.chrome", "steamcommunity.com", trustedDomain = true, emptyMap(), emptySet(), site, bagli)
+        assertEquals(emptyList<String>(), ids(list.matched))
+        assertEquals(listOf("steam"), ids(list.linked))
+        assertFalse("steam" in ids(list.others))
+        // Tek uyan bağlı hesap sormadan doldurulmaz: liste açılır, hesabın kendi sitesi orada yazar
+        assertNull(Accounts.autoFill(list, pick = false, unsecuredPage = false))
+        assertNull(Accounts.fillCheck(steam, list, trustedDomain = true, page = "steamcommunity.com", linked = false, linkable = false))
+        // Öneriden seçilen bağlı hesap uyar (öneride kaydın sitesi yazıyordu)
+        assertTrue(Accounts.fits(steam, "com.android.chrome", "steamcommunity.com", trustedDomain = true, emptyMap(), emptySet(), site, bagli))
+        // Tek yönlü bağın tersi ve doğrulanmamış uygulamanın bildirdiği sayfa bağlı sayılmaz
+        assertEquals(emptyList<String>(), ids(Accounts.list(kasa, "com.android.chrome", "discordapp.com", trustedDomain = true, emptyMap(), emptySet(), site, bagli).linked))
+        assertEquals(listOf("eski"), ids(Accounts.list(kasa, "com.android.chrome", "discord.com", trustedDomain = true, emptyMap(), emptySet(), site, bagli).linked))
+        assertEquals(emptyList<String>(), ids(Accounts.list(kasa, "com.ornek.uygulama", "steamcommunity.com", trustedDomain = false, emptyMap(), emptySet(), site, bagli).linked))
+        assertFalse(Accounts.fits(steam, "com.ornek.uygulama", "steamcommunity.com", trustedDomain = false, emptyMap(), emptySet(), site, bagli))
+    }
+
+    @Test
+    fun `Apple yalnız alt alanı yazdıysa bağ sitenin geri kalanına genişlemez - CHROME_EKLENTISI 6_15`() {
+        val heroku = hesap("heroku", "Heroku", url = "https://dashboard.heroku.com/")
+        val kasa = all + heroku
+        val linked = LinkedSitesTest.list::linked
+        val bagli = { page: String -> ids(Accounts.list(kasa, "com.android.chrome", page, trustedDomain = true, emptyMap(), emptySet(), site, linked).linked) }
+        assertEquals(listOf("heroku"), bagli("verify.salesforce.com"))
+        assertEquals(emptyList<String>(), bagli("evilcorp.my.salesforce.com"))
+        assertEquals(emptyList<String>(), bagli("salesforce.com"))
+        assertTrue(Accounts.fits(heroku, "com.android.chrome", "verify.salesforce.com", trustedDomain = true, emptyMap(), emptySet(), site, linked))
+        assertFalse(Accounts.fits(heroku, "com.android.chrome", "evilcorp.my.salesforce.com", trustedDomain = true, emptyMap(), emptySet(), site, linked))
+    }
+
+    @Test
     fun `ortak alanda başka bir alt alanın hesabı önerilmemeli`() {
         val kotu = Accounts.list(all, "com.android.chrome", "kotu.github.io", trustedDomain = true, emptyMap(), emptySet(), site)
         assertEquals(emptyList<String>(), ids(kotu.matched))

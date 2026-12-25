@@ -1,5 +1,15 @@
 import type { SxProps, Theme } from '@mui/material/styles';
-import { colors, fonts } from './tokens';
+import { accent, colors, fonts } from './tokens';
+
+/** Köşe türü (PlatformLook.radii): kart ve panel, pencere ve menü, denetim (düğme, girdi, satır, rozet), küçük kutu. */
+export type RadiusKind = 'card' | 'dialog' | 'control' | 'small';
+
+/**
+ * sx değeri: bileşenin seçtiği türün köşesi. Masaüstünde sistemin ölçüsü (theme.platform.radii), telefonda, eklentide ve
+ * web'de bileşenin bugünkü değeri (`base`, px): görünümleri değişmez (ARAYUZ_KURALLARI.md 5.6). Hap biçimleri (999) ve
+ * daireler ('50%') bunu kullanmaz. Değer px'li metindir: sx'te sayı `shape.borderRadius` ile çarpılırdı.
+ */
+export const radius = (kind: RadiusKind, base: number) => (theme: Theme) => `${theme.platform.radii?.[kind] ?? base}px`;
 
 /** Ekranlarda tekrar eden yazı ve yüzey stilleri (tasarımdaki yazı ölçeği). */
 export const text = {
@@ -22,17 +32,25 @@ export const text = {
 } satisfies Record<string, SxProps<Theme>>;
 
 export const surface = {
-  card: { borderRadius: '18px', bgcolor: colors.surface, border: `1px solid ${colors.border}` },
-  row: { borderRadius: '16px', bgcolor: colors.surface },
+  card: { borderRadius: radius('card', 18), bgcolor: colors.surface, border: `1px solid ${colors.border}` },
+  row: { borderRadius: radius('control', 16), bgcolor: colors.surface },
   input: {
     height: 48,
     px: '14px',
-    borderRadius: '12px',
-    border: `1px solid ${colors.border}`,
+    borderRadius: radius('control', 12),
+    border: `1px solid ${colors.inputBorder}`,
     bgcolor: colors.elevated,
     color: colors.text,
     fontSize: 15,
-    '&.Mui-focused': { borderColor: colors.primary },
+    '&.Mui-focused': { borderColor: accent.border },
+  },
+  /** Arama kutusunun çerçevesi (SearchField): girdi gibi kenarlı. */
+  searchField: {
+    borderRadius: radius('control', 14),
+    bgcolor: colors.surface,
+    border: `1px solid ${colors.inputBorder}`,
+    boxSizing: 'border-box',
+    '&:focus-within': { borderColor: accent.border },
   },
 } satisfies Record<string, SxProps<Theme>>;
 

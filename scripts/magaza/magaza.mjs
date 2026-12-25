@@ -7,7 +7,7 @@
  *   npm run magaza -- iletisim app-store --ad <ad> --soyad <soyad> --telefon "+90 …" --eposta <adres>
  *   npm run magaza -- google-play [--commit] [--incelemeye-gonder]
  *   npm run magaza -- kurulum google-play <servis-hesabi.json>
- *   npm run magaza -- appgallery [--commit]
+ *   npm run magaza -- appgallery [--commit] [--video]
  *   npm run magaza -- chrome-web-store [--commit]
  *   npm run magaza -- chrome-panel [--commit] [--gorseller[=genel|yerel]]
  *   npm run magaza -- kurulum appgallery <anahtar.json>
@@ -26,7 +26,7 @@ const USAGE = `kullanım:
   npm run magaza -- google-play [--commit]                 Google Play girişi (varsayılan PROVA; incelemeye göndermez)
       --incelemeye-gonder: Play değişikliği kendiliğinden incelemeye gönderiyorsa (yönetilen yayın açıkken de) buna izin ver
   npm run magaza -- kurulum google-play <servis-hesabi.json>   servis hesabı anahtarını kaydet (Screen'inki varsa gerekmez)
-  npm run magaza -- appgallery [--commit]                  AppGallery girişi (varsayılan PROVA; incelemeye göndermez)
+  npm run magaza -- appgallery [--commit] [--video]        AppGallery girişi (varsayılan PROVA; incelemeye göndermez; --video tanıtım videosunu da yükler)
   npm run magaza -- chrome-web-store [--commit]            Chrome Web Store: paketi taslağa yükler (PROVA durumu okur; mağaza sayfası API'de yok)
   npm run magaza -- chrome-panel [--commit] [--gorseller[=genel|yerel]]  Chrome Web Store paneli tarayıcıdan: mağaza sayfası ve gizlilik (incelemeye göndermez)
   npm run magaza -- kurulum appgallery <anahtar.json>          AppGallery servis hesabını kaydet (Screen'inki varsa gerekmez)`;
@@ -40,6 +40,7 @@ function parse(argv) {
     else if (a === '--commit') flags.commit = true;
     else if (a === '--incelemeye-gonder') flags.sendForReview = true;
     else if (a === '--gorseller') flags.images = true;
+    else if (a === '--video') flags.video = true;
     else if (a.startsWith('--gorseller=')) flags.images = a.slice('--gorseller='.length);
     else {
       const v = argv[i + 1];
@@ -63,7 +64,7 @@ async function main() {
   } else if (cmd === 'kurulum' && target === 'google-play') {
     console.log(setupGooglePlay({ json: file }));
   } else if (cmd === 'appgallery') {
-    for (const line of await runAppGallery({ commit: !!flags.commit })) console.log(line);
+    for (const line of await runAppGallery({ commit: !!flags.commit, video: !!flags.video })) console.log(line);
   } else if (cmd === 'chrome-panel') {
     for (const line of await runChromePanel({ commit: !!flags.commit, images: flags.images ?? false })) console.log(line);
   } else if (cmd === 'chrome-web-store') {

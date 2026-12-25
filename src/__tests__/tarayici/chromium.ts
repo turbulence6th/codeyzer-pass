@@ -308,6 +308,9 @@ export async function launchChromium(
         return undefined;
       },
       async screenshot() {
+        // Arkada kalan sekme yeni kare çizmez, captureScreenshot dönmez: Windows'ta eşleşmeden sonra eklenti sayfasının
+        // görüntüsü test süresi dolana kadar bekledi (uçtan uca, 25 Aralık 2026)
+        await send('Page.bringToFront');
         const { data } = await send('Page.captureScreenshot', { format: 'png' });
         return Buffer.from(data, 'base64');
       },

@@ -14,7 +14,7 @@ import { QrCode } from '../components/QrCode';
 import { QrScanBox, useScanSupported } from '../components/QrScan';
 import { countdown, isDesktopPlatform, platformLabel, spacedCode } from '../format';
 import { useNow } from '../hooks';
-import { text } from '../theme/styles';
+import { radius, text } from '../theme/styles';
 import { colors, fonts } from '../theme/tokens';
 import { useT } from '../i18n';
 
@@ -133,7 +133,7 @@ export function JoinScreen() {
   );
 }
 
-/** Ters yön: bu cihazın QR'ı. Kasası açık telefon Cihazlar › Yeni cihaz ekle › Yeni bilgisayarın ekranındaki kodu okut ile okur. */
+/** Ters yön: bu cihazın QR'ı. Kasası açık telefon Cihazlar › Yeni cihaz ekle › Bilgisayar ile okur (ARAYUZ_KURALLARI.md 5.13). */
 function ShowCodeView({ pairing, onCancel }: { pairing: ShowingCode; onCancel(): void }) {
   const t = useT();
   const now = useNow();
@@ -146,7 +146,7 @@ function ShowCodeView({ pairing, onCancel }: { pairing: ShowingCode; onCancel():
         </Box>
         <Box component="p" sx={text.muted}>
           {t(
-            "Kasanın açık olduğu telefonda Codeyzer Pass'te Cihazlar › Yeni cihaz ekle'ye dokun, “Yeni bilgisayarın ekranındaki kodu okut”u seç ve bu kodu okut.",
+            "Kasanın açık olduğu telefonda Codeyzer Pass'te Cihazlar › Yeni cihaz ekle'ye dokun, “Bilgisayar”ı seç ve bu kodu okut. Telefonun kamera uygulamasıyla değil, Codeyzer Pass'in içinden okut.",
           )}
         </Box>
       </Box>
@@ -179,7 +179,7 @@ function JoinProgressView({ pairing, onCancel }: { pairing: JoinProgress; onCanc
         sx={{
           width: 72,
           height: 72,
-          borderRadius: '20px',
+          borderRadius: radius('card', 20),
           bgcolor: colors.surface,
           border: `1px solid ${colors.border}`,
           color: colors.primaryText,

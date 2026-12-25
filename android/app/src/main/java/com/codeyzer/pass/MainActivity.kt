@@ -15,6 +15,7 @@ import com.codeyzer.pass.plugins.SecureClipboardPlugin
 import com.codeyzer.pass.pano.SecureClipboard
 import com.codeyzer.pass.plugins.SharedStoragePlugin
 import com.codeyzer.pass.plugins.StoreUpdatePlugin
+import com.codeyzer.pass.plugins.TextScalePlugin
 import com.codeyzer.pass.posta.PostaWorker
 import com.getcapacitor.BridgeActivity
 import java.net.CookieHandler
@@ -64,6 +65,8 @@ class MainActivity : BridgeActivity() {
         registerPlugin(ScreenCapturePlugin::class.java)
         // Yeni sürüm denetimi: yalnız arayüz sorunca Play Store uygulamasına sorar (Play'den kurulmuşsa)
         registerPlugin(StoreUpdatePlugin::class.java)
+        // Sistemin yazı boyutu arayüze gider, WebView'in kendi yazı büyütmesi kapanır (ARAYUZ_KURALLARI.md 5.6)
+        registerPlugin(TextScalePlugin::class.java)
         super.onCreate(savedInstanceState)
         refuseCookies()
         // Uygulama kapalıyken aynı ağdan ve Drive'dan mektup alınsın (kuruluysa dokunulmaz)

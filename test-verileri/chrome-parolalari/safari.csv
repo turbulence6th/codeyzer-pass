@@ -1,0 +1,4 @@
+Title,URL,Username,Password,Notes,OTPAuth
+github.com (deniz),https://github.com/,deniz,Safari-Parola-1,,otpauth://totp/GitHub:deniz?secret=JBSWY3DPEHPK3PXP&issuer=GitHub
+İş e-postası,https://mail.sirket.com.tr/owa/,deniz,Safari-Is-2,"Müşteri no: 4411",
+Ev modemi,,admin,modem-Parola-9,,

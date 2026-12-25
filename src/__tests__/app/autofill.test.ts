@@ -18,13 +18,14 @@ afterEach(() => {
   acik.splice(0).forEach((app) => app.lock());
 });
 
-function sahteDoldurma({ appSuggestions = false, passkeySuggestions = false } = {}) {
+function sahteDoldurma({ appSuggestions = false, passkeySuggestions = false, linkedSiteIdentities = false } = {}) {
   const yazilanlar: AutofillIdentity[][] = [];
   let sorulan = 0;
   const service: AutofillService = {
     supported: true,
     appSuggestions,
     passkeySuggestions,
+    linkedSiteIdentities,
     status: async () => {
       sorulan++;
       return { enabled: true };
@@ -72,16 +73,20 @@ async function kasa() {
 }
 
 describe('Otomatik doldurma önerileri', () => {
-  it('öneriler site ve kullanıcı adından oluşmalı; parola hiç gitmemeli, eksik kayıtlar atlanmalı', async () => {
+  it('öneriler site ve kullanıcı adından oluşmalı; parola hiç gitmemeli, adressiz kayıt atlanmalı', async () => {
     const app = await kasa();
     const github = await app.saveRecord(kayit('GitHub', 'deniz@ornek.com', 'gh-gizli', 'https://www.github.com/login'));
     await app.saveRecord(kayit('Adressiz', 'deniz', 'a-gizli'));
-    await app.saveRecord(kayit('Kullanıcısız', '  ', 'k-gizli', 'ornek.com'));
+    // Kullanıcı adı olmayan (yalnız parolalı, banka PIN'i gibi) kayıt kaydın adıyla önerilir (iPhone: passwordLabel)
+    const kullanicisiz = await app.saveRecord(kayit('Kullanıcısız', '  ', 'k-gizli', 'ornek.com'));
     const { service, yazilanlar } = sahteDoldurma();
 
     connectAutofill(app, service, ANINDA);
 
-    expect(yazilanlar.at(-1)).toEqual([{ id: github, user: 'deniz@ornek.com', host: 'github.com' }]);
+    expect(yazilanlar.at(-1)).toEqual([
+      { id: github, user: 'deniz@ornek.com', host: 'github.com' },
+      { id: kullanicisiz, user: '', host: 'ornek.com', passwordLabel: 'Kullanıcısız' },
+    ]);
     expect(JSON.stringify(yazilanlar)).not.toMatch(/gizli/);
   });
 
@@ -93,6 +98,60 @@ describe('Otomatik doldurma önerileri', () => {
     connectAutofill(app, service, ANINDA);
 
     expect(yazilanlar.at(-1)).toEqual([{ id: zoom, user: 'deniz@ornek.com', host: 'zoom.us' }]);
+  });
+
+  it('iPhone ve Mac: bağlı sitelerde de öneri; öneride kaydın kendi sitesi yazar, parola ve kod anahtarı gitmez (CHROME_EKLENTISI.md 6.15)', async () => {
+    const app = await kasa();
+    const otp = 'otpauth://totp/Steam:oyuncu?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
+    const steam = await app.saveRecord({ data: { kullaniciAdi: 'oyuncu', parola: 's-gizli', otp }, metadata: { serviceName: 'Steam', url: 'https://store.steampowered.com' } });
+    const pin = await app.saveRecord(kayit('Discord PIN', '', 'd-gizli', 'discordapp.com'));
+    const github = await app.saveRecord(kayit('GitHub', 'deniz', 'g-gizli', 'github.com'));
+    const { service, yazilanlar } = sahteDoldurma({ linkedSiteIdentities: true });
+
+    connectAutofill(app, service, ANINDA);
+
+    expect(yazilanlar.at(-1)).toEqual(
+      expect.arrayContaining([
+        { id: steam, user: 'oyuncu', host: 'steampowered.com', otpLabel: 'oyuncu' },
+        { id: steam, user: 'oyuncu · steampowered.com', host: 'steamcommunity.com', otpLabel: 'oyuncu · steampowered.com' },
+        { id: steam, user: 'oyuncu · steampowered.com', host: 'steamgames.com', otpLabel: 'oyuncu · steampowered.com' },
+        { id: pin, user: '', host: 'discordapp.com', passwordLabel: 'Discord PIN' },
+        // Tek yönlü bağ: discordapp.com'un hesabı discord.com'da önerilir, tersi değil
+        { id: pin, user: '', host: 'discord.com', passwordLabel: 'Discord PIN · discordapp.com' },
+        { id: github, user: 'deniz', host: 'github.com' },
+      ]),
+    );
+    expect(yazilanlar.at(-1)).toHaveLength(6);
+    expect(JSON.stringify(yazilanlar)).not.toMatch(/gizli|JBSWY3DP/);
+
+    // Android kendi eşleştirir (autofill/LinkedSites.kt): bağlı siteler için ayrı kimlik yazılmaz
+    const android = sahteDoldurma({ appSuggestions: true });
+    connectAutofill(app, android.service, ANINDA);
+    expect(android.yazilanlar.at(-1)).toHaveLength(3);
+    expect(sahteEklenti().service.linkedSiteIdentities).toBe(true);
+    expect(new SystemAutofillService({} as never, true).linkedSiteIdentities).toBe(false);
+  });
+
+  it('iPhone ve Mac: Apple yalnız alt alanı yazdıysa öneri o alan adıyla yazılır, siteye genişlemez; kaydın alanı da o alan olmalı', async () => {
+    const app = await kasa();
+    const heroku = await app.saveRecord(kayit('Heroku', 'gelistirici', 'h-gizli', 'https://dashboard.heroku.com/'));
+    const soundok = await app.saveRecord(kayit('Soundok', 'dinleyici', 's-gizli', 'https://soundok.koivis.com/'));
+    const koivis = await app.saveRecord(kayit('Koivis', 'deniz', 'k-gizli', 'koivis.com'));
+    const { service, yazilanlar } = sahteDoldurma({ linkedSiteIdentities: true });
+
+    connectAutofill(app, service, ANINDA);
+
+    expect(yazilanlar.at(-1)).toEqual(
+      expect.arrayContaining([
+        { id: heroku, user: 'gelistirici', host: 'heroku.com' },
+        // salesforce.com değil: sistem öneriyi alan adının bütün alt alanlarında gösterir (evilcorp.my.salesforce.com)
+        { id: heroku, user: 'gelistirici · heroku.com', host: 'verify.salesforce.com' },
+        { id: soundok, user: 'dinleyici', host: 'koivis.com' },
+        { id: soundok, user: 'dinleyici · koivis.com', host: 'soundok.music' },
+        { id: koivis, user: 'deniz', host: 'koivis.com' },
+      ]),
+    );
+    expect(yazilanlar.at(-1)).toHaveLength(5);
   });
 
   it('Android: öneride hesabın adı ve bağlı uygulaması olmalı; sadece uygulaması olan kayıt da önerilmeli', async () => {

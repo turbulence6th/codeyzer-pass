@@ -218,10 +218,10 @@ describe('Mac otomatik doldurma uzantısının soketi', () => {
     const eslestir = (id: string) =>
       sor(soket, { origin: STORE_EXTENSION_ORIGIN, client: { id, key: 'b'.repeat(43), name: 'Chrome' }, request: { type: 'eslestir' } });
 
-    expect(await eslestir(birinci)).toMatchObject({ key: 'Eşleştirme reddedildi.', code: 'reddedildi' });
+    expect(await eslestir(birinci)).toMatchObject({ key: 'Bağlantı reddedildi.', code: 'reddedildi' });
     // Başka bir istemci de olsa pencere açılmaz: art arda açılan pencereler kullanıcıyı onaylamaya itmesin
     simdi += 10_000;
-    expect(await eslestir(ikinci)).toMatchObject({ key: 'Eşleştirme az önce reddedildi; biraz sonra yeniden dene.', code: 'reddedildi' });
+    expect(await eslestir(ikinci)).toMatchObject({ key: 'Bağlantı az önce reddedildi; biraz sonra yeniden dene.', code: 'reddedildi' });
     expect(sorulan).toEqual([birinci]);
 
     // Süre dolunca yeniden sorulur
@@ -229,6 +229,29 @@ describe('Mac otomatik doldurma uzantısının soketi', () => {
     onay = true;
     expect(await eslestir(ikinci)).toEqual({ result: true });
     expect(sorulan).toEqual([birinci, ikinci]);
+  });
+
+  it('Chrome köprüsü: arayüz henüz hazır değilse ret sayılmamalı, bekleme süresi başlamamalı (6.6, karşılama sekmesi)', async () => {
+    const yer = klasor();
+    const istemciler = new ExtensionClients(path.join(yer, 'eklenti-baglantilari.json'));
+    const soket = extensionSocketPath(yer);
+    const cevaplar: Array<boolean | 'hazir-degil'> = ['hazir-degil', true];
+    const kopru = new ExtensionBridge(
+      soket,
+      istemciler,
+      { answer: async () => ({ result: 'durum' }), approve: async () => cevaplar.shift() ?? false },
+      { now: () => 1_000_000 },
+    );
+    await kopru.start();
+    temizlik.push(() => kopru.stop());
+    const chrome = { id: '6f1c2b8e-1d2a-4c3b-9e4f-5a6b7c8d9e0f', key: 'b'.repeat(43), name: 'Chrome' };
+    const eslestir = () => sor(soket, { origin: STORE_EXTENSION_ORIGIN, client: chrome, request: { type: 'eslestir' } });
+
+    // Uygulama açılırken pencere yüklenmedi: kullanıcı bir şey reddetmedi, ayrı kodla cevaplanır
+    expect(await eslestir()).toMatchObject({ key: 'Uygulama henüz açılıyor; birazdan yeniden dene.', code: 'hazir-degil' });
+    // Hemen yeniden sorulabilir: 30 sn'lik bekleme yalnız reddedilen ya da cevapsız kalan onaydan sonra
+    expect(await eslestir()).toEqual({ result: true });
+    expect(await istemciler.isApproved(chrome)).toBe(true);
   });
 
   it('Chrome köprüsü: dağıtılan paket geliştirme eklentisine hizmet vermemeli; geliştirme kurulumu vermeli (inceleme bulgusu H17)', async () => {
@@ -422,5 +445,30 @@ describe('Chrome köprüsünün cevap sınırı', () => {
     expect(await iste('a'.repeat(MB - 200))).toEqual(buyuk);
     // Soketin çerçeve sınırını (17 MB) aşan cevap da bağlantıyı cevapsız bırakmaz
     expect(await iste('a'.repeat(17 * MB + 1))).toEqual(buyuk);
+  });
+});
+
+describe('bağlanmamış eklentinin ulaşması (kasa şeridi: "Eklentiyi kur" yerine "Eklentiyi bağla", ARAYUZ_KURALLARI.md 5.14)', () => {
+  async function kopruKur() {
+    const yer = klasor();
+    const istemciler = new ExtensionClients(path.join(yer, 'eklenti-baglantilari.json'));
+    const bagli = { id: '6f1c2b8e-1d2a-4c3b-9e4f-5a6b7c8d9e0f', key: 'a'.repeat(43), name: 'Chrome' };
+    const yabanci = { id: '0a1b2c3d-1d2a-4c3b-9e4f-5a6b7c8d9e0f', key: 'b'.repeat(43), name: 'Brave' };
+    await istemciler.approve(bagli);
+    const soket = extensionSocketPath(yer);
+    const kopru = new ExtensionBridge(soket, istemciler, { answer: async () => ({ result: [] }), approve: async () => false });
+    await kopru.start();
+    temizlik.push(() => kopru.stop());
+    return { kopru, soket, bagli, yabanci };
+  }
+
+  it('onaysız istemcinin isteği "eslesmemis" alır ve kaydedilir; onaylı istemci ve izinsiz köken kaydettirmez', async () => {
+    const { kopru, soket, bagli, yabanci } = await kopruKur();
+    expect(kopru.unpairedSeen).toBe(false);
+    await sor(soket, { origin: STORE_EXTENSION_ORIGIN, client: bagli, request: { type: 'durum' } });
+    await sor(soket, { origin: 'chrome-extension://baskasi', client: yabanci, request: { type: 'durum' } });
+    expect(kopru.unpairedSeen).toBe(false);
+    expect(await sor(soket, { origin: STORE_EXTENSION_ORIGIN, client: yabanci, request: { type: 'durum' } })).toMatchObject({ code: 'eslesmemis' });
+    expect(kopru.unpairedSeen).toBe(true);
   });
 });

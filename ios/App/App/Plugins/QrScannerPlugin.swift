@@ -62,7 +62,7 @@ public class QrScannerPlugin: CAPPlugin, CAPBridgedPlugin {
     private func present(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             guard let host = self.bridge?.viewController, self.scanner == nil else {
-                return call.reject("Tarayıcı açılamadı.")
+                return call.reject("Kamera açılamadı.")
             }
             // Metinler uygulamanın o anki dilinde JS'ten gelir (AGENTS.md 16); gelmezse İngilizce
             let scanner = QrScannerViewController(texts: .init(

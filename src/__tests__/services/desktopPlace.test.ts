@@ -23,8 +23,6 @@ describe('eklentinin metinlerinde masaüstü uygulamasının yeri', () => {
     expect(desktopPlace(MAC).t("Mac'te {method} bekleniyor…", 'Bilgisayarda {method} bekleniyor…', { method: 'Touch ID' })).toBe(
       'Waiting for Touch ID on your Mac…',
     );
-    expect(desktopPlace(WINDOWS).t("Mac'te uygulamayı aç; menü çubuğunda çalışır.", 'Bilgisayarda uygulamayı aç; bildirim alanında çalışır.')).toBe(
-      'Open the app on your computer; it runs in the notification area.',
-    );
+    expect(desktopPlace(WINDOWS).t("Mac'teki uygulama açık değil.", 'Bilgisayardaki uygulama açık değil.')).toBe("The app on your computer isn't open.");
   });
 });

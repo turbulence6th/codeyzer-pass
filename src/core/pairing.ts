@@ -21,7 +21,7 @@ import {
   hexToBytes,
   utf8ToBytes,
 } from './encoding';
-import { PairingError } from './errors';
+import { PairingError, PairingFaultError } from './errors';
 import type { AlgKey, DevicePlatform, DevicePublicInfo, SealedEnvelope } from './types';
 
 const CONTEXT = 'codeyzer-pair-v1';
@@ -269,11 +269,11 @@ export class PairingSession {
     const { sender, plaintext } = await this.openRequest(envelope);
     const message = parseMessage(plaintext);
     if (only !== undefined && message.type !== only) {
-      throw new PairingError('Eşleştirme isteği beklenen yapıda değil.');
+      throw new PairingFaultError('Eşleştirme isteği beklenen yapıda değil.');
     }
     // Ters yönde sadece QR'ı okunan cihaz konuşabilir: zarfın göndereni onun anahtarıyla doğrulandı
     if (sender.deviceId === this.identity.deviceId || (this.joiner && sender.deviceId !== this.joiner.deviceId)) {
-      throw new PairingError('Eşleştirme kanıtı geçersiz.');
+      throw new PairingFaultError('Eşleştirme kanıtı geçersiz.');
     }
     if (message.type === 'pair-hello') return this.hello(envelope, sender, message.nonce, message.proof, message.keys, message.commit);
     if (message.type === 'pair-reveal') return this.reveal(envelope, sender, message.nonce, message.proof, message.reveal);
@@ -295,23 +295,23 @@ export class PairingSession {
     // Bugünkü yönde yeni cihaz QR sahibinin klasik anahtarını QR'dan bilir: selam yalnız kuantuma dayanıklı anahtarları
     // almak içindir, QR anahtar özeti taşımıyorsa yoktur
     if (!this.joiner && !this.quantum) {
-      throw new PairingError('Eşleştirme isteği beklenen yapıda değil.');
+      throw new PairingFaultError('Eşleştirme isteği beklenen yapıda değil.');
     }
     // Anahtarlar değiş tokuş ediliyorsa selam taahhüt taşımalı (taahhütsüz selam kodu öğütülebilir bırakırdı); klasik
     // eşleşmede taşımaz
     if (this.quantum !== (commit !== undefined)) {
-      throw new PairingError('Eşleştirme isteği beklenen yapıda değil.');
+      throw new PairingFaultError('Eşleştirme isteği beklenen yapıda değil.');
     }
     const digest = await keysDigest(keys);
     if (!(await hmacSha256Verify(this.secret, proof, helloData(this.identity.deviceId, sender.deviceId, nonce, digest, commit)))) {
-      throw new PairingError('Eşleştirme kanıtı geçersiz.');
+      throw new PairingFaultError('Eşleştirme kanıtı geçersiz.');
     }
     const joiner = await this.learnedJoiner(sender, keys, digest);
     await this.requireSigned(envelope, joiner);
     if (commit !== undefined) return this.committedHello(joiner, nonce, commit, digest);
     // Sayı yalnız ters yönde güvenlik koduna ve isteğin kanıtına girer: bugünkü yönün kodu QR okununca gösterilir
     if (this.helloNonce !== undefined && this.helloNonce !== nonce) {
-      throw new PairingError('Bu eşleştirme zaten başladı.');
+      throw new PairingFaultError('Bu eşleştirme zaten başladı.');
     }
     this.helloNonce = nonce;
     const reply = await sealEnvelope(this.identity, this.joiner ?? sender, utf8ToBytes(JSON.stringify({ type: 'pair-hello-reply', nonce })));
@@ -327,7 +327,7 @@ export class PairingSession {
     const current = this.exchange;
     if (current) {
       if (current.joiner.deviceId !== joiner.deviceId || current.nonce !== nonce || current.commit !== commit) {
-        throw new PairingError('Bu eşleştirme zaten başladı.');
+        throw new PairingFaultError('Bu eşleştirme zaten başladı.');
       }
       return { type: 'hello', joiner: current.joiner, nonce, reply: current.reply };
     }
@@ -353,10 +353,10 @@ export class PairingSession {
     if (this.quantum) {
       // Taahhütlü eşleşmede istek selamdan sonra gelir, aynı anahtarları taşır ve taahhüt edilen değeri açar
       const exchange = this.exchange;
-      if (!exchange) throw new PairingError('Eşleştirme isteği beklenen sırada gelmedi.');
+      if (!exchange) throw new PairingFaultError('Eşleştirme isteği beklenen sırada gelmedi.');
       const digest = await keysDigest(keys);
       if (reveal === undefined || (digest && bytesToBase64Url(digest)) !== exchange.keyDigest) {
-        throw new PairingError('Eşleştirme kanıtı geçersiz.');
+        throw new PairingFaultError('Eşleştirme kanıtı geçersiz.');
       }
       await this.openedExchange(sender, exchange.nonce, reveal, proof, (inviter, joiner, opened) => requestData(inviter, joiner, opened, digest));
       await this.requireSigned(envelope, exchange.joiner);
@@ -366,11 +366,11 @@ export class PairingSession {
     const nonce = this.helloNonce;
     // Ters yönde istek selamdan sonra gelir, kanıtı selamın sayısına bağlıdır (inceleme bulgusu H19)
     if (this.joiner && nonce === undefined) {
-      throw new PairingError('Eşleştirme isteği beklenen sırada gelmedi.');
+      throw new PairingFaultError('Eşleştirme isteği beklenen sırada gelmedi.');
     }
     const digest = await keysDigest(keys);
     if (!(await hmacSha256Verify(this.secret, proof, proofData(this.identity.deviceId, sender.deviceId, nonce, digest)))) {
-      throw new PairingError('Eşleştirme kanıtı geçersiz.');
+      throw new PairingFaultError('Eşleştirme kanıtı geçersiz.');
     }
     const joiner = await this.learnedJoiner(sender, keys, digest);
     await this.requireSigned(envelope, joiner);
@@ -390,14 +390,14 @@ export class PairingSession {
     data: (inviterId: string, joinerId: string, opened: OpenedCommitment) => Uint8Array
   ): Promise<CommittedHello> {
     const exchange = this.exchange;
-    if (!exchange || !this.quantum) throw new PairingError('Eşleştirme isteği beklenen sırada gelmedi.');
-    if (sender.deviceId !== exchange.joiner.deviceId || nonce !== exchange.nonce) throw new PairingError('Eşleştirme kanıtı geçersiz.');
+    if (!exchange || !this.quantum) throw new PairingFaultError('Eşleştirme isteği beklenen sırada gelmedi.');
+    if (sender.deviceId !== exchange.joiner.deviceId || nonce !== exchange.nonce) throw new PairingFaultError('Eşleştirme kanıtı geçersiz.');
     const opened = { nonce, commit: exchange.commit, random: exchange.random, reveal };
     const valid =
       (exchange.revealed === undefined || exchange.revealed === reveal) &&
       (await commitmentOf(this.identity.deviceId, sender.deviceId, nonce, exchange.keyDigest, reveal)) === exchange.commit &&
       (await hmacSha256Verify(this.secret, proof, data(this.identity.deviceId, sender.deviceId, opened)));
-    if (!valid) throw new PairingError('Eşleştirme kanıtı geçersiz.');
+    if (!valid) throw new PairingFaultError('Eşleştirme kanıtı geçersiz.');
     return exchange;
   }
 
@@ -409,18 +409,18 @@ export class PairingSession {
   private async learnedJoiner(sender: DevicePublicInfo, keys: QuantumKeys, digest: Uint8Array | undefined): Promise<DevicePublicInfo> {
     if (!this.quantum) return sender;
     if (this.joiner && (digest === undefined || bytesToBase64Url(digest) !== this.joinerKeyDigest)) {
-      throw new PairingError('Eşleştirme kanıtı geçersiz.');
+      throw new PairingFaultError('Eşleştirme kanıtı geçersiz.');
     }
     const joiner = withKeys(sender, keys);
     if (!(await DeviceIdentity.verifyPublicInfo(joiner, this.identity.algorithms))) {
-      throw new PairingError('Eşleştirme kanıtı geçersiz.');
+      throw new PairingFaultError('Eşleştirme kanıtı geçersiz.');
     }
     return joiner;
   }
 
   /** Yeni cihazın iletisi, doğrulanan anahtarlarının imzasıyla (S23; signedBy); değilse PairingError (oturum tükenmez). */
   private async requireSigned(envelope: SealedEnvelope, joiner: DevicePublicInfo): Promise<void> {
-    if (!(await signedBy(this.identity, joiner, envelope))) throw new PairingError('Eşleştirme kanıtı geçersiz.');
+    if (!(await signedBy(this.identity, joiner, envelope))) throw new PairingFaultError('Eşleştirme kanıtı geçersiz.');
   }
 
   private async openRequest(envelope: SealedEnvelope): Promise<OpenedEnvelope> {
@@ -432,7 +432,7 @@ export class PairingSession {
         envelope
       );
     } catch {
-      throw new PairingError('Eşleştirme isteği açılamadı.');
+      throw new PairingFaultError('Eşleştirme isteği açılamadı.');
     }
   }
 }
@@ -505,13 +505,13 @@ async function parseCode(qr: string, format: number, now: () => number): Promise
   if (decoded.format !== format) {
     throw new PairingError(
       format === QR_FORMAT
-        ? "Bu, yeni bir cihazın kodu: kasası açık cihazda Cihazlar › Yeni cihaz ekle › “Yeni bilgisayarın ekranındaki kodu okut” ile okut."
+        ? "Bu, yeni bir cihazın kodu: kasası açık cihazda Cihazlar › Yeni cihaz ekle'ye dokun, “Bilgisayar”ı seç ve orada okut."
         : "Bu, kasası açık bir cihazın kodu: yeni cihazda Diğer cihazımdan bağlan'la okut."
     );
   }
   const { invitation } = decoded;
   if (!(await DeviceIdentity.verifyPublicInfo(invitation.device))) {
-    throw new PairingError('Eşleştirme kodundaki cihaz bilgisi doğrulanamadı.');
+    throw new PairingFaultError('Eşleştirme kodundaki cihaz bilgisi doğrulanamadı.');
   }
   if (now() > invitation.expiresAt) {
     throw new PairingError('Eşleştirme kodunun süresi doldu.');
@@ -678,7 +678,7 @@ export async function openPairingHelloReply(
   }
   // QR'daki özet teklif sahibinin anahtarlarını sabitler: uymayan (ya da düşürülmüş, anahtarsız) cevap reddedilir
   if (invitation.keyDigest !== undefined && (digest === undefined || bytesToBase64Url(digest) !== invitation.keyDigest)) {
-    throw new PairingError('Eşleştirme kodundaki cihaz bilgisi doğrulanamadı.');
+    throw new PairingFaultError('Eşleştirme kodundaki cihaz bilgisi doğrulanamadı.');
   }
   const info = withKeys(inviter, keys);
   if (!(await DeviceIdentity.verifyPublicInfo(info, newDevice.algorithms))) {
@@ -884,7 +884,7 @@ interface OpenedCommitment {
 }
 
 function openedOf(hello: PairingHello | undefined, reply: PairingReply | undefined): OpenedCommitment {
-  if (!hello?.commitment || reply?.random === undefined) throw new PairingError('Eşleştirme isteği beklenen sırada gelmedi.');
+  if (!hello?.commitment || reply?.random === undefined) throw new PairingFaultError('Eşleştirme isteği beklenen sırada gelmedi.');
   return { nonce: hello.nonce, commit: hello.commitment.commit, random: reply.random, reveal: hello.commitment.reveal };
 }
 
@@ -1015,6 +1015,6 @@ function parseMessage(plaintext: Uint8Array): PairingMessage {
     }
     throw new Error();
   } catch {
-    throw new PairingError('Eşleştirme isteği beklenen yapıda değil.');
+    throw new PairingFaultError('Eşleştirme isteği beklenen yapıda değil.');
   }
 }

@@ -2,10 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Autocomplete, Box, Button, Dialog, InputBase } from '@mui/material';
 import {
   authenticatorAccounts,
+  authenticatorDialogStart,
   authenticatorEntries,
   choiceConflicts,
   defaultChoice,
-  setupLinkBatch,
   type AuthenticatorAccount,
   type AuthenticatorChoice,
 } from '../../app/authenticatorImport';
@@ -18,9 +18,10 @@ import { useAppState, usePlatform, useRun, useVault } from '../AppContext';
 import { Field, GhostIconButton, Notice } from '../components/Controls';
 import { Icon } from '../components/Icon';
 import { OtpCode } from '../components/OtpCode';
-import { QrScanBox, ScanButton, useScanSupported } from '../components/QrScan';
+import { QrImageButtons, QrScanBox, ScanButton, useQrImageSources, useScanSupported } from '../components/QrScan';
+import { useDialogPhase } from '../dialogPhase';
 import { useIsDesktop, useTotp } from '../hooks';
-import { surface, text } from '../theme/styles';
+import { radius, surface, text } from '../theme/styles';
 import { belowTopInset } from '../theme/theme';
 import { colors } from '../theme/tokens';
 import { messageOf } from '../../app/errorMessages';
@@ -34,12 +35,26 @@ const SKIP: Option = { kind: 'skip' };
 
 /**
  * Google Authenticator'dan toplu aktarma: "Hesapları aktar" QR'ları kamerayla, ekran görüntüsünden ya da bağlantı
- * yapıştırılarak okunur; sonra her hesap için kullanıcı nereye gideceğini seçer (var olan kayıt, yeni kayıt, atla). QR
- * okumayan cihazda (bilgisayar) aktarma yoktur: pencere telefona yönlendirir, kodlar eşitlemeyle gelir.
+ * yapıştırılarak okunur; sonra her hesap için kullanıcı nereye gideceğini seçer (var olan kayıt, yeni kayıt, atla).
+ * Bilgisayar kamerasızdır: QR'ı seçilen ya da panodaki görselden okur (DOGRULAMA_KODLARI.md 3.10). QR okumayan cihazda
+ * aktarma yoktur: pencere telefona yönlendirir, kodlar eşitlemeyle gelir.
  * link: işletim sisteminin açtırdığı kurulum bağlantısı (Mac); okuma adımı atlanır, sitenin tek hesaplık otpauth
- * bağlantısında pencere "Doğrulama kodu ekle" olur.
+ * bağlantısında pencere "Doğrulama kodu ekle" olur. firstCode: kayıt formunda görselden okunan aktarma kodu; okuma
+ * adımında okunmuş gelir (eksik parçalar orada söylenir). clipboardNote: o kod panodan okundu, panoyu temizleme notu açık gelir.
  */
-export function AuthenticatorImportDialog({ open, onClose, link }: { open: boolean; onClose(): void; link?: string }) {
+export function AuthenticatorImportDialog({
+  open,
+  onClose,
+  link,
+  firstCode,
+  clipboardNote,
+}: {
+  open: boolean;
+  onClose(): void;
+  link?: string;
+  firstCode?: string;
+  clipboardNote?: boolean;
+}) {
   const t = useT();
   const app = useVault();
   const run = useRun();
@@ -51,22 +66,23 @@ export function AuthenticatorImportDialog({ open, onClose, link }: { open: boole
   const [step, setStep] = useState<'read' | 'choose'>('read');
   const [choices, setChoices] = useState<Record<string, AuthenticatorChoice>>({});
 
+  // Açılınca baştan kurulur, pencere kaybolunca okunan kodlar bırakılır (authenticatorDialogStart; kapanırken pencere
+  // olduğu gibi kalır); seçimin sonucu (checked) da batches değişince gider
+  const { phase, onExited } = useDialogPhase(open);
   useEffect(() => {
-    if (!open) return;
+    const start = authenticatorDialogStart({ phase, link, firstCode });
+    if (!start) return;
     setChoices({});
-    if (link === undefined) {
-      setBatches([]);
-      setStep('read');
+    setBatches(start.batches);
+    setStep(start.step);
+    if (!start.failure) return;
+    if (start.failure.source === 'code') {
+      notifyError(start.failure.error instanceof OtpFormatError ? messageOf(start.failure.error) : t('Aktarma kodu okunamadı.'));
       return;
     }
-    try {
-      setBatches([setupLinkBatch(link)]);
-      setStep('choose');
-    } catch (error) {
-      notifyError(error instanceof OtpFormatError ? messageOf(error) : t('Kurulum bağlantısı okunamadı.'));
-      onClose();
-    }
-  }, [open, link]); // eslint-disable-line react-hooks/exhaustive-deps
+    notifyError(start.failure.error instanceof OtpFormatError ? messageOf(start.failure.error) : t('Kurulum bağlantısı okunamadı.'));
+    onClose();
+  }, [phase, link, firstCode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Okurken sayı için kasaya bakmadan; seçimde kasadaki kodlarla karşılaştırılmış hali VaultApp verir (kod anahtarları
   // arayüze gelmez). O gelene kadar liste boş, aktarma kapalı.
@@ -105,7 +121,7 @@ export function AuthenticatorImportDialog({ open, onClose, link }: { open: boole
       fullWidth
       maxWidth="sm"
       aria-labelledby="ga-aktarma-basligi"
-      slotProps={{ paper: { sx: desktop ? { borderRadius: '20px', border: `1px solid ${colors.border}` } : undefined } }}
+      slotProps={{ paper: { sx: desktop ? { borderRadius: radius('dialog', 20), border: `1px solid ${colors.border}` } : undefined }, transition: { onExited } }}
     >
       <Box
         sx={{
@@ -129,7 +145,7 @@ export function AuthenticatorImportDialog({ open, onClose, link }: { open: boole
           <GhostIconButton icon="kapat" label={t('Kapat')} onClick={onClose} />
         </Box>
         {step === 'read' ? (
-          <ReadStep batches={batches} onBatch={(batch) => setBatches((current) => addBatch(current, batch))} onNext={() => setStep('choose')} onClose={onClose} count={read.length} />
+          <ReadStep batches={batches} onBatch={(batch) => setBatches((current) => addBatch(current, batch))} onNext={() => setStep('choose')} onClose={onClose} count={read.length} clipboardNote={clipboardNote} />
         ) : (
           <>
             <Box component="p" sx={{ ...text.muted, m: 0 }}>
@@ -184,12 +200,15 @@ function ReadStep({
   onBatch,
   onNext,
   onClose,
+  clipboardNote,
 }: {
   batches: MigrationBatch[];
   count: number;
   onBatch(batch: MigrationBatch): void;
   onNext(): void;
   onClose(): void;
+  /** İlk kod panodan okundu: panoyu temizleme notu açık gelir. */
+  clipboardNote?: boolean;
 }) {
   const t = useT();
   const { qrScanner } = usePlatform();
@@ -198,7 +217,9 @@ function ReadStep({
   const [link, setLink] = useState('');
   const [images, setImages] = useState(false);
   const canScan = useScanSupported();
-  // QR okumayan cihaz (bilgisayar: kamera yok) aktarmaz, telefona yönlendirir
+  // Kamerasız cihaz (bilgisayar) görseli dosyadan ya da panodan verir; telefonda ekran görüntüsü aşağıdaki düğmeyle seçilir
+  const imageSources = useQrImageSources();
+  // QR'ı ne kamerayla ne görselden okuyan cihaz aktarmaz, telefona yönlendirir
   const readable = canScan !== false || images;
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -207,17 +228,20 @@ function ReadStep({
   }, [qrScanner]);
 
   /** Okunan metinlerdeki aktarma kodları; hiç yoksa ya da bozuksa hata gösterilir. */
-  const accept = (values: string[]) => {
+  /** Okunan aktarma kodlarını alır; kabul edildiyse true (panodan okunduysa panoyu temizleme notu çıkar). */
+  const accept = (values: string[]): boolean => {
     const codes = values.flatMap((value) => value.split(/\s+/)).filter(isOtpMigration);
     if (codes.length === 0) {
       setError(t("Bu, Google Authenticator'ın aktarma kodu değil. Uygulamada Hesapları aktar › Hesapları dışa aktar'ı seç."));
-      return;
+      return false;
     }
     try {
       codes.forEach((code) => onBatch(parseOtpMigration(code)));
       setError(undefined);
+      return true;
     } catch (failure) {
       setError(failure instanceof OtpFormatError ? messageOf(failure) : t('Aktarma kodu okunamadı.'));
+      return false;
     }
   };
 
@@ -260,6 +284,7 @@ function ReadStep({
         <li>{t("Google Authenticator'da menüden Hesapları aktar › Hesapları dışa aktar'ı seç ve aktarılacak hesapları işaretle.")}</li>
         <li>{t('Gösterilen QR kodunu okut. Çok hesap varsa birkaç QR olur; her birini sırayla okut.')}</li>
         {images && <li>{t("QR'ın ekran görüntüsünü de buradan seçebilirsin (Google Authenticator başka bir cihazdaysa görüntüyü bu cihaza aktar).")}</li>}
+        {imageSources.tip && <li>{imageSources.tip}</li>}
       </Box>
 
       {batches.length > 0 && (
@@ -286,7 +311,18 @@ function ReadStep({
       ) : (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
           <ScanButton label={batches.length > 0 ? t('Sıradaki QR kodunu okut') : t('QR kodunu kamerayla okut')} onScan={() => setScanning(true)} />
-          {images && (
+          <QrImageButtons
+            sources={imageSources}
+            initialClipboardNote={clipboardNote}
+            onValues={(values) => {
+              if (values === null) setError(t('Panoda görsel yok. Önce QR kodunun ekran görüntüsünü panoya al.'));
+              else if (values.length === 0) setError(t('Görüntüde QR kodu bulunamadı.'));
+              else return accept(values);
+              return false;
+            }}
+            onFailure={setError}
+          />
+          {images && !imageSources.file && (
             <>
               <Button variant="outlined" size="large" onClick={() => fileInput.current?.click()}>
                 <Icon name="yukle" />
@@ -309,7 +345,6 @@ function ReadStep({
             label={t('Ya da aktarma bağlantısını yapıştır')}
             value={link}
             onChange={(event: React.ChangeEvent<HTMLInputElement>) => setLink(event.target.value)}
-            placeholder="otpauth-migration://offline?data=…"
             mono
             inputProps={{ autoComplete: 'off', spellCheck: false, autoCapitalize: 'none' }}
             trailing={
@@ -320,7 +355,7 @@ function ReadStep({
                   accept([link]);
                   setLink('');
                 }}
-                sx={{ px: 2, borderRadius: '12px' }}
+                sx={{ px: 2, borderRadius: radius('control', 12) }}
               >
                 {t('Ekle')}
               </Button>
@@ -403,7 +438,7 @@ function AccountRow({
             option.kind === value.kind && (option.kind !== 'attach' || (value.kind === 'attach' && option.recordId === value.recordId))
           }
           noOptionsText={t('Kayıt bulunamadı')}
-          slotProps={{ paper: { sx: { bgcolor: colors.elevated, border: `1px solid ${colors.border}`, borderRadius: '12px' } } }}
+          slotProps={{ paper: { sx: { bgcolor: colors.elevated, border: `1px solid ${colors.border}`, borderRadius: radius('dialog', 12) } } }}
           renderInput={(params) => (
             <InputBase
               ref={params.slotProps.input.ref}

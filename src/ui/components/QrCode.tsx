@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Box } from '@mui/material';
 import { encode } from 'uqr';
 import { colors } from '../theme/tokens';
+import { radius } from '../theme/styles';
 
 /**
  * QR kodunu tek bir SVG yolu olarak çizer; beyaz kenar boşluğu okuma için gereken sessiz alanı sağlar. Hata düzeltmesi
@@ -20,7 +21,7 @@ export function QrCode({ value, size = 248, label }: { value: string; size?: num
   }, [value]);
 
   return (
-    <Box sx={{ p: 2, bgcolor: '#FFFFFF', borderRadius: '20px', lineHeight: 0 }}>
+    <Box sx={{ p: 2, bgcolor: '#FFFFFF', borderRadius: radius('card', 20), lineHeight: 0 }}>
       <svg role="img" aria-label={label} width={size} height={size} viewBox={`0 0 ${modules} ${modules}`} shapeRendering="crispEdges">
         <path d={path} fill={colors.ground} />
       </svg>

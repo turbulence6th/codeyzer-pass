@@ -10,11 +10,12 @@ import org.json.JSONObject
 /**
  * Kilit açılmadan alanın altında önerilen hesap: parola yok. site: kayıt edilebilir alan adı; apps: bağlı uygulamalar;
  * http: hesap http ile kaydedildi (şifrelenmemiş sayfada sadece bunlar önerilir); appCerts: bağlı uygulamaların imza
- * özetleri (AppLinks.allows).
+ * özetleri (AppLinks.allows). linked: matching'in sonucu, sayfanın sitesine bağlı siteden uyuyor (CHROME_EKLENTISI.md
+ * 6.15; öneride kaydın sitesi yazılır); depoya yazılmaz.
  */
 data class Suggestion(
     val id: String, val title: String, val user: String, val site: String?, val apps: List<String>, val http: Boolean = false,
-    val appCerts: Map<String, Set<String>> = emptyMap(),
+    val appCerts: Map<String, Set<String>> = emptyMap(), val linked: Boolean = false,
 )
 
 /**
@@ -28,7 +29,7 @@ data class Suggestion(
 sealed interface Offer {
     data class Account(val suggestion: Suggestion) : Offer
     data object Search : Offer
-    /** account: şeritteki tek yere düşen tek uyan hesap (adı öneride görünür); yoksa null. */
+    /** account: şeritteki tek yere düşen tek uyan hesap (adı öneride görünür); yoksa null. Bağlı sitenin hesabı burada olmaz. */
     data class Fill(val account: Suggestion?) : Offer
 }
 
@@ -56,10 +57,14 @@ object Suggestions {
      * Doldurma cevabının önerileri, sırayla: uyan hesaplar (en çok LIMIT, klavyenin şeridine sığdığı kadar) ve sonda
      * "Kasada ara". Uyan hesap yoksa ya da klavyenin şeridinde tek yer varsa (inlineSlots 1) yalnız "Codeyzer Pass ile
      * doldur": şeritteki tek yeri hesap alınca "Kasada ara" sığmıyordu (inceleme bulgusu O13). inlineSlots: klavyenin
-     * gösterebildiği öneri sayısı; klavye şeridi yoksa null.
+     * gösterebildiği öneri sayısı; klavye şeridi yoksa null. confident: formun giriş formu olduğundan emin miyiz
+     * (ScreenForms.confident: parola kutusu ya da açık giriş işareti); değilse (tek e-posta ya da telefon kutusu: ödeme,
+     * iletişim, bülten formu olabilir) uyan hesap yokken hiç öneri yoktur (kullanıcının kararı, 23 Aralık 2026).
      */
-    fun offers(known: List<Suggestion>, inlineSlots: Int?): List<Offer> {
-        if (known.isEmpty() || inlineSlots == 1) return listOf(Offer.Fill(known.singleOrNull()))
+    fun offers(known: List<Suggestion>, inlineSlots: Int?, confident: Boolean = true): List<Offer> {
+        if (known.isEmpty() && !confident) return emptyList()
+        // Bağlı sitenin hesabı (6.15) sormadan doldurulmaz: kullanıcı önce kaydın sitesini görmeli, liste açılır
+        if (known.isEmpty() || inlineSlots == 1) return listOf(Offer.Fill(known.singleOrNull()?.takeUnless { it.linked }))
         val limit = inlineSlots?.let { minOf(LIMIT, it - 1) } ?: LIMIT
         return known.take(limit.coerceAtLeast(1)).map(Offer::Account) + Offer.Search
     }
@@ -124,6 +129,10 @@ object Suggestions {
      * özeti varsa isteyen uygulamanın imzası tutmalı (fingerprints; inceleme bulgusu O11). Şifrelenmemiş sayfada
      * (unsecuredPage) sadece http ile kaydedilen hesaplar önerilir; öbürleri listeden, onayla doldurulur. site: kayıt
      * edilebilir alan adı (PublicSuffixList.site); sadece sayfa bildirilince çağrılır, liste ancak o zaman yüklenir.
+     * Güvenilen tarayıcıda bağlı sitelerin hesapları (CHROME_EKLENTISI.md 6.15; linked: kaydın alan adı sayfanınkine bağlı mı,
+     * LinkedSites.linked) sayfanın kendi hesaplarından sonra, linked işaretli gelir. Öneride kaydın yalnız sitesi durur
+     * (soundok.koivis.com → koivis.com): Apple'ın yalnız alt alanını yazdığı kayıt tarafı adı kilitliyken uymaz, hesap
+     * kasada aranınca (Accounts, kaydın tam alan adıyla) bulunur.
      */
     fun matching(
         all: List<Suggestion>,
@@ -132,16 +141,24 @@ object Suggestions {
         webDomain: String?,
         trustedDomain: Boolean,
         unsecuredPage: Boolean,
+        linked: (record: String, page: String) -> Boolean = { _, _ -> false },
         site: (String) -> String,
     ): List<Suggestion> {
-        val page = VaultCrypto.hostOf(webDomain)?.let(site)
+        val pageHost = VaultCrypto.hostOf(webDomain)
+        val page = pageHost?.let(site)
+        val order = compareBy<Suggestion>({ it.title.lowercase() }, { it.user.lowercase() })
+        if (trustedDomain && pageHost != null && page != null) {
+            val own = all.filter { it.site != null && sameSite(it.site, page, site) }
+            val others = (all - own.toSet()).filter { suggestion -> suggestion.site != null && linked(suggestion.site, pageHost) }
+            return own.filter { !unsecuredPage || it.http }.sortedWith(order) +
+                others.filter { !unsecuredPage || it.http }.sortedWith(order).map { it.copy(linked = true) }
+        }
         val matched = when {
-            trustedDomain && page != null -> all.filter { it.site != null && sameSite(it.site, page, site) }
             // Uygulama içi tarayıcıda başka bir site (oltalama): bağlı hesap ona gitmez
             page != null -> all.filter { inApp(it, packageName, fingerprints) && (it.site == null || sameSite(it.site, page, site)) }
             else -> all.filter { inApp(it, packageName, fingerprints) }
         }
-        return matched.filter { !unsecuredPage || it.http }.sortedWith(compareBy({ it.title.lowercase() }, { it.user.lowercase() }))
+        return matched.filter { !unsecuredPage || it.http }.sortedWith(order)
     }
 
     private fun inApp(suggestion: Suggestion, packageName: String, fingerprints: Set<String>): Boolean =

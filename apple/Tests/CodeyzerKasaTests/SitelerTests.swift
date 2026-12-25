@@ -94,8 +94,9 @@ final class SitelerTests: XCTestCase {
 
     func testListeninÜstündeSadeceSayfanınSitesininKayıtlarıOlmalı() {
         let kayitlar = [kayit("deniz", "https://deniz.github.io"), kayit("kotu", "https://kotu.github.io/giris"), kayit("gh", "github.com/login"), kayit("adressiz", nil)]
-        XCTAssertEqual(AutofillSite.matching(kayitlar, sites: AutofillSite.sites(["kotu.github.io"])).map(\.id), ["kotu"])
-        XCTAssertEqual(AutofillSite.matching(kayitlar, sites: AutofillSite.sites(["gist.github.com", "x.deniz.github.io"])).map(\.id), ["deniz", "gh"])
+        XCTAssertEqual(AutofillSite.matching(kayitlar, pages: AutofillSite.pages(["kotu.github.io"])).map(\.id), ["kotu"])
+        XCTAssertEqual(AutofillSite.matching(kayitlar, pages: AutofillSite.pages(["gist.github.com", "x.deniz.github.io"])).map(\.id), ["deniz", "gh"])
+        XCTAssertEqual(AutofillSite.pages(["Gist.GitHub.com.", "www.github.com", ""]), ["gist.github.com", "github.com"])
         XCTAssertEqual(AutofillSite.sites(["gist.github.com", "github.com", "deniz.github.io"]), ["github.com", "deniz.github.io"])
     }
 
@@ -108,14 +109,72 @@ final class SitelerTests: XCTestCase {
         XCTAssertNil(AutofillSite.suggestion(for: kayit("e", nil)))
     }
 
+    func testKullanıcıAdıOlmayanKayıtKaydınAdıylaÖnerilmeli() {
+        // Kullanıcı adı ve parolası olan kayıt: site ve kullanıcı adı
+        XCTAssertEqual(AutofillSite.password(for: kayit("gh", "https://github.com/login")), PasswordSuggestion(site: "github.com", user: "deniz"))
+        // Yalnız parolası olan kayıt (banka PIN'i): kullanıcı adı yerine kaydın adı görünür; parola öneriye girmez
+        let pin = VaultCrypto.entry(id: "pin", hlc: "h", username: "", hasPassword: true, serviceName: "Banka PIN", url: "https://giris.banka.com.tr", android: nil)
+        XCTAssertEqual(AutofillSite.password(for: pin), PasswordSuggestion(site: "banka.com.tr", user: "Banka PIN"))
+        let adsiz = VaultCrypto.entry(id: "adsiz", hlc: "h", username: "", hasPassword: true, serviceName: nil, url: "https://ornek.com", android: nil)
+        XCTAssertEqual(AutofillSite.password(for: adsiz), PasswordSuggestion(site: "ornek.com", user: "ornek.com"))
+        // Parolasız (yalnız doğrulama kodu) ve adressiz kayıt parola önerisi almaz
+        let kod = VaultCrypto.entry(id: "kod", hlc: "h", username: "deniz", hasPassword: false, hasOtp: true, serviceName: "AWS", url: "aws.amazon.com", android: nil)
+        XCTAssertNil(AutofillSite.password(for: kod))
+        XCTAssertNil(AutofillSite.password(for: kayit("adressiz", nil)))
+    }
+
     func testSiteyeUymayanHesapOnaylaDoldurulmalı() {
         // Aranıp seçilen başka sitenin hesabı onay ister (inceleme bulgusu H5); siteye uyan ve site bilinmeyen istek sormaz
         let kayitlar = [kayit("gh", "https://github.com"), kayit("slack", "https://slack.com")]
         let sites = AutofillSite.sites(["github.com"])
-        let uyanlar = AutofillSite.matching(kayitlar, sites: sites)
+        let uyanlar = AutofillSite.matching(kayitlar, pages: AutofillSite.pages(["github.com"]))
         XCTAssertFalse(AutofillSite.needsConfirm(kayitlar[0], matched: uyanlar, sites: sites))
         XCTAssertTrue(AutofillSite.needsConfirm(kayitlar[1], matched: uyanlar, sites: sites))
         XCTAssertFalse(AutofillSite.needsConfirm(kayitlar[1], matched: [], sites: []))
+    }
+
+    /// Simülatörde Safari'yle denenen gerçek giriş sayfaları ve deneme kasası (IOS_UYGULAMASI.md 8.3, 23 Aralık 2026): sayfanın
+    /// sisteme bildirdiği alan adında listenin üstüne yalnız o sitenin kaydı (bağlı sitede kaydın kendisi) gelir, gerisi
+    /// "Diğer hesaplar"da kalır ve seçilirse onay ister.
+    func testSafaridaDenenenGirişSayfalarındaListeninÜstü() {
+        func kayit(_ id: String, _ url: String, _ user: String) -> VaultEntry {
+            VaultCrypto.entry(id: id, hlc: "h", username: user, hasPassword: true, serviceName: id, url: url, android: nil)
+        }
+        let kasa = [
+            kayit("google", "https://accounts.google.com", "test.kullanici@gmail.com"),
+            kayit("github", "https://github.com/login", "deneme-gh"),
+            kayit("trendyol", "https://www.trendyol.com/giris", "alici@ornek.com"),
+            kayit("edevlet", "https://giris.turkiye.gov.tr", "12345678901"),
+            kayit("garanti", "https://sube.garantibbva.com.tr", "11122233344"),
+            kayit("ziraat-pin", "https://bireysel.ziraatbank.com.tr", ""),
+            kayit("amazon", "https://www.amazon.com.tr", "alici@ornek.com"),
+            kayit("steam", "https://store.steampowered.com", "oyuncu"),
+            kayit("forum", "https://ornek-forum.net", "forumcu"),
+        ]
+        let sayfalar: [(String, [String])] = [
+            ("accounts.google.com", ["google"]),
+            ("github.com", ["github"]),
+            ("www.trendyol.com", ["trendyol"]),
+            ("giris.turkiye.gov.tr", ["edevlet"]),
+            ("sube.garantibbva.com.tr", ["garanti"]),
+            ("bireysel.ziraatbank.com.tr", ["ziraat-pin"]),
+            ("www.amazon.com.tr", ["amazon"]),
+            ("steamcommunity.com", ["steam"]),
+            ("www.google.com", ["google"]),
+        ]
+        for (sayfa, beklenen) in sayfalar {
+            let uyanlar = AutofillSite.matching(kasa, pages: AutofillSite.pages([sayfa]))
+            XCTAssertEqual(uyanlar.map(\.id), beklenen, sayfa)
+            let sites = AutofillSite.sites([sayfa])
+            for kayit in kasa {
+                XCTAssertEqual(AutofillSite.needsConfirm(kayit, matched: uyanlar, sites: sites), !beklenen.contains(kayit.id), "\(sayfa) › \(kayit.id)")
+            }
+        }
+        // Bağlı sitenin hesabı kendi sitesiyle gösterilir; kullanıcı adı boş kayıt öneride kaydın adıyla görünür
+        XCTAssertTrue(AutofillSite.isLinked(kasa[7], pages: AutofillSite.pages(["steamcommunity.com"])))
+        XCTAssertEqual(AutofillSite.password(for: kasa[5]), PasswordSuggestion(site: "ziraatbank.com.tr", user: "ziraat-pin"))
+        XCTAssertEqual(AutofillSite.suggested("steam", domain: "steamcommunity.com", in: kasa)?.id, "steam")
+        XCTAssertNil(AutofillSite.suggested("forum", domain: "github.com", in: kasa))
     }
 
     func testÖneriAncakKaydıHâlâÖnerininSitesindeyseDoldurulmalı() {

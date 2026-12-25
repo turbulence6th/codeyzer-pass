@@ -1,0 +1,131 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), Firefox 162.0.2 (GeckoView), deneme sitesinin e-Devlet tipi sayfası (deneme-sitesi/, /edevlet), 23 Aralık 2026",
+ "aciklama": "Görünen maskeli metin kutusu (fake_password, 'Parolanız') ve display:none asıl parola kutusu (parolam). GeckoView T.C. kimlik kutusunu bildirmiyor, maskeli kutuya kendi 'username' ipucunu yazıyor, gizli kutuyu web görünümünün boyutuyla bildiriyor. Adı parola olan kutu kullanıcı adı değildir (eklentide parola kutusudur): kullanıcı adı oraya yazılmamalı; gizli kutu sayılmaz. Firefox'ta bu sayfada öneri çıkmaz (eklenti iki kutuyu birlikte doldurur).",
+ "uygulama": "org.mozilla.firefox",
+ "etkinlik": "org.mozilla.fenix.HomeActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "width": 1080,
+     "height": 2424,
+     "children": [
+      {
+       "width": 1080,
+       "height": 2219,
+       "children": [
+        {
+         "width": 1080,
+         "height": 2219,
+         "children": [
+          {
+           "width": 1080,
+           "height": 2219,
+           "children": [
+            {
+             "width": 1080,
+             "height": 1399,
+             "children": [
+              {
+               "width": 1080,
+               "height": 1399,
+               "children": [
+                {
+                 "width": 1080,
+                 "height": 1399,
+                 "children": [
+                  {
+                   "width": 1080,
+                   "height": 1399,
+                   "children": [
+                    {
+                     "width": 1080,
+                     "height": 1399,
+                     "children": [
+                      {
+                       "webDomain": "deneme.localhost",
+                       "webScheme": "http",
+                       "htmlTag": "form",
+                       "html": {
+                        "action": "/hosgeldin",
+                        "id": "ersForm"
+                       },
+                       "width": 1080,
+                       "height": 1399,
+                       "focused": true,
+                       "children": [
+                        {
+                         "anahtar": "a0",
+                         "webDomain": "deneme.localhost",
+                         "webScheme": "http",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "off",
+                          "name": "fake_password",
+                          "id": "fake_password",
+                          "placeholder": "Parolanız",
+                          "type": "text"
+                         },
+                         "width": 172,
+                         "height": 24,
+                         "focused": true,
+                         "field": {
+                          "hints": [
+                           "username"
+                          ],
+                          "inputType": 161
+                         }
+                        },
+                        {
+                         "anahtar": "a1",
+                         "webDomain": "deneme.localhost",
+                         "webScheme": "http",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "new-password",
+                          "name": "parolam",
+                          "id": "parolam",
+                          "type": "password"
+                         },
+                         "width": 1080,
+                         "height": 1399,
+                         "field": {
+                          "hints": [
+                           "password"
+                          ],
+                          "inputType": 225
+                         }
+                        }
+                       ]
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": null,
+  "parola": null,
+  "kaydet": null,
+  "emin": false,
+  "alanAdi": null
+ }
+}

@@ -1,0 +1,12 @@
+<!-- E-ticaret sitesinin üyelik formu (23 Aralık 2026 taraması): tek parola kutusu, tarayıcı ipucu yok, form ve düğme
+     üyelik diyor. Hesap listesi açılmaz: ne telefon ne parola kutusunda simge. -->
+<form class="registration-form">
+  <div class="name-area">
+    <label for="firstName">Ad</label> <input id="firstName" name="firstName" type="text" maxlength="50" data-beklenen="yok">
+    <label for="lastName">Soyad (İsteğe Bağlı)</label> <input id="lastName" name="lastName" type="text" maxlength="50" data-beklenen="yok">
+  </div>
+  <label for="email">E-posta Adresi</label> <input id="email" inputmode="email" name="email" type="text" readonly data-beklenen="yok">
+  <div class="phone-area"><label for="gsmNumber">Telefon Numarası</label> <input id="gsmNumber" inputmode="tel" name="gsmNumber" type="tel" data-beklenen="yok"></div>
+  <div class="password-input"><label for="password">Şifre</label> <input id="password" name="password" type="password" data-beklenen="yok" data-kayit="evet"> <button type="button" aria-label="toggle password visibility"></button></div>
+  <button class="register-button">Üye Ol</button>
+</form>

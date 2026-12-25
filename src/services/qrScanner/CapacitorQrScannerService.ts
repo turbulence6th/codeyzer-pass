@@ -57,6 +57,19 @@ export class CapacitorQrScannerService implements QrScannerService {
     }
   }
 
+  /** Telefon QR'ı kamerayla okur; ekran görüntüsü dosya olarak seçilir (Google Authenticator aktarması). */
+  async canReadClipboard(): Promise<boolean> {
+    return false;
+  }
+
+  async readClipboardImage(): Promise<string[] | null> {
+    throw new UserError('Bu ortamda görüntüden QR okunamıyor.');
+  }
+
+  screenshotTip(): string | undefined {
+    return undefined;
+  }
+
   /** Kamera izni yoksa yerel katmanın iletisi ayarın yolunu söyler; diğer hatanın sebebi günlüğe gider (inceleme bulgusu A7). */
   async scan({ signal, hint }: QrScanOptions): Promise<string | null> {
     const cancel = () => void this.plugin.cancel();
@@ -67,7 +80,7 @@ export class CapacitorQrScannerService implements QrScannerService {
       const failure = error as { code?: unknown; message?: unknown } | null;
       // Yerel katmanın iletisi (ayarın yolu iOS'ta ve Android'de farklı) kataloğun anahtarıdır: o anki dilde gösterilir
       if (failure?.code === 'kamera-izni' && isMsgId(failure.message)) throw new UserError(failure.message, { cause: error });
-      throw new UserError('Tarayıcı açılamadı.', { cause: error });
+      throw new UserError('Kamera açılamadı.', { cause: error });
     } finally {
       signal.removeEventListener('abort', cancel);
     }
@@ -79,5 +92,5 @@ export class CapacitorQrScannerService implements QrScannerService {
  * seçtiği dili göstersin (AGENTS.md 16).
  */
 export function scanTexts(hint = ''): ScanTexts {
-  return { title: t('QR kodunu tara'), hint, tip: t('Bulanıksa biraz uzaklaştır ya da dokunarak odakla.'), cancel: t('Vazgeç') };
+  return { title: t('QR kodunu okut'), hint, tip: t('Bulanıksa biraz uzaklaştır ya da dokunarak odakla.'), cancel: t('Vazgeç') };
 }

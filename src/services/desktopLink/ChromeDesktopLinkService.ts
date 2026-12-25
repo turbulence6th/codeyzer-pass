@@ -65,7 +65,7 @@ export class ChromeDesktopLinkService implements DesktopLinkService {
 
   async status(): Promise<DesktopStatus> {
     try {
-      const result = await this.request<{ unlocked: boolean; deviceName?: string; unlockMethod?: UnlockMethod }>({ type: 'durum' });
+      const result = await this.request<{ unlocked: boolean; deviceName?: string; unlockMethod?: UnlockMethod; noVault?: boolean }>({ type: 'durum' });
       return { connected: true, paired: true, ...result };
     } catch (error) {
       const unpaired = error instanceof LinkError && error.code === 'eslesmemis';
@@ -86,11 +86,13 @@ export class ChromeDesktopLinkService implements DesktopLinkService {
   }
 
   async siteAccounts(url: string, options: { icons?: boolean } = {}): Promise<SiteAccount[]> {
-    if (options.icons === false) return this.request({ type: 'site-hesaplari', url: pageOrigin(url), simgesiz: true });
-    // Hesapların hepsi aynı sitenin: masaüstü simgeyi yalnız ilk hesapta gönderir (C11)
-    const accounts = await this.request<SiteAccount[]>({ type: 'site-hesaplari', url: pageOrigin(url) });
-    const icon = accounts.find((account) => account.icon)?.icon;
-    return icon ? accounts.map((account) => (account.icon ? account : { ...account, icon })) : accounts;
+    // Bağlı sitelerin hesapları da istenir (CHROME_EKLENTISI.md 6.15); önceki sürüm masaüstü alanı tanımaz, yok sayar
+    if (options.icons === false) return this.request({ type: 'site-hesaplari', url: pageOrigin(url), simgesiz: true, bagli: true });
+    // Sitenin kendi hesaplarının hepsi aynı sitenin: masaüstü simgeyi yalnız ilk hesapta gönderir (C11). Bağlı sitenin
+    // hesabı kendi simgesiyle gelir, sayfanın sitesininkini almaz.
+    const accounts = await this.request<SiteAccount[]>({ type: 'site-hesaplari', url: pageOrigin(url), bagli: true });
+    const icon = accounts.find((account) => account.icon && !account.linkedSite)?.icon;
+    return icon ? accounts.map((account) => (account.icon || account.linkedSite ? account : { ...account, icon })) : accounts;
   }
 
   search(query: string): Promise<SiteAccount[]> {
@@ -172,7 +174,7 @@ export class ChromeDesktopLinkService implements DesktopLinkService {
     const stored = await this.stored;
     if (!stored) {
       this.stored = undefined;
-      throw new LinkError('Bu tarayıcı Codeyzer Pass ile eşleştirilmemiş.', 'eslesmemis');
+      throw new LinkError("Bu tarayıcı Codeyzer Pass'e bağlanmamış.", 'eslesmemis');
     }
     return { ...stored, name: browserName() };
   }
@@ -250,7 +252,17 @@ function legacyClient(): StoredClient | undefined {
   }
 }
 
+/**
+ * Kimlik eklentinin sayfaları arasında kilitle üretilir (Web Locks): kurulunca açılan karşılama sekmesi ve açılır pencere aynı
+ * anda açılabilir; ikisi de boş depo görüp ayrı kimlik yazsaydı Mac'te onaylanan kimlik sonradan yazılanla ezilirdi.
+ */
 async function loadClient(create: boolean): Promise<StoredClient | undefined> {
+  const locks = (globalThis.navigator as Navigator | undefined)?.locks;
+  if (!create || !locks) return readOrCreateClient(create);
+  return locks.request(CLIENT_STORAGE_KEY, () => readOrCreateClient(create));
+}
+
+async function readOrCreateClient(create: boolean): Promise<StoredClient | undefined> {
   const stored = (await chrome.storage.local.get(CLIENT_STORAGE_KEY))[CLIENT_STORAGE_KEY];
   if (isStoredClient(stored)) return stored;
   if (!create) return undefined;

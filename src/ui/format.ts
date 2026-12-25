@@ -39,6 +39,21 @@ export function momentLabel(at: number, now = Date.now()): string {
   return new Date(at).toLocaleDateString(formatLocale(), { day: 'numeric', month: 'long' });
 }
 
+/**
+ * Ayarlar › Yedekleme: "Son yedek: hiç", "bugün", "dün", "3 gün önce", "2 hafta önce", "3 ay önce", "1 yıl önce". Yedeğin
+ * ne kadar eskidiğini söyler, tarihini değil: kaba birim yeter (AppSettings.lastBackupAt).
+ */
+export function lastBackupLabel(at: number | undefined, now = Date.now()): string {
+  if (at === undefined) return t('Son yedek: hiç');
+  const days = Math.max(0, dayDiff(at, now));
+  if (days === 0) return t('Son yedek: bugün');
+  if (days === 1) return t('Son yedek: dün');
+  if (days < 7) return tCount(days, 'Son yedek: {count} gün önce·tekil', 'Son yedek: {count} gün önce');
+  if (days < 30) return tCount(Math.floor(days / 7), 'Son yedek: {count} hafta önce·tekil', 'Son yedek: {count} hafta önce');
+  if (days < 365) return tCount(Math.floor(days / 30), 'Son yedek: {count} ay önce·tekil', 'Son yedek: {count} ay önce');
+  return tCount(Math.floor(days / 365), 'Son yedek: {count} yıl önce·tekil', 'Son yedek: {count} yıl önce');
+}
+
 /** Geri sayım: "4:32" */
 export function countdown(ms: number): string {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
@@ -138,4 +153,9 @@ export function dateTimeLabel(at: number): string {
 /** Yüzde, dilin kendi yazımıyla (Intl): Türkçede "%40", İngilizcede "40%". */
 export function percentLabel(percent: number): string {
   return new Intl.NumberFormat(formatLocale(), { style: 'percent', maximumFractionDigits: 0 }).format(percent / 100);
+}
+
+/** Doğrulama kodunun kalan süresi, halkanın yanında: "12 sn". Ekran okuyucu halkanın tam cümlesini okur ("12 saniye kaldı"). */
+export function otpSecondsLeft(seconds: number): string {
+  return t('{seconds} sn', { seconds });
 }

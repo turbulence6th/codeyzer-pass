@@ -119,6 +119,14 @@ describe('bekleyen kayıtları kasaya yazmak (Chrome eklentisinin kararıyla)', 
     expect(outcomes).toEqual(['guncellendi']);
   });
 
+  it('gizlenen parola uyarısı parola güncellenince kalkmalı (yeni parola yeniden denetlenir)', () => {
+    const eski = web('https://ornek.com', 'deniz', '482913');
+    eski.metadata.uyariGizli = true;
+    const { changes } = uygula([kayit('k1', eski)], [giris({ user: 'deniz', password: '777111' })]);
+    expect(changes[0].payload.metadata).not.toHaveProperty('uyariGizli');
+    expect(changes[0].payload.metadata).toMatchObject({ url: 'https://ornek.com' });
+  });
+
   it('parola aynıysa bir şey yazmaz', () => {
     const { changes, outcomes } = uygula([kayit('k1', web('https://ornek.com', 'deniz', 'p1'))], [giris({ user: 'deniz', password: 'p1' })]);
     expect(changes).toEqual([]);
@@ -129,6 +137,19 @@ describe('bekleyen kayıtları kasaya yazmak (Chrome eklentisinin kararıyla)', 
     const records = [kayit('baska', web('https://baska.com', 'DENİZ', 'x')), kayit('k1', web('https://ornek.com', 'DENİZ', 'x'))];
     const { changes } = uygula(records, [giris({ user: 'deniz', password: 'y' })]);
     expect(changes.map((change) => change.id)).toEqual(['k1']);
+  });
+
+  it('bağlı sitenin aynı kullanıcı adı ve parolalı kaydı varsa bir şey yazmaz; parolası farklıysa o kayıt değişmez, sayfanın sitesine yeni kayıt (CHROME_EKLENTISI.md 6.15)', () => {
+    const steam = kayit('steam', web('https://store.steampowered.com', 'oyuncu', 'p1'));
+    const ayni = uygula([steam], [giris({ url: 'https://steamcommunity.com/login', user: 'oyuncu', password: 'p1' })]);
+    expect(ayni.outcomes).toEqual(['ayni']);
+    expect(ayni.changes).toEqual([]);
+    const farkli = uygula([steam], [giris({ url: 'https://steamcommunity.com/login', user: 'oyuncu', password: 'p2' })]);
+    expect(farkli.outcomes).toEqual(['yeni']);
+    expect(farkli.changes.map((change) => [change.id, change.payload.metadata.url])).toEqual([['yeni-1', 'https://steamcommunity.com/login']]);
+    // Tek yönlü bağın tersi bağlı sayılmaz: discord.com'un kaydı discordapp.com'da
+    const ters = uygula([kayit('d', web('https://discord.com', 'oyuncu', 'p1'))], [giris({ url: 'https://discordapp.com', user: 'oyuncu', password: 'p1' })]);
+    expect(ters.outcomes).toEqual(['yeni']);
   });
 
   it('silinmiş kayıt aday değildir', () => {

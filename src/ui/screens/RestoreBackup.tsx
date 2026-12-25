@@ -14,7 +14,7 @@ import { Page, StepHeader } from '../components/Page';
 import { UnlockSetupNotice, useUnlockReadiness } from '../components/UnlockSetupNotice';
 import { useIsDesktop } from '../hooks';
 import { dateTimeLabel, platformLabel } from '../format';
-import { surface, text } from '../theme/styles';
+import { radius, surface, text } from '../theme/styles';
 import { belowTopInset } from '../theme/theme';
 import { colors } from '../theme/tokens';
 import { tCount } from '../../i18n/locale';
@@ -201,7 +201,7 @@ export function RestoreDialog({ open, onClose }: { open: boolean; onClose(): voi
       fullWidth
       maxWidth="sm"
       aria-labelledby="geri-yukle-basligi"
-      slotProps={{ paper: { sx: desktop ? { borderRadius: '20px', border: `1px solid ${colors.border}` } : undefined } }}
+      slotProps={{ paper: { sx: desktop ? { borderRadius: radius('dialog', 20), border: `1px solid ${colors.border}` } : undefined } }}
     >
       <Box
         sx={{
@@ -284,12 +284,12 @@ export function RestoreVaultScreen() {
       <StepHeader to="/" label={t('Yedekten geri yükle')} />
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
         <Box component="h1" sx={{ ...text.title1, fontSize: 26, lineHeight: '32px' }}>
-          {contents ? t('Bu cihaza bir ad ver') : t('Kasanı yedekten kur')}
+          {contents ? t('Bu cihaza bir ad ver') : t('Kasanı yedekten geri yükle')}
         </Box>
         <Box component="p" sx={text.muted}>
           {contents
-            ? t("Yedekteki kayıtlarla bu cihazda yeni bir kasa kurulur. Diğer cihazlarını sonra Cihazlar'dan eklersin.")
-            : t("Bütün cihazların kaybolduysa kasanı şifreli yedekten yeniden kur. Kasası açık bir cihazın varsa ondan bağlan; yedeği sonra Ayarlar'dan da yükleyebilirsin.")}
+            ? t("Yedekteki kayıtlarla bu cihazda yeni bir kasa oluşturulur. Diğer cihazlarını sonra Cihazlar'dan eklersin.")
+            : t("Bütün cihazların kaybolduysa kasanı şifreli yedekten geri yükle. Kasası açık bir cihazın varsa ondan bağlan; yedeği sonra Ayarlar'dan da yükleyebilirsin.")}
         </Box>
       </Box>
       {contents ? (
@@ -305,7 +305,7 @@ export function RestoreVaultScreen() {
           <Box sx={{ flex: 1 }} />
           <UnlockSetupNotice readiness={readiness} />
           <Button type="submit" variant="contained" size="large" disabled={!name.trim() || busy > 0 || !readiness.ready}>
-            {t('Kasayı kur ve geri yükle')}
+            {t('Kasayı oluştur ve geri yükle')}
           </Button>
         </Box>
       ) : (

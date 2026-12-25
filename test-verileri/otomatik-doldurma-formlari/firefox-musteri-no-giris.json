@@ -1,0 +1,127 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), Firefox 162.0.2 (GeckoView), deneme sitesinin SMS şifresi sayfasının ilk adımı (/sms), 23 Aralık 2026",
+ "aciklama": "Banka gibi ilk adım: 'Müşteri numarası' (musteriNo) ve şifre.",
+ "uygulama": "org.mozilla.firefox",
+ "etkinlik": "org.mozilla.fenix.HomeActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "width": 1080,
+     "height": 2424,
+     "children": [
+      {
+       "width": 1080,
+       "height": 2219,
+       "children": [
+        {
+         "width": 1080,
+         "height": 2219,
+         "children": [
+          {
+           "width": 1080,
+           "height": 2219,
+           "children": [
+            {
+             "width": 1080,
+             "height": 1399,
+             "children": [
+              {
+               "width": 1080,
+               "height": 1399,
+               "children": [
+                {
+                 "width": 1080,
+                 "height": 1399,
+                 "children": [
+                  {
+                   "width": 1080,
+                   "height": 1399,
+                   "children": [
+                    {
+                     "width": 1080,
+                     "height": 1399,
+                     "children": [
+                      {
+                       "webDomain": "deneme.localhost",
+                       "webScheme": "http",
+                       "htmlTag": "form",
+                       "html": {
+                        "action": "/sms/kod"
+                       },
+                       "width": 1080,
+                       "height": 1399,
+                       "focused": true,
+                       "children": [
+                        {
+                         "anahtar": "a0",
+                         "webDomain": "deneme.localhost",
+                         "webScheme": "http",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "username",
+                          "name": "musteriNo",
+                          "type": "text"
+                         },
+                         "width": 172,
+                         "height": 24,
+                         "focused": true,
+                         "field": {
+                          "hints": [
+                           "username"
+                          ],
+                          "inputType": 161
+                         }
+                        },
+                        {
+                         "anahtar": "a1",
+                         "webDomain": "deneme.localhost",
+                         "webScheme": "http",
+                         "htmlTag": "input",
+                         "html": {
+                          "autocomplete": "current-password",
+                          "name": "sifre",
+                          "type": "password"
+                         },
+                         "width": 172,
+                         "height": 23,
+                         "field": {
+                          "hints": [
+                           "password"
+                          ],
+                          "inputType": 225
+                         }
+                        }
+                       ]
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": "a0",
+  "parola": "a1",
+  "kaydet": "giris a0 a1 null",
+  "emin": true,
+  "alanAdi": "deneme.localhost"
+ }
+}

@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Uygulamanın güncellenmesi, arayüzün tarafı (MASAUSTU_UYGULAMASI.md 7.11): "Güncellemeleri kendiliğinden denetle" cihaza
+ * Uygulamanın güncellenmesi, arayüzün tarafı (MASAUSTU_UYGULAMASI.md 7.11): 'Güncellemeleri kendiliğinden kontrol et' cihaza
  * özel ayardır (varsayılan açık) ve kasa varken bildirilir: açılışta (kilitliyken de) ya da kasa kurulunca. Karşılama
  * ekranında, gizlilik onayından önce bildirilmez, uygulama GitHub'a bağlanmaz. Şeridin ne çizeceği ve kapatılan aşama.
  * Denetimin zamanlaması ana süreçte (src/__tests__/desktop/updateController.test.ts).
@@ -33,7 +33,7 @@ function uygulama(reject = false) {
   return { app, test, bildirilen };
 }
 
-describe('Güncellemeleri kendiliğinden denetle (cihaza özel ayar)', () => {
+describe('Güncellemeleri kendiliğinden kontrol et (cihaza özel ayar)', () => {
   it('ilk açılışta ve önceki sürümün ayarında açık; karşılama ekranında (gizlilik onayından önce) bildirilmez, kasa kurulunca bildirilir', async () => {
     const ilk = uygulama();
     await ilk.app.start();

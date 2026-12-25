@@ -1,7 +1,7 @@
 import type { DevicePlatform } from '../../core';
 import { getDesktopBridge } from '../desktop/desktopBridge';
 import type { Locale } from '../../i18n';
-import { DeviceInfoService } from './DeviceInfoService';
+import { computerExportGuide, type BrowserExportGuide, type DeviceInfoService } from './DeviceInfoService';
 
 /** Masaüstü: işletim sistemi ve bilgisayar adı ana süreçten gelir. */
 export class DesktopDeviceInfoService implements DeviceInfoService {
@@ -15,5 +15,9 @@ export class DesktopDeviceInfoService implements DeviceInfoService {
 
   applyLocale(locale: Locale): Promise<void> {
     return getDesktopBridge().setLocale(locale);
+  }
+
+  browserExportGuide(): BrowserExportGuide {
+    return computerExportGuide(getDesktopBridge().os === 'macos');
   }
 }

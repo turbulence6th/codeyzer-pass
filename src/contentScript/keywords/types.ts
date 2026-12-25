@@ -27,6 +27,12 @@ export interface FieldKeywords {
   notPassword: readonly string[];
   /** Kullanıcı adı: e-posta, telefon, kimlik numarası, müşteri ya da üye numarası. */
   username: readonly string[];
+  /**
+   * Kimlik sözcükleri (kullanıcı adının alt kümesi: kullanıcı, müşteri, üye, T.C. kimlik, e-posta, telefon): giriş dışı
+   * sözcükle (notLogin) aynı kutuda geçse de kutu kullanıcı adıdır ("Müşteri No / Kart No", "TC Kimlik / Kart No", "Card
+   * number or email"; e-posta ve telefon 24 Aralık 2026 incelemesiyle). Hesap girmez: "Account number (IBAN)" giriş dışı kalır.
+   */
+  identity: readonly string[];
   /** Arama kutusu: kullanıcı adı sayılmaz (adı, etiketi ve sınıfı aranır). Doğrulama kodu da değildir: notOtp'ye de girer. */
   search: readonly string[];
   /** E-posta alıcısı ("Kime", "Bilgi", "Gizli"): içine e-posta yazılır ama kullanıcı adı değildir. */
@@ -43,8 +49,17 @@ export interface FieldKeywords {
   otpPhrases: readonly string[];
   /** "Kod": tek başına zayıf ipucu, ancak rakam bekleyen ve kullanıcı adı sözcüğü olmayan kutuda doğrulama kodudur. */
   code: readonly string[];
-  /** Kod geçse de doğrulama kodu olmayan kutular: indirim, hediye, posta ve ülke kodu, arama. */
+  /**
+   * Kod geçse de doğrulama kodu olmayan kutular: indirim, hediye, posta ve ülke kodu, arama; kampanya, sipariş, takip,
+   * rezervasyon ve şube kodu; kart güvenlik kodu; resimdeki karakterler (captcha).
+   */
   notOtp: readonly string[];
+  /**
+   * Giriş formunda olmayan kutular: kart numarası, son kullanma tarihi, kart güvenlik kodu, IBAN, açık adres, mesaj. Kutu ne
+   * kullanıcı adı ne doğrulama kodudur; böyle kutusu olan formda (ödeme, adres, iletişim) parolasız kullanıcı adı ve tek
+   * başına doğrulama kodu aranmaz. "Adres" tek başına girmez: "E-posta adresi" kullanıcı adıdır.
+   */
+  notLogin: readonly string[];
   /** Mevcut parola: parola değiştirme formunda doldurulan kutu. */
   currentPassword: readonly string[];
   /** Giriş formu (formun kimliği, adı, sınıfı, adresi ve düğmeleri): metnin birleşik halinde aranır. */
@@ -65,6 +80,7 @@ const KINDS: Readonly<Record<KeywordCategory, 'word' | 'phrase'>> = {
   password: 'word',
   notPassword: 'word',
   username: 'word',
+  identity: 'word',
   search: 'word',
   recipient: 'word',
   newsletter: 'word',
@@ -74,6 +90,7 @@ const KINDS: Readonly<Record<KeywordCategory, 'word' | 'phrase'>> = {
   otpPhrases: 'phrase',
   code: 'word',
   notOtp: 'word',
+  notLogin: 'word',
   currentPassword: 'word',
   loginHints: 'phrase',
   signupHints: 'phrase',
@@ -84,3 +101,12 @@ export const CATEGORIES = Object.keys(KINDS) as readonly KeywordCategory[];
 
 /** Metnin birleşik halinde aranan kategoriler. */
 export const PHRASE_CATEGORIES: ReadonlySet<KeywordCategory> = new Set(CATEGORIES.filter((category) => KINDS[category] === 'phrase'));
+
+/**
+ * Sözcük içinde aranmayan ifade kategorileri (formun giriş ve kayıt ipuçları): ifade metnin birleşik halinde bir sözcüğün
+ * başında ya da sonunda olmalı ("loginForm", "userlogin", "uyegiris"; "designinspiration" içindeki "signin" değil), dört
+ * harf ve kısası sözcüğün tamamı ("auth"; "author" değil). Beş harf ve uzunu sözcüğün ortasında da tutar, önündeki parça
+ * kullanıcı adı sözcüğüyse ("userloginform", "kullanicigirisi"; match.ts › atBoundary). Bitişik yazan dillerin sözcükleri
+ * yine metnin içinde aranır.
+ */
+export const BOUNDED_CATEGORIES: ReadonlySet<KeywordCategory> = new Set<KeywordCategory>(['loginHints', 'signupHints']);

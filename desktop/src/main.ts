@@ -2,6 +2,7 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  ClipboardItem,
   dialog,
   ipcMain,
   IpcMainEvent,
@@ -9,7 +10,9 @@ import {
   Menu,
   MenuItemConstructorOptions,
   nativeImage,
+  nativeTheme,
   net,
+  Notification,
   powerMonitor,
   protocol,
   RenderProcessGoneDetails,
@@ -27,8 +30,8 @@ import type { SealedEnvelope } from '../../src/core/types';
 import type { ExtensionClient, ExtensionReply, ExtensionRequest } from '../../src/services/desktopLink/protocol';
 import type { LocalNetworkAccess, PeerEndpoint } from '../../src/services/peerNetwork/PeerNetworkService';
 import { UserError } from '../../src/core/errors';
-import { checkCopy, electronClipboard, macClipboard, SecretClipboard, windowsClipboard, withFallback } from './clipboard';
-import type { MacPasteboard } from './clipboard';
+import { checkCopy, ClipboardWrites, electronClipboard, KDE_SECRET_HINT, QrClipboard, macClipboard, SecretClipboard, windowsClipboard, withFallback } from './clipboard';
+import type { ClearableImageClipboard, MacPasteboard, PlainClipboard } from './clipboard';
 import { isLocale } from '../../src/i18n';
 import { getLocale, setLanguage, setLocale, t } from '../../src/i18n/locale';
 import { BridgeResult, failureOf } from '../../src/services/desktop/bridgeErrors';
@@ -38,16 +41,18 @@ import { developmentRun, launchViolations } from './launchGuard';
 import { AUTOFILL_GROUP, AUTOFILL_SOCKET, AutofillBridge, socketDescriptor } from './mac/autofillBridge';
 import { AUTOFILL_EXTENSION_IDENTIFIER, BRIDGE_IDENTIFIER, ownCodeRequirement } from './codeSignatures';
 import { fetchIconImage, fetchIconPage } from './siteIcons';
-import { trayIcon } from './trayIcon';
+import { linuxPanelDark, trayIcon } from './trayIcon';
 import { GoogleDrive } from './googleDrive';
 import { openSettingsPage, PermissionPaths, permissionStatus, requestPermission } from './permissions';
 import { FileStorage } from './fileStorage';
 import { openFile, saveFile } from './files';
 import { sendFeedback } from './feedback';
+import { APPROVAL_NOT_READY, ApprovalAnswer, approvalAnswerOf } from './extensionApproval';
+import { ApprovalAttention, dockAttention } from './approvalAttention';
 import { ExtensionBridge, extensionOrigins, extensionSocketPath } from './extensionBridge';
 import { LINUX_BRIDGE, type LinuxNative, trustedBridgePeer } from './linux/bridgePeer';
 import { ExtensionClients } from './extensionClients';
-import { registerNativeHost, registerWindowsNativeHost, writeLauncher, writeWindowsLauncher } from './nativeHost';
+import { registerNativeHost, registerWindowsNativeHost, singleFlight, writeLauncher, writeWindowsLauncher } from './nativeHost';
 import { NativePeerNetwork } from './mac/nativeNetwork';
 import { touchId, type EnclaveNative } from './mac/touchId';
 import type { RawCloudLetter } from '../../src/services/cloudPost/CloudPostService';
@@ -56,6 +61,7 @@ import { DesktopNetwork, MdnsPeerNetwork } from './network';
 import { memoryOpens, memoryReport, readableProcesses, selfUndumpable } from './linux/memoryProtection';
 import { polkit } from './linux/polkit';
 import { RestartBudget } from './rendererRecovery';
+import { ProgrammaticMinimize, shownToUser, windowEventEffect, type WindowEventEffect } from './windowLeave';
 import { webPermissionAllowed } from './webPermissions';
 import { SecretVault } from './secrets';
 import type { SystemAuth } from './systemAuth';
@@ -144,8 +150,18 @@ const NETWORK_REPLY_TIMEOUT_MS = 3 * 60_000;
 const EXTENSION_REPLY_TIMEOUT_MS = 15_000;
 /** Kullanıcıyı bekleyen işler: eklentiden kilit açma (Touch ID) ve yeni tarayıcı onayı. */
 const USER_REPLY_TIMEOUT_MS = 2 * 60_000;
+/**
+ * Tarayıcı onayı uygulama açılırken gelirse pencerenin yüklenmesi bu kadar beklenir; yüklenmezse cevap "hazır değil"dir, ret
+ * sayılmaz (extensionApproval.ts, CHROME_EKLENTISI.md 6.6).
+ */
+const RENDERER_READY_WAIT_MS = 20_000;
 /** Sayfa yüklendikten sonra ilk çizimin (ready-to-show) en çok beklendiği süre (createWindow). */
 const FIRST_PAINT_WAIT_MS = 500;
+/**
+ * Chrome köprüsünün kaydı uygulama çalışırken bu aralıkla yeniden denenir (connectExtension): pencereyi hiç açmadan sayfada
+ * alan içi doldurmayı deneyen kullanıcı da sonradan kurduğu tarayıcıda en geç bu kadar bekler. Değişmeyen kayda yazılmaz.
+ */
+const NATIVE_HOST_REFRESH_MS = 5 * 60_000;
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
@@ -197,6 +213,13 @@ let memoryReported = false;
 
 let window: BrowserWindow | null = null;
 let tray: Tray | null = null;
+/** Yeni tarayıcının onayında pencereyle birlikte dikkat isteği ve sistem bildirimi (approvalAttention.ts, 6.6). */
+const approvalAttention = new ApprovalAttention(
+  { showWindow: () => showWindow(), prepareWindow: prepareApprovalWindow, attract: attractAttention, notify: showApprovalNotification },
+  !endToEnd
+);
+/** Tarayıcı onayı için küçültülen pencereler: 'minimize' olayları kullanıcının çıkışı sayılmaz (windowLeave.ts › programmatic). */
+const approvalMinimized = new ProgrammaticMinimize<BrowserWindow>();
 let quitting = false;
 let secrets: SecretVault;
 let network: DesktopNetwork;
@@ -260,13 +283,31 @@ function macNative(): AutofillNative | undefined {
 
 let secretClipboardInstance: SecretClipboard | undefined;
 
+/** Electron'un panosu; biçimlerin hepsi tek clipboard.write'la, birlikte gider. */
+const electronPano: PlainClipboard & ClearableImageClipboard = {
+  writeText: (text) => clipboard.writeText(text),
+  writeFormats: (formats) => clipboard.write([new ClipboardItem(formats)]),
+  readText: () => clipboard.readText(),
+  read: () => clipboard.read(),
+  clear: () => clipboard.clear(),
+};
+
+/**
+ * Pano yöneticisine verilen gizli işareti: Linux'ta KDE'nin işareti (Klipper geçmişine almaz, boşalan panoya geri koymaz);
+ * silmek de işaretli boş metin yazmaktır (clipboard.ts › clipboardWipe). Diğer sistemlerde Electron yolu işaretsiz.
+ */
+const panoSecretFormats = process.platform === 'linux' ? KDE_SECRET_HINT : undefined;
+/** Uygulamanın panoya yazışları: silme, araya giren kendi kopyalamamızı silmez (clipboard.ts › ClipboardWrites). */
+const clipboardWrites = new ClipboardWrites();
+
 /**
  * Gizli metnin panosu (clipboard.ts; inceleme bulgusu H6): macOS'ta yerel modül, Windows'ta yardımcı program; ikisi
- * yazamazsa ve Linux'ta Electron'un panosu (işaretsiz). Ana süreç odak istemez: silme kullanıcı başka uygulamadayken de olur.
+ * yazamazsa ve Linux'ta Electron'un panosu (Linux'ta KDE'nin gizli işaretiyle). Ana süreç odak istemez: silme kullanıcı
+ * başka uygulamadayken de olur.
  */
 function secretClipboard(): SecretClipboard {
   if (!secretClipboardInstance) {
-    const plain = electronClipboard(clipboard);
+    const plain = electronClipboard(electronPano, { secretFormats: panoSecretFormats, writes: clipboardWrites });
     const native = macNative();
     const backend =
       native?.writeSecret && native.clearIfUnchanged
@@ -274,10 +315,13 @@ function secretClipboard(): SecretClipboard {
         : process.platform === 'win32'
           ? withFallback(windowsClipboard(WINDOWS_HELPER), plain)
           : plain;
-    secretClipboardInstance = new SecretClipboard(backend);
+    secretClipboardInstance = new SecretClipboard(backend, clipboardWrites);
   }
   return secretClipboardInstance;
 }
+
+/** Doğrulama kodunun QR'ı için panodaki görsel: okunan görselin yalnız özeti tutulur (clipboard.ts › QrClipboard). */
+const qrClipboard = new QrClipboard(electronPano, { secretFormats: panoSecretFormats, writes: clipboardWrites });
 
 function autofillModule(): AutofillNative | undefined {
   return app.isPackaged ? macNative() : undefined;
@@ -345,6 +389,9 @@ if (relaunching || !app.requestSingleInstanceLock()) {
     memoryGuard = new MemoryGuard(WINDOWS_HELPER);
     memoryGuard.start();
     app.on('will-quit', () => memoryGuard?.stop());
+    // Kurulum paketinin Başlat menüsü kısayolu uygulamayı bu kimlikle (build.appId) tanıtır; süreç aynı kimliği taşımazsa
+    // Windows sistem bildirimini (eklenti onayı, approvalAttention.ts) göstermez
+    if (app.isPackaged) app.setAppUserModelId('com.codeyzer.pass');
   }
   app.on('second-instance', () => showWindow());
   // macOS: codeyzer-pass:// bağlantısı uygulamayı öne getirir
@@ -376,7 +423,10 @@ if (relaunching || !app.requestSingleInstanceLock()) {
     void network?.stop();
     extensionBridge?.stop();
     autofillBridge?.stop();
+    // Pencerenin 'closed' olayı (setTrayUnlocked) çıkışta simgeden sonra gelir: yok edilen simgeye dokunulmasın (kasa açıkken
+    // tepsiden çıkınca "Tray is destroyed" hatası, Fedora KDE denemesi 24 Aralık 2026)
     tray?.destroy();
+    tray = null;
   });
   void app.whenReady().then(start);
 }
@@ -567,30 +617,49 @@ function createWindow(visible: boolean): BrowserWindow {
   } else if (mac) {
     app.dock?.hide();
   }
-  // Pencereyi kapatmak uygulamadan çıkmaz ve kasayı kilitlemez: uygulama menü çubuğunda kalır
+  // Pencereyi kapatmak uygulamadan çıkmaz ve kasayı kilitlemez (otomatik kilit "Uygulamadan çıkınca" seçili değilse): uygulama
+  // menü çubuğunda kalır. Otomatik kilit "Uygulamadan çıkınca" (src/app/leaveLock.ts) kapatma, küçültme ve Mac'te Gizle'yle
+  // beslenir; pencerenin 'hide' olayı Mac'te örtülen pencerede de gelir, çıkış ve Dock simgesi için kullanılmaz
+  // (windowLeave.ts). Sayfanın görünürlüğü de kullanılmaz: Mac'te başka pencerenin altında kalınca da gizli olur
+  const apply = (effect: WindowEventEffect) => {
+    if (effect.left) leftWindow(win);
+    if (effect.dockHide) app.dock?.hide();
+  };
   win.on('close', (event) => {
-    if (quitting) return;
+    const effect = windowEventEffect({ kind: 'close', quitting }, mac);
+    if (!effect.keepRunning) return;
     event.preventDefault();
     win.hide();
+    apply(effect);
   });
-  win.on('hide', () => {
-    if (mac) app.dock?.hide();
-  });
+  win.on('minimize', () => apply(windowEventEffect({ kind: 'minimize', programmatic: approvalMinimized.consume(win) }, mac)));
+  win.on('restore', () => approvalMinimized.clear(win));
+  win.on('hide', () => apply(windowEventEffect({ kind: 'hide', appHidden: mac && app.isHidden() }, mac)));
+  // Küçültülmüş görünen pencere (tarayıcı onayında görev çubuğu düğmesi, prepareApprovalWindow) kilidi kendiliğinden sormaz
   win.on('show', () => {
-    if (mac) void app.dock?.show();
-    win.webContents.send('pencere:gosterildi');
+    if (!win.isMinimized()) win.webContents.send('pencere:gosterildi');
   });
   win.on('closed', () => {
     if (window === win) window = null;
+    setTrayUnlocked(false);
     abandonWaitingReplies();
     void network.stop();
     // Sayfanın kendi window.close() çağrısı 'close' olayına uğramadan pencereyi yok eder; kasa kilitli
     // olarak gizli pencerede yeniden kurulur ki eklenti ve menü çubuğu çalışmaya devam etsin
     if (!quitting && !window) window = createWindow(false);
   });
-  win.webContents.on('render-process-gone', (_event, details) => recoverRenderer(win, details));
+  win.webContents.on('render-process-gone', (_event, details) => {
+    setTrayUnlocked(false);
+    recoverRenderer(win, details);
+  });
   // Yeni arayüz süreci (açılış, çökme sonrası yeniden yükleme) bekçinin aralığını beklemeden korunsun (memoryGuard.ts)
   win.webContents.on('did-start-loading', () => void memoryGuard?.sweep());
+  // Yeniden yüklenen sayfada kasa kilitli başlar (menü çubuğu simgesi). Yalnız gerçek yükleme: arayüz kasa açılınca adresin
+  // #'den sonrasını değiştirir (#/kasa), Electron bunu da "yükleme" sayar (did-start-loading); onu dinleyen ilk sürümde ilk
+  // kilit açmada simge hemen kilitliye dönüyordu (20 Aralık 2026, üç sistemde de)
+  win.webContents.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) setTrayUnlocked(false);
+  });
   win.webContents.on('did-finish-load', () => void memoryGuard?.sweep());
   // Dış bağlantılar sistem tarayıcısında açılır; pencere başka sayfaya gitmez
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -662,26 +731,74 @@ function showWindow(): void {
 /** Menü çubuğu simgesi: uygulama penceresiz de çalışır (eklenti, eşitleme, otomatik kilit). */
 function createTray(): void {
   // macOS'ta şablon görsel (sistem açık/koyu menü çubuğuna göre renklendirir), Windows'ta .ico (bildirim alanının boyutuna
-  // uyan girdi dosyadan alınır), Linux'ta eklentinin logo32.png'si (trayIcon.ts)
-  const { file, template } = trayIcon({
-    platform: process.platform,
-    packaged: app.isPackaged,
-    resourcesPath: process.resourcesPath,
-    rendererDir: RENDERER_DIR,
-    assetsDir: ASSETS_DIR,
-    desktopDir: path.resolve(__dirname, '..'),
-  });
-  const icon = nativeImage.createFromPath(file);
-  if (template) icon.setTemplateImage(true);
-  tray = new Tray(icon);
-  tray.setToolTip('Codeyzer Pass');
+  // uyan girdi dosyadan alınır), Linux'ta Mac'inkiyle aynı tek renkli işaret, panelin rengine göre (trayIcon.ts)
+  tray = new Tray(trayImage(false));
+  tray.setToolTip(trayToolTip());
+  // Linux: panelin rengi temayla değişirse (KDE) işaretin rengi de değişir
+  if (process.platform === 'linux') nativeTheme.on('updated', () => tray?.setImage(trayImage(trayUnlocked)));
   // Windows'ta (ve Linux'ta) sol tık pencereyi açar, sağ tık menüyü; macOS'ta tık menüyü açar (menü çubuğunun alışkanlığı)
   if (!mac) tray.on('click', () => showWindow());
 }
 
-/** Arayüzdeki kasaya kilitlenme isteği (ekran kilidi, uyku, menü çubuğu, kısayol). */
+/** Menü çubuğu simgesinin görseli: kasa açıkken kilidi açık işaret (trayIcon.ts). */
+function trayImage(unlocked: boolean): Electron.NativeImage {
+  const { file, template } = trayIcon(
+    {
+      platform: process.platform,
+      packaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      assetsDir: ASSETS_DIR,
+      desktopDir: path.resolve(__dirname, '..'),
+      darkPanel: linuxPanelDark(process.env.XDG_CURRENT_DESKTOP, nativeTheme.shouldUseDarkColors),
+    },
+    unlocked
+  );
+  const icon = nativeImage.createFromPath(file);
+  if (template) icon.setTemplateImage(true);
+  return icon;
+}
+
+/** Arayüzün bildirdiği kasa durumu: menü çubuğu simgesi ve ipucu buna göre (MASAUSTU_UYGULAMASI.md 7.4). */
+let trayUnlocked = false;
+
+function trayToolTip(): string {
+  return trayUnlocked ? t('Codeyzer Pass · kasa açık') : t('Codeyzer Pass · kasa kilitli');
+}
+
+/**
+ * Kasa açıldı ya da kilitlendi: simge değişir. Arayüz süreci yeniden yüklenir, çöker ya da pencere kapanırsa kasa
+ * bellekte kalmaz, simge kilitli hâline döner (arayüz yeniden açılınca durumunu kendisi bildirir).
+ */
+function setTrayUnlocked(unlocked: boolean): void {
+  if (trayUnlocked === unlocked) return;
+  trayUnlocked = unlocked;
+  if (!tray || tray.isDestroyed()) return;
+  tray.setImage(trayImage(unlocked));
+  tray.setToolTip(trayToolTip());
+}
+
+/** Kullanıcı uygulamadan çıktı (windowLeave.ts): otomatik kilit "Uygulamadan çıkınca" seçiliyse arayüz kilitler. */
+function leftWindow(win: BrowserWindow | null = window): void {
+  if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('pencere:ayrildi');
+}
+
+/** Mac'in uygulama menüsündeki Gizle (⌘H): uygulama gizlenir, çıkış sayılır (windowLeave.ts › appHide). */
+function hideApp(): void {
+  if (windowEventEffect({ kind: 'appHide' }, mac).left) leftWindow();
+  app.hide();
+}
+
+/** Arayüzdeki kasaya kilitlenme isteği (ekran kilidi, uyku, menü çubuğu simgesinin "Kasayı kilitle"si): her zaman kilitler. */
 function requestLock(): void {
   if (window && !window.isDestroyed()) window.webContents.send('kasa:kilitle');
+}
+
+/**
+ * Uygulama menüsünün "Kasayı kilitle"si (⌘L): klavye kısayolunun kuralıyla, açık pencerede (kaydedilmemiş form) kilitlemez;
+ * karar arayüzde (vaultKeys.ts › menuLockAllowed, ARAYUZ_KURALLARI.md 5.15).
+ */
+function requestShortcutLock(): void {
+  if (window && !window.isDestroyed()) window.webContents.send('kasa:kilitle-kisayol');
 }
 
 function loginItemSupported(): boolean {
@@ -732,6 +849,8 @@ function askRenderer<T>(channel: 'ag:istek' | 'eklenti:istek' | 'eklenti:onay', 
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       waitingReplies.delete(id);
+      // Süresi dolan tarayıcı onayının penceresi arayüzde açık kalmasın (extensionApproval.ts › cancel)
+      if (channel === 'eklenti:onay' && !target.isDestroyed()) target.webContents.send('eklenti:onay-bitti', id);
       reject(new UserError('Kasa cevap vermedi.'));
     }, timeoutMs);
     waitingReplies.set(id, { resolve: resolve as (reply: unknown) => void, reject, timer });
@@ -762,13 +881,20 @@ async function connectExtension(): Promise<void> {
     await extensionBridge.start();
     // Deneme profilleri gerçek kaydı ezmez; geliştirme sürümünde --kopru-kaydi ile deneme profili de kaydedilir
     const register = !profile || (development && process.argv.includes('--kopru-kaydi'));
-    if (process.platform === 'win32') {
-      const launcher = await writeWindowsLauncher(app.getPath('userData'), socketPath, WINDOWS_HELPER);
-      if (register) await registerWindowsNativeHost(app.getPath('userData'), launcher, EXTENSIONS);
-      return;
-    }
-    const launcher = await writeLauncher(app.getPath('userData'), socketPath, NATIVE_HOST);
-    if (register) await registerNativeHost(launcher, EXTENSIONS);
+    const windows = process.platform === 'win32';
+    const launcher = windows
+      ? await writeWindowsLauncher(app.getPath('userData'), socketPath, WINDOWS_HELPER)
+      : await writeLauncher(app.getPath('userData'), socketPath, NATIVE_HOST);
+    if (!register) return;
+    const registerBrowsers = singleFlight(() =>
+      windows ? registerWindowsNativeHost(app.getPath('userData'), launcher, EXTENSIONS) : registerNativeHost(launcher, EXTENSIONS),
+    );
+    await registerBrowsers();
+    // Uygulama açıkken kurulan tarayıcı da kaydını alsın (Fedora 45'te Chrome sonradan kurulunca eklenti "açık değil"
+    // diyordu, Aralık 2026): pencere öne gelince (eklentinin "Masaüstü uygulamasını aç" düğmesi de getirir) ve aralıkla
+    // yeniden denenir. Değişmeyen kayda yazılmaz (nativeHost.ts), deneme birkaç dosya yoklaması ya da reg.exe sorgusudur.
+    app.on('browser-window-focus', () => void registerBrowsers());
+    setInterval(() => void registerBrowsers(), NATIVE_HOST_REFRESH_MS).unref();
   } catch (error) {
     console.error('[eklenti köprüsü]', error);
   }
@@ -814,14 +940,79 @@ function answerExtension(request: ExtensionRequest): Promise<ExtensionReply> {
   return askRenderer<ExtensionReply>('eklenti:istek', request, timeout);
 }
 
-/** Yeni tarayıcı: pencere öne gelir, kullanıcı iki taraftaki kodu karşılaştırıp onaylar. */
-async function approveExtension(client: ExtensionClient, code: string): Promise<boolean> {
-  showWindow();
+/**
+ * Yeni tarayıcı: pencere hazırlanır ama öne gelmez (approvalAttention.ts); kullanıcı simgeye ya da bildirime tıklayıp iki taraftaki
+ * kodu karşılaştırır ve onaylar. Uygulama açılırken gelen istek
+ * pencerenin yüklenmesini bekler; yüklenmezse "hazır değil" (ret değil, 30 sn'lik bekleme başlamaz).
+ */
+async function approveExtension(client: ExtensionClient, code: string): Promise<ApprovalAnswer> {
+  approvalAttention.begin(client.name, code);
   try {
-    return (await askRenderer<boolean>('eklenti:onay', { name: client.name, code }, USER_REPLY_TIMEOUT_MS)) === true;
+    if (!(await rendererReady(RENDERER_READY_WAIT_MS))) return APPROVAL_NOT_READY;
+    return approvalAnswerOf(await askRenderer<unknown>('eklenti:onay', { name: client.name, code }, USER_REPLY_TIMEOUT_MS));
   } catch {
     return false;
+  } finally {
+    approvalAttention.end();
   }
+}
+
+/**
+ * Onay penceresi hazır olur ama öne gelmez, odağı almaz (approvalAttention.ts): kullanıcı simgeye ya da bildirime tıklayınca
+ * showWindow. Mac'te gizli pencere gizli kalır (showInactive de pencereyi öbürlerinin üstüne çıkarırdı); Dock simgesi zıplar,
+ * tıklanınca 'activate' pencereyi açar. Windows'ta ve Linux'ta yanıp sönecek bir görev çubuğu düğmesi gerekir: gizli pencere
+ * küçültülmüş görünür. Onay bitince kullanıcı açmadıysa yeniden gizlenir.
+ */
+function prepareApprovalWindow(): () => void {
+  if (!app.isReady() || endToEnd) return () => {};
+  if (!window || window.isDestroyed()) window = createWindow(false);
+  else if (window.webContents.isCrashed()) window.webContents.reload();
+  const win = window;
+  if (mac || win.isVisible() || win.isMinimized()) return () => {};
+  // Bu küçültme kullanıcının çıkışı değildir (windowLeave.ts › programmatic): kasa kilitlenmez
+  approvalMinimized.mark(win);
+  win.minimize();
+  return () => {
+    approvalMinimized.clear(win);
+    if (!win.isDestroyed() && win.isMinimized()) win.hide();
+  };
+}
+
+/** Dikkat isteği: Mac'te Dock simgesi zıplar (uygulama öndeyse sistem yok sayar), Windows'ta ve Linux'ta pencere yanıp söner. */
+function attractAttention(): () => void {
+  const dock = app.dock;
+  if (mac && dock) {
+    // Gizli çalışan uygulamada Dock simgesi onay için görünür, onay bitince kullanıcı pencereyi açmadıysa yeniden gizlenir
+    return dockAttention(
+      { isVisible: () => dock.isVisible(), show: () => dock.show(), hide: () => dock.hide(), bounce: () => dock.bounce('critical'), cancelBounce: (id) => dock.cancelBounce(id) },
+      () => !!window && !window.isDestroyed() && (window.isVisible() || window.isMinimized())
+    );
+  }
+  if (mac) return () => {};
+  const win = window && !window.isDestroyed() ? window : null;
+  win?.flashFrame(true);
+  return () => {
+    if (!win?.isDestroyed()) win?.flashFrame(false);
+  };
+}
+
+/** Onayın sistem bildirimi; tıklanınca pencere öne gelir. Bildirimin nesnesi kapatılana kadar tutulur (tıklama kaybolmasın). */
+function showApprovalNotification(body: string, onClick: () => void): (() => void) | undefined {
+  if (!Notification.isSupported()) return undefined;
+  const notification = new Notification({ title: 'Codeyzer Pass', body });
+  notification.on('click', onClick);
+  notification.show();
+  return () => notification.close();
+}
+
+/** Pencere var ve yüklendi (vaultWindow); en çok timeoutMs beklenir. */
+async function rendererReady(timeoutMs: number): Promise<boolean> {
+  const until = Date.now() + timeoutMs;
+  while (!vaultWindow()) {
+    if (Date.now() >= until) return false;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return true;
 }
 
 function trusted(event: IpcMainInvokeEvent | IpcMainEvent): boolean {
@@ -882,6 +1073,10 @@ function registerIpc(): void {
   });
   handle('pano:yaz', (text: unknown, copy: unknown) => secretClipboard().write(...checkCopy(text, copy)));
   handle('pano:sil', () => secretClipboard().clear());
+  // Doğrulama kodunun QR'ı: panodaki ekran görüntüsü, kullanıcı istediğinde; temizleme yalnız kullanıcı isteyince ve pano
+  // hâlâ okunan görseli taşıyorsa (clipboard.ts › QrClipboard)
+  handle('pano:gorsel', () => qrClipboard.read());
+  handle('pano:gorsel-sil', () => qrClipboard.clearIfSame());
   handle('depo:al', (key: unknown) => fileStorage.getItem(key));
   handle('depo:yaz', (key: unknown, value: unknown) => fileStorage.setItem(key, value));
   handle('depo:sil', (key: unknown) => fileStorage.removeItem(key));
@@ -945,8 +1140,9 @@ function registerIpc(): void {
   handle('drive:kes', () => drive.disconnect());
   handle('drive:belirtec', (refresh: unknown) => drive.token(refresh === true));
   handle('drive:istek', (request: DriveRequest) => drive.request(request));
-  handle('pencere:gorunur', () => window?.isVisible() ?? false);
+  handle('pencere:gorunur', () => (window ? shownToUser(window.isVisible(), window.isMinimized()) : false));
   handle('eklenti:istemciler', () => extensionClients.list());
+  handle('eklenti:eslesmemis', () => extensionBridge?.unpairedSeen ?? false);
   handle('eklenti:istemciyi-kaldir', (id: unknown) => extensionClients.remove(id));
   handle('eklenti:istemcileri-sifirla', () => extensionClients.clear());
   handle('giris:durum', () => ({
@@ -963,6 +1159,10 @@ function registerIpc(): void {
   );
   // Eklenti istekleri ve tarayıcı onayları aynı kanaldan döner
   ipcMain.on('eklenti:cevap', (event, id: string, reply: unknown) => settleReply(event, id, reply));
+  // Kasa açıldı ya da kilitlendi (menü çubuğu simgesi); yalnız uygulamanın kendi sayfası bildirebilir
+  ipcMain.on('kasa:durum', (event, unlocked: unknown) => {
+    if (trusted(event)) setTrayUnlocked(unlocked === true);
+  });
 }
 
 function checkAdvertisement(advertisement: DiscoveryAdvertisement): DiscoveryAdvertisement {
@@ -1008,8 +1208,8 @@ async function checkFromMenu(): Promise<void> {
   app.focus({ steal: true });
   await dialog.showMessageBox({
     type: outcome === 'upToDate' ? 'info' : 'warning',
-    message: outcome === 'upToDate' ? t('Codeyzer Pass güncel') : t('Güncellemeler denetlenemedi'),
-    detail: outcome === 'upToDate' ? t('{version} en son sürüm.', { version: app.getVersion() }) : t('İnternet bağlantını denetleyip yeniden dene.'),
+    message: outcome === 'upToDate' ? t('Codeyzer Pass güncel') : t('Güncellemeler kontrol edilemedi'),
+    detail: outcome === 'upToDate' ? t('{version} en son sürüm.', { version: app.getVersion() }) : t('İnternet bağlantını kontrol edip yeniden dene.'),
     buttons: [t('Tamam')],
   });
 }
@@ -1028,6 +1228,7 @@ function trayMenu(): Menu {
 function applyMenus(): void {
   Menu.setApplicationMenu(buildMenu());
   tray?.setContextMenu(trayMenu());
+  tray?.setToolTip(trayToolTip());
 }
 
 function buildMenu(): Menu {
@@ -1039,12 +1240,14 @@ function buildMenu(): Menu {
             submenu: [
               { role: 'about', label: t('Codeyzer Pass Hakkında') },
               ...(updates.state().supported
-                ? [{ label: t('Güncellemeleri Denetle…'), click: () => void checkFromMenu() } satisfies MenuItemConstructorOptions]
+                ? [{ label: t('Güncellemeleri Kontrol Et…'), click: () => void checkFromMenu() } satisfies MenuItemConstructorOptions]
                 : []),
               { type: 'separator' },
-              { label: t('Kasayı kilitle'), accelerator: 'CmdOrCtrl+L', click: () => requestLock() },
+              { label: t('Kasayı kilitle'), accelerator: 'CmdOrCtrl+L', click: () => requestShortcutLock() },
               { type: 'separator' },
-              { role: 'hide', label: t("Codeyzer Pass'i Gizle") },
+              // Rolü değil kendi tıklaması: Gizle çıkış sayılır (otomatik kilit "Uygulamadan çıkınca"), Electron'da uygulamanın
+              // gizlenme olayı yok
+              { label: t("Codeyzer Pass'i Gizle"), accelerator: 'Command+H', click: () => hideApp() },
               { role: 'hideOthers', label: t('Diğerlerini Gizle') },
               { role: 'unhide', label: t('Tümünü Göster') },
               { type: 'separator' },

@@ -4,7 +4,7 @@ import { useAppState, useVault } from '../AppContext';
 import { Icon } from '../components/Icon';
 import { Page } from '../components/Page';
 import { isDesktopPlatform, platformLabel, spacedCode } from '../format';
-import { text } from '../theme/styles';
+import { radius, text } from '../theme/styles';
 import { colors, fonts } from '../theme/tokens';
 import { useT } from '../i18n';
 
@@ -31,7 +31,7 @@ export function PairingConfirmDialog() {
           sx={{
             width: 72,
             height: 72,
-            borderRadius: '20px',
+            borderRadius: radius('card', 20),
             bgcolor: colors.surface,
             border: `1px solid ${colors.border}`,
             color: colors.primaryText,

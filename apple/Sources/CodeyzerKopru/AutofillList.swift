@@ -27,7 +27,8 @@ public enum AutofillList {
             }
             return [Section(title: Loc.t("Sonuçlar"), accounts: results)]
         }
-        let site = accounts.filter(\.matched)
+        // Bağlı sitelerin hesapları (CHROME_EKLENTISI.md 6.15) sitenin hesaplarından sonra
+        let site = accounts.filter { $0.matched && !$0.linked } + accounts.filter { $0.matched && $0.linked }
         let others = accounts.filter { !$0.matched }
         if site.isEmpty { return [Section(title: Loc.t("Tüm hesaplar"), accounts: accounts)] }
         let title = siteName.map { Loc.t("{site} için", ["site": $0]) } ?? Loc.t("Bu site için")
@@ -38,10 +39,18 @@ public enum AutofillList {
 
     /// Arama kutusunda Enter: arama yazılmışsa ilk sonuç, yazılmamışsa siteye uyan ilk hesap. Siteye uyan hesap yokken bir
     /// şey seçilmez: liste o zaman bütün kasadır ve alışkanlıkla basılan Enter, alfabedeki ilk hesabı (ör. Adobe) kaydı
-    /// olmayan siteye (`paypa1.com` gibi bir oltalama sayfasına) veriyordu.
+    /// olmayan siteye (`paypa1.com` gibi bir oltalama sayfasına) veriyordu. Bağlı sitenin hesabı da Enter'la seçilmez:
+    /// kullanıcı kaydın sitesini görüp kendisi seçer (6.15).
     public static func enterChoice(_ accounts: [AutofillAccount], query: String) -> AutofillAccount? {
         let query = query.trimmingCharacters(in: .whitespaces)
-        if query.isEmpty { return accounts.first(where: \.matched) }
+        if query.isEmpty { return accounts.first { $0.matched && !$0.linked } }
         return sections(accounts, query: query, siteName: nil).first?.accounts.first
+    }
+
+    /// Satırın ikinci satırı: kullanıcı adı (yoksa alan adı); bağlı sitenin hesabında yanında kaydın alan adı (6.15).
+    public static func detail(_ account: AutofillAccount) -> String {
+        guard !account.username.isEmpty else { return account.host ?? Loc.t("Kullanıcı adı yok") }
+        guard account.linked, let host = account.host else { return account.username }
+        return "\(account.username) · \(host)"
     }
 }

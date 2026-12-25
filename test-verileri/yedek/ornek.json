@@ -1,5 +1,5 @@
 {
-  "description": "Örnek şifreli yedek (ornek-yedek.json; YEDEK_VE_KURTARMA.md 3.13): uret.mjs'in node:crypto ile, uygulamanın ve yedek açıcının kodundan bağımsız ürettiği dosya; ikisi de açabilmeli ve içeriği buradaki gibi okumalı. Tur sayısı 600 000: tur yedeği alan cihazda ölçülmeden önceki (Kasım 2026'ya kadarki) yedekler hep bununla alınırdı, onlar da açılmalı. Parola Türkçe harflidir: NFC'ye getirildiği için başka bir klavyede NFD baytlarıyla yazılmış hali de açar. records yedeğin kayıtlarıdır (yedeğe yalnız silinmemişler girer; sıra bilerek karışık): önceki sürümün parolası (sifre) ve v3'ün simge alanı, yalnız geçiş anahtarlı kayıt (özel anahtarı gösterilmez), yalnız Android uygulamalı ve yalnız adresli kayıt (başlık uygulamadan ve alan adından), yalnız doğrulama kodlu kayıt (SHA256, 8 hane, 60 sn), bilinmeyen gizli alan, tırnak, virgül ve satır sonu içeren değerler, aynı başlıklı iki kayıt (girdideki sırada kalır) ve Türkçe sıralamayı sınayan başlıklar (c < ç, ı < i, o < ö, s < ş, Kargo 26 < Kargo 104).",
+  "description": "Örnek şifreli yedek (ornek-yedek.json; YEDEK_VE_KURTARMA.md 3.13): uret.mjs'in node:crypto ile, uygulamanın ve yedek açıcının kodundan bağımsız ürettiği dosya; ikisi de açabilmeli ve içeriği buradaki gibi okumalı. Tur sayısı 600 000: tur yedeği alan cihazda ölçülmeden önceki (Kasım 2026'ya kadarki) yedekler hep bununla alınırdı, onlar da açılmalı. Parola Türkçe harflidir: NFC'ye getirildiği için başka bir klavyede NFD baytlarıyla yazılmış hali de açar. records yedeğin kayıtlarıdır (yedeğe yalnız silinmemişler girer; sıra bilerek karışık): önceki sürümün parolası (sifre) ve v3'ün simge alanı, yalnız geçiş anahtarlı kayıt (özel anahtarı gösterilmez), yalnız Android uygulamalı ve yalnız adresli kayıt (başlık uygulamadan ve alan adından), yalnız doğrulama kodlu kayıt (SHA256, 8 hane, 60 sn), kaydın notu (çok satırlı), bilinmeyen gizli alan, tırnak, virgül ve satır sonu içeren değerler, aynı başlıklı iki kayıt (girdideki sırada kalır) ve Türkçe sıralamayı sınayan başlıklar (c < ç, ı < i, o < ö, s < ş, Kargo 26 < Kargo 104).",
   "password": "kırmızı kalem, yeşil ağaç: 2026",
   "iterations": 600000,
   "createdAt": 1793492340000,
@@ -12,7 +12,8 @@
         "data": {
           "kullaniciAdi": "deniz@ornek.com",
           "parola": "Tz9#vQ2!\"pL,4",
-          "otp": "otpauth://totp/GitHub:deniz%40ornek.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub"
+          "otp": "otpauth://totp/GitHub:deniz%40ornek.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub",
+          "not": "Kurtarma kodları:\n1a2b-3c4d\n5e6f-7a8b"
         },
         "metadata": { "serviceName": "GitHub", "url": "https://github.com/login", "lastUpdated": "2026-11-01T09:00:00.000Z" }
       }

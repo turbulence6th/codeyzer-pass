@@ -42,6 +42,7 @@
 		C1FDBBEDB368DF4F8231B9DA /* CodeyzerAg in Frameworks */ = {isa = PBXBuildFile; productRef = BBD5C365711F675A3D8C9999 /* CodeyzerAg */; };
 		C38C9AA09CB289F0635E8C09 /* IcloudPostaPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00DD9907978817432F20BCC5 /* IcloudPostaPlugin.swift */; };
 		CDYZGNCL0000000000000002 /* StoreUpdatePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDYZGNCL0000000000000001 /* StoreUpdatePlugin.swift */; };
+		CDYZYAZI0000000000000002 /* TextScalePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDYZYAZI0000000000000001 /* TextScalePlugin.swift */; };
 		CDYZR006VIEWCONTROLL01 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDYZR006VIEWCONTROLL02 /* ViewController.swift */; };
 		CDYZR007EMBEDEXTENS01 /* AutoFillExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 1435191F2F0EDB61002654F9 /* AutoFillExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D5A3FC6CFEB1719AC7FB69D6 /* SecureClipboardPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C77BB2A20C4BEB2C1CCA8F /* SecureClipboardPlugin.swift */; };
@@ -84,6 +85,7 @@
 		CDYZR18N0000000000000002 /* tr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = tr; path = tr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		00DD9907978817432F20BCC5 /* IcloudPostaPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IcloudPostaPlugin.swift; sourceTree = "<group>"; };
 		CDYZGNCL0000000000000001 /* StoreUpdatePlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StoreUpdatePlugin.swift; sourceTree = "<group>"; };
+		CDYZYAZI0000000000000001 /* TextScalePlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TextScalePlugin.swift; sourceTree = "<group>"; };
 		05A6F62A798BCAC25B76B8EA /* QrScannerViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = QrScannerViewController.swift; sourceTree = "<group>"; };
 		1435191F2F0EDB61002654F9 /* AutoFillExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AutoFillExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		143519202F0EDB61002654F9 /* AuthenticationServices.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AuthenticationServices.framework; path = System/Library/Frameworks/AuthenticationServices.framework; sourceTree = SDKROOT; };
@@ -195,6 +197,7 @@
 				B4C77BB2A20C4BEB2C1CCA8F /* SecureClipboardPlugin.swift */,
 				00DD9907978817432F20BCC5 /* IcloudPostaPlugin.swift */,
 				CDYZGNCL0000000000000001 /* StoreUpdatePlugin.swift */,
+				CDYZYAZI0000000000000001 /* TextScalePlugin.swift */,
 				F83A2969D7E63B6B086BF4C4 /* PermissionsPlugin.swift */,
 				6DBC7FAF7863D08322CEB55B /* GoogleDrivePlugin.swift */,
 				6E9AFAADC1647299BB91472C /* FilesPlugin.swift */,
@@ -465,6 +468,7 @@
 				87D42161EBC8F2243EE71838 /* DriveInbox.swift in Sources */,
 				C38C9AA09CB289F0635E8C09 /* IcloudPostaPlugin.swift in Sources */,
 				CDYZGNCL0000000000000002 /* StoreUpdatePlugin.swift in Sources */,
+				CDYZYAZI0000000000000002 /* TextScalePlugin.swift in Sources */,
 				02A7E9D77A6317B0B55585AC /* SceneDelegate.swift in Sources */,
 				7252387EBEFC6EA229FE6A08 /* PermissionsPlugin.swift in Sources */,
 				4CFE8CA5F4989F4827572D77 /* GoogleDrivePlugin.swift in Sources */,
@@ -521,7 +525,7 @@
 				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
 				CODE_SIGN_ENTITLEMENTS = AutoFillExtension/AutoFillExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 4JNG5348BY;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
@@ -563,7 +567,7 @@
 				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
 				CODE_SIGN_ENTITLEMENTS = AutoFillExtension/AutoFillExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 4JNG5348BY;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
@@ -708,7 +712,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 4JNG5348BY;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -737,7 +741,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = 4JNG5348BY;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;

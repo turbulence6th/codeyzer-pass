@@ -3,7 +3,7 @@ import { devProfile } from '../devProfile';
 import { getUiPlatform } from '../uiPlatform';
 import { isMsgId, MsgId } from '../../i18n';
 import { t } from '../../i18n/locale';
-import { DeviceInfoService } from './DeviceInfoService';
+import { computerExportGuide, phoneExportGuide, type BrowserExportGuide, type DeviceInfoService } from './DeviceInfoService';
 
 const DEVICE_PLATFORMS: readonly DevicePlatform[] = ['android', 'ios', 'macos', 'windows', 'linux'];
 
@@ -37,4 +37,11 @@ export class WebDeviceInfoService implements DeviceInfoService {
   }
 
   async applyLocale(): Promise<void> {}
+
+  /** ?arayuz=ios gibi önizlemede o cihazın yolu */
+  browserExportGuide(): BrowserExportGuide {
+    const platform = this.platform();
+    if (platform === 'ios' || platform === 'android') return phoneExportGuide(platform === 'ios');
+    return computerExportGuide(platform === 'macos');
+  }
 }

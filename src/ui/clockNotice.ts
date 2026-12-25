@@ -14,7 +14,7 @@ import type { QuantumNotice } from './quantumNotice';
 export function clockNotice(device: Pick<DeviceView, 'isSelf' | 'clockRejected' | 'clockOffsetMs'>): QuantumNotice | undefined {
   if (device.isSelf) return undefined;
   const detail = t('İki cihazın saati arasında bir günden fazla fark var: değişiklikler saatler uyuşana kadar bekler.');
-  const fix = t('İki cihazda da tarihin ve saatin otomatik ayarlandığını denetle; saatler düzelince eşitleme kendiliğinden sürer.');
+  const fix = t('İki cihazda da tarihin ve saatin otomatik ayarlandığını kontrol et; saatler düzelince eşitleme kendiliğinden sürer.');
   const offset = device.clockOffsetMs;
   const theirsWait = offset === undefined ? device.clockRejected > 0 : offset > MAX_CLOCK_DRIFT_MS;
   if (theirsWait) return { title: t('Bu cihazdan gelen değişiklikler alınamıyor'), detail, fix };

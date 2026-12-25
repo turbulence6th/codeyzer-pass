@@ -1,0 +1,125 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), Firefox 162.0.2 (GeckoView), mikroblog.example.com/i/flow/login, 23 Aralık 2026",
+ "aciklama": "Mikroblog sitesinin giriş akışının ilk adımı: 'Email or username' kutusu açılışta odakta; GeckoView bir parola kutusu da bildiriyor.",
+ "uygulama": "org.mozilla.firefox",
+ "etkinlik": "org.mozilla.fenix.HomeActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "width": 1080,
+     "height": 2424,
+     "children": [
+      {
+       "width": 1080,
+       "height": 2219,
+       "children": [
+        {
+         "width": 1080,
+         "height": 2219,
+         "children": [
+          {
+           "width": 1080,
+           "height": 2219,
+           "children": [
+            {
+             "width": 1080,
+             "height": 2219,
+             "children": [
+              {
+               "width": 1080,
+               "height": 2219,
+               "children": [
+                {
+                 "width": 1080,
+                 "height": 2219,
+                 "children": [
+                  {
+                   "width": 1080,
+                   "height": 2219,
+                   "children": [
+                    {
+                     "width": 1080,
+                     "height": 2219,
+                     "children": [
+                      {
+                       "webDomain": "mikroblog.example.com",
+                       "webScheme": "https",
+                       "htmlTag": "form",
+                       "width": 414,
+                       "height": 664,
+                       "focused": true,
+                       "children": [
+                        {
+                         "anahtar": "a0",
+                         "webDomain": "mikroblog.example.com",
+                         "webScheme": "https",
+                         "htmlTag": "input",
+                         "html": {
+                          "inputmode": "text",
+                          "autocomplete": "username webauthn",
+                          "name": "username_or_email",
+                          "id": "jf-input-username_or_email",
+                          "type": "text"
+                         },
+                         "width": 355,
+                         "height": 21,
+                         "focused": true,
+                         "field": {
+                          "hints": [
+                           "username"
+                          ],
+                          "inputType": 161
+                         }
+                        },
+                        {
+                         "anahtar": "a1",
+                         "webDomain": "mikroblog.example.com",
+                         "webScheme": "https",
+                         "htmlTag": "input",
+                         "html": {
+                          "name": "password",
+                          "type": "password"
+                         },
+                         "width": 355,
+                         "height": 43,
+                         "field": {
+                          "hints": [
+                           "password"
+                          ],
+                          "inputType": 225
+                         }
+                        }
+                       ]
+                      }
+                     ]
+                    }
+                   ]
+                  }
+                 ]
+                }
+               ]
+              }
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": "a0",
+  "parola": "a1",
+  "kaydet": "giris a0 a1 null",
+  "emin": true,
+  "alanAdi": "mikroblog.example.com"
+ }
+}

@@ -59,7 +59,7 @@ object VaultSecrets {
     private val OAEP = OAEPParameterSpec("SHA-256", "MGF1", MGF1ParameterSpec.SHA1, PSource.PSpecified.DEFAULT)
 
     class InvalidatedException : Exception(
-        "Bu cihazın kilit ekranı değiştiği için anahtarları kullanılamıyor. Cihazı kasadan çıkarıp yeniden eşleştir."
+        "Ekran kilidi kaldırıldığı için kasanın anahtarları silindi."
     )
 
     /** Kilidi açmak için ne hazırlandı. */

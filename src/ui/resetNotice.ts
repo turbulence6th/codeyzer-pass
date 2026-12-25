@@ -5,9 +5,18 @@ import { t, tCount } from '../i18n/locale';
  * "Bu cihazdaki kasayı sil" onayının metni. Kasa başka cihazda yoksa silmek bütün kayıtları ve doğrulama kodlarını
  * kalıcı olarak götürür: o zaman bunu açıkça söyler ve (yedek alınabilen yerde) önce şifreli yedek önerir. Başka cihaz
  * varsa bu cihaz silmeden önce kendini onların listesinden çıkarır (KASA_VE_ANAHTARLAR.md 3.16): ulaşamadıkları silindikten
- * sonra söylenir (leftBehindNotice).
+ * sonra söylenir (leftBehindNotice). Bu cihaz kasadan çıkarıldıysa burada yapılanların diğer cihazlarda olmayabileceğini söyler
+ * ve yedek önerir.
  */
-export function resetNotice(devices: readonly Pick<DeviceView, 'isSelf'>[], canBackup: boolean): { message: string; offerBackup: boolean } {
+export function resetNotice(devices: readonly Pick<DeviceView, 'isSelf'>[], canBackup: boolean, selfRemoved = false): { message: string; offerBackup: boolean } {
+  // Kasadan çıkarılan cihaz (AppState.selfRemoved): kasa diğer cihazlarda dursa da burada sonradan yapılan ya da henüz
+  // eşitlenmemiş değişiklikler yalnız burada; "diğer cihazlarında durur" güvencesi verilmez, yedek önerilir (23 Aralık 2026)
+  if (selfRemoved) {
+    const message = t(
+      'Anahtarlar ve kayıtlar bu cihazdan kalıcı olarak silinir. Bu cihaz kasadan çıkarıldığı için burada sonradan yaptığın ya da henüz eşitlenmemiş değişiklikler diğer cihazlarında olmayabilir.',
+    );
+    return canBackup ? { message: `${message} ${t('Silmeden önce şifreli yedek al.')}`, offerBackup: true } : { message, offerBackup: false };
+  }
   if (devices.some((device) => !device.isSelf)) {
     return {
       message: t(

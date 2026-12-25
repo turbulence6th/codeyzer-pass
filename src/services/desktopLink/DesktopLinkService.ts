@@ -28,6 +28,11 @@ export interface SiteAccount {
    * parola adımı kendiliğinden yazılmaz.
    */
   unsecured?: boolean;
+  /**
+   * Hesap sayfanın sitesine bağlı bir sitede kayıtlı (CHROME_EKLENTISI.md 6.15): kaydın kendi sitesi (steampowered.com gibi).
+   * Listede hesabın yanında gösterilir; simgesi de o sitenin.
+   */
+  linkedSite?: string;
 }
 
 /** Hesabın o anki doğrulama kodu. */
@@ -48,6 +53,8 @@ export interface DesktopStatus {
   deviceName?: string;
   /** Kilidi açmak için Mac'te sorulacak doğrulama. */
   unlockMethod?: UnlockMethod;
+  /** Masaüstünde henüz kasa yok (kurulum ekranında): kilit açılamaz, önce kasa kurulur. Önceki uygulama göndermez. */
+  noVault?: boolean;
 }
 
 /**

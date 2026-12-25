@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { CodeyzerDesktopBridge } from '../../src/services/desktop/desktopBridge';
 import { BridgeResult, valueOf } from '../../src/services/desktop/bridgeErrors';
+import { PendingApprovals } from './extensionApproval';
 import { GOOGLE_DESKTOP_CLIENT } from './googleConfig';
 import { errorReply, errorReplyOf } from '../../src/services/desktopLink/protocol';
 import type { ExtensionRequest, ExtensionRequestHandler } from '../../src/services/desktopLink/protocol';
@@ -58,30 +59,37 @@ ipcRenderer.on('eklenti:istek', (_event, id: string, request: ExtensionRequest) 
   );
 });
 
-let approvalHandler: ((approval: ExtensionApproval) => Promise<boolean>) | undefined;
+/**
+ * Onay penceresi kurulmadan gelen istek bu kadar bekler (uygulama açılıyor, arayüz yükleniyor); sonra "hazır değil" döner,
+ * ret sayılmaz (extensionApproval.ts, CHROME_EKLENTISI.md 6.6).
+ */
+const APPROVAL_HANDLER_WAIT_MS = 20_000;
+const approvals = new PendingApprovals<ExtensionApproval>((id, answer) => ipcRenderer.send('eklenti:cevap', id, answer), APPROVAL_HANDLER_WAIT_MS);
 
-// Yeni tarayıcının bağlanma onayı arayüzde sorulur; arayüz hazır değilse reddedilir
-ipcRenderer.on('eklenti:onay', (_event, id: string, approval: ExtensionApproval) => {
-  const handler = approvalHandler;
-  if (!handler) {
-    ipcRenderer.send('eklenti:cevap', id, false);
-    return;
-  }
-  handler(approval).then(
-    (approved) => ipcRenderer.send('eklenti:cevap', id, approved === true),
-    () => ipcRenderer.send('eklenti:cevap', id, false)
-  );
-});
+// Yeni tarayıcının bağlanma onayı arayüzde sorulur; arayüz hazır değilse kurulana kadar bekletilir
+ipcRenderer.on('eklenti:onay', (_event, id: string, approval: ExtensionApproval) => approvals.ask(id, approval));
+// Onayın süresi doldu (ana süreç beklemeyi bıraktı): açık onay penceresi kapanır
+ipcRenderer.on('eklenti:onay-bitti', (_event, id: string) => approvals.cancel(id));
 
 const lockListeners = new Set<() => void>();
 
-// Ekran kilidi, uyku, menü çubuğu veya kısayoldan gelen kilit isteği
+// Ekran kilidi, uyku veya menü çubuğu simgesinden gelen kilit isteği
 ipcRenderer.on('kasa:kilitle', () => lockListeners.forEach((onLock) => onLock()));
+
+const shortcutLockListeners = new Set<() => void>();
+
+// Uygulama menüsünün "Kasayı kilitle"si (⌘L): arayüz açık pencerede kilitlemez
+ipcRenderer.on('kasa:kilitle-kisayol', () => shortcutLockListeners.forEach((onLock) => onLock()));
 
 const wakeListeners = new Set<() => void>();
 
 // Bilgisayar uykudan uyandı
 ipcRenderer.on('sistem:uyandi', () => wakeListeners.forEach((onWake) => onWake()));
+
+const leaveListeners = new Set<() => void>();
+
+// Pencere küçültüldü ya da gizlendi (otomatik kilit "Uygulamadan çıkınca")
+ipcRenderer.on('pencere:ayrildi', () => leaveListeners.forEach((onLeave) => onLeave()));
 
 const visibleListeners = new Set<() => void>();
 const cloudListeners = new Set<() => void>();
@@ -179,6 +187,8 @@ const bridge: CodeyzerDesktopBridge = {
   clipboard: {
     write: (text, copy) => call('pano:yaz', text, copy),
     clear: () => call('pano:sil'),
+    readImage: () => call('pano:gorsel'),
+    clearImage: () => call('pano:gorsel-sil'),
   },
   storage: {
     getItem: (key) => call('depo:al', key),
@@ -208,10 +218,9 @@ const bridge: CodeyzerDesktopBridge = {
     listen: (handler) => {
       extensionHandler = handler;
     },
-    onApproval: (handler) => {
-      approvalHandler = handler;
-    },
+    onApproval: (handler) => approvals.setHandler(handler),
     clients: () => call('eklenti:istemciler'),
+    unpairedSeen: () => call<boolean>('eklenti:eslesmemis'),
     removeClient: (id) => call('eklenti:istemciyi-kaldir', id),
     resetClients: () => call('eklenti:istemcileri-sifirla'),
   },
@@ -237,10 +246,23 @@ const bridge: CodeyzerDesktopBridge = {
         lockListeners.delete(onLock);
       };
     },
+    onShortcutLock: (onLock) => {
+      shortcutLockListeners.add(onLock);
+      return () => {
+        shortcutLockListeners.delete(onLock);
+      };
+    },
+    reportUnlocked: (unlocked) => ipcRenderer.send('kasa:durum', unlocked === true),
     onWake: (onWake) => {
       wakeListeners.add(onWake);
       return () => {
         wakeListeners.delete(onWake);
+      };
+    },
+    onLeave: (onLeave) => {
+      leaveListeners.add(onLeave);
+      return () => {
+        leaveListeners.delete(onLeave);
       };
     },
   },

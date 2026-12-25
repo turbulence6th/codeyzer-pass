@@ -3,6 +3,7 @@ import { Box, ButtonBase } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { Link as RouterLink } from 'react-router-dom';
 import { colors } from '../theme/tokens';
+import { radius } from '../theme/styles';
 import { Icon } from './Icon';
 import { useT } from '../i18n';
 
@@ -48,7 +49,7 @@ export function StepHeader({ to, label }: { to: string; label: string }) {
         component={RouterLink}
         to={to}
         aria-label={t('Geri')}
-        sx={{ width: 44, height: 44, ml: '-10px', borderRadius: '12px', color: colors.text }}
+        sx={{ width: 44, height: 44, ml: '-10px', borderRadius: radius('control', 12), color: colors.text }}
       >
         <Icon name="geri" size={22} />
       </ButtonBase>

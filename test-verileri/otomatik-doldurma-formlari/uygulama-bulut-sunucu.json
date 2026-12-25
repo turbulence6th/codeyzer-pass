@@ -1,0 +1,56 @@
+{
+ "kaynak": "Emülatör (Android 16, pixel_9), açık kaynaklı bulut depolama uygulaması (F-Droid), giriş ekranının sunucu adresi kutusu, 23 Aralık 2026",
+ "aciklama": "Sunucu adresi (URI türü, host_url_input): giriş formu değil, öneri çıkmaz.",
+ "uygulama": "com.ornek.bulut",
+ "etkinlik": "com.ornek.bulut.authentication.AuthenticatorActivity",
+ "pencereler": [
+  {
+   "width": 1080,
+   "height": 2424,
+   "children": [
+    {
+     "width": 1080,
+     "height": 2424,
+     "children": [
+      {
+       "width": 1080,
+       "height": 2424,
+       "children": [
+        {
+         "width": 954,
+         "height": 161,
+         "children": [
+          {
+           "width": 954,
+           "height": 161,
+           "children": [
+            {
+             "anahtar": "a0",
+             "width": 954,
+             "height": 147,
+             "focused": true,
+             "field": {
+              "inputType": 524337,
+              "idEntry": "host_url_input",
+              "hint": "Server address https://…"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "beklenen": {
+  "kullaniciAdi": null,
+  "parola": null,
+  "kaydet": null,
+  "emin": false,
+  "alanAdi": null
+ }
+}

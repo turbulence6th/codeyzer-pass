@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Uçtan uca testleri cihazlarda koşturur (TEST_STRATEJISI.md 9.6):
 //
-//   node scripts/uctan-uca/calistir.mjs [mac] [windows] [ubuntu] [iphone] [android] [--derlemeden] [--esitleme] [--yalniz-esitleme]
+//   node scripts/uctan-uca/calistir.mjs [mac] [windows] [ubuntu] [fedora] [iphone] [android] [--derlemeden] [--esitleme] [--yalniz-esitleme]
 //   node scripts/uctan-uca/calistir.mjs [mac] [windows] [ubuntu] [iphone] [android] --iki-surum[=<ref>] [--iz-birak]
 //
 // Her makinede o makinenin testleri (Chrome eklentisi ve masaüstü). --esitleme: sonra cihazlar arası eşitleme; bu
@@ -22,7 +22,9 @@
 // Mac bu bilgisayardır. Uzak makineler SSH'la sürülür; adresleri depoya girmez, git dışındaki
 // calisma/uctan-uca/makineler.json'da durur:
 //   { "windows": { "ssh": "kullanici@adres", "depo": "Projeler/CodeyzerPassV4", "kabuk": "powershell", "avd": "cz-telefon" },
-//     "ubuntu":  { "ssh": "kullanici@adres", "depo": "Projeler/CodeyzerPassV4", "kabuk": "bash" } }
+//     "ubuntu":  { "ssh": "kullanici@adres", "depo": "Projeler/CodeyzerPassV4", "kabuk": "bash" },
+//     "fedora":  { "ssh": "kullanici@adres", "depo": "Projeler/CodeyzerPassV4", "kabuk": "bash" } }
+// (ubuntu ve fedora ikisi de Linux makinesidir: Ubuntu ve GNOME, Fedora ve GNOME)
 // Her makinede: çalışma kopyası (kaydedilmemiş ve yeni dosyalar dahil) geçici bir git indeksiyle tek commit nesnesine
 // paketlenir, bundle'la gönderilir ve orada ayrık (detached) açılır: buradaki indekse ve dallara, oradaki dallara
 // dokunulmaz; orada kaydedilmemiş değişiklik varsa durur. Sonra bağımlılıklar, derleme, Chrome for Testing (yoksa
@@ -39,10 +41,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const MACHINES_FILE = path.join(ROOT, 'calisma', 'uctan-uca', 'makineler.json');
 /** Chrome for Testing'in sürümü: Mac'teki Playwright önbelleğindekiyle aynı (chromium-1208). */
 const CHROME_VERSION = '145.0.7632.6';
-const ALL = ['mac', 'windows', 'ubuntu', 'iphone', 'android'];
-const SHORT = { mac: 'mac', windows: 'win', ubuntu: 'lnx', iphone: 'iph', android: 'and' };
+const ALL = ['mac', 'windows', 'ubuntu', 'fedora', 'iphone', 'android'];
+const SHORT = { mac: 'mac', windows: 'win', ubuntu: 'lnx', fedora: 'fed', iphone: 'iph', android: 'and' };
 /** SSH'la sürülen makineler (diğerleri bu Mac'te). */
-const REMOTE = ['windows', 'ubuntu'];
+const REMOTE = ['windows', 'ubuntu', 'fedora'];
 /** Makine başına koşan test (eşitleme testi ayrı koşar: syncScenario). */
 const MACHINE_TESTS = 'src/__tests__/uctan-uca/eklenti.test.ts';
 // Windows'ta ayrıca köprü yardımcısının (inceleme bulgusu H23) ve bellek korumasının (7.9) gerçek programla testleri: makinedeki Node 22'de ML-KEM yok,
@@ -522,7 +524,12 @@ echo "> masaüstü derlemesi"; (cd desktop && npm run build -- --gelistirme 2>&1
 (cd desktop && node -e "require('electron')")
 test -z "$(git status --porcelain)" || { git status --porcelain; echo "Derleme izlenen dosyaları değiştirdi"; exit 1; }
 # Yarım kalmış indirme (klasör var, program yok) indiriciyi durdurur: silinip yeniden indirilir
-test -n "$(find ~/.cache/codeyzer-uctan-uca/chrome -name chrome -type f 2>/dev/null)" || { rm -rf ~/.cache/codeyzer-uctan-uca/chrome; npx -y @puppeteer/browsers@2 install chrome@${CHROME_VERSION} --path ~/.cache/codeyzer-uctan-uca/chrome | tail -1; }`,
+test -n "$(find ~/.cache/codeyzer-uctan-uca/chrome -name chrome -type f 2>/dev/null)" || { rm -rf ~/.cache/codeyzer-uctan-uca/chrome; npx -y @puppeteer/browsers@2 install chrome@${CHROME_VERSION} --path ~/.cache/codeyzer-uctan-uca/chrome | tail -1; }
+# İndirici arşivi yarım açabiliyor (Fedora'da Node 26, 25 Aralık 2026: zip iner, program çıkmaz): unzip'le açılır
+zip=~/.cache/codeyzer-uctan-uca/chrome/chrome/${CHROME_VERSION}-chrome-linux64.zip
+if [ -f "$zip" ] && [ -z "$(find ~/.cache/codeyzer-uctan-uca/chrome -name chrome -type f 2>/dev/null)" ]; then
+  dir=~/.cache/codeyzer-uctan-uca/chrome/chrome/linux-${CHROME_VERSION}; rm -rf "$dir"; mkdir -p "$dir" && unzip -q "$zip" -d "$dir" && rm "$zip"
+fi`,
     );
   }
   prepared.set(target, version);
@@ -548,7 +555,8 @@ cmd /c "npx vitest run --config vitest.uctan-uca.config.mts ${WINDOWS_TESTS} --r
 if ($LASTEXITCODE) { exit 1 }`
         : `cd ~/${repo}
 out=~/${remoteOut}; mkdir -p "$out"
-export CHROME_PATH="$(find ~/.cache/codeyzer-uctan-uca/chrome -name chrome -type f | head -1)" UCTAN_UCA_AD=${SHORT[target]} UCTAN_UCA_CIKTI="$out"
+# Linux'ta Chrome arayüzün dilini --lang'den değil LANGUAGE'dan alır: İngilizce makinede eklenti Türkçe açılsın (testler düğmeleri Türkçe adıyla bulur)
+export CHROME_PATH="$(find ~/.cache/codeyzer-uctan-uca/chrome -name chrome -type f | head -1)" UCTAN_UCA_AD=${SHORT[target]} UCTAN_UCA_CIKTI="$out" LANGUAGE=tr
 ${LINUX_SESSION}
 npx vitest run --config vitest.uctan-uca.config.mts ${MACHINE_TESTS} --reporter=default --reporter=json --outputFile="$out/sonuc.json"`,
     );
@@ -858,7 +866,7 @@ if (OLD_REF) {
   if (sync) {
     const remotes = targets.filter((target) => REMOTE.includes(target));
     const iphone = targets.includes('iphone');
-    if (remotes.length === 0 && !iphone) fail('Eşitleme için Mac\'e katılacak en az bir cihaz ver (windows, ubuntu, iphone)');
+    if (remotes.length === 0 && !iphone) fail('Eşitleme için Mac\'e katılacak en az bir cihaz ver (windows, ubuntu, fedora, iphone)');
     const out = path.join(RUN_DIR, 'esitleme');
     mkdirSync(out, { recursive: true });
     let passed = false;

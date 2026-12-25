@@ -2,7 +2,7 @@ import { UserError } from '../core/errors';
 import { isMsgId, MsgId } from '../i18n';
 import { t } from '../i18n/locale';
 
-export const UNEXPECTED_ERROR: MsgId = 'Beklenmeyen bir hata oluştu.';
+export const UNEXPECTED_ERROR: MsgId = 'Bir sorun çıktı. Yeniden dene.';
 
 /**
  * Hatanın arayüzde gösterilecek iletisi, o anki dilde (inceleme bulgusu A7; AGENTS.md 16). Uygulamanın kullanıcı için

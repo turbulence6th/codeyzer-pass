@@ -249,9 +249,12 @@ describe('mağaza belgesi (magaza/google-play.md)', () => {
     }
   });
 
-  it('görünen Türkçe metinlerde kayıt "parola"dır; "şifre" sadece şifrelemede (AGENTS.md 5.9)', () => {
+  it('görünen Türkçe metinlerde kayıt "parola"dır; "şifre" sadece şifrelemede, adda arama için "şifre yöneticisi" (AGENTS.md 5.9)', () => {
     const t = parseListing(REAL_DOC).locales['tr-TR'];
-    for (const [k, v] of Object.entries(t)) expect(v, k).not.toMatch(/şifre(?!l|siz| çöz)/i);
+    for (const [k, v] of Object.entries(t)) {
+      const text = k === 'title' ? v.replace(/şifre yöneticisi/i, '') : v;
+      expect(text, k).not.toMatch(/şifre(?!l|siz| çöz)/i);
+    }
   });
 
   it('sınır, biçim ve politika hatalarını toplar', () => {

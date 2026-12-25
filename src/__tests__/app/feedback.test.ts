@@ -152,7 +152,7 @@ describe('gönderme', () => {
     });
     const error = (await sendFeedbackRequest(failing, { text: 'x' }, ENV).catch((caught: unknown) => caught)) as UserError;
     expect(error).toBeInstanceOf(UserError);
-    expect(error.key).toBe('Geri bildirim gönderilemedi. İnternet bağlantını denetleyip yeniden dene.');
+    expect(error.key).toBe('Geri bildirim gönderilemedi. İnternet bağlantını kontrol edip yeniden dene.');
   });
 });
 

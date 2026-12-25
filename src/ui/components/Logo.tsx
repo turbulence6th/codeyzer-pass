@@ -1,6 +1,6 @@
 import React from 'react';
 import { Box } from '@mui/material';
-import { colors } from '../theme/tokens';
+import { colors, fonts } from '../theme/tokens';
 
 /** İşaretin şekilleri, 64'lük karede: ince açık asma kilit, büyüyerek parlayan üç şevron (simge seçeneği C). */
 function MarkShapes() {
@@ -50,9 +50,10 @@ export function BareMark({ height = 30 }: { height?: number }) {
   );
 }
 
+/** Kelime işareti her platformda marka yazısında (Manrope): masaüstü arayüzü sistemin yazısını kullansa da (5.6). */
 export function Wordmark({ size = 22 }: { size?: number }) {
   return (
-    <Box component="span" sx={{ fontSize: size, fontWeight: 700, letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}>
+    <Box component="span" sx={{ fontFamily: fonts.sans, fontSize: size, fontWeight: 700, letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}>
       Codeyzer{' '}
       <Box component="span" sx={{ fontWeight: 800, color: colors.primaryText }}>
         Pass

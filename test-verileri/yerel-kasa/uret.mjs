@@ -15,7 +15,7 @@ const HISTORY_CONTEXT = 'codeyzer-local-history-v1';
 const FINGERPRINT_CONTEXT = 'codeyzer-local-fingerprint-v1';
 const FINGERPRINT_PURPOSE = 'parola';
 /** Uygulamanın özet kuralının sürümü (src/app/recordSummary.ts › SUMMARY_VERSION). */
-const SUMMARY_VERSION = 2;
+const SUMMARY_VERSION = 3;
 const b64url = (bytes) => Buffer.from(bytes).toString('base64url');
 const key = randomBytes(32);
 
@@ -67,6 +67,7 @@ const githubPayload = {
       privateKey: 'MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg-ornek-ozel-anahtar',
       createdAt: 1764460800000,
     },
+    not: 'Kurtarma kodları: 1111-2222, 3333-4444\nMüşteri no: 4411',
     yeniGizliAlan: 'önceki sürümün bilmediği gizli alan',
   },
   metadata: {
@@ -86,6 +87,7 @@ const githubSummary = {
   iz: iz('Kedi-Balik-42!'),
   otp: true,
   passkey: { credentialId: 'q83vEjRWeJA', rpId: 'github.com', userHandle: 'dXNlci0x', userName: 'deniz', createdAt: 1764460800000 },
+  not: true,
 };
 
 const eskiPayload = { data: { kullaniciAdi: 'ali', sifre: '123456' }, metadata: { serviceName: 'Eski Site', url: 'eski.ornek.com' } };
@@ -133,6 +135,12 @@ const gecmisPayload = { data: { kullaniciAdi: 'deniz', parola: 'Gecmisli-Parola-
 const gecmisSummary = { v: SUMMARY_VERSION, metadata: gecmisPayload.metadata, kullaniciAdi: 'deniz', parola: true, guc: 'cok-guclu', iz: iz('Gecmisli-Parola-9'), otp: false };
 const gecmisHistory = [hlc(12), '001764460800000:000003:cihazB'];
 const gecmisli = withSummary(withHistory(stored('kayit-gecmisli', hlc(12), false, gecmisPayload), gecmisHistory), gecmisSummary);
+
+// Notlu kayıt, önceki sürümün özetiyle (v 2: not bayrağı yok; KASA_VE_ANAHTARLAR.md 3.6): okunur, uygulama sürümü eski diye
+// tam içerikten yeniden kurar, ayrıntıda not görünür; iPhone ve Android notu okumaz, bilmedikleri alanı yok sayar
+const notluPayload = { data: { kullaniciAdi: 'selin', parola: 'Notlu-Kayit-31', not: 'Güvenlik sorusu: ilk evcil hayvan' }, metadata: { serviceName: 'Notlu' } };
+const notluEskiSummary = { v: 2, metadata: notluPayload.metadata, kullaniciAdi: 'selin', parola: true, guc: 'cok-guclu', iz: iz('Notlu-Kayit-31'), otp: false };
+const notlu = withSummary(stored('kayit-notlu-eski-ozet', hlc(13), false, notluPayload), notluEskiSummary);
 
 const cases = [
   { name: 'özetli kayıt', stored: github, summaryUsed: true, summary: githubSummary, payload: githubPayload },
@@ -184,6 +192,14 @@ const cases = [
     history: gecmisHistory,
     payload: gecmisPayload,
   },
+  {
+    name: 'notlu kayıt, önceki sürümün özeti (v 2, not bayrağı yok): uygulama yeniden kurar, iPhone ve Android özetten okur',
+    stored: notlu,
+    summaryUsed: true,
+    summary: notluEskiSummary,
+    rebuilt: { ...notluEskiSummary, v: SUMMARY_VERSION, not: true },
+    payload: notluPayload,
+  },
 ];
 
 const file = {
@@ -196,7 +212,7 @@ const file = {
     'Özet { v, metadata, kullaniciAdi, parola (var mı), guc? (parolanın güç düzeyi, uygulamanın kuralıyla), iz? (parolanın',
     'yerel izi: aynı parolalı kayıtlar için aynı; HMAC-SHA256(HKDF-SHA256(kasa anahtarı, tuz boş, UTF-8 JSON',
     '["codeyzer-local-fingerprint-v1", "parola"], 32), UTF-8 parola)\'nın ilk 16 baytı, base64url), otp (var mı), passkey?',
-    '(geçiş anahtarının özel anahtarsız alanları) }: gizli alan taşımaz. v uygulamanın özet kuralının sürümüdür (güç kuralı',
+    '(geçiş anahtarının özel anahtarsız alanları), not? (kaydın notu var: yalnız true yazılır; notun kendisi tam içerikte) }: gizli alan taşımaz. v uygulamanın özet kuralının sürümüdür (güç kuralı',
     'ya da alanlar değişince artar); alanlar yalnız genişler, okuyan bilmediği v\'yi ve alanı da okur. Uygulama eski v\'yi',
     'tam içerikten yeniden kurar (rebuilt), iPhone ve Android sürüme bakmaz. Özet yoksa ya da açılmıyorsa okuyan tam',
     'içerikten çıkarır (summaryUsed false). Silme işaretinin özeti yoktur. Bozuk tam içerik listede özetle görünür, açılınca',
