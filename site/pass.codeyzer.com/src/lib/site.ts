@@ -35,7 +35,7 @@ export const SITE = {
   securityUpdated: '2026-12-27',
 
   /** `sitemap.xml`'deki `lastmod`: içerik gerçekten değişince güncellenir. */
-  contentUpdated: '2026-12-20',
+  contentUpdated: '2026-12-27',
 
   /** Yandex Webmaster'ın sahiplik kodu (12.6, `scripts/site/yandex.mjs ekle`): her sayfanın başlığında
    * `<meta name="yandex-verification">`. Sır değildir; kaldırılırsa Yandex doğrulamayı düşürür. */
