@@ -30,6 +30,17 @@ describe('Google Drive posta kutusu (gizli uygulama klasörü)', () => {
     expect(drive.letters('telefon')).toBe(0);
   });
 
+  it('alıcının kutusunda mektubu bekleyen gönderenler (onarım, Z1): içerik indirilmeden, dosya özelliklerinden', async () => {
+    const { drive, posta } = await bagli();
+    await posta.send('telefon', [mektup('a', 'mac'), mektup('b', 'ipad'), mektup('c', 'mac')]);
+    await posta.send('tablet', [mektup('d', 'fedora')]);
+    const indirilen = drive.downloaded.length;
+    expect((await posta.senders('telefon')).sort()).toEqual(['ipad', 'mac']);
+    expect(drive.downloaded.length).toBe(indirilen);
+    await posta.remove('telefon', ['b']);
+    expect(await posta.senders('telefon')).toEqual(['mac']);
+  });
+
   it('yarıda kesilen gönderim tekrarlanınca kutuda olan yeniden yüklenmemeli (inceleme bulgusu S14)', async () => {
     const { drive, posta } = await bagli();
     // Beş mektubun üçüncüsünde ağ koptu
@@ -71,9 +82,10 @@ describe('Google Drive posta kutusu (gizli uygulama klasörü)', () => {
 
   it('Drive\'ı açan cihaz kutusundan okuduğunu duyurmalı; bağlantıyı kesince işaret ve kutusu silinmeli', async () => {
     const { drive, posta } = await bagli();
-    await posta.announce('telefon');
-    await posta.announce('telefon');
-    await posta.announce('mac');
+    // İşaret zaten duruyorsa söyler (önceden okuyordu, bağlantı kesilirken silinemedi: eşler onu okumuyor biliyor olabilir)
+    expect(await posta.announce('telefon')).toBe(false);
+    expect(await posta.announce('telefon')).toBe(true);
+    expect(await posta.announce('mac')).toBe(false);
     await posta.send('telefon', [mektup('a')]);
 
     expect((await posta.readers()).sort()).toEqual(['mac', 'telefon']);

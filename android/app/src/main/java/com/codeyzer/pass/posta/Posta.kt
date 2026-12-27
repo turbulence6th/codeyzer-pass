@@ -2,6 +2,7 @@ package com.codeyzer.pass.posta
 
 import android.content.Context
 import com.codeyzer.pass.vault.VaultSecrets
+import org.json.JSONArray
 import org.json.JSONObject
 import java.security.SecureRandom
 import java.util.Base64
@@ -136,6 +137,23 @@ object PostFrame {
 
     /** canonicalJson([CONTEXT, 1, ...]) baytları: uygulamadakiyle birebir aynı olmalı. */
     private fun aad(rest: String): ByteArray = "[\"$CONTEXT\",1,$rest]".toByteArray(Charsets.UTF_8)
+}
+
+/** Posta istekleri (src/core/post.ts): uygulamanın ve iPhone'un kurduğuyla birebir aynı (test-verileri/posta). */
+object PostRequests {
+    /**
+     * "Ayrılıyorum" (AWAY_REQUEST): mektupsuz, kısa özetsiz `birak`, `away: true`. Arka plan işi bir eşle konuşmayı bitirince
+     * gönderir: eş bu cihazı hemen bağlı saymaz olur, kartındaki "Bağlı" kalkar (POSTA_VE_BULUT.md 3.8 › Kart). Önceki sürüm
+     * alanı tanımaz, yoklama sayar. Her çağrı yeni nesne (mühürleme kimliği ve göndereni ekler).
+     */
+    fun away(): JSONObject = JSONObject().put("type", "birak").put("letters", JSONArray()).put("away", true)
+
+    /**
+     * Arka plan işinin konuşma sonundaki ayrılıyorumu: yalnız eş cevap verdiyse ve uygulama o an önde değilse (iş sürerken
+     * uygulama açıldıysa arayüz eşle konuşuyordur, geç giden ayrılıyorum eşin kartındaki "Bağlı"yı kaldırırdı; 27 Aralık 2026
+     * incelemesi, bulgu G). Ortak örnek test-verileri/posta/ayriliyorum.json › arkaPlanIsi.
+     */
+    fun farewell(answered: Boolean, foreground: Boolean): JSONObject? = if (answered && !foreground) away() else null
 }
 
 /** Dolgusuz base64url (src/core/encoding.ts). */

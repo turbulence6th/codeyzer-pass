@@ -43,6 +43,7 @@
 		C38C9AA09CB289F0635E8C09 /* IcloudPostaPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00DD9907978817432F20BCC5 /* IcloudPostaPlugin.swift */; };
 		CDYZGNCL0000000000000002 /* StoreUpdatePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDYZGNCL0000000000000001 /* StoreUpdatePlugin.swift */; };
 		CDYZYAZI0000000000000002 /* TextScalePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDYZYAZI0000000000000001 /* TextScalePlugin.swift */; };
+		CDYZDGRL0000000000000002 /* StoreReviewPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDYZDGRL0000000000000001 /* StoreReviewPlugin.swift */; };
 		CDYZR006VIEWCONTROLL01 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDYZR006VIEWCONTROLL02 /* ViewController.swift */; };
 		CDYZR007EMBEDEXTENS01 /* AutoFillExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 1435191F2F0EDB61002654F9 /* AutoFillExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D5A3FC6CFEB1719AC7FB69D6 /* SecureClipboardPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C77BB2A20C4BEB2C1CCA8F /* SecureClipboardPlugin.swift */; };
@@ -86,6 +87,7 @@
 		00DD9907978817432F20BCC5 /* IcloudPostaPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = IcloudPostaPlugin.swift; sourceTree = "<group>"; };
 		CDYZGNCL0000000000000001 /* StoreUpdatePlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StoreUpdatePlugin.swift; sourceTree = "<group>"; };
 		CDYZYAZI0000000000000001 /* TextScalePlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TextScalePlugin.swift; sourceTree = "<group>"; };
+		CDYZDGRL0000000000000001 /* StoreReviewPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StoreReviewPlugin.swift; sourceTree = "<group>"; };
 		05A6F62A798BCAC25B76B8EA /* QrScannerViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = QrScannerViewController.swift; sourceTree = "<group>"; };
 		1435191F2F0EDB61002654F9 /* AutoFillExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = AutoFillExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		143519202F0EDB61002654F9 /* AuthenticationServices.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AuthenticationServices.framework; path = System/Library/Frameworks/AuthenticationServices.framework; sourceTree = SDKROOT; };
@@ -198,6 +200,7 @@
 				00DD9907978817432F20BCC5 /* IcloudPostaPlugin.swift */,
 				CDYZGNCL0000000000000001 /* StoreUpdatePlugin.swift */,
 				CDYZYAZI0000000000000001 /* TextScalePlugin.swift */,
+				CDYZDGRL0000000000000001 /* StoreReviewPlugin.swift */,
 				F83A2969D7E63B6B086BF4C4 /* PermissionsPlugin.swift */,
 				6DBC7FAF7863D08322CEB55B /* GoogleDrivePlugin.swift */,
 				6E9AFAADC1647299BB91472C /* FilesPlugin.swift */,
@@ -469,6 +472,7 @@
 				C38C9AA09CB289F0635E8C09 /* IcloudPostaPlugin.swift in Sources */,
 				CDYZGNCL0000000000000002 /* StoreUpdatePlugin.swift in Sources */,
 				CDYZYAZI0000000000000002 /* TextScalePlugin.swift in Sources */,
+				CDYZDGRL0000000000000002 /* StoreReviewPlugin.swift in Sources */,
 				02A7E9D77A6317B0B55585AC /* SceneDelegate.swift in Sources */,
 				7252387EBEFC6EA229FE6A08 /* PermissionsPlugin.swift in Sources */,
 				4CFE8CA5F4989F4827572D77 /* GoogleDrivePlugin.swift in Sources */,
@@ -540,7 +544,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 4.1.0;
+				MARKETING_VERSION = 4.1.1;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.codeyzer.pass.autofill;
@@ -582,7 +586,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
-				MARKETING_VERSION = 4.1.0;
+				MARKETING_VERSION = 4.1.1;
 				MTL_FAST_MATH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.codeyzer.pass.autofill;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -720,7 +724,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.1.0;
+				MARKETING_VERSION = 4.1.1;
 				NEW_SETTING = "";
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = com.codeyzer.pass;
@@ -749,7 +753,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.1.0;
+				MARKETING_VERSION = 4.1.1;
 				NEW_SETTING = "";
 				PRODUCT_BUNDLE_IDENTIFIER = com.codeyzer.pass;
 				PRODUCT_NAME = "$(TARGET_NAME)";

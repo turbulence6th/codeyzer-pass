@@ -1,5 +1,6 @@
 package com.codeyzer.pass.posta
 
+import com.codeyzer.pass.TestData
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -69,5 +70,26 @@ class PostaTest {
         assertEquals(22, sealed.id.length)
         // Cevap bağlamıyla açılamaz: istek ve cevap birbirine karışmaz
         assertThrows(Exception::class.java) { PostFrame.openReply(mac.post, sealed.id, frame) }
+    }
+
+    @Test
+    fun `ayrılıyorum isteği uygulamanınkiyle birebir aynı (test-verileri posta ayriliyorum)`() {
+        // Arka plan işi eşlerle konuşmayı bitirince gönderir: eşin kartındaki "Bağlı" hemen kalkar (POSTA_VE_BULUT.md 3.8 › Kart)
+        val expected = TestData.json("posta/ayriliyorum.json").getJSONObject("istek")
+        assertEquals(TestData.plain(expected), TestData.plain(PostRequests.away()))
+        // Her çağrı yeni nesne: mühürleme kimliği ve göndereni ekler, sonraki isteğe taşınmaz
+        PostFrame.sealRequest(mac.post, secrets.selfId, PostRequests.away())
+        assertEquals(TestData.plain(expected), TestData.plain(PostRequests.away()))
+    }
+
+    @Test
+    fun `arka plan işi ayrılıyorumu yalnız eş cevap verdiyse ve uygulama önde değilse gönderir`() {
+        val cases = TestData.json("posta/ayriliyorum.json").getJSONObject("arkaPlanIsi").getJSONArray("durumlar")
+        for (i in 0 until cases.length()) {
+            val case = cases.getJSONObject(i)
+            val farewell = PostRequests.farewell(case.getBoolean("cevapVerdi"), case.getBoolean("onde"))
+            assertEquals(case.toString(), case.getBoolean("gonderilir"), farewell != null)
+            farewell?.let { assertEquals(TestData.plain(PostRequests.away()), TestData.plain(it)) }
+        }
     }
 }

@@ -107,7 +107,8 @@ export function vaultHint({ records, paired, selfRemoved, permissions, saveLogin
   ];
   for (const [kind, candidate] of order) {
     // Kapatılmış şeridin girdisi beklenmez
-    if (!(kind === 'safety' ? since(dismissed.safety, now) : visible(dismissed[kind], now))) continue;
+    const shown = kind === 'safety' ? since(dismissed.safety, now) : visible(dismissed[kind], now);
+    if (!shown) continue;
     const hint = candidate();
     if (hint === 'pending') return undefined;
     if (hint) return hint;

@@ -1,6 +1,6 @@
 {
   "name": "codeyzer-pass",
-  "version": "4.1.0",
+  "version": "4.1.1",
   "private": true,
   "type": "module",
   "license": "FSL-1.1-ALv2",
@@ -56,6 +56,7 @@
     "test": "vitest",
     "test:ui": "vitest --ui",
     "test:run": "vitest run",
+    "test:hizli": "vitest run --config vitest.hizli.config.mts",
     "test:tarayici": "vitest run --config vitest.tarayici.config.mts",
     "test:uctan-uca": "vitest run --config vitest.uctan-uca.config.mts",
     "deneme": "node deneme-sitesi/sunucu.mjs",

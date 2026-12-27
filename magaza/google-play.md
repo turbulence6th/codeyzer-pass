@@ -38,6 +38,8 @@ Tarihçe: duyuru bildirimleri için (30 Kasım 2026) form "Cihaz veya diğer kim
 
 Uygulamanın kendi işleri veri toplamaz: hesap, analitik, reklam ve çökme raporu yok; eşitleme kullanıcının cihazları ve isteğe bağlı kendi Google Drive'ı arasında, uçtan uca şifreli (bize ulaşmaz); yeni sürüm denetimi GitHub'dan yalnız bir sürüm dosyası indirir, istekte kimlik, hesap ya da cihaz bilgisi yoktur (`dokumanlar/DUYURU_BILDIRIMLERI.md` 17.4).
 
+**Mağaza değerlendirmesi** (`dokumanlar/ANDROID_UYGULAMASI.md` 14.6; 25 Aralık 2026): Play'in In-App Review kütüphanesi (`com.google.android.play:review`) eklendi. Google'ın Play Core veri tablosuna göre kütüphanenin işlediği tek veri kullanıcının Play'in kendi kartına girdiği puan ve yorumdur; Play işler, uygulamaya ve bize gelmez (uygulama kartın gösterilip gösterilmediğini bile bilmez). Beklenen: form değişmez ("veri toplanmaz"); yeni sürümü göndermeden önce bu cümleye göre bir kez bakılır.
+
 **QR okuyucu** (`dokumanlar/DUYURU_BILDIRIMLERI.md` 17.9): 2 Aralık 2026'ya kadar Google ML Kit'ti ve Google'a kullanım ölçümü gönderiyordu (developers.google.com/ml-kit/android-data-disclosure), "veri toplanmaz" ile çelişiyordu. Yerine açık kaynak zxing-cpp geldi (ağ kodu yok); APK'da ML Kit, `datatransport` ve Firebase SDK'sı yok. Form aşağıdaki tabloyla doldurulur.
 
 | Soru | Cevap (ZXing'e geçilirse) |
@@ -184,4 +186,29 @@ GOOD TO KNOW
 
 ```text
 https://www.youtube.com/watch?v=L6jt-oorHG4
+```
+
+## Sürüm notları 4.1.1
+
+Play Console'da sürümü oluştururken "Sürüm notları" alanına elle yapıştırılır (araç bu bölümü okumaz; dil başına en çok 500 karakter, Play'in dil etiketleriyle). 4.0.6'dan bu yana Android'e gelenler: tarayıcıdan aktarma, bağlı siteler, son silinenler, Cihazlar'ın durumları, aynı ağda beklemeden eşitleme, arka planda eşitleme yönergeleri, sade ekranlar. Türkçesi 482, İngilizcesi 486 karakter.
+
+```text
+<tr-TR>
+• Tarayıcıdaki parolalarını aktar: Chrome’un dışa aktardığı dosyayı seçmen yeter.
+• Aynı hesabı kullanan siteler birbirinin hesabını önerir; otomatik doldurma daha çok formu tanır.
+• Sildiğin kayıtlar 30 gün Son silinenler’de durur.
+• Cihazlar’da her cihazın durumu: “Eşitlendi”, “Değişiklikler yolda”, kasası kilitliyse “Ulaştı”.
+• Değişiklikler aynı ağdaki cihazlarına anında gider.
+• Ayarlar › İzinler, arka planda eşitleme için telefonunda ne yapacağını söyler.
+• Sade ekranlar.
+</tr-TR>
+<en-US>
+• Import your browser’s passwords: just pick the file Chrome exported.
+• Sites that share an account suggest each other’s logins; autofill recognizes more forms.
+• Items you delete stay in Recently deleted for 30 days.
+• Devices shows each device’s status: “Synced”, “Changes on the way”, or “Arrived” if its vault is locked.
+• Changes reach your devices on the same network instantly.
+• Settings › Permissions tells you what to set on your phone for background sync.
+• Simpler screens.
+</en-US>
 ```

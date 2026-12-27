@@ -196,10 +196,16 @@ export async function captureWorld({ world: worldName, lang, app, out }) {
       info.kod = /^\d{6}$/.test(code) ? `${code.slice(0, 3)} ${code.slice(3)}` : code;
       if (wanted[device]?.includes('guvenlik-kodu')) await shoot(page, path.join(out, device, 'guvenlik-kodu.png'));
       if (wanted[world.source.device]?.includes('mac-onay-eslesme')) {
-        // Sitedeki yakın plan: onay penceresi ortadan kare
+        // Sitedeki yakın plan: onay penceresinden kare, alt kenarı pencerenin dibindeki uyarının hemen üstünde. Ortadan kesilen
+        // kare uyarının üst yarısını içine alıyordu (İngilizcede kod cümlesi iki satır olunca; 27 Aralık 2026): sitedeki küçük
+        // görselde okunmayan yarım satır kalırdı
         const { width, height } = DEVICES[world.source.device].view;
         const side = Math.min(780, width, height);
-        await shoot(source, path.join(out, world.source.device, 'mac-onay-eslesme.png'), { x: (width - side) / 2, y: (height - side) / 2, width: side, height: side });
+        const hint = JSON.stringify(t('Kodlar farklıysa reddet: QR kodunu başka biri görmüş olabilir.'));
+        const hintTop = await source.run(`(() => { const p = [...document.querySelectorAll('p')].find((e) => e.textContent.trim() === ${hint}); return p ? p.getBoundingClientRect().top : null; })()`);
+        if (hintTop == null) throw new GorselError('eşleşme onayında uyarı satırı bulunamadı');
+        const y = Math.max(0, Math.min(height - side, hintTop - 2 - side));
+        await shoot(source, path.join(out, world.source.device, 'mac-onay-eslesme.png'), { x: (width - side) / 2, y, width: side, height: side });
       }
       await press(source, t('Kodlar aynı, onayla'));
       await page.waitFor(`__t.phase() === 'unlocked'`, { timeout: 30000, what: `${device} kasaya katılamadı` });

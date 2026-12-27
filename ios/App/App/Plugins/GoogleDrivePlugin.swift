@@ -92,12 +92,10 @@ public class GoogleDrivePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
         }
     }
 
-    /// İzin Google'da geri alınır (ağ yoksa belirteç yine silinir).
+    /// Yalnız bu cihazın belirteci silinir; izin Google'da kalır (diğer cihazlar bağlı kalır).
     @objc func disconnect(_ call: CAPPluginCall) {
-        Task {
-            await GoogleDriveAuth.revoke()
-            call.resolve()
-        }
+        GoogleDriveAuth.forget()
+        call.resolve()
     }
 
     /// Belirteç ve bitiş anı (ms): arayüz süresi dolana kadar kullanır.

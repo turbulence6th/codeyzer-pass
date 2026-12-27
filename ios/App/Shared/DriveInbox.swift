@@ -1,7 +1,8 @@
 import CodeyzerKasa
 import Foundation
 
-/// Google Drive kutusundaki mektupları gelen kutusuna alır ve Drive'dan siler (iCloud'daki IcloudInbox'ın karşılığı):
+/// Google Drive kutusundaki mektupları gelen kutusuna alır ve Drive'da "alındı" diye işaretler (iCloud'daki IcloudInbox'ın
+/// karşılığı; POSTA_VE_BULUT.md 3.12 › Alındı işareti):
 /// otomatik doldurma (Face ID'den sonra) ve arka plan yenilemesi kullanır. Drive'ın bildirimi yoktur, bakmak bu
 /// anlarla sınırlıdır. Cihaz kimliği ağ sırlarından, belirteçler Anahtar Zinciri'nden gelir (erişim belirteci uygulama ve
 /// uzantıyla ortak, süresi dolmadıkça yenisi istenmez); kasa anahtarı gerekmez. Drive'a bağlı değilse hiçbir şey yapmaz.
@@ -17,7 +18,7 @@ enum DriveInbox {
         Task {
             do {
                 guard let token = try await GoogleDriveAuth.accessToken() else { return completion(0, false) }
-                let outcome = try await DriveInboxPull.run(Box(selfId: selfId, token: TokenHolder(token.value)), append: Inbox.append)
+                let outcome = try await DriveInboxPull.run(Box(selfId: selfId, token: TokenHolder(token.value)), inbox: Set(Inbox.ids()), append: Inbox.append)
                 completion(outcome.added, outcome.complete)
             } catch {
                 completion(0, false)
@@ -55,7 +56,8 @@ enum DriveInbox {
         let selfId: String
         let token: TokenHolder
 
-        /// Eskiden yeniye, en çok bir bakışın sınırı kadar dosya (inceleme bulgusu H7); boyut Drive'ın listesinden.
+        /// Eskiden yeniye, en çok bir bakışın sınırı kadar dosya (inceleme bulgusu H7; işaretliler dahil); boyut Drive'ın
+        /// listesinden. Sorgu yalnız alıcıyı sorar, tür burada süzülür (önceki sürüm yalnız tur='mektup'u sorar).
         func list() async throws -> [DriveLetterFile] {
             var result: [DriveLetterFile] = []
             var pageToken: String?
@@ -63,10 +65,10 @@ enum DriveInbox {
                 var components = URLComponents(string: "\(api)/files")!
                 components.queryItems = [
                     URLQueryItem(name: "spaces", value: "appDataFolder"),
-                    URLQueryItem(name: "q", value: "\(property("tur", "mektup")) and \(property("alici", selfId))"),
+                    URLQueryItem(name: "q", value: property("alici", selfId)),
                     URLQueryItem(name: "fields", value: "nextPageToken,files(id,appProperties,size)"),
                     URLQueryItem(name: "orderBy", value: "createdTime"),
-                    URLQueryItem(name: "pageSize", value: String(min(1000, CloudFetchLimit.letters - result.count))),
+                    URLQueryItem(name: "pageSize", value: String(min(1000, CloudFetchLimit.listed - result.count))),
                 ] + (pageToken.map { [URLQueryItem(name: "pageToken", value: $0)] } ?? [])
                 let page = (try JSONSerialization.jsonObject(with: try await request(components.url!))) as? [String: Any]
                 for file in page?["files"] as? [[String: Any]] ?? [] {
@@ -74,11 +76,11 @@ enum DriveInbox {
                     let properties = file["appProperties"] as? [String: String] ?? [:]
                     // Drive boyutu metin olarak verir
                     let size = (file["size"] as? String).flatMap { Int($0) }
-                    result.append(DriveLetterFile(fileId: id, letterId: properties["kimlik"], from: properties["gonderen"], size: size))
+                    if let letter = DriveLetterFile(fileId: id, properties: properties, size: size) { result.append(letter) }
                 }
                 pageToken = page?["nextPageToken"] as? String
-            } while pageToken != nil && result.count < CloudFetchLimit.letters
-            return Array(result.prefix(CloudFetchLimit.letters))
+            } while pageToken != nil && result.count < CloudFetchLimit.listed
+            return Array(result.prefix(CloudFetchLimit.listed))
         }
 
         func download(_ fileId: String) async throws -> Data {
@@ -89,6 +91,11 @@ enum DriveInbox {
             _ = try await request(file(fileId, media: false), method: "DELETE")
         }
 
+        /// Tür "alindi" olur: tek PATCH (POST ve X-HTTP-Method-Override; uygulamadaki DriveCloudPostService.hold ile aynı istek).
+        func hold(_ fileId: String) async throws {
+            _ = try await request(file(fileId, media: false), method: "POST", body: Data(#"{"appProperties":{"tur":"alindi"}}"#.utf8))
+        }
+
         private func file(_ fileId: String, media: Bool) -> URL {
             var components = URLComponents(string: api)!
             components.path += "/files/\(fileId)"
@@ -97,23 +104,28 @@ enum DriveInbox {
         }
 
         /// Belirteç reddedilirse bir kez yenisiyle (uygulamadaki DriveCloudPostService.call gibi).
-        private func request(_ url: URL, method: String = "GET") async throws -> Data {
+        private func request(_ url: URL, method: String = "GET", body: Data? = nil) async throws -> Data {
             let current = await token.value()
-            var (data, status) = try await send(url, method, current)
+            var (data, status) = try await send(url, method, current, body)
             if status == 401, let fresh = try await token.renew(after: current) {
-                (data, status) = try await send(url, method, fresh)
+                (data, status) = try await send(url, method, fresh, body)
             }
             // Zaten silinmiş dosya hata sayılmaz
             guard (200..<300).contains(status) || (method == "DELETE" && status == 404) else {
-                throw GoogleDriveAuth.OAuthError(code: "http-\(status)")
+                throw DriveRejected(status: status)
             }
             return data
         }
 
-        private func send(_ url: URL, _ method: String, _ token: String) async throws -> (Data, Int) {
+        private func send(_ url: URL, _ method: String, _ token: String, _ body: Data?) async throws -> (Data, Int) {
             var request = URLRequest(url: url, timeoutInterval: 30)
             request.httpMethod = method
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            if let body {
+                request.httpBody = body
+                request.setValue("PATCH", forHTTPHeaderField: "X-HTTP-Method-Override")
+                request.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+            }
             let (data, response) = try await URLSession.shared.data(for: request)
             return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
         }

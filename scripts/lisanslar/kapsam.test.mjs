@@ -102,6 +102,11 @@ describe('lisans bildiriminin kapsamı', () => {
     expect(component.text).toBe(readFileSync(path.join(ROOT, 'veri/bagli-siteler/LICENSE.md'), 'utf8').trim());
   });
 
+  it('Google Play In-App Review’in bağlantısı lisans sayfasına gider (Play Core SDK hizmet koşulları; ANDROID_UYGULAMASI.md 14.6)', () => {
+    const component = COMPONENTS.find((item) => item.name === 'Google Play In-App Review');
+    expect(component).toMatchObject({ where: 'android', url: 'https://developer.android.com/guide/playcore/license', maven: ['com.google.android.play'] });
+  });
+
   it('bildirim derlemeyle üretilir ve git’e girmez', () => {
     const { scripts } = readJson('package.json');
     expect(scripts.prebuild).toContain('build:lisanslar');

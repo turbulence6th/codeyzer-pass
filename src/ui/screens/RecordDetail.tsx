@@ -500,11 +500,13 @@ function ChangeInfo({ record, devices }: { record: RecordSummary; devices: Retur
 const REACH_LABELS: Record<ReachState, MsgId> = {
   wrote: 'Eşitlendi',
   reached: 'Eşitlendi',
-  inbox: 'Ulaştı · kasası açılınca eklenecek',
+  inbox: 'Ulaştı · kasası açılınca güncellenecek',
   icloud: "iCloud'da bekliyor",
   drive: "Google Drive'da bekliyor",
   missing: 'Gönderilmeyi bekliyor',
-  elsewhere: 'Başka cihazdan gidiyor',
+  // Başka cihazın değişikliği, bu cihazın eşe mektubu yok, ulaştığı da bilinmiyor (25 Aralık 2026: "Başka cihazdan gidiyor"
+  // yerine; Fedora sonradan aldığı değişikliği Samsung'da "Eşitlendi" gösteriyordu, POSTA_VE_BULUT.md 3.8)
+  elsewhere: 'Ulaştığı bilinmiyor',
 };
 
 const REACH_COLORS: Record<ReachState, string> = {
@@ -516,6 +518,25 @@ const REACH_COLORS: Record<ReachState, string> = {
   missing: colors.warningText,
   elsewhere: colors.primaryLight,
 };
+
+type Device = ReturnType<typeof useAppState>['devices'][number];
+
+/**
+ * Ulaştığı bilinmeyen sürüm: değişikliği kim yaptı, eş onu nereden alır. Değişikliği yapan cihazın adı listeden, kimliğiyle
+ * (adla eşleştirilmez); listede yoksa adsız tam cümle.
+ */
+function unknownHint(t: ReturnType<typeof useT>, record: RecordSummary, peer: Device, devices: readonly Device[]): string {
+  let writerId: string | undefined;
+  try {
+    writerId = HybridLogicalClock.parse(record.hlc).nodeId;
+  } catch {
+    writerId = undefined;
+  }
+  const writer = devices.find((device) => device.info.deviceId === writerId)?.info.name;
+  return writer !== undefined
+    ? t('Bu değişikliği {writer} yaptı. {peer} onu {writer} cihazından ya da bu cihazla aynı ağda buluşunca alır.', { writer, peer: peer.info.name })
+    : t('Bu değişikliği başka bir cihaz yaptı. {peer} onu ondan ya da bu cihazla aynı ağda buluşunca alır.', { peer: peer.info.name });
+}
 
 /** Kaydın bu sürümünün her cihazdaki durumu; bu cihaz ilk sırada. */
 function ReachList({ record, devices }: { record: RecordSummary; devices: ReturnType<typeof useAppState>['devices'] }) {
@@ -543,9 +564,7 @@ function ReachList({ record, devices }: { record: RecordSummary; devices: Return
               </Box>
               {(state === 'missing' || state === 'icloud' || state === 'drive' || state === 'elsewhere') && (
                 <Box component="span" sx={{ fontSize: 12, lineHeight: '16px', color: colors.muted }}>
-                  {state === 'elsewhere'
-                    ? t('Değişikliği başka bir cihazın götürüyor. Ulaştığı öğrenilince burada Eşitlendi yazar.')
-                    : waitingHint(device, state === 'missing' ? 'here' : 'cloud', cloudIssues)}
+                  {state === 'elsewhere' ? unknownHint(t, record, device, devices) : waitingHint(device, state === 'missing' ? 'here' : 'cloud', cloudIssues)}
                 </Box>
               )}
             </Box>

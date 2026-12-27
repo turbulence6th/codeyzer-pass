@@ -6,10 +6,11 @@
  * gider, bütün kasa yeniden çözülmez, değişmeyen şey diske yazılmaz. ESITLEME_RAPOR=1 ile rakamlar yazdırılır.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PeerTalks } from '../../app/peerTalks';
 import { VaultApp } from '../../app/VaultApp';
 import { isPostFrame, SyncEngine } from '../../core';
 import type { CloudPostService } from '../../services/cloudPost/CloudPostService';
-import { kayit, MemoryCloud, NetworkHub, testPlatform, waitFor } from './appTestHelpers';
+import { kayit, konusmuyor, MemoryCloud, NetworkHub, testPlatform, waitFor } from './appTestHelpers';
 
 const KAYIT = 50;
 const TICK_MS = 30_000;
@@ -47,6 +48,14 @@ const casus = {
   cozme: vi.spyOn(SyncEngine.prototype, 'list'),
   mektup: vi.spyOn(SyncEngine.prototype, 'sealUpdate'),
   durum: vi.spyOn(SyncEngine.prototype, 'sealStatus'),
+  /** Yerel ağda başlatılan konuşmalar (true dönen: aynı eşle süren yoksa). */
+  konusma: vi.spyOn(PeerTalks.prototype, 'start'),
+};
+
+/** Cihazın bu ölçümde başlattığı konuşmalar. */
+const konusma = (c: Cihaz) => {
+  const talks = (c.app as unknown as { link?: { talks: PeerTalks } }).link?.talks;
+  return casus.konusma.mock.contexts.filter((ctx, i) => ctx === talks && casus.konusma.mock.results[i]?.value === true).length;
 };
 
 const acik: Cihaz[] = [];
@@ -114,12 +123,18 @@ function sifirla(cihazlar: Cihaz[]): void {
 }
 
 const anlik = (cihazlar: Cihaz[]) =>
-  JSON.stringify([
-    cihazlar.map((c) => [c.sayac, c.app.getState().devices.map((d) => d.syncing)]),
-    Object.values(casus).map((spy) => spy.mock.calls.length),
-  ]);
+  JSON.stringify([cihazlar.map((c) => c.sayac), Object.values(casus).map((spy) => spy.mock.calls.length)]);
 
-/** İş bitene kadar bekler: sayaçlar bir süre değişmeyince. */
+/**
+ * Cihaz bir iş ortasında değil: yerel ağda konuşmuyor, bulut turu sürmüyor, arayüz yenilemesi beklemiyor. Sayaçların durması
+ * tek başına yetmez: süren bir adım (mühürleme, buluta bırakma) sessizlik süresinden uzun sürebilir, artığı sonraki ölçüme girer.
+ */
+const isteBos = (c: Cihaz) => {
+  const ic = c.app as unknown as { renderRequested: boolean; link?: { cloudRunning: boolean } };
+  return konusmuyor(c.app) && !ic.link?.cloudRunning && !ic.renderRequested;
+};
+
+/** İş bitene kadar bekler: hiçbir cihaz bir iş ortasında değilken sayaçlar bir süre değişmeyince. */
 async function sessiz(cihazlar: Cihaz[], kararliMs = 300, enCokMs = 30_000): Promise<void> {
   const basla = Date.now();
   let onceki = anlik(cihazlar);
@@ -127,7 +142,7 @@ async function sessiz(cihazlar: Cihaz[], kararliMs = 300, enCokMs = 30_000): Pro
   while (Date.now() - basla < enCokMs) {
     await sleep(20);
     const simdiki = anlik(cihazlar);
-    if (simdiki !== onceki) {
+    if (simdiki !== onceki || !cihazlar.every(isteBos)) {
       onceki = simdiki;
       degisti = Date.now();
     } else if (Date.now() - degisti >= kararliMs) {
@@ -233,9 +248,11 @@ describe('eşitlemenin yükü (4 cihaz, 50 kayıt)', () => {
     expect(bosta.posta, 'posta istekleri').toBeLessThanOrEqual(12);
     expect(bosta.agKB, 'yerel ağda KB').toBeLessThanOrEqual(12);
     expect(bosta.mektup + bosta.durum + bosta.bulutMektup, 'mektup').toBe(0);
-    // E5: kasa yeniden çözülmez, arayüz her yoklamada en çok bir kez yeniden çizilir
+    // E5: kasa yeniden çözülmez; arayüz turda değil yalnız konuşmada yeniden çizilir. Özetleri aynı bulan güvenlik konuşması
+    // başlatanda bir kez (son eşitleme; değişiklik yokken "Eşitleniyor…" görünmez, peerTalks.ts), eşte bir kez çizer; cihaz çift başına en çok iki konuşmada (yukarıda posta ≤ 12). Kaç kez çizildiği konuşmaları hangi cihazın başlattığına
+    // göre değişir (zamanlama): sınır en kötüsü, bütün konuşmalarını cihazın başlatması
     expect(bosta.cozme, 'bütün kasayı çözme').toBe(0);
-    for (const c of cihazlar) expect(c.sayac.bildirim, `${c.ad} arayüz bildirimi`).toBeLessThanOrEqual(8);
+    for (const c of cihazlar) expect(c.sayac.bildirim, `${c.ad} arayüz bildirimi`).toBeLessThanOrEqual(2 * 2 * (cihazlar.length - 1));
     // E6: değişmeyen kutu ve kayıtlar yazılmaz; eşitleme bilgisi dakikada en çok bir kez
     for (const c of cihazlar) {
       expect(yazma(c, 'giden') + yazma(c, 'gelen') + yazma(c, 'kayitlar'), `${c.ad} kutu ve kayıt yazması`).toBe(0);
@@ -289,7 +306,12 @@ describe('eşitlemenin yükü (4 cihaz, 50 kayıt)', () => {
     expect(kilitli.cozme, 'bütün kasayı çözme').toBe(0);
     expect(yazma(mac, 'giden'), 'Mac giden kutusu yazması').toBeLessThanOrEqual(6);
     expect(yazma(mac, 'esitleme'), 'Mac eşitleme bilgisi yazması').toBeLessThanOrEqual(4);
-    for (const c of cihazlar) expect(c.sayac.bildirim, `${c.ad} arayüz bildirimi`).toBeLessThanOrEqual(15);
+    // Arayüz yalnız işte çizilir: kaydetme en çok dört kez (meşgul, kayıt, meşgul bitti, giden kutusu), cihazın başlattığı her
+    // konuşma en çok üç kez ("Eşitleniyor…" eşin cevabıyla, son eşitleme, bitiş), başkasının konuşması birer kez, duyulan bilgi
+    // (gelen kutuları) en çok iki kez. Konuşma sayısı zamanlamaya bağlı (konuşma sürerken yazılan mektup bitince bir konuşma daha
+    // açar; 6 ya da 7), arada çizimlerin birleşmesi de: sınır sabit değil, ölçülen konuşmalardan
+    const hepsi = cihazlar.reduce((sum, c) => sum + konusma(c), 0);
+    for (const c of cihazlar) expect(c.sayac.bildirim, `${c.ad} arayüz bildirimi`).toBeLessThanOrEqual(4 + 3 * konusma(c) + (hepsi - konusma(c)) + 2);
 
     // Aynı evde ikisinin de kilidi açılır: gelen kutusu birleşir; göndericiler aynı ağda, durum mektubu buluttan gitmez
     sifirla(cihazlar);
@@ -315,9 +337,25 @@ describe('eşitlemenin yükü (4 cihaz, 50 kayıt)', () => {
     await sessiz(cihazlar);
     await zaman(cihazlar, 2);
 
+    // İlk kez evden uzakta: cihazlar şimdiye kadar yalnız aynı ağda konuştu, iCloud kutularından okudukları görülmedi (Z4).
+    // Mac'in mektubu onları "yolda" saymaz, alan her cihaz diğer ikisine de aktarır (bir kez; 3 + 3 × 2 en çok)
     sifirla(cihazlar);
     await cihazlar[0].app.saveRecord(yeniKayit());
     await waitFor(() => cihazlar.every((c) => c.app.getState().records.length === KAYIT + 1), 30_000);
+    await sessiz(cihazlar);
+    await zaman(cihazlar, 4);
+    const ilk = rapor('evden uzakta ilk kez, sadece iCloud: Mac\'te 1 değişiklik + 2 dk', cihazlar);
+    expect(ilk.mektup, 'güncelleme mektubu').toBeLessThanOrEqual(3 + 3 * 2);
+    // Aktaran Mac'e borçlu (söyleme kuyruğu, 27 Aralık 2026): aktarılanı alan cihazların hali değişince 10 sn içinde durum mektubu
+    // (aktaran başına en çok bir). Eski kodda da 14'tü, ama gerçek zamanlayıcıyla: bu test saati turla ilerlettiği için görmüyordu
+    expect(ilk.bulutMektup, 'buluta bırakılan').toBeLessThanOrEqual(6 + 3 * 2 + 3);
+    expect(ilk.cozme, 'bütün kasayı çözme').toBe(0);
+
+    // Kutulardan okudukları artık biliniyor. Acil olmayan bilginin beş dakikalık aralığı (LAZY_MS) geçsin: ölçüme karışmasın
+    await zaman(cihazlar, 10);
+    sifirla(cihazlar);
+    await cihazlar[0].app.saveRecord(kayit('Uzak 2', 'deniz', 'uzak-parola-5678', 'https://uzak2.com'));
+    await waitFor(() => cihazlar.every((c) => c.app.getState().records.length === KAYIT + 2), 30_000);
     await sessiz(cihazlar);
     await zaman(cihazlar, 4);
     const uzakta = rapor('evden uzakta, sadece iCloud: Mac\'te 1 değişiklik + 2 dk', cihazlar);
@@ -329,6 +367,17 @@ describe('eşitlemenin yükü (4 cihaz, 50 kayıt)', () => {
     expect(uzakta.bulutMektup, 'buluta bırakılan').toBeLessThanOrEqual(6);
     expect(uzakta.bulutKB, 'bulut KB').toBeLessThanOrEqual(10);
     expect(uzakta.cozme, 'bütün kasayı çözme').toBe(0);
+
+    // Acil olmayan bilgi (üçüncü cihazların taşıdığı özetler: "iPad yeni hali taşıyor") son söylemeden beş dakika sonra durum
+    // mektubuyla (LAZY_MS; söyleme kuyruğu, 27 Aralık 2026): bilgi her adımda bir eşe daha geçer, birkaç aralıkta durulur. Önceden
+    // de beş dakikalık gerçek zamanlayıcıyla gidiyordu, bu test saati turla ilerlettiği için görmüyordu (kuyruk her turda da
+    // bakar). Eski kodda zamanlayıcı turla çalıştırılınca aynı 22 dakikada 20 durum mektubu buluta bırakılıyordu (4 + 16)
+    sifirla(cihazlar);
+    await zaman(cihazlar, 40);
+    const tembel = rapor('evden uzakta, acil olmayan bilgi: sonraki 20 dk', cihazlar);
+    expect(tembel.mektup, 'güncelleme mektubu').toBe(0);
+    // Eş çifti başına en çok iki
+    expect(tembel.bulutMektup, 'buluta bırakılan').toBeLessThanOrEqual(cihazlar.length * (cihazlar.length - 1) * 2);
 
     // Sonraki iki dakika: yeni bir şey gitmez
     sifirla(cihazlar);
@@ -375,6 +424,20 @@ describe('eşitlemenin yükü (4 cihaz, 50 kayıt)', () => {
     sifirla(cihazlar);
     await cihazlar[0].app.saveRecord(kayit('Uzak', 'deniz', 'uzak-parola-1234', 'https://uzak.com'));
     await waitFor(() => cihazlar.every((c) => c.app.getState().records.length === KAYIT + 2), 30_000);
+    await sessiz(cihazlar);
+    await zaman(cihazlar, 4);
+    const ilk = rapor('kuantuma dayanıklı, evden uzakta ilk kez: Mac\'te 1 değişiklik + 2 dk', cihazlar);
+    // Cihazlar şimdiye kadar yalnız aynı ağda konuştu: iCloud kutularından okudukları henüz görülmedi (Z4), Mac'in mektubu
+    // onları "yolda" saymaz, alan her cihaz diğer ikisine de aktarır (bir kez; 3 + 3 × 2 en çok)
+    expect(ilk.mektup, 'güncelleme mektubu').toBeLessThanOrEqual(3 + 3 * 2);
+    // Aktaranın borçlu bilgisi (yukarıda, sadece iCloud): aktaran başına en çok bir durum mektubu
+    expect(ilk.bulutMektup, 'buluta bırakılan').toBeLessThanOrEqual(6 + 3 * 2 + 3);
+    expect(ilk.bulutKB, 'bulut KB').toBeLessThanOrEqual(10 + 15 * 9);
+
+    // Kutulardan okudukları artık biliniyor: yine her eşe bir mektup
+    sifirla(cihazlar);
+    await cihazlar[0].app.saveRecord(kayit('Uzak 2', 'deniz', 'uzak-parola-5678', 'https://uzak2.com'));
+    await waitFor(() => cihazlar.every((c) => c.app.getState().records.length === KAYIT + 3), 30_000);
     await sessiz(cihazlar);
     await zaman(cihazlar, 4);
     const uzakta = rapor('kuantuma dayanıklı, evden uzakta: Mac\'te 1 değişiklik + 2 dk', cihazlar);

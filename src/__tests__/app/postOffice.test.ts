@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import type { SealedEnvelope } from '../../core';
-import { PostOffice, RETRY_TAKEN_MS, RETRY_TAKEN_REMOVAL_MS } from '../../app/postOffice';
+import { inboxVia, PostOffice, RETRY_TAKEN_MS, RETRY_TAKEN_REMOVAL_MS, takenFrom } from '../../app/postOffice';
 import { MemoryStorage } from './appTestHelpers';
 
 const mektup = (epk: string): SealedEnvelope => ({ v: 1, epk, sid: 's', ct: 'c' });
@@ -47,6 +47,49 @@ describe('Giden ve gelen kutuları (kasa kilitliyken eşitleme)', () => {
     expect(cevap).toEqual({ letters: [mektup('b')], more: false });
     expect((await post.undelivered('iphone')).map((letter) => letter.envelope.epk)).toEqual(['b']);
     expect((await post.lettersFor('iphone')).map((letter) => [letter.id, letter.where])).toEqual([['b', 'here'], ['c', 'inbox']]);
+  });
+
+  it('eş bu cihazın bir halini taşıyınca o hale kadar mühürlenen mektuplar atılmalı; sırasız ve bozuk sıralı mektuba dokunulmamalı (POSTA_VE_BULUT.md 3.8 › Ulaştığı bilinmiyor)', async () => {
+    const { storage, post } = postane();
+    await post.post('iphone', { envelope: mektup('eski'), records: [['r1', hlc(1)]], ops: [], seq: 3 });
+    await post.post('iphone', { envelope: mektup('yeni'), records: [['r2', hlc(2)]], ops: [], seq: 7 });
+    // Önceki sürümün mektubu (sırasız) ve bozulmuş sıra
+    await post.post('iphone', { envelope: mektup('onceki'), records: [['r3', hlc(3)]], ops: [] });
+    await post.post('iphone', { envelope: mektup('bozuk'), records: [['r4', hlc(4)]], ops: [], seq: 1e300 });
+    await post.post('ipad', { envelope: mektup('baska'), records: [['r1', hlc(1)]], ops: [], seq: 3 });
+    expect(await post.maxSeq()).toBe(7);
+
+    await post.pruneArrived('iphone', 5);
+    expect((await post.lettersFor('iphone')).map((letter) => letter.id).sort()).toEqual(['bozuk', 'onceki', 'yeni']);
+    // Başka eşin mektubu kalır
+    expect((await post.lettersFor('ipad')).map((letter) => letter.id)).toEqual(['baska']);
+    // Sıra kutuda kalır: önceki sürüm kutuyu yeniden yazarken bilmediği alanı korur
+    expect(storage.items.get('test.giden')).toContain('"seq":7');
+    await post.pruneArrived('iphone', 7);
+    expect((await post.lettersFor('iphone')).map((letter) => letter.id).sort()).toEqual(['bozuk', 'onceki']);
+  });
+
+  it('takeStatus: bekleyen durum mektubu bir kez verilmeli ve atılmalı; güncelleme mektuplarına dokunulmamalı', async () => {
+    const { post } = postane();
+    await post.post('c', { envelope: mektup('degisiklik'), records: [['r1', hlc(1)]], ops: [], seq: 3 });
+    await post.postStatus('c', mektup('durum'));
+    expect((await post.takeStatus('c')).map((zarf) => zarf.epk)).toEqual(['durum']);
+    expect(await post.takeStatus('c')).toEqual([]);
+    expect((await post.lettersFor('c')).map((letter) => letter.id)).toEqual(['degisiklik']);
+    expect((await post.undelivered('c')).map((letter) => letter.envelope.epk)).toEqual(['degisiklik']);
+  });
+
+  it('geçişli budama (Z2): taşıyanın iddiasıyla sırası geçmeyen mektuplar (yeni cihaz ekleyen de) düşmeli; sırasız ekleme kalmalı', async () => {
+    const { post } = postane();
+    await post.post('c', { envelope: mektup('degisiklik'), records: [['r1', hlc(1)]], ops: [], seq: 3 });
+    await post.post('c', { envelope: mektup('ekleme-c'), records: [], ops: ['ekle'], adds: ['ekle'], seq: 4 });
+    await post.post('c', { envelope: mektup('sonraki'), records: [['r2', hlc(2)]], ops: [], seq: 9 });
+    // Sayacı dolmuş ya da önceki sürümün yazdığı ekleme: sırası yok, hiçbir iddia onu kapsamaz
+    await post.post('c', { envelope: mektup('sirasiz-ekleme'), records: [], ops: ['ekle-2'], adds: ['ekle-2'] });
+    await post.pruneRelayed('c', 5);
+    expect((await post.lettersFor('c')).map((letter) => letter.id).sort()).toEqual(['sirasiz-ekleme', 'sonraki']);
+    // Kalan sırasız ekleme hâlâ eklenmemiş sayılır ("henüz duyurulmadı" açık kalır; yalnız doğrudan bilgi kapatır)
+    expect((await post.inTransit()).c?.adds).toEqual(['ekle-2']);
   });
 
   it('yoldaki kayıtlar: henüz bırakılmamış mektuptakiler giden kutusunda, bırakılanlar gelen kutusunda, buluta yüklenenler bulutta', async () => {
@@ -119,6 +162,22 @@ describe('Giden ve gelen kutuları (kasa kilitliyken eşitleme)', () => {
     await post.removeFromInbox(ids);
     expect(await post.inbox()).toEqual([]);
     expect(await post.receive([mektup('yeni')], 'mac')).toBe(1);
+  });
+
+  it('gelen kutusundaki mektubun yolu saklanmalı (isteğe bağlı); yolsuz eski kayıt ve bilinmeyen yol okunur kalmalı', async () => {
+    const { storage, post } = postane();
+    await post.receive([mektup('bulut')], 'mac', 'drive');
+    await post.receive([mektup('ag')], 'mac', 'lan');
+    await post.receive([mektup('yolsuz')], 'mac');
+    const letters = await post.inbox();
+    expect(letters.map((letter) => inboxVia(letter))).toEqual(['drive', 'lan', undefined]);
+    expect('via' in (letters[2] as object)).toBe(false);
+    // Önceki sürümün ya da yerel kodun (iPhone, Android) yazdığı kutu: yol yok; bozuk değer yok sayılır
+    await storage.setItem('test.gelen', JSON.stringify({ v: 1, letters: [{ envelope: mektup('eski'), from: 'mac', receivedAt: 1 }, { envelope: mektup('bozuk'), from: 'mac', receivedAt: 2, via: 'posta-guvercini' }] }));
+    expect((await post.inbox()).map((letter) => [letter.envelope.epk, inboxVia(letter)])).toEqual([
+      ['eski', undefined],
+      ['bozuk', undefined],
+    ]);
   });
 
   it('giden kutusu taşınca ya da eş güvenilmez olunca bulut kutusunda kalan mektuplar silinmek üzere işaretlenmeli', async () => {
@@ -275,9 +334,9 @@ describe('Giden ve gelen kutuları (kasa kilitliyken eşitleme)', () => {
     await post.post('ipad', { envelope: mektup('c'), records: [], ops: ['op-c'], removals: ['op-c'] });
     await post.markUploaded('ipad', ['k', 'c'], 'icloud');
     await post.markTaken('ipad', ['k', 'c']);
-    // Alıcıda sayılır (arayüz: gelen kutusunda), bulut turunda yeniden yüklenmez
+    // Alıcıda sayılır (arayüz: buluttan alındı; gelen kutusu değil, işlendiği bilinmez), bulut turunda yeniden yüklenmez
     expect(await post.notUploaded('ipad')).toEqual([]);
-    expect((await post.inTransit()).ipad).toMatchObject({ inbox: { r1: hlc(1) }, removals: 1 });
+    expect((await post.inTransit()).ipad).toMatchObject({ inbox: {}, taken: { r1: hlc(1) }, removals: 1 });
 
     now += RETRY_TAKEN_REMOVAL_MS;
     expect(await post.retryTaken()).toBe(1);
@@ -311,6 +370,70 @@ describe('Giden ve gelen kutuları (kasa kilitliyken eşitleme)', () => {
     const kalan = (await post.undelivered('tablet')).map((letter) => letter.envelope.epk);
     expect(kalan).toHaveLength(200);
     expect(kalan[0]).toBe('cikar');
+  });
+
+  it('yeni cihazın eklenmesi eş bildiğini söyleyene kadar yolda görünmeli (25 Aralık 2026: ekleyen silindi, kimse yeni cihazı öğrenmedi)', async () => {
+    const { post } = postane();
+    await post.post('tablet', { envelope: mektup('ekle'), records: [], ops: ['op-ekle'], adds: ['op-ekle'] });
+    await post.post('tablet', { envelope: mektup('k'), records: [['r1', hlc(1)]], ops: [] });
+    await post.post('iphone', { envelope: mektup('k2'), records: [['r1', hlc(1)]], ops: [] });
+    expect((await post.inTransit()).tablet?.adds).toEqual(['op-ekle']);
+    // Eklemesi olmayan eşte alan yok (önceki görünüm değişmez)
+    expect((await post.inTransit()).iphone).not.toHaveProperty('adds');
+    // Eş kaydı biliyor ama eklemeyi bilmiyor: eklemenin mektubu kalır
+    await post.prune('tablet', { records: [['r1', hlc(1)]], ops: [] });
+    expect((await post.inTransit()).tablet?.adds).toEqual(['op-ekle']);
+    // Eş eklemeyi bildiğini söyledi: uyarı kalkar
+    await post.prune('tablet', { records: [['r1', hlc(1)]], ops: ['op-ekle'] });
+    expect((await post.inTransit()).tablet).toBeUndefined();
+  });
+
+  it('yeni cihazın eklenmesi eşin gelen ya da bulut kutusuna bırakılınca yolda sayılmamalı: ekleyen silinse de ulaşır (kendini çıkarmadaki gibi)', async () => {
+    const { post } = postane();
+    await post.post('tablet', { envelope: mektup('ekle-t'), records: [], ops: ['op-ekle'], adds: ['op-ekle'] });
+    await post.post('iphone', { envelope: mektup('ekle-i'), records: [], ops: ['op-ekle'], adds: ['op-ekle'] });
+    expect((await post.inTransit()).tablet?.adds).toEqual(['op-ekle']);
+    // Kilitli tabletin gelen kutusuna yerel ağdan bırakıldı
+    await post.markDelivered('tablet', ['ekle-t']);
+    expect((await post.inTransit()).tablet).not.toHaveProperty('adds');
+    // iPhone'un bulut kutusuna bırakıldı
+    await post.markUploaded('iphone', ['ekle-i'], 'icloud');
+    expect((await post.inTransit()).iphone).not.toHaveProperty('adds');
+    // Buluttan alındı (alıcıda sayılır): yine yolda değil
+    await post.markTaken('iphone', ['ekle-i']);
+    expect((await post.inTransit()).iphone).not.toHaveProperty('adds');
+  });
+
+  it('buluttan kaybolan ekleme mektubu alıcı onaylamadan yeniden açılınca yeniden yolda sayılmalı', async () => {
+    let now = 1_000_000;
+    const post = new PostOffice(new MemoryStorage(), 'test.giden', 'test.gelen', () => now);
+    await post.post('iphone', { envelope: mektup('ekle'), records: [], ops: ['op-ekle'], adds: ['op-ekle'] });
+    await post.markUploaded('iphone', ['ekle'], 'icloud');
+    await post.markTaken('iphone', ['ekle']);
+    now += RETRY_TAKEN_REMOVAL_MS;
+    expect(await post.retryTaken()).toBe(1);
+    expect((await post.inTransit()).iphone?.adds).toEqual(['op-ekle']);
+  });
+
+  it('giden kutusu taşınca yeni cihaz ekleme taşıyan mektup düşmemeli, kaybolursa çıkarma gibi erken yeniden bırakılmalı', async () => {
+    let now = 1_000_000;
+    const post = new PostOffice(new MemoryStorage(), 'test.giden', 'test.gelen', () => now);
+    await post.post('tablet', { envelope: mektup('ekle'), records: [], ops: ['op'], adds: ['op'] });
+    for (let i = 0; i < 205; i++) await post.post('tablet', { envelope: mektup(`y${i}`), records: [], ops: [] });
+    const kalan = (await post.undelivered('tablet')).map((letter) => letter.envelope.epk);
+    expect(kalan).toHaveLength(200);
+    expect(kalan[0]).toBe('ekle');
+
+    await post.markUploaded('tablet', ['ekle'], 'drive');
+    await post.markTaken('tablet', ['ekle']);
+    now += RETRY_TAKEN_REMOVAL_MS;
+    expect(await post.retryTaken()).toBe(1);
+  });
+
+  it('önceki sürümün giden kutusu (eklemesiz) okunmaya devam etmeli', async () => {
+    const { storage, post } = postane();
+    storage.items.set('test.giden', JSON.stringify({ v: 1, peers: { tablet: [{ envelope: mektup('a'), records: [], ops: ['op'], createdAt: 1 }] } }));
+    expect((await post.inTransit()).tablet).toEqual({ inbox: {}, cloud: {}, outbox: {}, letters: 1, lettersHere: 1 });
   });
 
   it('giden kutusunu başka biri de yazmış olabilir (ör. yeniden yüklenen sayfanın yolda kalan yazması): yenisi görülmeli, sonraki yazma onu ezmemeli', async () => {
@@ -408,3 +531,171 @@ function yerelEkle(storage: MemoryStorage, epk: string): void {
 
 const IPHONE = 'meEZD-pUFQqeobrfYIl3VA';
 const SWIFT_GELEN = "{\"letters\":[{\"receivedAt\":1700000000000,\"envelope\":{\"v\":1,\"sid\":\"s\",\"epk\":\"e\\/1\",\"ct\":\"c\"},\"from\":\"meEZD-pUFQqeobrfYIl3VA\"}],\"v\":1}";
+
+describe('geçişli bilgi (POSTA_VE_BULUT.md 3.8 › Geçişli bilgi; 2. aşama)', () => {
+  it('geçişli sıranın kapsadığı mektuplar göstergede sayılmamalı ama teslim sürmeli', async () => {
+    const { post } = postane();
+    await post.post('samsung', { envelope: mektup('eski'), records: [['r1', hlc(1)]], ops: [], seq: 4 });
+    await post.post('samsung', { envelope: mektup('ekleme'), records: [], ops: ['ekle'], adds: ['ekle'], seq: 6 });
+    await post.post('samsung', { envelope: mektup('cikarma'), records: [], ops: ['cikar'], removals: ['cikar'], seq: 7 });
+    await post.post('samsung', { envelope: mektup('yeni'), records: [['r2', hlc(2)]], ops: [], seq: 9 });
+    await post.post('samsung', { envelope: mektup('onceki-surum'), records: [['r3', hlc(3)]], ops: [] });
+    await post.markUploaded('samsung', ['eski'], 'drive');
+
+    // Mektup sayılarında yok; kayıtların yeri bütün mektuplardan (doğrudan bilgi isteyen "sadece bu cihazda" bulutta bekleyeni
+    // görmeli). Eklemeler ve çıkarmalar da doğrudan bilgiyle: "henüz hiçbir cihaza duyurulmadı" uyarısını (kasayı silmeden
+    // önce) ve "Cihaz çıkarma bu cihaza henüz ulaşmadı"yı başka bir cihazın iddiası susturmamalı (phase 2 incelemesi, bulgu 1)
+    const yolda = (await post.inTransit({ samsung: 7 })).samsung;
+    expect(yolda).toEqual({ inbox: {}, cloud: { drive: { r1: hlc(1) } }, outbox: { r2: hlc(2), r3: hlc(3) }, letters: 2, lettersHere: 2, removals: 1, adds: ['ekle'] });
+    // Göstergesiz hali aynen
+    expect((await post.inTransit()).samsung).toMatchObject({ letters: 5, removals: 1, adds: ['ekle'] });
+    // Teslim sürer: budama yalnız doğrudan bilgiyle
+    expect((await post.undelivered('samsung')).map((letter) => letter.envelope.epk)).toEqual(['eski', 'ekleme', 'cikarma', 'yeni', 'onceki-surum']);
+    expect(await post.pendingRemovals('samsung')).toEqual(['cikar']);
+  });
+
+  it('durum mektubu: eş başına tek (yenisi eskisinin yerine), göstergede sayılmaz, bırakılınca ya da alınınca düşer', async () => {
+    const { post } = postane();
+    await post.post('redmi', { envelope: mektup('degisiklik'), records: [['r1', hlc(1)]], ops: [] });
+    await post.postStatus('redmi', mektup('durum-1'));
+    await post.markUploaded('redmi', ['durum-1'], 'drive');
+    await post.postStatus('redmi', mektup('durum-2'));
+    expect((await post.undelivered('redmi')).map((letter) => letter.envelope.epk)).toEqual(['degisiklik', 'durum-2']);
+    // Eskisi buluttaydı: oradan da silinir
+    expect(await post.expired('drive')).toEqual({ redmi: ['durum-1'] });
+    expect((await post.inTransit()).redmi).toEqual({ inbox: {}, cloud: {}, outbox: { r1: hlc(1) }, letters: 1, lettersHere: 1 });
+    expect((await post.lettersFor('redmi')).map((letter) => letter.id)).toEqual(['degisiklik']);
+    expect(await post.waitingPeers()).toEqual(['redmi']);
+
+    // Eşin özeti, sırası ve tur onu atmaz (kayıt ve işlem taşımıyor; teslim edilmeli)
+    await post.prune('redmi', { records: [['r1', hlc(1)]], ops: [] });
+    await post.pruneArrived('redmi', 100);
+    await post.clear('redmi', Number.MAX_SAFE_INTEGER);
+    expect((await post.undelivered('redmi')).map((letter) => letter.envelope.epk)).toEqual(['durum-2']);
+    expect(await post.collect('redmi', { records: [], ops: [], have: [] })).toEqual({ letters: [mektup('durum-2')], more: false });
+
+    // Yerel ağda bırakıldı: düşer
+    await post.markDelivered('redmi', ['durum-2']);
+    expect(await post.undelivered('redmi')).toEqual([]);
+    expect(await post.waitingPeers()).toEqual([]);
+
+    // Buluttan alındı: düşer (kutuda yok, silinecek bir şey kalmadı)
+    await post.postStatus('redmi', mektup('durum-3'));
+    await post.markUploaded('redmi', ['durum-3'], 'drive');
+    await post.markTaken('redmi', ['durum-3']);
+    expect(await post.lettersFor('redmi')).toEqual([]);
+    expect(await post.expired('drive')).toEqual({ redmi: ['durum-1'] });
+
+    // Eşin gelen kutusunda gördüğü
+    await post.postStatus('redmi', mektup('durum-4'));
+    await post.collectUndelivered('redmi', ['durum-4']);
+    expect(await post.undelivered('redmi')).toEqual([]);
+  });
+
+  it('giden kutusu doluyken durum mektubu sınıra sayılmamalı: gerçek mektubu düşürmemeli, taşmada kendisi de düşmemeli (phase 2 incelemesi, bulgu 5)', async () => {
+    const { post } = postane();
+    await post.postMany(Array.from({ length: 200 }, (_, i) => ({ peerId: 'tablet', letter: { envelope: mektup(`m${i}`), records: [['r', hlc(i)]] as Array<[string, string]>, ops: [] } })));
+    await post.postStatus('tablet', mektup('durum'));
+    const kalan = async () => (await post.undelivered('tablet')).map((letter) => letter.envelope.epk);
+    // Eş başına tek durum mektubu sınırın dışında: gerçek mektup düşmez
+    expect(await kalan()).toHaveLength(201);
+    expect((await kalan())[0]).toBe('m0');
+    // Sonraki gerçek mektupla en eski gerçek mektup düşer, durum mektubu kalır: düşseydi geçişli bilgi bir sonraki değişikliğe
+    // kadar gitmezdi (son gönderilenin izi seenKey'de)
+    await post.post('tablet', { envelope: mektup('yeni'), records: [['r2', hlc(500)]], ops: [] });
+    expect(await kalan()).toContain('durum');
+    expect(await kalan()).not.toContain('m0');
+    expect(await kalan()).toHaveLength(201);
+  });
+
+  it('kendini çıkarırken durum mektupları atılmalı: ayrılış onların önünde gitsin', async () => {
+    const { post } = postane();
+    await post.post('redmi', { envelope: mektup('degisiklik'), records: [['r1', hlc(1)]], ops: [] });
+    await post.postStatus('redmi', mektup('durum-r'));
+    await post.postStatus('samsung', mektup('durum-s'));
+    await post.markUploaded('samsung', ['durum-s'], 'drive');
+    await post.dropStatus();
+    expect((await post.undelivered('redmi')).map((letter) => letter.envelope.epk)).toEqual(['degisiklik']);
+    expect(await post.undelivered('samsung')).toEqual([]);
+    expect(await post.expired('drive')).toEqual({ samsung: ['durum-s'] });
+  });
+});
+
+describe('başka bir cihazın bildirdiği gelen kutusu (POSTA_VE_BULUT.md 3.8 › Geçişli bilgi, 26 Aralık 2026)', () => {
+  it('kayıtlarının hepsi eşin gelen kutusunda bildirilen mektup sayılarda olmamalı; işlem taşıyan ve kapsanmayan sayılmalı; teslim sürmeli', async () => {
+    const { post } = postane();
+    await post.post('c', { envelope: mektup('kapsanan'), records: [['r1', hlc(1)]], ops: [], seq: 4 });
+    await post.post('c', { envelope: mektup('yeni-surum'), records: [['r2', hlc(5)]], ops: [], seq: 5 });
+    await post.post('c', { envelope: mektup('islemli'), records: [['r3', hlc(3)]], ops: ['cikar'], removals: ['cikar'], seq: 6 });
+    await post.post('c', { envelope: mektup('bulutta'), records: [['r4', hlc(4)]], ops: [], seq: 7 });
+    await post.markUploaded('c', ['bulutta'], 'drive');
+    const bildirilen = { c: { r1: hlc(1), r2: hlc(2), r3: hlc(3), r4: hlc(4) } };
+    expect((await post.inTransit({}, bildirilen)).c).toMatchObject({ letters: 2, lettersHere: 2, removals: 1 });
+    expect((await post.inTransit({}, bildirilen)).c).not.toHaveProperty('lettersInCloud');
+    // Kayıtların yeri bütün mektuplardan (doğrudan bilgi isteyenler için)
+    expect((await post.inTransit({}, bildirilen)).c?.outbox).toEqual({ r1: hlc(1), r2: hlc(5), r3: hlc(3) });
+    expect((await post.inTransit()).c).toMatchObject({ letters: 4, lettersHere: 3, lettersInCloud: 1 });
+    expect((await post.undelivered('c')).map((letter) => letter.envelope.epk)).toEqual(['kapsanan', 'yeni-surum', 'islemli', 'bulutta']);
+  });
+});
+
+describe('alındı işareti (POSTA_VE_BULUT.md 3.12 › Alındı işareti; 27 Aralık 2026)', () => {
+  it('gönderenin bakışı: kutuda olmayan alınmış, yeni işaretlenen gelen kutusunda; bekleyen ve zaten işaretli sayılan değişmez', () => {
+    const giden = (epk: string, heldAt?: number) => ({ envelope: mektup(epk), records: [], ops: [], createdAt: 1, uploaded: true, ...(heldAt && { delivered: true, heldAt }) });
+    const mektuplar = [giden('bekleyen'), giden('yeni-isaretli'), giden('isaretli', 5), giden('kaybolan'), giden('islenen', 5)];
+    expect(takenFrom(mektuplar, { waiting: ['bekleyen'], held: ['yeni-isaretli', 'isaretli'] })).toEqual({ gone: ['kaybolan', 'islenen'], held: ['yeni-isaretli'] });
+    // Önceki sürümün bakışı (remaining): işaretli yok
+    expect(takenFrom(mektuplar, { waiting: ['bekleyen', 'isaretli'], held: [] })).toEqual({ gone: ['yeni-isaretli', 'kaybolan', 'islenen'], held: [] });
+  });
+
+  it('alıcının bulut kutusunda işaretli mektup gelen kutusunda sayılmalı; izlenmeye devam etmeli, kaybolunca alındı (nötr) olmalı', async () => {
+    const { post } = postane();
+    await post.post('casper', { envelope: mektup('a'), records: [['r1', hlc(1)]], ops: [] });
+    await post.post('casper', { envelope: mektup('b'), records: [['r2', hlc(2)]], ops: [] });
+    await post.markUploaded('casper', ['a', 'b'], 'drive');
+    const yerler = async () => (await post.lettersFor('casper')).map((letter) => [letter.id, letter.where]);
+
+    // Casper'ın kasası kilitli: a'yı gelen kutusuna aldı, Drive'da işaretledi
+    await post.markHeld('casper', ['a']);
+    expect(await yerler()).toEqual([['a', 'inbox'], ['b', 'drive']]);
+    expect((await post.inTransit()).casper).toMatchObject({ inbox: { r1: hlc(1) }, cloud: { drive: { r2: hlc(2) } }, lettersInCloud: 1 });
+    expect((await post.inTransit()).casper?.taken).toBeUndefined();
+    // Yerel ağda yeniden bırakılmaz, kutusuna bakmaya devam edilir (işaret kalkınca alındı sayılsın)
+    expect((await post.undelivered('casper')).map((letter) => letter.envelope.epk)).toEqual(['b']);
+    expect((await post.inCloud('casper', 'drive')).map((letter) => letter.envelope.epk)).toEqual(['a', 'b']);
+    // Yeniden bırakılmaz: işaretli mektup kendiliğinden yeniden açılmaz (gönderen kutuda görüyor)
+    expect(await post.retryTaken()).toBe(0);
+
+    // Kasa açıldı, mektup işlendi ve silindi: durum mektubu gelene kadar bugünkü gibi alındı (nötr)
+    await post.markTaken('casper', ['a']);
+    expect(await yerler()).toEqual([['a', 'taken'], ['b', 'drive']]);
+    expect((await post.inCloud('casper', 'drive')).map((letter) => letter.envelope.epk)).toEqual(['b']);
+  });
+
+  it('yerel ağdan bırakılan ve buluttan alınıp kaybolan mektup işaretli sayılmamalı; yerel ağın onayı işareti kaldırmalı', async () => {
+    const { post } = postane();
+    for (const id of ['lan', 'alinan', 'isaretli']) await post.post('casper', { envelope: mektup(id), records: [], ops: [] });
+    await post.markUploaded('casper', ['lan', 'alinan', 'isaretli'], 'drive');
+    await post.markDelivered('casper', ['lan']);
+    await post.markTaken('casper', ['alinan']);
+    await post.markHeld('casper', ['lan', 'alinan', 'isaretli']);
+    expect((await post.lettersFor('casper')).map((letter) => letter.where)).toEqual(['inbox', 'taken', 'inbox']);
+    // Yerel ağdan alındığı söylenen kutuda izlenmez
+    expect((await post.inCloud('casper', 'drive')).map((letter) => letter.envelope.epk)).toEqual(['isaretli']);
+    await post.collectUndelivered('casper', ['isaretli']);
+    expect(await post.inCloud('casper', 'drive')).toEqual([]);
+    expect((await post.lettersFor('casper')).map((letter) => letter.where)).toEqual(['inbox', 'taken', 'inbox']);
+  });
+
+  it('işaretli mektup giden kutusundan düşünce buluttaki kopyası silinmek üzere işaretlenmeli; işaretli durum mektubu atılmalı', async () => {
+    const { post } = postane();
+    await post.post('casper', { envelope: mektup('a'), records: [['r1', hlc(1)]], ops: [] });
+    await post.postStatus('casper', mektup('durum'));
+    await post.markUploaded('casper', ['a', 'durum'], 'drive');
+    await post.markHeld('casper', ['a', 'durum']);
+    // Durum mektubu kayıt taşımaz: alınınca atılır, buluttaki işaretli kopyası da silinir
+    expect(await post.expired('drive')).toEqual({ casper: ['durum'] });
+    await post.prune('casper', { records: [['r1', hlc(1)]], ops: [] });
+    expect(await post.expired('drive')).toEqual({ casper: ['durum', 'a'] });
+  });
+});

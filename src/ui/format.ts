@@ -7,7 +7,8 @@ import type { IconName } from './components/Icon';
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
-const time = (at: number) => new Date(at).toLocaleTimeString(formatLocale(), { hour: '2-digit', minute: '2-digit' });
+/** Dilin kısa saat biçimi: Türkçede 09:05, İngilizcede 9:05 AM (2-digit İngilizcede 09:05 AM yazıyordu). */
+const time = (at: number) => new Date(at).toLocaleTimeString(formatLocale(), { timeStyle: 'short' });
 
 function dayDiff(at: number, now: number): number {
   const start = (value: number) => {

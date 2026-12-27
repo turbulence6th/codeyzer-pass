@@ -8,7 +8,7 @@ import type { DevicePlatform, ExportedDeviceIdentity, RecordPayload, SealedEnvel
 export const BASLANGIC_MS = 1_700_000_000_000;
 const EN_FAZLA_TUR = 100;
 
-type MotorSecenekleri = Pick<SyncEngineOptions, 'sessionTimeoutMs' | 'maxEnvelopeLength' | 'maxRecordsPerMessage'>;
+type MotorSecenekleri = Pick<SyncEngineOptions, 'sessionTimeoutMs' | 'maxEnvelopeLength' | 'maxRecordsPerMessage' | 'arrivalFloor' | 'appVersion'>;
 
 /** base64url verinin ortasındaki bir baytın bir bitini çevirir (kurcalama testleri için). */
 export const flipByte = (value: string): string => {

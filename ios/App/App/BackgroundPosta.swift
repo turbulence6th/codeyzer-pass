@@ -10,6 +10,14 @@ enum BackgroundPosta {
     static let refreshId = "com.codeyzer.pass.posta"
     static let nightlyId = "com.codeyzer.pass.posta.gece"
     private static let timeout: TimeInterval = 20
+    private static let state = NSLock()
+    private static var active = false
+
+    /// Uygulama önde mi (SceneDelegate yazar; arka plan işi ayrılıyorumdan hemen önce okur: PostRequests.farewell).
+    static var foreground: Bool {
+        get { state.withLock { active } }
+        set { state.withLock { active = newValue } }
+    }
 
     /// Uygulama açılışında (didFinishLaunching) kaydedilmeli.
     static func register() {
@@ -35,7 +43,7 @@ enum BackgroundPosta {
     private static func run(_ task: BGTask) {
         schedule()
         let secrets = PostaFetcher.loadSecrets()
-        let fetcher = PostaFetcher(secrets: secrets)
+        let fetcher = PostaFetcher(secrets: secrets) { foreground }
         let log = LetterFetchLog.shared
         let group = DispatchGroup()
         let finished = { (source: LetterFetchLog.Source) in

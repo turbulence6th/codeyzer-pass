@@ -50,4 +50,85 @@ final class IcloudPostaTests: XCTestCase {
         XCTAssertTrue(IcloudPosta.fits(letters: 499, bytes: 0, adding: 1))
         XCTAssertFalse(IcloudPosta.fits(letters: 500, bytes: 0, adding: 1))
     }
+
+    /// İşaretleme (hold) yalnız kalıcı retle siler (27 Aralık 2026 incelemesi, bulgu D): production şeması alanı bilmiyorsa
+    /// CloudKit "Invalid Arguments" der. Ağ, hesap, hız sınırı ve kayıt değişti hataları geçicidir: mektup işaretsiz kalır.
+    func testİşaretlemeYalnızKalıcıRetteSilmeli() {
+        let record = CKRecord.ID(recordName: "mektup")
+        XCTAssertTrue(IcloudPosta.refusedForGood(CKError(.invalidArguments)))
+        XCTAssertTrue(IcloudPosta.refusedForGood(CKError(.serverRejectedRequest)))
+        XCTAssertTrue(IcloudPosta.refusedForGood(CKError(.partialFailure, userInfo: [CKPartialErrorsByItemIDKey: [record: CKError(.invalidArguments)]])))
+        for code in [CKError.Code.networkFailure, .networkUnavailable, .serviceUnavailable, .requestRateLimited, .zoneBusy, .notAuthenticated, .serverRecordChanged, .unknownItem] {
+            XCTAssertFalse(IcloudPosta.refusedForGood(CKError(code)), "\(code)")
+        }
+        XCTAssertFalse(IcloudPosta.refusedForGood(URLError(.notConnectedToInternet)))
+    }
+
+    /// Bakış önce kayıtların yalnız adını ve `durum`unu indirir (27 Aralık 2026 incelemesi, bulgu D): işaretli olup gelen kutusunda
+    /// duranın zarfı hiç inmez; işaretli olup gelen kutusunda olmayan ve bekleyenler sırayla, bakışın sayı sınırına kadar istenir.
+    func testBakışİşaretliVeGelenKutusundaOlanınZarfınıİstememeli() {
+        let entries: [(name: String, held: Bool)] = [("m1", false), ("m2", true), ("m3", true), ("m4", false)]
+        XCTAssertEqual(IcloudPosta.wanted(entries, skipping: ["m2", "m4"]), ["m1", "m3", "m4"])
+        let many = (0..<(IcloudPosta.fetchLetters + 5)).map { (name: "m\($0)", held: false) }
+        XCTAssertEqual(IcloudPosta.wanted(many, skipping: []), Array(many.prefix(IcloudPosta.fetchLetters).map(\.name)))
+    }
+
+    /// İndirilen zarflar istenen sırayla ve bakışın boyut sınırıyla alınır; bu arada silinen (gelmeyen) kayıt atlanır.
+    func testİndirilenZarflarSırayla_sınırıAşanKutudaKalır() {
+        let mb = 1024 * 1024
+        let letter = { (id: String, size: Int) in IcloudPosta.Letter(id: id, envelope: String(repeating: "x", count: size), from: "mac") }
+        let downloaded = ["m3": letter("m3", 10 * mb), "m1": letter("m1", 4 * mb), "m4": letter("m4", 4 * mb)]
+        XCTAssertEqual(IcloudPosta.take(["m1", "m2", "m3", "m4"], downloaded: downloaded).map(\.id), ["m1", "m3"])
+    }
+}
+
+/// Alındı işaretinin iCloud kısmı (test-verileri/posta/alindi.json; POSTA_VE_BULUT.md 3.12 › Alındı işareti).
+final class IcloudAlindiTests: XCTestCase {
+    private struct Örnek: Decodable {
+        struct Icloud: Decodable {
+            let kayitTuru: String
+            let alan: String
+            let deger: String
+        }
+
+        struct Kayıt: Decodable {
+            let ad: String
+            let durum: String?
+        }
+
+        struct Beklenen: Decodable {
+            let bekliyor: [String]
+            let gelenKutusunda: [String]
+        }
+
+        struct Gönderen: Decodable {
+            let sorulan: [String]
+        }
+
+        let icloud: Icloud
+        let icloudKayitlari: [Kayıt]
+        let icloudBeklenen: Beklenen
+        let gonderen: Gönderen
+    }
+
+    private func örnek() throws -> Örnek {
+        let dosya = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("test-verileri/posta/alindi.json")
+        return try JSONDecoder().decode(Örnek.self, from: Data(contentsOf: dosya))
+    }
+
+    func testİşaretAynıKayıttaŞifreliAlan() throws {
+        let örnek = try örnek()
+        XCTAssertEqual(örnek.icloud.alan, IcloudPosta.stateField)
+        XCTAssertEqual(örnek.icloud.deger, IcloudPosta.heldState)
+        XCTAssertEqual(örnek.icloud.kayitTuru, "Mektup")
+    }
+
+    func testGönderenİşaretliKaydıGelenKutusunda_bilinmeyenDeğeriBekliyor_olmayanıAlınmışSaymalı() throws {
+        let örnek = try örnek()
+        let state = IcloudPosta.boxState(örnek.icloudKayitlari.map { ($0.ad, $0.durum) }, ids: örnek.gonderen.sorulan)
+        XCTAssertEqual(state.waiting, örnek.icloudBeklenen.bekliyor)
+        XCTAssertEqual(state.held, örnek.icloudBeklenen.gelenKutusunda)
+    }
 }

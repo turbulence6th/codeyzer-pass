@@ -26,6 +26,11 @@ object PostaFetcher {
     private const val QUERY_MS = 4_000L
     /** Eş `getir`e hemen cevap verir (eşleştirmedeki gibi kullanıcı beklenmez). */
     private const val REPLY_TIMEOUT_MS = 15_000
+    /**
+     * Bir alışverişin en uzun süresi: bağlantı kurmak (ad çözümü, bağlantı, yeniden çözüm ve ikinci bağlantı;
+     * PeerNetwork.CONNECT_BUDGET_MS) ve cevap. Önceden bağlantının üç denemesi sayılıyordu, yeniden çözümle yetmiyordu.
+     */
+    internal val EXCHANGE_WAIT_MS = PeerNetwork.CONNECT_BUDGET_MS + REPLY_TIMEOUT_MS
     /** Süre dolduğunda başlamış konuşmaların bitmesi beklenir. */
     private const val FINISH_MS = 30_000L
     private const val MAX_ROUNDS = 5
@@ -36,9 +41,12 @@ object PostaFetcher {
     /** Ağ katmanı bir kez kurulur: her çalışmada yenisi kendi iş parçacıklarını bırakırdı. */
     private var shared: PeerNetwork? = null
 
-    /** Eşleşmiş cihaz yoksa ya da aynı ağda eşitleme kapalıysa null: hiç aranmaz. */
+    /**
+     * Eşleşmiş cihaz yoksa ya da aynı ağda eşitleme kapalıysa null: hiç aranmaz. foreground: uygulama şu an önde mi (ayrılıyorumdan
+     * hemen önce sorulur; PostRequests.farewell).
+     */
     @Synchronized
-    fun fetch(context: Context): Outcome? {
+    fun fetch(context: Context, foreground: () -> Boolean): Outcome? {
         if (!autoSync(context)) return null
         val secrets = NetworkSecrets.load(context)?.takeIf { it.peers.isNotEmpty() } ?: return null
         val network = shared ?: PeerNetwork(context.applicationContext).also { shared = it }
@@ -56,7 +64,7 @@ object PostaFetcher {
             if (!contacted.add(peer.deviceId)) return
             tasks.execute {
                 try {
-                    added.addAndGet(fetchFrom(context, network, secrets.selfId, peer, address))
+                    added.addAndGet(fetchFrom(context, network, secrets.selfId, peer, address, foreground))
                 } finally {
                     if (peer.advertisesInBackground) backgroundDone.incrementAndGet()
                 }
@@ -87,9 +95,26 @@ object PostaFetcher {
         return Outcome(heard.size, contacted.size, added.get())
     }
 
-    /** Eş "daha var" dedikçe yeniden ister; her istekte özet ve gelen kutusundakiler tazelenir. */
-    private fun fetchFrom(context: Context, network: PeerNetwork, selfId: String, peer: PeerSecret, address: String): Int {
+    /**
+     * Eş "daha var" dedikçe yeniden ister; her istekte özet ve gelen kutusundakiler tazelenir. Eş cevap verdiyse sonunda
+     * "ayrılıyorum" denir: konuşma eşin kartında bu cihazı bağlı gösterdi, uygulama uyumaya dönünce hemen kalksın (POSTA_VE_BULUT.md
+     * 3.8 › Kart; kaybolursa bir dakikada düşer). Bu arada uygulama açıldıysa denmez: arayüz eşle konuşuyordur.
+     */
+    private fun fetchFrom(context: Context, network: PeerNetwork, selfId: String, peer: PeerSecret, address: String, foreground: () -> Boolean): Int {
         val inbox = Inbox(VaultFiles.of(context))
+        var added = 0
+        var answered = false
+        try {
+            added = fetchRounds(context, network, selfId, peer, address, inbox) { answered = true }
+        } finally {
+            PostRequests.farewell(answered, foreground())?.let { farewell ->
+                runCatching { exchange(network, address, PostFrame.sealRequest(peer.post, selfId, farewell).body) }
+            }
+        }
+        return added
+    }
+
+    private fun fetchRounds(context: Context, network: PeerNetwork, selfId: String, peer: PeerSecret, address: String, inbox: Inbox, answered: () -> Unit): Int {
         var added = 0
         for (round in 0 until MAX_ROUNDS) {
             val request = JSONObject()
@@ -102,6 +127,7 @@ object PostaFetcher {
             val response = exchange(network, address, sealed.body)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: break
             if (response.optBoolean("failed")) break
             val reply = runCatching { PostFrame.openReply(peer.post, sealed.id, response.optJSONObject("envelope")) }.getOrNull() ?: break
+            answered()
             val letters = reply.takeIf { it.optString("type") == "getir" }?.optJSONArray("letters") ?: break
             added += inbox.append(mapOf(peer.deviceId to (0 until letters.length()).mapNotNull(letters::optJSONObject))).added
             if (!reply.optBoolean("more")) break
@@ -116,7 +142,7 @@ object PostaFetcher {
             reply = result.getOrNull()
             done.countDown()
         }
-        done.await(PeerNetwork.CONNECT_TIMEOUT_MS * 3L + REPLY_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        done.await(EXCHANGE_WAIT_MS, TimeUnit.MILLISECONDS)
         return reply
     }
 

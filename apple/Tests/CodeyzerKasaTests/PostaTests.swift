@@ -58,6 +58,35 @@ final class PostaTests: XCTestCase {
         XCTAssertThrowsError(try PostFrame.openReply(key: secrets.peers[0].post, id: request.id, frame: frame))
     }
 
+    /// Arka plan işi bir eşle konuşmayı bitirince gönderir: eşin kartındaki "Bağlı" hemen kalkar (POSTA_VE_BULUT.md 3.8 › Kart).
+    /// İstek uygulamanınkiyle ve Android'inkiyle birebir aynı (test-verileri/posta/ayriliyorum.json).
+    func testAyrılıyorumİsteğiUygulamanınkiyleAynı() throws {
+        let dosya = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("test-verileri/posta/ayriliyorum.json")
+        let örnek = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: dosya)) as? [String: Any])
+        let istek = try XCTUnwrap(örnek["istek"] as? [String: Any])
+        XCTAssertEqual(NSDictionary(dictionary: PostRequests.away), NSDictionary(dictionary: istek))
+        // Mühürlenince de aynı istek gider (kimlik ve gönderen eklenir)
+        let sealed = try PostFrame.sealRequest(key: secrets.peers[0].post, from: iphoneId, request: PostRequests.away)
+        XCTAssertEqual(sealed.id.count, 22)
+    }
+
+    /// Arka plan işi ayrılıyorumu yalnız eş cevap verdiyse ve uygulama o an önde değilse gönderir (27 Aralık 2026 incelemesi,
+    /// bulgu G; ortak örnek ayriliyorum.json › arkaPlanIsi).
+    func testArkaPlanİşiAyrılıyorumuYalnızUygulamaÖndeDeğilkenGöndermeli() throws {
+        let dosya = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("test-verileri/posta/ayriliyorum.json")
+        let örnek = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: dosya)) as? [String: Any])
+        let durumlar = try XCTUnwrap((örnek["arkaPlanIsi"] as? [String: Any])?["durumlar"] as? [[String: Bool]])
+        for durum in durumlar {
+            let farewell = PostRequests.farewell(answered: durum["cevapVerdi"] == true, foreground: durum["onde"] == true)
+            XCTAssertEqual(farewell != nil, durum["gonderilir"] == true, "\(durum)")
+            if let farewell { XCTAssertEqual(NSDictionary(dictionary: farewell), NSDictionary(dictionary: PostRequests.away)) }
+        }
+    }
+
     func testMektupAçılmalı_kayıtlarVeSilmeİşaretiOkunmalı() throws {
         let keys = try DeviceKeys(keysJson: iphoneKeys)
         XCTAssertEqual(keys.deviceId, iphoneId)

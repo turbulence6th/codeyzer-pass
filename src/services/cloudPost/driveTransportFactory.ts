@@ -21,7 +21,6 @@ interface GoogleDrivePlugin {
   disconnect(options: { token?: string }): Promise<void>;
 }
 
-const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 /** Google'ın erişim belirteci bir saat geçerlidir; süresi dolmadan yenisi istenir. */
 const TOKEN_TTL_MS = 45 * 60_000;
 /**
@@ -91,11 +90,14 @@ export class NativeDriveTransport implements DriveTransport {
     return token;
   }
 
+  /**
+   * Yalnız bu cihazın belirteci silinir; izin Google'da geri alınmaz: Google izni hesap ve uygulama başına verir, geri
+   * almak aynı hesaba bağlı bütün cihazların bağlantısını keserdi (26 Aralık 2026; POSTA_VE_BULUT.md 3.12). İzni bütün
+   * cihazlardan kaldırmak Google hesabının ayarlarından yapılır.
+   */
   async disconnect(): Promise<void> {
-    const token = this.cached?.token ?? (await this.plugin.token({}).then((result) => result.token, () => undefined));
+    const token = this.cached?.token;
     this.cached = undefined;
-    // İzin Google'da geri alınır; yerel katmandaki belirteç de silinir
-    if (token) await this.request({ method: 'POST', url: `${REVOKE_URL}?token=${encodeURIComponent(token)}` }).catch(() => undefined);
     await this.plugin.disconnect({ token });
   }
 

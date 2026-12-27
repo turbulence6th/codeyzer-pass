@@ -2,23 +2,26 @@ import React, { useEffect, useState } from 'react';
 import { Box, Button, ButtonBase, Dialog } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
 import type { DeviceView } from '../../app/VaultApp';
+import { strandedStatus, unannouncedDevices } from '../../app/introductions';
 import { useAppState, useRun, useVault } from '../AppContext';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Field, GhostIconButton, Notice } from '../components/Controls';
 import { Icon } from '../components/Icon';
 import { NewDevicesNotice } from '../components/NewDevicesNotice';
 import { Pill } from '../components/Pill';
-import { PeerStatusIcon, peerStatus } from '../components/PeerStatus';
+import { PeerStatusIcon, peerStatusFor } from '../components/PeerStatus';
 import { Screen } from '../components/Screen';
-import { clockOffsetAmount, clockOffsetLabel, dateTimeLabel, isDesktopPlatform, momentLabel, platformLabel, timeAgo } from '../format';
+import { clockOffsetAmount, clockOffsetLabel, dateTimeLabel, isDesktopPlatform, momentLabel, platformLabel } from '../format';
 import { clockNotice } from '../clockNotice';
-import { keyConflictNotice, quantumNotice } from '../quantumNotice';
+import { keyConflictNotice, peerProtected, quantumNotice } from '../quantumNotice';
 import { LettersDialog } from './LettersDialog';
 import { mobileOnlyNotice } from '../mobileOnlyNotice';
 import { removeDeviceNotice } from '../removeDeviceNotice';
+import { strandedNotice, unannouncedNotice } from '../introductionNotice';
+import { ResetDeviceDialog } from './ResetDeviceDialog';
 import { radius, text, touchArea } from '../theme/styles';
 import { accent, colors } from '../theme/tokens';
-import { formatLocale, t, tCount } from '../../i18n/locale';
+import { t, tCount } from '../../i18n/locale';
 import { useT } from '../i18n';
 
 export function DevicesScreen() {
@@ -27,6 +30,9 @@ export function DevicesScreen() {
   const [selected, setSelected] = useState<string>();
   const peer = state.devices.find((device) => device.info.deviceId === selected && !device.isSelf);
   const self = state.devices.find((device) => device.info.deviceId === selected && device.isSelf);
+  // Bu cihazı ekleyen onu kimseye tanıtamadan ayrıldı (POSTA_VE_BULUT.md 3.8 › Yeni cihazın duyurusu): tek iş yeniden bağlanmak
+  const stranded = state.selfRemoved ? undefined : strandedStatus(state.devices, Date.now());
+  const [rejoining, setRejoining] = useState(false);
 
   return (
     <Screen gap={2.25}>
@@ -40,6 +46,20 @@ export function DevicesScreen() {
       </Box>
 
       <NewDevicesNotice devicesLink={false} />
+
+      {stranded && (
+        <Notice
+          tone="neutral"
+          icon="bilgi"
+          actions={
+            <Button variant="contained" size="small" onClick={() => setRejoining(true)}>
+              {t('Yeniden bağlan')}
+            </Button>
+          }
+        >
+          {strandedNotice(stranded.adder, stranded.devices)}
+        </Notice>
+      )}
 
       <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 1.25 }}>
         {state.devices.map((device) => (
@@ -84,6 +104,7 @@ export function DevicesScreen() {
 
       <DeviceDialog device={peer} onClose={() => setSelected(undefined)} />
       <SelfDialog device={self} onClose={() => setSelected(undefined)} />
+      <ResetDeviceDialog open={rejoining} onClose={() => setRejoining(false)} rejoin />
     </Screen>
   );
 }
@@ -115,19 +136,22 @@ function kindLabel(device: DeviceView): string {
     : platformLabel(device.info.platform);
 }
 
+/**
+ * Cihazdaki Codeyzer Pass'in sürümü, türünün altında soluk bir satır (KASA_VE_ANAHTARLAR.md 3.1 › Codeyzer Pass sürümü): bu cihazda
+ * kendisinden, eşte duyurusundan. Bilinmiyorsa (önceki sürüm, tarayıcı) satır yok.
+ */
+function AppVersionLine({ device }: { device: DeviceView }) {
+  const t = useT();
+  if (!device.info.appVersion) return null;
+  return (
+    <Box component="span" sx={{ display: 'block', fontSize: 13, color: colors.muted }}>
+      {t('Codeyzer Pass {version}', { version: device.info.appVersion })}
+    </Box>
+  );
+}
+
 /** Bulutların adı (marka, çevrilmez). */
 const ROUTE_LABELS = { icloud: 'iCloud', drive: 'Google Drive' } as const;
-
-/** Yakındaysa "Aynı ağda"; değilse son eşitlemenin yolu (iCloud, Google Drive). */
-function syncLabel(device: DeviceView): string {
-  if (device.syncing) return t('Eşitleniyor…');
-  const route = device.nearby ? t('Aynı ağda') : device.via && device.via !== 'lan' ? ROUTE_LABELS[device.via] : undefined;
-  const time = device.lastSyncAt ? timeAgo(device.lastSyncAt) : undefined;
-  if (route) return time ? t('{route} · {time} eşitlendi', { route, time }) : t('{route} · henüz eşitlenmedi', { route });
-  // Cümle başı: "az önce eşitlendi" → "Az önce eşitlendi"
-  const last = time ? t('{time} eşitlendi', { time }) : t('Henüz eşitlenmedi');
-  return last.charAt(0).toLocaleUpperCase(formatLocale()) + last.slice(1);
-}
 
 /** Şu an hangi yoldan ulaşılır: aynı ağ ya da bulut kutusu (iki Apple cihazı arasında iCloud, Drive'dan okuyana Drive). */
 function connectionLabel(device: DeviceView): string {
@@ -136,11 +160,23 @@ function connectionLabel(device: DeviceView): string {
   return t('Şu an ulaşılamıyor');
 }
 
+/**
+ * Ekleyende, eş kendisi henüz hiçbir cihaza duyurulmadıysa kartındaki not (POSTA_VE_BULUT.md 3.8 › Yeni cihazın duyurusu).
+ * Durumdaki duyuru bilgisi peerStatusFor'da (kenar çubuğuyla aynı). Normal kullanımda yok.
+ */
+function useUnannounced(device: DeviceView | undefined): string | undefined {
+  const { devices } = useAppState();
+  if (!device || device.isSelf) return undefined;
+  const self = devices.find((other) => other.isSelf);
+  return self && unannouncedDevices(devices).some((other) => other.deviceId === device.info.deviceId) ? unannouncedNotice(device.info.name, self.info.name) : undefined;
+}
+
 function DeviceCard({ device, detail, onOpen }: { device: DeviceView; detail?: string; onOpen?(): void }) {
   const t = useT();
-  const { cloudIssues } = useAppState();
+  const state = useAppState();
+  const unannounced = useUnannounced(device);
   const offset = clockOffsetLabel(device.clockOffsetMs);
-  const status = device.isSelf ? undefined : peerStatus(device, cloudIssues);
+  const status = device.isSelf ? undefined : peerStatusFor(state, device, Date.now());
   const clock = clockNotice(device);
   // Kuantuma dayanıklı eşitlemeye hazır olmayan eş (3.14; desteklemiyor ya da uygulaması eski): sakin bir not ve ne
   // yapılacağı; bu cihazınki Ayarlar'da. Anahtar çelişkisi varsa önce o
@@ -168,10 +204,10 @@ function DeviceCard({ device, detail, onOpen }: { device: DeviceView; detail?: s
         {status && (
           <Box
             component="span"
-            sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontSize: 13, fontWeight: 600, color: status.icon !== 'onay' ? status.color : device.nearby ? colors.successText : colors.muted }}
+            sx={{ display: 'flex', alignItems: 'center', gap: 0.75, fontSize: 13, fontWeight: 600, color: status.color }}
           >
             <PeerStatusIcon status={status} size={15} />
-            {status.icon === 'onay' ? syncLabel(device) : status.text}
+            {status.text}
           </Box>
         )}
         {status?.hint && (
@@ -193,6 +229,13 @@ function DeviceCard({ device, detail, onOpen }: { device: DeviceView; detail?: s
               <span>{clock.title}</span>
               <span>{clock.fix}</span>
             </Box>
+          </Box>
+        )}
+        {unannounced && (
+          // Ekleyende: bu yeni cihazı diğerlerine yalnız bu cihaz tanıtabilir, henüz tanıtamadı
+          <Box component="span" sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.75, fontSize: 12, lineHeight: '17px', color: colors.muted }}>
+            <Icon name="bilgi" size={14} style={{ marginTop: 1.5, flex: 'none' }} />
+            <span>{unannounced}</span>
           </Box>
         )}
         {quantum && (
@@ -265,6 +308,7 @@ function SelfDialog({ device, onClose }: { device?: DeviceView; onClose(): void 
               <Box component="span" sx={{ fontSize: 13, color: colors.muted }}>
                 {kindLabel(device)}
               </Box>
+              <AppVersionLine device={device} />
             </Box>
             <GhostIconButton icon="kapat" label={t('Kapat')} onClick={onClose} />
           </Box>
@@ -291,12 +335,14 @@ function DeviceDialog({ device, onClose }: { device?: DeviceView; onClose(): voi
   const t = useT();
   const app = useVault();
   const run = useRun();
-  const { devices, cloudIssues } = useAppState();
+  const state = useAppState();
+  const { devices } = state;
   const [confirm, setConfirm] = useState(false);
   const [letters, setLetters] = useState(false);
   useEffect(() => setLetters(false), [device?.info.deviceId]);
   // Onunla birlikte çıkarılacaklar: yalnız onun üzerinden tanınan cihazlardan seçilenler (inceleme bulgusu G3)
   const [together, setTogether] = useState<ReadonlySet<string>>(new Set());
+  const unannounced = useUnannounced(device);
   const notice = device ? removeDeviceNotice(device, devices) : undefined;
   const quantum = device ? (keyConflictNotice(device.keyConflict) ?? quantumNotice(device.quantum, device.info.platform)) : undefined;
   const clock = device ? clockNotice(device) : undefined;
@@ -339,13 +385,14 @@ function DeviceDialog({ device, onClose }: { device?: DeviceView; onClose(): voi
               <Box component="span" sx={{ fontSize: 13, color: colors.muted }}>
                 {kindLabel(device)}
               </Box>
+              <AppVersionLine device={device} />
             </Box>
             <GhostIconButton icon="kapat" label={t('Kapat')} onClick={onClose} />
           </Box>
           <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '8px 16px', fontSize: 14 }}>
             {/* Kartta görünen bekleyen değişiklik penceride de (incelemenin önerisi): kaç değişiklik, ne olunca gider */}
             {(() => {
-              const status = peerStatus(device, cloudIssues);
+              const status = peerStatusFor(state, device, Date.now());
               return (
                 <>
                   <Box component="dt" sx={{ color: colors.muted }}>
@@ -436,6 +483,11 @@ function DeviceDialog({ device, onClose }: { device?: DeviceView; onClose(): voi
               {clock.detail} {clock.fix}
             </Notice>
           )}
+          {unannounced && (
+            <Notice tone="neutral" icon="bilgi">
+              {unannounced}
+            </Notice>
+          )}
           {quantum && (
             <Notice tone="neutral" icon="kalkan">
               <Box component="strong" sx={{ display: 'block', color: colors.text, fontWeight: 600 }}>
@@ -443,6 +495,14 @@ function DeviceDialog({ device, onClose }: { device?: DeviceView; onClose(): voi
               </Box>
               {quantum.detail} {quantum.fix}
             </Notice>
+          )}
+          {/* Hazır ve çelişkisiz eşte kısa, sakin bir satır (KARMA_MUHUR.md 3.14 › gösterge; 26 Aralık 2026): kartta yok, normal
+              kullanımda listede görünmez (ARAYUZ_KURALLARI.md 5.11); not varsa onun yerine not */}
+          {!quantum && peerProtected(device) && (
+            <Box component="p" sx={{ m: 0, display: 'flex', alignItems: 'center', gap: 1, fontSize: 13, lineHeight: '18px', color: colors.muted }}>
+              <Icon name="kalkan" size={16} color={colors.muted} />
+              {t('Kuantuma karşı korunuyor')}
+            </Box>
           )}
           {device.nearby && (
             <Button variant="outlined" onClick={() => void run(() => app.syncNow())} disabled={device.syncing}>

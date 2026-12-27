@@ -152,15 +152,18 @@ export class DeviceIdentity {
     return { identity: await DeviceIdentity.restore(exported, algorithms), exported };
   }
 
-  /** Dışa aktarılmış kimliği geri yükler; özel ve açık anahtarların uyuştuğunu doğrular. */
+  /**
+   * Dışa aktarılmış kimliği geri yükler; özel ve açık anahtarların uyuştuğunu doğrular. Saklanan kimlik (deviceId) varsa
+   * anahtarlardan türeyenle aynı olmalı (verifyPublicInfo): anahtarları değişmiş cihazın kimliği (anahtar değişimi, 4.1.0'da
+   * kapalı; KARMA_MUHUR.md 3.14) geri yüklenmez, cihaz başka bir kimlikle açılmaz. null yok demektir.
+   */
   static async restore(exported: ExportedDeviceIdentity, algorithms: AlgorithmTable = ALGORITHMS): Promise<DeviceIdentity> {
     let identity: DeviceIdentity;
     try {
       const publicInfo: DevicePublicInfo = {
-        deviceId: await DeviceIdentity.computeDeviceId(
-          base64UrlToBytes(exported.ecdhPublicKey),
-          base64UrlToBytes(exported.signingPublicKey)
-        ),
+        deviceId:
+          exported.deviceId ??
+          (await DeviceIdentity.computeDeviceId(base64UrlToBytes(exported.ecdhPublicKey), base64UrlToBytes(exported.signingPublicKey))),
         name: exported.name,
         platform: exported.platform,
         ecdhPublicKey: exported.ecdhPublicKey,

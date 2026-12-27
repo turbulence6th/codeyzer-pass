@@ -1,4 +1,15 @@
-import { CLOUD_FETCH_BYTES, CLOUD_FETCH_LETTERS, CLOUD_LETTER_BYTES, CloudAccount, CloudLetter, CloudPostService, fromRaw, RawCloudLetter } from './CloudPostService';
+import {
+  CLOUD_FETCH_BYTES,
+  CLOUD_FETCH_LETTERS,
+  CLOUD_LETTER_BYTES,
+  CLOUD_LIST_FILES,
+  CloudAccount,
+  CloudBoxState,
+  CloudLetter,
+  CloudPostService,
+  fromRaw,
+  RawCloudLetter,
+} from './CloudPostService';
 
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id';
@@ -34,7 +45,7 @@ export interface DriveTransport {
   isAvailable(): Promise<boolean>;
   /** Kullanıcı açınca: Google'ın hesap ve izin ekranı. Vazgeçilirse hata. */
   connect(): Promise<void>;
-  /** İzin Google'da geri alınır, belirteç silinir. */
+  /** Yalnız bu cihazın belirteci silinir; izin Google'da kalır (hesap ve uygulama başınadır, diğer cihazlar bağlı kalır). */
   disconnect(): Promise<void>;
   /** Erişim belirteci; bağlı değilse ya da izin kaldırıldıysa 'drive-hesap' kodlu hata. refresh: eskisi reddedildi. */
   token(refresh?: boolean): Promise<string>;
@@ -46,6 +57,66 @@ interface DriveFile {
   appProperties?: Record<string, string>;
   /** Dosyanın bayt cinsinden boyutu (Drive sayı yerine metin verir). */
   size?: string;
+}
+
+/** Mektup dosyasının türü (appProperties.tur): bekleyen mektup ve alıcının "alındı" diye işaretlediği mektup. */
+const LETTER = 'mektup';
+const HELD = 'alindi';
+
+/**
+ * İşaretleme kalıcı olarak reddedildi (istek ya da alan geçersiz): mektup silinir, önceki sürümün alıcısındaki gibi. Ağ hatası
+ * (durum yok), belirteç, izin ya da hız sınırı (401, 403, 408, 429), zaten olmayan dosya (404) ve sunucu hatası geçicidir: mektup
+ * işaretsiz kalır. Ortak örnek: test-verileri/posta/alindi.json › isaretlenemeyince (Android DriveLetters.holdRefusedForGood,
+ * iPhone DriveInboxPull.holdRefusedForGood).
+ */
+export function holdRefusedForGood(status: number | undefined): boolean {
+  return status !== undefined && status >= 400 && status < 500 && ![401, 403, 404, 408, 429].includes(status);
+}
+
+/** İndirilecek mektup dosyası: kimliği ve göndereni olan; held: alındı işaretli ama gelen kutusunda yok. */
+export interface PlannedDriveFile {
+  id: string;
+  letterId: string;
+  from: string;
+  size: number;
+  held: boolean;
+}
+
+/**
+ * Kutunun dosyalarından (eskiden yeniye) indirilecekler ve atlananlar (POSTA_VE_BULUT.md 3.12 › Alındı işareti; ortak örnek
+ * test-verileri/posta/alindi.json, Kotlin DriveLetters, Swift DriveLetterFile). Bekleyen mektup her zaman indirilir (gelen
+ * kutusunda olsa da: işaretlenemeden kalmıştır, kutu onu zaten alınmış sayar). İşaretli mektuptan gelen kutusunda duran
+ * atlanır, olmayan yeniden indirilir (kutu kayboldu ya da hesaba giren biri işaretledi: yoksa mektup hiç işlenmezdi).
+ * Başka türden dosyaya ve kimliği ya da göndereni olmayana dokunulmaz.
+ */
+export function planDriveFetch(
+  files: ReadonlyArray<Pick<DriveFile, 'id' | 'appProperties' | 'size'>>,
+  have: ReadonlySet<string>
+): { download: PlannedDriveFile[]; skip: PlannedDriveFile[] } {
+  const download: PlannedDriveFile[] = [];
+  const skip: PlannedDriveFile[] = [];
+  for (const file of files) {
+    const kind = file.appProperties?.tur;
+    const letterId = file.appProperties?.kimlik;
+    const from = file.appProperties?.gonderen;
+    if ((kind !== LETTER && kind !== HELD) || !letterId || !from) continue;
+    const planned = { id: file.id, letterId, from, size: Number(file.size ?? 0), held: kind === HELD };
+    (planned.held && have.has(letterId) ? skip : download).push(planned);
+  }
+  return { download, skip };
+}
+
+/** Gönderenin sorduğu mektupların alıcının kutusundaki hali (yalnız kimliğe bakılır, işaretsiz kopya önce gelir). */
+export function driveBoxState(files: ReadonlyArray<Pick<DriveFile, 'appProperties'>>, ids: readonly string[]): CloudBoxState {
+  const waiting = new Set<string>();
+  const held = new Set<string>();
+  for (const file of files) {
+    const id = file.appProperties?.kimlik;
+    if (!id) continue;
+    if (file.appProperties?.tur === LETTER) waiting.add(id);
+    else if (file.appProperties?.tur === HELD) held.add(id);
+  }
+  return { waiting: ids.filter((id) => waiting.has(id)), held: ids.filter((id) => !waiting.has(id) && held.has(id)) };
 }
 
 /**
@@ -86,24 +157,26 @@ export class DriveCloudPostService implements CloudPostService {
    */
   async send(recipient: string, letters: CloudLetter[]): Promise<void> {
     if (letters.length === 0) return;
-    const present = new Set((await this.list(boxQuery(recipient))).map((file) => file.appProperties?.kimlik));
+    // Alıcının işaretlediği mektup da kutudadır: yeniden yüklenmez
+    const present = new Set((await this.box(recipient)).map((file) => file.appProperties?.kimlik));
     for (const letter of letters) {
       if (present.has(letter.id)) continue;
-      await this.upload({ tur: 'mektup', alici: recipient, gonderen: letter.from, kimlik: letter.id }, JSON.stringify(letter.envelope));
+      await this.upload({ tur: LETTER, alici: recipient, gonderen: letter.from, kimlik: letter.id }, JSON.stringify(letter.envelope));
     }
   }
 
-  async fetch(self: string): Promise<CloudLetter[]> {
+  async fetch(self: string, have: ReadonlySet<string> = new Set()): Promise<CloudLetter[]> {
     const raw: RawCloudLetter[] = [];
     const unreadable: string[] = [];
     const seen = new Set<string>();
     let bytes = 0;
-    // Eskiden yeniye, bir bakışın sınırına kadar (inceleme bulgusu H7): gerisi kutuda kalır
-    for (const file of await this.list(boxQuery(self), { limit: CLOUD_FETCH_LETTERS, oldestFirst: true })) {
-      const id = file.appProperties?.kimlik;
-      const from = file.appProperties?.gonderen;
-      if (!id || !from) continue;
-      const size = Number(file.size ?? 0);
+    // Eskiden yeniye, bir bakışın sınırına kadar (inceleme bulgusu H7): gerisi kutuda kalır. Liste işaretlileri de taşır (en
+    // çok gelen kutusu kadar): onlar indirilmez, mektup sınırına girmez
+    const { download, skip } = planDriveFetch(await this.box(self, { limit: CLOUD_LIST_FILES, oldestFirst: true }), have);
+    // İşaretli olup gelen kutusunda duranlar indirilmez; dosyaları kasa açılınca silmek için bilinir
+    for (const file of skip) this.track(file.letterId, file.id);
+    for (const file of download) {
+      const { letterId: id, from, size } = file;
       this.track(id, file.id);
       // Aynı mektubun kopyası bir kez indirilir (S14)
       if (seen.has(id)) continue;
@@ -113,10 +186,10 @@ export class DriveCloudPostService implements CloudPostService {
         unreadable.push(id);
         continue;
       }
-      if (raw.length > 0 && bytes + size > CLOUD_FETCH_BYTES) break;
+      if (raw.length >= CLOUD_FETCH_LETTERS || (raw.length > 0 && bytes + size > CLOUD_FETCH_BYTES)) break;
       const envelope = await this.call({ method: 'GET', url: `${API}/files/${file.id}?alt=media` });
       bytes += Math.max(size, envelope.length);
-      raw.push({ id, envelope, from });
+      raw.push({ id, envelope, from, ...(file.held && { held: true }) });
     }
     const letters = fromRaw(raw.filter((letter) => letter.envelope.length <= CLOUD_LETTER_BYTES));
     // Okunamayan dosya kutuda kalmasın: her bakışta yeniden indirilirdi
@@ -127,18 +200,50 @@ export class DriveCloudPostService implements CloudPostService {
   }
 
   async remove(self: string, ids: string[]): Promise<void> {
-    if (ids.some((id) => !this.files.has(id))) {
-      for (const file of await this.list(boxQuery(self))) {
-        const id = file.appProperties?.kimlik;
-        if (id) this.track(id, file.id);
-      }
-    }
+    await this.trackAll(self, ids);
     for (const id of ids) await this.removeFile(id);
   }
 
+  /**
+   * Kasası kilitli cihaz gelen kutusuna aldığı mektupları silmez, işaretler (POSTA_VE_BULUT.md 3.12 › Alındı işareti): dosya
+   * başına tek istek, yalnız tur değişir (appProperties birleşir; içerik, alıcı, gönderen ve kimlik kalır). PATCH yerine POST ve
+   * X-HTTP-Method-Override: Android'in HttpURLConnection'ı PATCH göndermez, masaüstünün izin listesi de genişlemez. Mektuplar tek
+   * tek işaretlenir: kalıcı olarak reddedilen silinir (holdRefusedForGood), geçici hatada mektup işaretsiz kalır ve sonunda
+   * hata döner (sonraki bakış yeniden alıp işaretler).
+   */
+  async hold(self: string, ids: string[]): Promise<void> {
+    await this.trackAll(self, ids);
+    let failure: unknown;
+    for (const id of ids) {
+      for (const fileId of this.files.get(id) ?? []) {
+        try {
+          await this.call({
+            method: 'POST',
+            url: `${API}/files/${fileId}`,
+            headers: { 'X-HTTP-Method-Override': 'PATCH', 'Content-Type': 'application/json; charset=UTF-8' },
+            body: JSON.stringify({ appProperties: { tur: HELD } }),
+          });
+        } catch (error) {
+          if (holdRefusedForGood((error as { status?: number }).status)) await this.deleteFile(fileId).catch(() => undefined);
+          else failure ??= error;
+        }
+      }
+    }
+    if (failure !== undefined) throw failure;
+  }
+
+  /** Önceki sürümle aynı anlam: yalnız işaretsiz bekleyenler (işaretliyi önceki sürüm alınmış sayar). */
   async remaining(recipient: string, ids: string[]): Promise<string[]> {
-    const present = new Set((await this.list(boxQuery(recipient))).map((file) => file.appProperties?.kimlik));
-    return ids.filter((id) => present.has(id));
+    return (await this.lookup(recipient, ids)).waiting;
+  }
+
+  async lookup(recipient: string, ids: string[]): Promise<CloudBoxState> {
+    return driveBoxState(await this.box(recipient), ids);
+  }
+
+  async senders(recipient: string): Promise<string[]> {
+    const ids = (await this.box(recipient)).map((file) => file.appProperties?.gonderen);
+    return Array.from(new Set(ids.filter((id): id is string => Boolean(id))));
   }
 
   /** Drive'ın bildirimi bir sunucu adresi (webhook) ister: abonelik yok, koordinatör aralıkla bakar. */
@@ -153,10 +258,14 @@ export class DriveCloudPostService implements CloudPostService {
     return Array.from(new Set(ids.filter((id): id is string => Boolean(id))));
   }
 
-  /** Bu cihaz kutusundan okur: gönderenler mektuplarını artık Drive'a da bırakır. Tekrar çağırmak zararsızdır. */
-  async announce(self: string): Promise<void> {
-    if ((await this.list(readerQuery(self))).length > 0) return;
+  /**
+   * Bu cihaz kutusundan okur: gönderenler mektuplarını artık Drive'a da bırakır. Tekrar çağırmak zararsızdır. İşaret zaten
+   * duruyorsa true (önceden okuyordu; bağlantı kesilirken silinemediyse eşler onu okumuyor biliyor olabilir).
+   */
+  async announce(self: string): Promise<boolean> {
+    if ((await this.list(readerQuery(self))).length > 0) return true;
     await this.upload({ tur: 'okur', cihaz: self }, '');
+    return false;
   }
 
   /**
@@ -164,8 +273,15 @@ export class DriveCloudPostService implements CloudPostService {
    * silinir. Gönderenler mektuplarını giden kutularında tutar; aynı ağda buluşunca yine gider.
    */
   async clear(deviceId: string): Promise<void> {
-    for (const file of [...(await this.list(readerQuery(deviceId))), ...(await this.list(boxQuery(deviceId)))]) {
+    for (const file of [...(await this.list(readerQuery(deviceId))), ...(await this.box(deviceId))]) {
       await this.deleteFile(file.id);
+    }
+  }
+
+  async clearUnlisted(deviceIds: string[]): Promise<void> {
+    const listed = new Set(deviceIds);
+    for (const file of await this.list(property('tur', HELD))) {
+      if (!listed.has(file.appProperties?.alici ?? '')) await this.deleteFile(file.id);
     }
   }
 
@@ -194,6 +310,23 @@ export class DriveCloudPostService implements CloudPostService {
       pageToken = typeof page?.nextPageToken === 'string' ? page.nextPageToken : undefined;
     } while (pageToken && files.length < limit);
     return files.slice(0, limit);
+  }
+
+  /**
+   * Cihazın kutusu: ona bırakılan mektuplar ve onun "alındı" diye işaretledikleri. Sorgu yalnız alıcıyı sorar, tür burada
+   * süzülür (önceki sürüm yalnız tur='mektup'u sorar: işaretliyi görmez).
+   */
+  private async box(deviceId: string, options: { limit?: number; oldestFirst?: boolean } = {}): Promise<DriveFile[]> {
+    return (await this.list(boxQuery(deviceId), options)).filter((file) => file.appProperties?.tur === LETTER || file.appProperties?.tur === HELD);
+  }
+
+  /** Dosyaları bilinmeyen mektup varsa kutu bir kez listelenir (uygulama yeniden açıldı, mektup başka bir bakışta alındı). */
+  private async trackAll(self: string, ids: string[]): Promise<void> {
+    if (!ids.some((id) => !this.files.has(id))) return;
+    for (const file of await this.box(self)) {
+      const id = file.appProperties?.kimlik;
+      if (id) this.track(id, file.id);
+    }
   }
 
   private async upload(properties: Record<string, string>, content: string): Promise<void> {
@@ -248,7 +381,7 @@ export class DriveCloudPostService implements CloudPostService {
 
 const quote = (value: string): string => value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 const property = (key: string, value: string): string => `appProperties has { key='${key}' and value='${quote(value)}' }`;
-const boxQuery = (deviceId: string): string => `${property('tur', 'mektup')} and ${property('alici', deviceId)}`;
+const boxQuery = (deviceId: string): string => property('alici', deviceId);
 const readerQuery = (deviceId: string): string => `${property('tur', 'okur')} and ${property('cihaz', deviceId)}`;
 
 function driveError(response: DriveResponse): Error {

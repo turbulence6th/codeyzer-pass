@@ -4,7 +4,9 @@ import type { UpdateFailure, UpdateService, UpdateStatus } from '../services/upd
  * Uygulamanın güncellenmesi, arayüzün tarafı (MASAUSTU_UYGULAMASI.md 7.11; mobilde mağaza, DUYURU_BILDIRIMLERI.md 17): servisin
  * yayınladığı durum, şeridin ne çizeceği ve kullanıcının kapattığı aşama. Denetim, indirme ve kurulum serviste (masaüstünde ana
  * süreç, mobilde mağaza); burası durumu tutar (arayüz useSyncExternalStore ile izler: src/ui/AppContext.tsx › useUpdates) ve
- * isteği iletir. Desteklemeyen platformda (eklenti, tarayıcı) supported false kalır: şerit ve Ayarlar › Hakkında görünmez.
+ * isteği iletir. Desteklemeyen platformda supported false kalır: şerit ve güncelleme satırları görünmez. Ayarlar › Hakkında'nın
+ * "Sürüm" satırı kurulu sürüm biliniyorsa yine görünür (elle kurulan Android APK'sı: mağaza denetimi yok, sürüm var); eklentide
+ * ve tarayıcıda sürüm de boştur, grup hiç çıkmaz (aboutVersionView).
  */
 export interface UpdatesView {
   supported: boolean;
@@ -87,6 +89,15 @@ export function manualCheckNotice(status: UpdateStatus | null): 'upToDate' | 'fa
   if (status?.status === 'none') return 'upToDate';
   if (!status || (status.status === 'error' && status.during === 'check')) return 'failed';
   return null;
+}
+
+/**
+ * Ayarlar › Hakkında'nın "Sürüm" grubu (ARAYUZ_KURALLARI.md 5.18): kurulu sürüm biliniyorsa hep görünür; elle denetim ve
+ * kendiliğinden denetim anahtarı yalnız denetlenebilen kurulumda (checks). Sürüm boşsa (eklenti, tarayıcı) grup yok.
+ */
+export function aboutVersionView(view: Pick<UpdatesView, 'supported' | 'currentVersion'>): { version: string; checks: boolean } | undefined {
+  if (!view.currentVersion) return undefined;
+  return { version: view.currentVersion, checks: view.supported };
 }
 
 const EMPTY: UpdatesView = { supported: false, currentVersion: '', status: null, store: false, dismissed: null };

@@ -76,4 +76,42 @@ class FoundServicesTest {
         assertNull(services.endpoint("b"))
         assertNull(services.endpoint("c"))
     }
+
+    // Bağlanılamayan uç nokta (eş askıya alınıp döndü, portu değişti; 25 Aralık 2026): önceden önbellekteki eski port hep
+    // kullanılıyordu, yeniden çözülmüyordu
+
+    @Test
+    fun `bağlanılamayan uç noktası geçersiz sayılmalı, servis bilinmeye devam etmeli, yeniden çözülen adres kullanılmalı`() {
+        val services = FoundServices<String>(max = 8, remembered = 2)
+        services.found("tablet", "eski-port", "eşitleme")
+        services.invalidate("tablet")
+        assertNull("bağlanırken yeniden çözülür", services.endpoint("tablet"))
+        assertEquals("servis hâlâ bilinir", 1, services.size)
+        services.refresh("tablet", "yeni-port")
+        assertEquals("yeni-port", services.endpoint("tablet"))
+        // Tarama yeniden bulursa da güncellenir
+        services.invalidate("tablet")
+        assertTrue(services.found("tablet", "üçüncü-port", "eşitleme"))
+        assertEquals("üçüncü-port", services.endpoint("tablet"))
+        // Geçersiz sayılan servis kaybolunca kaybı yine bildirilir, eski uç noktası hatırlanmaz
+        services.invalidate("tablet")
+        assertTrue(services.lost("tablet", "eşitleme"))
+        assertNull(services.endpoint("tablet"))
+    }
+
+    @Test
+    fun `unutulanın uç noktası da geçersiz sayılabilmeli, bilinmeyen adın yeniden çözülen adresi hatırlanmalı`() {
+        val services = FoundServices<String>(max = 8, remembered = 2)
+        services.found("tablet", "eski-port", "posta")
+        services.forget("posta")
+        assertEquals("eski-port", services.endpoint("tablet"))
+        services.invalidate("tablet")
+        assertNull(services.endpoint("tablet"))
+        services.refresh("tablet", "yeni-port")
+        assertEquals("yeni-port", services.endpoint("tablet"))
+        assertEquals("bulunmuş sayılmaz", 0, services.size)
+        assertFalse(services.lost("tablet", "posta"))
+        services.invalidate("yok")
+        assertNull(services.endpoint("yok"))
+    }
 }

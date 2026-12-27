@@ -180,7 +180,11 @@ export interface HomeContent {
     title: string;
     lead: string;
     /** Telefon ve tablet, bilgisayar, tarayıcı eklentisi sırasıyla; her grup başlığıyla. */
-    groups: Array<{ title: string; items: Array<{ icon: IconName; name: string; detail: string; links: DownloadLink[] }> }>;
+    /**
+     * badge: indirme düğmesinin üstündeki güven işareti (Mac: Apple notarize'lı, Windows: dijital imzalı; 25 Aralık 2026,
+     * Codeyzer Screen'deki gibi). Linux'ta yok: orada imzalı olan yalnız güncelleme listesi, paketlerin kendisi değil.
+     */
+    groups: Array<{ title: string; items: Array<{ icon: IconName; name: string; detail: string; links: DownloadLink[]; badge?: string }> }>;
     link: PageLink;
   };
   /** Kısa SSS: SSS sayfasındaki soruların kimlikleri (metin tek yerde). */

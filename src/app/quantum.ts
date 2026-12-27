@@ -1,4 +1,4 @@
-import { ALGORITHMS, specOf } from '../core';
+import { ALGORITHMS, isNewerVersion, specOf } from '../core';
 import type { AlgorithmTable, DevicePublicInfo } from '../core';
 
 /**
@@ -11,19 +11,24 @@ import type { AlgorithmTable, DevicePublicInfo } from '../core';
  * - update-device: eşte hiçbiri yok: işletim sistemi (iPhone'da iOS 26'dan eski, Android'de güncellenmemiş WebView) mi
  *   uygulama mı eski, ayırt edilemez. Android'de bazıları olan eş de: WebView'in algoritmaları aynı sürümde getirdiği
  *   denenmedi (ML-KEM ve ML-DSA 156'da var, 152'de ML-KEM yok), sebep yine ayırt edilemez.
- * - update-system: bu cihazın çalışma ortamı tablodaki bir algoritmayı desteklemiyor; uygulama zaten güncel.
+ * - update-system: çalışma ortamı tablodaki bir algoritmayı desteklemiyor; uygulama zaten güncel. Bu cihazda kimliğinden
+ *   bilinir; eşte, Codeyzer Pass sürümünü duyurmuşsa (27 Aralık 2026) ve sürümü tablodaki her algoritmanın geldiği sürüm
+ *   (since) ya da sonrasıysa. Daha eskiyse uygulama eskidir (update-app). Sürümünü duyurmamış eş önceki sürümdedir: sebep
+ *   yukarıdaki gibi anahtarlarından.
  * - outdated: bu cihazdaki uygulama eşlerinden eski: bir eş en son duyurusunda bu sürümün bilmediği bir algoritmanın
  *   anahtarını verdi (DeviceRegistry.newerPeers). Eşitleme sürer, bu cihaz yeni algoritmayı güncelleyince kullanır.
  * - lost: bu cihaz bir imza algoritmasının anahtarını duyurmuş ama artık çalıştıramıyor (WebView geri alındı): eşler bu
  *   cihazın o imzası olmayan değişikliklerini reddeder.
- * Eşin durumu ready, update-app ya da update-device; bu cihazınki ready, update-system, outdated ya da lost.
+ * Eşin durumu ready, update-app, update-device ya da update-system; bu cihazınki ready, update-system, outdated ya da lost.
  */
 export type QuantumStatus = 'ready' | 'update-app' | 'update-device' | 'update-system' | 'outdated' | 'lost';
 
-/** Eşin durumu, cihaz listesinin üye görünümündeki anahtarlarından. */
+/** Eşin durumu, cihaz listesinin üye görünümündeki anahtarlarından ve duyurduğu sürümden. */
 export function peerQuantum(info: DevicePublicInfo, algorithms: AlgorithmTable = ALGORITHMS): QuantumStatus {
   const present = algorithms.filter((spec) => info.algKeys?.some((entry) => entry.alg === spec.id)).length;
   if (present === algorithms.length) return 'ready';
+  const { appVersion } = info;
+  if (appVersion) return algorithms.some((spec) => isNewerVersion(spec.since, appVersion)) ? 'update-app' : 'update-system';
   return present > 0 && info.platform !== 'android' ? 'update-app' : 'update-device';
 }
 

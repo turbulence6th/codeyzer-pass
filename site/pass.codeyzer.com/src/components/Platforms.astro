@@ -35,6 +35,12 @@ const { platforms, locale } = Astro.props;
                 </span>
                 <h4>{item.name}</h4>
                 <p>{item.detail}</p>
+                {item.badge && (
+                  <p class="trust-badge">
+                    <Icon name="kalkan" size={16} />
+                    {item.badge}
+                  </p>
+                )}
                 <p class="store-links">
                   {item.links.map((link) => (
                     <a class="store-link" href={link.href} rel="noreferrer" aria-label={link.ariaLabel}>

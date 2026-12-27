@@ -5,7 +5,7 @@ import { Link as RouterLink, useLocation } from 'react-router-dom';
 import { useAppState, usePermissions, useVault } from '../AppContext';
 import { Icon } from '../components/Icon';
 import { BareMark, Wordmark } from '../components/Logo';
-import { PeerStatusIcon, peerStatus } from '../components/PeerStatus';
+import { PeerStatusIcon, peerStatusFor } from '../components/PeerStatus';
 import { AttentionDot, PermissionNotice } from '../components/SyncPill';
 import { UpdateStrip, useUpdateBanner } from '../components/UpdateNotice';
 import { useVaultHint, VaultHintStrip } from '../components/VaultHint';
@@ -170,17 +170,19 @@ function Sidebar() {
           // Cihaz başına durum: tek bir "Eşitlendi" birden çok cihazda yanıltıyordu. Ad ve durum ayrı satırlarda, sığmayan ad
           // alt satıra geçer: dar kenar çubuğunda (tablet) kesilip okunmaz olmasın
           peers.map((peer) => {
-            const status = peerStatus(peer, state.cloudIssues);
+            const status = peerStatusFor(state, peer, Date.now());
             const content = (
               <>
                 <Box component="span" sx={{ display: 'flex', mt: '1px' }}>
                   <PeerStatusIcon status={status} />
                 </Box>
                 <Box component="span" sx={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                  <Box component="span" sx={{ fontSize: 13, fontWeight: 600, color: colors.text, overflowWrap: 'anywhere' }}>
-                    {peer.info.name}
+                  <Box component="span" sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }}>
+                    <Box component="span" sx={{ fontSize: 13, fontWeight: 600, color: colors.text, overflowWrap: 'anywhere' }}>
+                      {peer.info.name}
+                    </Box>
                   </Box>
-                  <Box component="span" sx={{ fontSize: 12, color: status.icon === 'onay' ? colors.muted : status.color }}>
+                  <Box component="span" sx={{ fontSize: 12, color: status.color }}>
                     {status.text}
                   </Box>
                 </Box>

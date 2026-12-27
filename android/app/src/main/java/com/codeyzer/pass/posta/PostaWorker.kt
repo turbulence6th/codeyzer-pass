@@ -42,7 +42,7 @@ class PostaWorker(context: Context, params: WorkerParameters) : Worker(context, 
         // Uygulama öndeyken arayüz kendisi eşitler: gelen kutusuna iki yazıcı aynı anda yazmasın
         if (MainActivity.visible) return Result.success()
         // Hata bir sonraki dönemde yeniden denenir. Kayda mektup içeriği yazılmaz, sadece sayılar ve hata.
-        runCatching { PostaFetcher.fetch(applicationContext) }
+        runCatching { PostaFetcher.fetch(applicationContext) { MainActivity.visible } }
             .onSuccess { outcome ->
                 if (outcome != null) {
                     Log.i(TAG, "Aynı ağda ${outcome.heard} ilan duyuldu, ${outcome.peers} cihazla konuşuldu: ${outcome.letters} mektup gelen kutusuna alındı.")

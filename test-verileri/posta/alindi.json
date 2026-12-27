@@ -1,0 +1,46 @@
+{
+  "aciklama": "Alındı işareti (POSTA_VE_BULUT.md 3.12 › Alındı işareti; 27 Aralık 2026, kullanıcının kararı: \"geçir\"). Kasası kilitli cihaz kendi bulut kutusundaki mektubu gelen kutusuna alınca mektubu silmez, yerinde işaretler: Drive'da dosyanın uygulamaya özel özelliklerinde tur 'mektup'tan 'alindi'ye döner (tek PATCH; içerik, alıcı, gönderen ve kimlik aynen kalır), iCloud'da aynı kayda şifreli 'durum' alanı 'alindi' yazılır. Kasa açılıp mektup işlenince (ya da gelen kutusundan atılınca) silinir. Alıcı kutusuna bakarken işaretli mektuplardan gelen kutusunda duranları indirmez; gelen kutusunda olmayanı (kutu kayboldu, hesaba giren biri işaretledi) mektup gibi yeniden alır. Gönderen alıcının kutusuna bakınca işaretli mektubu 'gelen kutusunda' sayar (Ulaştı · kasası açılınca eklenecek), hiç olmayanı bugünkü gibi 'alındı' (nötr). Önceki sürüm Drive'da yalnız tur='mektup'u sorar: işaretli dosyayı görmez (alıcıysa almaz, gönderense alındı sayar). Drive'da tur'u 'mektup' ve 'alindi' dışında olan dosya kutunun değildir: dokunulmaz; kimliği ya da göndereni olmayan dosya indirilmez (gönderen yalnız kimliğe bakar, bugünkü gibi). iCloud'da bilinmeyen 'durum' değeri mektup sayılır (önceki sürüm alanı hiç okumaz). Uygulama (TypeScript), Android (Kotlin) ve iPhone (Swift) aynı örneği okur.",
+  "drive": {
+    "mektup": { "tur": "mektup", "alici": "casper", "gonderen": "redmi", "kimlik": "m1" },
+    "alindi": { "tur": "alindi", "alici": "casper", "gonderen": "redmi", "kimlik": "m1" },
+    "isaretle": {
+      "yontem": "POST",
+      "baslik": { "X-HTTP-Method-Override": "PATCH", "Content-Type": "application/json; charset=UTF-8" },
+      "govde": { "appProperties": { "tur": "alindi" } }
+    },
+    "kutuSorgusu": "appProperties has { key='alici' and value='casper' }",
+    "oncekiSurumunSorgusu": "appProperties has { key='tur' and value='mektup' } and appProperties has { key='alici' and value='casper' }"
+  },
+  "icloud": { "kayitTuru": "Mektup", "alan": "durum", "deger": "alindi" },
+  "kutu": [
+    { "id": "d1", "appProperties": { "tur": "mektup", "alici": "casper", "gonderen": "redmi", "kimlik": "m1" } },
+    { "id": "d2", "appProperties": { "tur": "alindi", "alici": "casper", "gonderen": "redmi", "kimlik": "m2" } },
+    { "id": "d3", "appProperties": { "tur": "alindi", "alici": "casper", "gonderen": "samsung", "kimlik": "m3" } },
+    { "id": "d4", "appProperties": { "tur": "okur", "cihaz": "casper" } },
+    { "id": "d5", "appProperties": { "tur": "taslak", "alici": "casper", "gonderen": "redmi", "kimlik": "m5" } },
+    { "id": "d6", "appProperties": { "tur": "mektup", "alici": "casper", "kimlik": "m6" } },
+    { "id": "d7", "appProperties": { "tur": "mektup", "alici": "casper", "gonderen": "samsung", "kimlik": "m7" } }
+  ],
+  "alici": {
+    "gelenKutusu": ["m2", "m7"],
+    "indirilecek": ["d1", "d3", "d7"],
+    "isaretliIndirilecek": ["d3"],
+    "atlanacak": ["d2"]
+  },
+  "gonderen": {
+    "sorulan": ["m1", "m2", "m3", "m6", "m9"],
+    "bekliyor": ["m1", "m6"],
+    "gelenKutusunda": ["m2", "m3"]
+  },
+  "icloudKayitlari": [
+    { "ad": "m1" },
+    { "ad": "m2", "durum": "alindi" },
+    { "ad": "m3", "durum": "baska" }
+  ],
+  "icloudBeklenen": { "bekliyor": ["m1", "m3"], "gelenKutusunda": ["m2"] },
+  "isaretlenemeyince": {
+    "aciklama": "Drive'da işaretleme (PATCH) reddedilince (27 Aralık 2026 incelemesi, bulgu D): yalnız kalıcı ret ('silinir' kodları: istek ya da alan geçersiz) mektubu siler; gönderen önceki sürümün alıcısındaki gibi alındı görür. Geçici hata ('kalir': 0 ağ hatası, belirteç, izin ya da hız sınırı, dosya zaten yok, sunucu) mektubu silmez, işaretsiz bırakır: sonraki bakış onu yeniden alır (gelen kutusunda zaten varsa eklenmez) ve yine işaretler. Mektuplar tek tek işaretlenir: birinin hatası ötekini silmez. iCloud'da aynı kural CloudKit'in hata kodlarıyla (IcloudPosta.refusedForGood).",
+    "silinir": [400, 409, 412, 422],
+    "kalir": [0, 401, 403, 404, 408, 429, 500, 503]
+  }
+}

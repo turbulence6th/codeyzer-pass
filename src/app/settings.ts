@@ -1,6 +1,7 @@
 import { isLanguageMode, LanguageMode } from '../i18n';
 import { HintDismissal, HintDismissals, normalizeHintDismissal, normalizeHintDismissals } from './vaultHint';
 import { GeneratorPreferences, normalizeGeneratorPreferences } from '../utils/passwordGenerator';
+import { normalizeReviewHistory, ReviewHistory } from './reviewPrompt';
 
 /** Cihaza özel, gizli olmayan tercihler. Eşitlenmez: her cihaz kendi kilit ve pano davranışını seçer. */
 export interface AppSettings {
@@ -70,6 +71,12 @@ export interface AppSettings {
    * Önceki sürümün ayarında yok: hiç yedek alınmamış sayılır.
    */
   lastBackupAt?: number;
+  /**
+   * Mağaza değerlendirmesinin sayaçları (src/app/reviewPrompt.ts; iPhone ve Android, ARAYUZ_KURALLARI.md 5.19): sayacın
+   * başladığı an, kullanım günleri, son istek ve o anki sürüm. Değerlendirme penceresi olmayan platformda yazılmaz. Önceki
+   * sürümün ayarında yok: sayaç ilk açılışta başlar; bozuk değer yok sayılır.
+   */
+  review?: ReviewHistory;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -130,6 +137,7 @@ export function normalizeSettings(raw: unknown): AppSettings {
     ...(typeof value.lastBackupAt === 'number' && Number.isFinite(value.lastBackupAt) && value.lastBackupAt > 0 && { lastBackupAt: value.lastBackupAt }),
     ...(normalizeHintDismissal(value.pairHint) && { pairHint: normalizeHintDismissal(value.pairHint) }),
     ...(normalizeHintDismissals(value.hints) && { hints: normalizeHintDismissals(value.hints) }),
+    ...(normalizeReviewHistory(value.review) && { review: normalizeReviewHistory(value.review) }),
     ...(typeof value.generator === 'object' && value.generator !== null && { generator: normalizeGeneratorPreferences(value.generator) }),
   };
 }

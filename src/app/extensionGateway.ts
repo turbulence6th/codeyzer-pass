@@ -172,7 +172,9 @@ export function createExtensionGateway(
             data: { kullaniciAdi: edit.username.trim(), parola: edit.password },
             metadata: { ...existing?.metadata, serviceName: edit.serviceName.trim() || undefined, url: edit.url.trim() || undefined },
           },
-          existing?.id
+          existing?.id,
+          // Dışarıdan gelen kayıt: mağaza değerlendirmesinin mutlu anı değil (reviewPrompt.ts)
+          { external: true }
         );
         // Chrome'un sayfa için indirdiği simge: ek istek olmadan Mac'in simge önbelleğine (site simgeleri kapalıyken
         // saveIcons yazmaz)

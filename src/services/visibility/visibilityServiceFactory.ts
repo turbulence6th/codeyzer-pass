@@ -11,6 +11,11 @@ class DesktopVisibilityService implements VisibilityService {
   onVisible(handler: () => void): () => void {
     return getDesktopBridge().visibility.onVisible(handler);
   }
+
+  /** Pencere gizliyken uygulama bildirim alanında (menü çubuğunda) çalışır, eşitlemeye devam eder. */
+  reachableWhenHidden(): boolean {
+    return true;
+  }
 }
 
 /** Web ve mobil: sayfa görünürlüğü uygulamanın ön planda olduğunu gösterir. */
@@ -25,6 +30,11 @@ class DocumentVisibilityService implements VisibilityService {
     };
     document.addEventListener('visibilitychange', listener);
     return () => document.removeEventListener('visibilitychange', listener);
+  }
+
+  /** Telefonda arka plandaki uygulama cevap vermez (kısa arka plan işi yalnız kendisi sorar); tarayıcıda gizli sekme yavaşlar. */
+  reachableWhenHidden(): boolean {
+    return false;
   }
 }
 

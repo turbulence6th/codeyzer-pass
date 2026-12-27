@@ -103,8 +103,8 @@ export const tr: SiteContent = {
         },
       ],
       pairingCaption: 'İki ekranda aynı kod: onayladığın cihaz kasaya girer, araya kimse giremez.',
-      pairingMacAlt: 'Mac’te eşleştirme onayı: iPhone bağlanmak istiyor, güvenlik kodu 664 356',
-      pairingIphoneAlt: 'iPhone’da aynı güvenlik kodu, 664 356, Mac’in onayı bekleniyor',
+      pairingMacAlt: 'Mac’te eşleştirme onayı: iPhone bağlanmak istiyor, güvenlik kodu 304 846',
+      pairingIphoneAlt: 'iPhone’da aynı güvenlik kodu, 304 846, Mac’in onayı bekleniyor',
     },
     platforms: {
       title: 'Hangi cihazlarda çalışır?',
@@ -133,12 +133,14 @@ export const tr: SiteContent = {
               name: 'Mac',
               detail: 'macOS 13 ve sonrası, Apple silikon işlemcili Mac’ler',
               links: [{ label: '.dmg', href: '{desktopMac}', ariaLabel: 'Mac için .dmg dosyasını indir' }],
+              badge: 'Apple notarize’lı',
             },
             {
               icon: 'dizustu',
               name: 'Windows',
               detail: 'Windows 10 ve 11 (x64)',
               links: [{ label: '.exe', href: '{desktopWindows}', ariaLabel: 'Windows için .exe dosyasını indir' }],
+              badge: 'Dijital imzalı',
             },
             {
               icon: 'dizustu',
@@ -200,7 +202,7 @@ export const tr: SiteContent = {
           {
             icon: 'ag',
             title: 'Evden uzakta: iCloud ya da Google Drive',
-            body: 'Değişiklikler alıcı cihaza mühürlü mektuplar olarak kendi iCloud’undaki ya da Google Drive’ındaki gizli bir kutudan geçer ve alınınca silinir. Google Drive isteğe bağlıdır; uygulama Drive’ında yalnızca kendi gizli klasörünü görür.',
+            body: 'Değişiklikler alıcı cihaza mühürlü mektuplar olarak kendi iCloud’undaki ya da Google Drive’ındaki gizli bir kutudan geçer ve alıcı cihaz onu işleyince silinir. Google Drive isteğe bağlıdır; uygulama Drive’ında yalnızca kendi gizli klasörünü görür.',
           },
           {
             icon: 'saat',
@@ -511,12 +513,12 @@ export const tr: SiteContent = {
           {
             id: 'cloud',
             q: 'Bulutta parolam var mı? Apple ya da Google görebilir mi?',
-            a: 'Kasan bulutta durmaz. Evden uzaktayken yalnızca değişiklikler, alıcı cihaza mühürlü mektuplar olarak iCloud’undaki ya da Google Drive’ındaki gizli bir kutudan geçer ve alındıkça silinir. Apple ve Google hangi cihazının kutusuna ne zaman, ne boyutta bir mektup bırakıldığını görür (Google hangi cihazından geldiğini de), içini göremez; biz de göremeyiz.',
+            a: 'Kasan bulutta durmaz. Evden uzaktayken yalnızca değişiklikler, alıcı cihaza mühürlü mektuplar olarak iCloud’undaki ya da Google Drive’ındaki gizli bir kutudan geçer ve alıcı cihaz işledikçe silinir. Apple ve Google hangi cihazının kutusuna ne zaman, ne boyutta bir mektup bırakıldığını görür (Google hangi cihazından geldiğini de), içini göremez; biz de göremeyiz.',
           },
           {
             id: 'drive',
             q: 'Google Drive’ı bağlarsam uygulama dosyalarımı görür mü?',
-            a: 'Hayır. Uygulama yalnızca Drive’ındaki kendi gizli klasörüne erişebilir; diğer dosyaların ona görünmez. Klasörde yalnızca mühürlü mesajlar durur ve alındıkça silinir.',
+            a: 'Hayır. Uygulama yalnızca Drive’ındaki kendi gizli klasörüne erişebilir; diğer dosyaların ona görünmez. Klasörde yalnızca mühürlü mesajlar durur ve alıcı cihaz işledikçe silinir.',
           },
         ],
       },
@@ -744,7 +746,7 @@ export const tr: SiteContent = {
         figure: {
           kind: 'crop',
           image: 'mac-cihazlar',
-          alt: 'Mac’te cihazlar listesi: MacBook Air ve aynı ağda az önce eşitlenmiş iPhone',
+          alt: 'Mac’te cihazlar listesi: MacBook Air ve eşitlenmiş iPhone',
           caption: 'Cihazlar listesinde kasanı hangi cihazların açabildiğini ve en son ne zaman eşitlendiklerini görürsün.',
         },
       },
@@ -752,7 +754,7 @@ export const tr: SiteContent = {
         id: 'away',
         title: 'Evden uzakta: bulut yalnızca posta kutusu',
         body: [
-          'Alıcı cihaz aynı ağda değilse değişiklik, yalnızca onun açabileceği şekilde mühürlenmiş bir mektup olarak kendi iCloud’undaki ya da Google Drive’ındaki gizli kutusuna bırakılır ve alıcı aldığında silinir. Kasan bulutta durmaz.',
+          'Alıcı cihaz aynı ağda değilse değişiklik, yalnızca onun açabileceği şekilde mühürlenmiş bir mektup olarak kendi iCloud’undaki ya da Google Drive’ındaki gizli kutusuna bırakılır ve alıcı işlediğinde silinir. Alıcının kasası kilitliyken mektubu aldıysa mektup kutuda «alındı» diye işaretli kalır (gönderen cihaz ulaştığını böyle görür) ve kasası açılınca silinir. Kasan bulutta durmaz.',
           'Apple ve Google hangi cihazının kutusuna ne zaman, ne boyutta bir mektup bırakıldığını görür (Google hangi cihazından geldiğini de), içini göremez; biz de göremeyiz. Google Drive’ı bağlamak isteğe bağlıdır ve uygulama Drive’ında yalnızca kendi gizli klasörünü görür. iCloud yeni mektubu cihaza haber verir; Google Drive’da bildirim gönderecek bir sunucumuz olmadığı için kutuya aralıkla bakılır.',
         ],
       },
@@ -931,7 +933,7 @@ export const tr: SiteContent = {
             '**Anahtarlar cihazında doğar.** Kasanı kurduğunda cihazın kendi anahtarlarını üretir ve işletim sisteminin güvenli deposuna koyar. Ana parola yoktur: kilidi Face ID, Touch ID, parmak izi, Windows Hello ya da cihazının parolası açar; doğrulamayı işletim sistemi yapar.',
             '**Kasa cihazda şifreli durur.** Kayıtlar diske her zaman şifreli yazılır. Kasa açıkken bellekte yalnız liste bilgisi (site, kullanıcı adı) durur; parolalar yalnız kullanıldığı an çözülür. Her cihaz kendi anahtarını kullanır; bütün cihazlarının paylaştığı ortak bir anahtar yoktur.',
             '**Değişiklikler mühürlü mektuplarla gider.** Bir kaydı değiştirdiğinde cihazın değişikliği diğer cihazlarının her biri için ayrı mühürler: mektubu yalnızca alıcı cihaz açabilir, alıcı da gönderenin kasandaki bir cihaz olduğunu doğrular.',
-            '**Bulut yalnızca posta kutusudur.** Aynı Wi-Fi’dayken cihazların mektupları birbirine doğrudan verir. Evden uzaktayken mektup kendi iCloud’undaki ya da Google Drive’ındaki gizli bir kutuda, alıcısı alana kadar bekler ve sonra silinir. Kasan orada durmaz.',
+            '**Bulut yalnızca posta kutusudur.** Aynı Wi-Fi’dayken cihazların mektupları birbirine doğrudan verir. Evden uzaktayken mektup kendi iCloud’undaki ya da Google Drive’ındaki gizli bir kutuda, alıcısı işleyene kadar bekler ve sonra silinir (alıcının kasası kilitliyse mektup alınınca «alındı» diye işaretlenir, kasası açılınca silinir). Kasan orada durmaz.',
             '**Kasana kimin katılacağına sen karar verirsin.** Yeni bir cihaz ancak QR koduyla ve iki ekranda aynı güvenlik kodunu gördüğünde verdiğin onayla katılır.',
           ],
         },
@@ -1050,11 +1052,11 @@ export const tr: SiteContent = {
             ],
             [
               '**Apple**, iCloud ile eşitleme açıksa',
-              'Hangi cihazının kutusuna ne zaman, ne boyutta mühürlü bir mektup bırakıldığını. Mektubun içini değil.',
+              'Hangi cihazının kutusuna ne zaman, ne boyutta mühürlü bir mektup bırakıldığını; kasası kilitli cihazın aldığı mektubun «alındı» diye işaretlendiği ve silindiği anı (silindiği an, o cihazın kasasının yaklaşık ne zaman açıldığını gösterir). Mektubun içini değil.',
             ],
             [
               '**Google**, Google Drive’ı bağladıysan',
-              'Drive’ındaki gizli uygulama klasöründe hangi cihazından hangi cihazının kutusuna ne zaman, ne boyutta mühürlü bir mektup bırakıldığını; cihazları adlarıyla değil, rastgele görünen kimlikleriyle. Mektubun içini değil.',
+              'Drive’ındaki gizli uygulama klasöründe hangi cihazından hangi cihazının kutusuna ne zaman, ne boyutta mühürlü bir mektup bırakıldığını; kasası kilitli cihazın aldığı mektubun «alındı» diye işaretlendiği ve silindiği anı (silindiği an, o cihazın kasasının yaklaşık ne zaman açıldığını gösterir); cihazları adlarıyla değil, rastgele görünen kimlikleriyle. Mektubun içini değil.',
             ],
             [
               '**Aynı ağdaki biri**, örneğin bir kafenin Wi-Fi’ında',
@@ -1097,7 +1099,7 @@ export const tr: SiteContent = {
         {
           status: 'yes',
           threat: 'iCloud ya da Google hesabına giren biri',
-          detail: 'Orada yalnızca mühürlü mektuplar durur: okuyamaz, bıraktığı sahte mektubu cihazların reddeder, kasana cihaz ekleyemez. Mektupları silebilir ya da kutuyu doldurabilir: bu yalnızca geciktirir. Alıcısı almadığı mektubu cihazın yeniden bırakır, değişiklikler en geç cihazların aynı ağda buluşunca tamamlanır.',
+          detail: 'Orada yalnızca mühürlü mektuplar durur: okuyamaz, bıraktığı sahte mektubu cihazların reddeder, kasana cihaz ekleyemez. Mektupları silebilir, «alındı» diye işaretleyebilir ya da kutuyu doldurabilir: bu yalnızca geciktirir (işaretli mektubu alıcı cihaz yine alır). Alıcısı almadığı mektubu cihazın yeniden bırakır, değişiklikler en geç cihazların aynı ağda buluşunca tamamlanır. Bir cihazın bir kutudan artık okumadığını yalnızca o cihazın kendi doğrulanmış mesajı söyleyebilir.',
         },
         {
           status: 'yes',
@@ -1162,7 +1164,7 @@ export const tr: SiteContent = {
         {
           status: 'no',
           threat: 'Kilidi açık ve ele geçirilmiş cihaz',
-          detail: 'Kasa açıkken kayıtlar o cihazın belleğindedir: cihazı kilidi açıkken ele geçiren ya da cihazda tam yetkiyle çalışan zararlı yazılım onları görebilir. Bunu hiçbir tasarım önleyemez; cihazı listeden çıkarıp parolaları sitelerde değiştirmek gerekir.',
+          detail: 'Kasa açıkken kayıtlar o cihazın belleğindedir: cihazı kilidi açıkken ele geçiren ya da cihazda tam yetkiyle çalışan zararlı yazılım onları görebilir. Bunu hiçbir tasarım önleyemez; cihazı listeden çıkarıp parolaları sitelerde değiştirmek gerekir. Böyle bir cihaz, bir değişikliğin ya da cihaz çıkarmanın başka bir cihazına ulaştığını yanlış söyleyerek diğer cihazlarının onu yeniden göndermesini de durdurabilir; kayıt kaybolmaz, cihazların birbirinden doğrudan haber alınca fark kapanır.',
         },
         {
           status: 'no',
@@ -1208,7 +1210,7 @@ export const tr: SiteContent = {
         {
           icon: 'ag',
           question: 'iCloud ya da Google hesabım ele geçirilirse?',
-          answer: 'Kasan orada durmaz; bulutta yalnızca alıcısı alana kadar bekleyen mühürlü mektuplar vardır. Hesabına giren onları okuyamaz, bıraktığı sahte mektubu cihazların reddeder, kasana cihaz da ekleyemez: yeni cihaz yalnızca QR koduyla ve senin onayınla katılır. Mektupları silebilir ya da kutuyu doldurabilir: bu yalnızca geciktirir. Alıcısı almadığı mektubu cihazın yeniden bırakır, değişiklikler en geç cihazların aynı ağda buluşunca tamamlanır.',
+          answer: 'Kasan orada durmaz; bulutta yalnızca alıcısı işleyene kadar bekleyen mühürlü mektuplar vardır. Hesabına giren onları okuyamaz, bıraktığı sahte mektubu cihazların reddeder, kasana cihaz da ekleyemez: yeni cihaz yalnızca QR koduyla ve senin onayınla katılır. Mektupları silebilir, «alındı» diye işaretleyebilir ya da kutuyu doldurabilir: bu yalnızca geciktirir (işaretli mektubu alıcı cihaz yine alır). Alıcısı almadığı mektubu cihazın yeniden bırakır, değişiklikler en geç cihazların aynı ağda buluşunca tamamlanır.',
         },
         {
           icon: 'kalkan',
@@ -1291,7 +1293,7 @@ export const tr: SiteContent = {
               'Her cihaz kasasını kendi ürettiği anahtarla şifreler (AES-256-GCM); diske hiçbir zaman açık metin yazılmaz.',
               'Anahtarlar işletim sisteminin güvenli deposunda durur: Apple cihazlarında Anahtar Zinciri, Android’de Android Keystore, Windows’ta Windows Hello’ya bağlı anahtar, Linux’ta bilgisayara (varsa güvenlik çipine, TPM) bağlı anahtar. Kilidi Face ID, Touch ID, parmak izi, Windows Hello ya da cihaz parolası açar; doğrulamayı işletim sistemi yapar, biyometrik verin uygulamaya hiç verilmez.',
               'Kasa açıkken bellekte kayıtların yalnız liste bilgisi (site, kullanıcı adı) durur; parolalar, doğrulama kodlarının anahtarları ve geçiş anahtarları yalnız kullanıldığı an çözülür. Kasa kilitlenince hepsi bırakılır.',
-              'Cihazlarının adları, eşleştirmede üretilen açık anahtarlar ve kasayı açabilen cihazların listesi eşleşmiş cihazlarında da durur.',
+              'Cihazlarının adları, üzerlerindeki Codeyzer Pass sürümü, eşleştirmede üretilen açık anahtarlar ve kasayı açabilen cihazların listesi eşleşmiş cihazlarında da durur.',
               'Kayıtlarındaki sitelerin simgeleri her cihazın kendi önbelleğinde, kasanın anahtarıyla şifreli durur ve eşitlenmez. Ayarlar › Genel › “Site simgelerini göster”i kapattığın cihazda simgeler silinir.',
               'Ayarlar (otomatik kilit ve pano süresi gibi) yalnızca o cihazdadır.',
               '**Pano:** kopyaladığın parolayı ya da doğrulama kodunu silmeden önce uygulama, sonradan kopyaladığın başka bir şeyi silmemek için panoda hâlâ onun durduğuna bakar. Mac, Windows ve Linux uygulamasında doğrulama kodu eklerken ya da Google Authenticator’dan aktarırken “Panodaki görseli kullan”a basarsan, panodaki görseli o an bir kez okur ve içindeki QR kodunu cihazda çözer; görsel saklanmaz, hiçbir yere gönderilmez. “Panoyu temizle”ye basarsan, panoda hâlâ o görsel durduğuna bakıp siler. Uygulama panoyu bunların dışında okumaz. iPhone ve iPad’de panoyu hiç okumaz, yalnızca o zamandan beri başka bir şey kopyalanıp kopyalanmadığına bakar.',
@@ -1313,7 +1315,7 @@ export const tr: SiteContent = {
             kind: 'ul',
             items: [
               '**Aynı ağda:** cihazların birbirini Bonjour (mDNS, `_codeyzer._tcp`) ile bulur ve doğrudan bağlanır. Codeyzer Pass ağdaki ilanına cihazın adını, kimliğini ya da anahtarını koymaz. Bu trafik yerel ağından çıkmaz.',
-              '**iCloud (iPhone, iPad, Mac):** evden uzaktayken mühürlü mesajlar iCloud hesabındaki özel veritabanında, uygulamanın gizli kutusunda bekler (CloudKit) ve alıcı cihaz aldığında silinir. Apple mesajları saklar ama içini açamaz; iCloud’a [Apple’ın gizlilik politikası]({applePrivacy}) uygulanır. Ayarlar › Eşitleme › “iCloud ile her yerden eşitle” ile kapatılır.',
+              '**iCloud (iPhone, iPad, Mac):** evden uzaktayken mühürlü mesajlar iCloud hesabındaki özel veritabanında, uygulamanın gizli kutusunda bekler (CloudKit) ve alıcı cihaz işlediğinde silinir. Alıcının kasası kilitliyse mesaj alınınca silinmez, «alındı» diye işaretlenir (gönderen cihaz ulaştığını böyle görür) ve kasa açılınca silinir; Apple işaretin ve silmenin anını görebilir, bu da o cihazın kasasının yaklaşık ne zaman açıldığını gösterir. Apple mesajları saklar ama içini açamaz; iCloud’a [Apple’ın gizlilik politikası]({applePrivacy}) uygulanır. Ayarlar › Eşitleme › “iCloud ile her yerden eşitle” ile kapatılır.',
               '**Google Drive (isteğe bağlı):** yalnızca sen açarsan; ayrıntısı aşağıda.',
             ],
           },
@@ -1338,11 +1340,11 @@ export const tr: SiteContent = {
               ['Erişilen veri', 'Uygulamanın Drive’daki gizli klasöründeki kendi dosyaları ve bağlı hesabın e-posta adresi.'],
               [
                 'Kullanımı',
-                'Klasöre cihazlarına giden mühürlü eşitleme mesajları ve bu cihazın Drive’dan okuduğunu gösteren küçük bir işaret yazılır; mesajlar alıcı cihaz aldığında silinir. Her mesajın üstünde alıcı ve gönderen cihazın kimliği açık durur (cihazın adı değil, anahtarlarından türeyen rastgele görünen bir değer): Google hangi cihazdan hangi cihaza ne zaman, ne boyutta mesaj gittiğini görebilir, içini göremez. E-posta adresi yalnızca Ayarlar’da hangi hesabın bağlı olduğunu göstermek için kullanılır.',
+                'Klasöre cihazlarına giden mühürlü eşitleme mesajları ve bu cihazın Drive’dan okuduğunu gösteren küçük bir işaret yazılır; mesajlar alıcı cihaz işlediğinde silinir. Alıcının kasası kilitliyse mesaj alınınca silinmez, üstündeki tür «alındı» olarak değiştirilir (gönderen cihaz ulaştığını böyle görür) ve kasa açılınca silinir. Her mesajın üstünde alıcı ve gönderen cihazın kimliği açık durur (cihazın adı değil, anahtarlarından türeyen rastgele görünen bir değer): Google hangi cihazdan hangi cihaza ne zaman, ne boyutta mesaj gittiğini ve kilitliyken alınan mesajın ne zaman işaretlenip silindiğini (yani o cihazın kasasının yaklaşık ne zaman açıldığını) görebilir, içini göremez. E-posta adresi yalnızca Ayarlar’da hangi hesabın bağlı olduğunu göstermek için kullanılır.',
               ],
               [
                 'Saklanması',
-                'Mesajlar alınana kadar senin Drive’ında durur. Google’ın verdiği oturum anahtarları yalnızca o cihazda saklanır: iPhone’da ve iPad’de Anahtar Zinciri’nde, Android’de Google Play hizmetlerinde, bilgisayarda işletim sisteminin şifrelemesiyle.',
+                'Mesajlar alıcı cihaz işleyene kadar senin Drive’ında durur (kasası kilitliyken alınan mesaj, kasası açılana kadar). Google’ın verdiği oturum anahtarları yalnızca o cihazda saklanır: iPhone’da ve iPad’de Anahtar Zinciri’nde, Android’de Google Play hizmetlerinde, bilgisayarda işletim sisteminin şifrelemesiyle.',
               ],
               [
                 'Paylaşımı',
@@ -1350,7 +1352,7 @@ export const tr: SiteContent = {
               ],
               [
                 'Silinmesi',
-                'Bağlantıyı kestiğinde uygulama klasördeki işaretini ve bu cihazın kutusunu siler, izni Google’da geri alır. İzni istediğin an [Google hesabının üçüncü taraf bağlantıları]({googleConnections}) sayfasından da kaldırabilirsin.',
+                'Bağlantıyı kestiğinde uygulama klasördeki işaretini, bu cihazın kutusunu ve bu cihazdaki Google erişimini siler; diğer cihazların bağlantısı sürer. İzni bütün cihazlardan istediğin an [Google hesabının üçüncü taraf bağlantıları]({googleConnections}) sayfasından da kaldırabilirsin.',
               ],
             ],
           },
@@ -1379,6 +1381,10 @@ export const tr: SiteContent = {
           {
             kind: 'p',
             text: 'Telemetri, analitik ya da başka bir servis yoktur. Bunu bir ağ izleme aracıyla (Little Snitch ya da LuLu gibi) kendin de görebilirsin.',
+          },
+          {
+            kind: 'p',
+            text: '**Mağaza değerlendirmesi (iPhone, iPad, Android):** uygulama bir süre kullanıldıktan sonra, bir işin iyi bittiği anda (örneğin bir kaydı kaydettiğinde) ve seyrek, mağazanın kendi değerlendirme penceresinin açılmasını ister: App Store, Google Play ya da AppGallery (uygulamayı hangisinden kurduysan). Pencereyi gösterip göstermemeye mağaza karar verir. Uygulama bunun için hiçbir yere bağlanmaz; verdiğin puan ve yorum doğrudan mağazaya gider, uygulama ne onları ne de pencerenin gösterilip gösterilmediğini görür, bize de bir şey gelmez. Ne zaman sorulacağını belirleyen sayaçlar (kaç gün kullanıldığı, son sorulduğu zaman) yalnızca o cihazdadır.',
           },
         ],
       },
@@ -1445,6 +1451,7 @@ export const tr: SiteContent = {
               'Giriş alanlarını bulup doldurmak için açtığın sayfaların formlarını okur; bu yüzden bütün sitelerde çalışma izni ister. Sayfanın içeriği hiçbir yere gönderilmez.',
               'Bir sitede giriş yaptığında parolayı kaydetmeyi önermek için girdiğin kullanıcı adını ve parolayı en çok iki dakika, Chrome’un bellekteki deposunda tutar; kaydedersen bilgisayardaki kasaya yazılır, kaydetmezsen silinir.',
               'Chrome’un deposunda yalnızca bilgisayardaki uygulamayla eşleşmenin anahtarı ve “bu sitede sorma” listen durur.',
+              'Bilgisayardaki uygulama, bağladığın tarayıcıların adını ve bağlama zamanını (eşleşme anahtarının kendisini değil, özetini) ve bağlanmamış bir eklentinin yalnızca son ulaştığı anı (kasa ekranı eklentiyi kurmak yerine bağlamayı önersin diye; 30 günden eskisi sayılmaz) o bilgisayarda tutar. Bunlar hiçbir yere gönderilmez; bu cihazdaki kasayı silince gider.',
               'Sen düğmeye basarsan, Chrome’un kendi parola kaydetme ve form doldurma ayarlarını kapatmak için izin ister.',
               'Eklentinin sayfalardan okuduğu bilgiler yalnızca parolalarını doldurmak ve kaydetmek için kullanılır; satılmaz, reklam için kullanılmaz, kimseye aktarılmaz.',
             ],
@@ -1475,7 +1482,7 @@ export const tr: SiteContent = {
               'Kayıtların sen silene kadar cihazlarında durur. Bir kaydı sildiğinde silme diğer cihazlarına da eşitlenir; silinen kayıt her cihazında 30 gün, kasanın anahtarıyla şifreli olarak Ayarlar › Yedekleme ve aktarma › Son silinenler’de kalır, sonra kendiliğinden silinir. Oradan geri yükleyebilir ya da hemen kalıcı olarak silebilirsin.',
               'Ayarlar › Bu cihaz › “Bu cihazdaki kasayı sil” kasanı o cihazdan siler; diğer cihazlarındakine dokunmaz.',
               'Bir cihazı Cihazlar listesinden çıkardığında onun iCloud’daki ve Google Drive’daki kutusu da silinir.',
-              'iCloud’daki ve Google Drive’daki mesajlar alıcı cihaz aldığında silinir. Kalanları iCloud ayarlarındaki depolama yönetiminden ve Google Drive’ın ayarlarındaki “Uygulamaları yönet” bölümünden (“Gizli uygulama verilerini sil”) silebilirsin.',
+              'iCloud’daki ve Google Drive’daki mesajlar alıcı cihaz işlediğinde silinir (kasası kilitliyken aldığı mesaj, kasası açılınca). Kalanları iCloud ayarlarındaki depolama yönetiminden ve Google Drive’ın ayarlarındaki “Uygulamaları yönet” bölümünden (“Gizli uygulama verilerini sil”) silebilirsin.',
               'Bize gönderdiğin geri bildirimler ve e-postalar dışında bizde senin hakkında saklanan bir kayıt yoktur. Onların silinmesini ya da bir kopyasını istersen [{supportEmail}]({supportMailto}) adresine yaz.',
             ],
           },
@@ -1716,7 +1723,7 @@ export const tr: SiteContent = {
             kind: 'ul',
             items: [
               'Ayarlar › Bu cihaz › **Bu cihazdaki kasayı sil**, kasanı o cihazdan siler. Bütün cihazlarından silince kasan tamamen gider.',
-              'iCloud’daki ve Google Drive’daki mesajlar alındıkça silinir. Kalanları iCloud ayarlarındaki depolama yönetiminden ve Google Drive’ın ayarlarındaki “Uygulamaları yönet” bölümünden silebilirsin.',
+              'iCloud’daki ve Google Drive’daki mesajlar alıcı cihaz işledikçe silinir. Kalanları iCloud ayarlarındaki depolama yönetiminden ve Google Drive’ın ayarlarındaki “Uygulamaları yönet” bölümünden silebilirsin.',
               'Bizde senin hakkında bir kayıt yoktur. Ayrıntılar: [Gizlilik politikası]({privacyPath}).',
             ],
           },

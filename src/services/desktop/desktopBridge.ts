@@ -7,7 +7,7 @@ import type { ExtensionLinkService } from '../extensionLink/ExtensionLinkService
 import type { LoginItemService } from '../loginItem/LoginItemService';
 import type { LockSignalService } from '../lockSignal/LockSignalService';
 import type { VisibilityService } from '../visibility/VisibilityService';
-import type { CloudAccount, RawCloudLetter } from '../cloudPost/CloudPostService';
+import type { CloudAccount, CloudBoxState, RawCloudLetter } from '../cloudPost/CloudPostService';
 import type { DriveRequest, DriveResponse } from '../cloudPost/DriveCloudPostService';
 import type { CodeLinkService } from '../codeLink/CodeLinkService';
 import type { AutofillIdentity } from '../autofill/AutofillService';
@@ -55,7 +55,7 @@ export interface CodeyzerDesktopBridge {
   loginItem: LoginItemService;
   updates: UpdateService;
   lockSignal: LockSignalService;
-  visibility: VisibilityService;
+  visibility: Omit<VisibilityService, 'reachableWhenHidden'>;
   codeLinks: CodeLinkService;
   autofill: {
     status(): Promise<{ enabled: boolean }>;
@@ -97,9 +97,13 @@ export interface CodeyzerDesktopBridge {
     accountStatus(): Promise<CloudAccount>;
     /** Reddedilen gönderimin hatası kodunu taşır (icloud-dolu, icloud-hesap). */
     send(recipient: string, letters: RawCloudLetter[]): Promise<void>;
-    fetch(self: string): Promise<RawCloudLetter[]>;
+    /** have: gelen kutusundakiler; "alındı" diye işaretli olanlardan bunlar verilmez (POSTA_VE_BULUT.md 3.12 › Alındı işareti). */
+    fetch(self: string, have?: string[]): Promise<RawCloudLetter[]>;
     remove(self: string, ids: string[]): Promise<void>;
-    remaining(recipient: string, ids: string[]): Promise<string[]>;
+    /** Gelen kutusuna alınan mektuplar "alındı" diye işaretlenir. */
+    hold(self: string, ids: string[]): Promise<void>;
+    /** Alıcının kutusunda bekleyenler ve işaretliler. */
+    lookup(recipient: string, ids: string[]): Promise<CloudBoxState>;
     subscribe(self: string): Promise<void>;
     /** iCloud yeni mektup bildirdi; dönen fonksiyon dinlemeyi bırakır. */
     onIncoming(handler: () => void): () => void;

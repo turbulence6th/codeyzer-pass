@@ -5,6 +5,7 @@
  */
 export * from './encoding';
 export * from './errors';
+export { isAppVersion, isNewerVersion } from './appVersion';
 export { HybridLogicalClock, MAX_CLOCK_DRIFT_MS } from './hlc';
 export { BACKUP_FORMAT, BACKUP_ITERATIONS, calibrateBackupIterations, MAX_BACKUP_ITERATIONS, openBackup, parseBackupFile, sealBackup } from './backup';
 export type { BackupContents, BackupFile } from './backup';
@@ -26,19 +27,20 @@ export { chooseKemBackend, generateKemKeyPair, kemSupported, webCryptoKem } from
 export type { KemBackend, KemBackendSource, KemKeyPair } from './crypto/kem';
 export { chooseDsaBackend, deriveSignatureSeed, dsaSupported, webCryptoDsa } from './crypto/dsa';
 export type { DsaBackend, DsaBackendSource, DsaPrivateKey } from './crypto/dsa';
-export { isSealedEnvelope } from './sync/validation';
+export { isRecordId, isSealedEnvelope } from './sync/validation';
 export type { OpenedEnvelope, SenderAuthorizer } from './crypto/envelope';
 export { isNewer, selectNewer } from './sync/merge';
 export type { Versioned } from './sync/merge';
 export { DeviceRegistry } from './sync/DeviceRegistry';
 export type { SignatureVerifier, Introduction, KeyConflict, MergeResult, RegistryOptions, RegistryView } from './sync/DeviceRegistry';
-export { SyncEngine } from './sync/SyncEngine';
-export type { EngineChange, LetterStatus, RecordSummarizer, RecordWrite, RemoteRemoval, SyncEngineOptions } from './sync/SyncEngine';
+export { MAX_SEEN_CLAIMS, SyncEngine } from './sync/SyncEngine';
+export type { EngineChange, LetterStatus, RecordArrival, RecordSummarizer, RecordWrite, RemoteRemoval, SeenClaim, SyncEngineOptions, InboxReport, LetterTable } from './sync/SyncEngine';
 export { DISCOVERY_EPOCH_MS, DISCOVERY_SERVICE_TYPE, PeerDiscovery, deriveDiscoveryKey } from './discovery';
 export type { DiscoveryAdvertisement, DiscoveryPeer, PeerDiscoveryOptions } from './discovery';
-export { derivePostKey, isPostFrame, openPostReply, openPostRequest, sealPostReply, sealPostRequest } from './post';
+export { AWAY_REQUEST, derivePostKey, isPostFrame, openPostReply, openPostRequest, probeKind, sealPostReply, sealPostRequest } from './post';
 export { isDigest, knowledgeDigest, storedKnowledge } from './sync/knowledge';
 export type { Knowledge } from './sync/knowledge';
+export { arrivalOf, counterOf, nextArrival, UNKNOWN_ARRIVAL } from './sync/arrival';
 export type { PostFrame, PostKey, PostReply, PostRequest } from './post';
 export {
   JoinerCode,

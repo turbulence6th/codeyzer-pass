@@ -29,9 +29,10 @@ API'de olmayan ya da kararı sende olan işler (AppGallery Connect):
     - User content › Other user content: kayıtların geri kalanı (site, not, doğrulama kodunun anahtarı, geçiş anahtarı). Kayıtlar cihazda şifreli durur, yalnız kullanıcının kendi cihazlarına uçtan uca şifreli gider.
     - User content › Pasteboard: kopyalanan parola ya da kod silinmeden önce panoda hâlâ duruyor mu diye bakılır (`SecureClipboard`).
     - User content › Software installation list: kendi otomatik doldurma ayarı olan yüklü tarayıcılar ve o ayarın açık olup olmadığı (İzinler; yalnız kasa açıkken), doldurulan uygulamanın imzası ve onu yükleyen mağaza (formun tarifi: "app installation status retrieved from the API interface").
-    - Device information › Other hardware and software parameters/System settings: cihazın adı, yoksa üreticisi ve modeli (kasa kurulurken ya da kasaya katılırken önerilir; `DeviceNamePlugin`). Üretici İzinler'de Xiaomi'nin otomatik başlatma izni için de okunur, sistemin dili arayüzün dilini seçer (formun tarifi: "device model, display resolution, language, country/region, and software version"). "Other device information"ın tarifi ekranda dokunulan yerdir, cihazın adı ona girmez.
+    - Device information › Other hardware and software parameters/System settings: cihazın adı, yoksa üreticisi ve modeli (kasa kurulurken ya da kasaya katılırken önerilir; `DeviceNamePlugin`). Codeyzer Pass'in sürümü de bu kaleme girer (27 Aralık 2026: cihazlar birbirine uçtan uca şifreli duyurur, kalemin tarifinde "software version" var; panelde değişiklik gerekmez). Üretici İzinler'de Xiaomi'nin otomatik başlatma izni için de okunur, sistemin dili arayüzün dilini seçer (formun tarifi: "device model, display resolution, language, country/region, and software version"). "Other device information"ın tarifi ekranda dokunulan yerdir, cihazın adı ona girmez.
     - Device information › IP address: kullanıcının cihazlarının yerel ağdaki adresleri (aynı ağda eşitleme).
     - Yazılmayanlar: kamera (görüntü cihazda çözülür, saklanmaz; kameranın gerekçesinde anlatılır; Screen kamerayı ve sesi yazmadan onaylanmıştı); biyometri (doğrulamayı sistem yapar, uygulamaya veri gelmez); Location › Network location (tarifi yakındaki Wi-Fi cihazlarının MAC ve IP adresleri; uygulama konum çıkarmaz, Codeyzer Pass'in ilanına cevap veren cihazların adresini yalnız eşitlemek için kullanır: IP address yeter); Identifiers (MAC, IMEI, Android kimliği gibi kimlikler okunmaz); App information › Basic app information (doldurulan uygulamanın paket adı ve imzası Software installation list'te sayılır, politikanın "Yüklü tarayıcılar" maddesi de onları birlikte anlatır); App settings ve App running status (uygulamanın kendi ayarları ve kendi arka plan izni, kullanıcı hakkında veri değil). Kalemler formun gerçek sekme ve tariflerine göre aynı gün düzeltildi: ilk listede sekme "User information" yazılmıştı (formda "User content"), cihazın adı "Other device information"daydı ve "Account information" yoktu.
+    - Mağaza değerlendirmesi (`dokumanlar/ANDROID_UYGULAMASI.md` 14.6, 25 Aralık 2026): AppGallery'nin kendi uygulama içi yorum penceresi açılır (HMS SDK'sı yok); puan ve yorum AppGallery'ye gider, uygulama görmez. Beklenen: etiketler değişmez; yeni sürümü göndermeden önce bir kez bakılır.
     - Formun 12 sekmesi: Contact information, Fitness and health information, Financial information, Transaction information, Location information, Special category data, Identifiers, Basic information, User content, App information, Device information, Other personal data. Senaryolar: App functionality, Product personalization, Analytics, Advertising and marketing, Disclosure to third parties, Cross-border transfer, Others. Kalem başına açıklama alanı yok.
     - Gizlilik onayından önce bu kalemlerin hiçbiri okunmaz ve uygulama hiçbir yere bağlanmaz (9 Aralık 2026): İzinler'in durumları (yüklü tarayıcılar dahil) yalnız kasa açıkken sorulur; güncelleme denetimi ve Google Play hizmetlerinin sorulması kasa kurulunca başlar (`src/app/permissions.ts`, `VaultApp.vaultServices`). Önceden İzinler'in durumları karşılama ekranında da her öne gelişte soruluyordu, telefonun sürüm denetimi de açılışta GitHub'a bağlanıyordu.
     - Gizlilik politikası etiketi açıklar (12.3, "Topladığımız veriler"; 9 Aralık 2026'da yayında): Huawei cihazda işlenen veriyi de toplanmış sayar, hiçbiri bize ya da başka birine ulaşmaz. App Store'un ve Play'in tanımında cihazda kalan ve yalnız kullanıcının kendi cihazlarına uçtan uca şifreli giden veri toplanmış sayılmaz: oradaki "veri toplanmaz" beyanları değişmez. Açıklamadaki "Codeyzer Pass senden veri toplamaz" cümlesi etiketle çelişmesin diye "Kayıtların ve cihazının bilgileri bize ya da başka birine gönderilmez" oldu (yalnız AppGallery'de).
@@ -188,10 +189,12 @@ BİLMEN GEREKENLER
 ### Yenilikler (500)
 
 ```text
-• Bir kayıt iki cihazda aynı anda değişirse ezilen değişiklik kaybolmuyor: karşılaştırıp geri yükleyebilirsin.
-• Cihaz penceresinde o cihaza giden ve yolda bekleyen mektupları görebilirsin.
-• Eşitleme kuantum bilgisayarlara karşı en yüksek düzeyde korunuyor (ML-KEM-1024 ve ML-DSA-87).
-• Eşitleme daha sağlam: cihaz çıkarmada ve saat farkında birçok düzeltme.
+• Tarayıcıdaki parolalarını aktar: tarayıcının dışa aktardığı dosyayı seçmen yeter.
+• Aynı hesabı kullanan siteler birbirinin hesabını önerir; otomatik doldurma daha çok formu tanır.
+• Sildiğin kayıtlar 30 gün Son silinenler’de durur.
+• Bir kayıt iki cihazda aynı anda değişirse ezilen değişiklik kaybolmaz.
+• Cihazlar’da her cihazın durumu: “Eşitlendi”, “Değişiklikler yolda”, kasası kilitliyse “Ulaştı”.
+• Ayarlar › İzinler, arka planda eşitleme için telefonunda ne yapacağını söyler.
 ```
 
 ## English (`en-US`)
@@ -256,8 +259,10 @@ GOOD TO KNOW
 ### Yenilikler (500)
 
 ```text
-• If an entry changes on two devices at the same time, the overwritten change isn't lost: you can compare and restore it.
-• The device window now shows the letters heading to that device and waiting on the way.
-• Sync is now protected against quantum computers at the highest level (ML-KEM-1024 and ML-DSA-87).
-• Sturdier sync: many fixes for removing devices and clock differences.
+• Import your browser’s passwords: just pick the file it exported.
+• Sites that share an account suggest each other’s logins; autofill recognizes more forms.
+• Items you delete stay in Recently deleted for 30 days.
+• If an item changes on two devices at once, the overwritten change isn’t lost.
+• Devices shows each device’s status: “Synced”, “Changes on the way”, or “Arrived” if its vault is locked.
+• Settings › Permissions tells you what to set on your phone for background sync.
 ```

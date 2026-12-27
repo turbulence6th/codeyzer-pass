@@ -8,6 +8,12 @@ import Foundation
 public final class IcloudPosta {
     public static let containerIdentifier = "iCloud.com.codeyzer.pass"
     static let recordType = "Mektup"
+    /// Alındı işareti (POSTA_VE_BULUT.md 3.12 › Alındı işareti; ortak örnek test-verileri/posta/alindi.json): kasası kilitli
+    /// cihaz gelen kutusuna aldığı mektubu silmez, kaydına `durum = alindi` yazar. Alan düz metindir (şifreli değil): production
+    /// şemasındaki `durum` String alanı; şifreli yazmak türle uyuşmuyor, reddediliyordu (27 Aralık 2026, canlı deneme). İşaret Drive'daki
+    /// `tur` gibi açıktır, mektubun içi (`zarf`) şifreli kalır. Önceki sürüm alanı okumaz.
+    public static let stateField = "durum"
+    public static let heldState = "alindi"
 
     /// Mektubun kimliği zarfın geçici anahtarıdır (epk): aynı mektup iki kez yazılırsa tek kayıt kalır.
     public struct Letter {
@@ -16,12 +22,25 @@ public final class IcloudPosta {
         public let envelope: String
         /// Gönderen cihaz (kimliği zarfın içinde ayrıca doğrulanır).
         public let from: String
+        /// Bu cihaz mektubu gelen kutusuna alıp işaretlemişti ama mektup gelen kutusunda yok: yeniden alınır, bir daha
+        /// işaretlenmez.
+        public let held: Bool
 
-        public init(id: String, envelope: String, from: String) {
+        public init(id: String, envelope: String, from: String, held: Bool = false) {
             self.id = id
             self.envelope = envelope
             self.from = from
+            self.held = held
         }
+    }
+
+    /// Gönderenin sorduğu mektupların alıcının kutusundaki hali: kaydın adı ve `durum` alanı. İşaretli olan gelen kutusundadır,
+    /// bilinmeyen değer mektup sayılır (önceki sürüm alanı okumaz), kaydı olmayan alınıp işlenmiştir.
+    public static func boxState(_ records: [(name: String, state: String?)], ids: [String]) -> (waiting: [String], held: [String]) {
+        let states = Dictionary(records.map { ($0.name, $0.state ?? "") }, uniquingKeysWith: { first, _ in first })
+        let present = ids.filter { states[$0] != nil }
+        let held = present.filter { states[$0] == heldState }
+        return (present.filter { !held.contains($0) }, held)
     }
 
     private let container: CKContainer
@@ -155,78 +174,123 @@ public final class IcloudPosta {
     /// 1 MB'ı geçemez (CloudKit'in sınırı).
     public static let fetchLetters = 500
     public static let fetchBytes = 16 * 1024 * 1024
-    /// CloudKit'in bir istekte verdiği kayıt sayısı: bakış dolunca işlem durdurulur, fazlası indirilmez.
+    /// Zarfların bir istekte indirilen kayıt sayısı: bakış dolunca durulur, fazlası indirilmez.
     static let fetchBatch = 50
-
     /// Bakışa bir mektup daha sığar mı: sayı ve toplam boyut; ilk mektup boyutu ne olursa olsun alınır.
     public static func fits(letters count: Int, bytes: Int, adding size: Int) -> Bool {
         count < fetchLetters && (count == 0 || bytes + size <= fetchBytes)
     }
 
-    /// Bu cihazın kutusundaki mektuplar (silmez), en çok bir bakışın sınırı kadar. Kutu hiç oluşmadıysa boş liste.
-    public func fetch(for deviceId: String, completion: @escaping (Result<[Letter], Error>) -> Void) {
+    /// Bu cihazın kutusundaki mektuplar (silmez), en çok bir bakışın sınırı kadar. Kutu hiç oluşmadıysa boş liste. `skipping`:
+    /// gelen kutusundaki mektuplar; işaretli olanlardan bunlar verilmez, bakışın sınırına girmez. Önce kayıtların yalnız adı ve
+    /// `durum`u iner, zarflar yalnız istenenler için (wanted; 27 Aralık 2026 incelemesi, bulgu D): kilitli cihaz her bakışta
+    /// gelen kutusundaki işaretli mektupları yeniden indirmez.
+    public func fetch(for deviceId: String, skipping: Set<String> = [], completion: @escaping (Result<[Letter], Error>) -> Void) {
         let zoneID = Self.zone(for: deviceId)
-        var letters: [Letter] = []
-        var bytes = 0
-        var full = false
+        var entries: [(name: String, held: Bool)] = []
         var missing = false
         let collect = NSLock()
         let configuration = CKFetchRecordZoneChangesOperation.ZoneConfiguration()
-        configuration.resultsLimit = Self.fetchBatch
+        configuration.desiredKeys = [Self.stateField]
         let operation = CKFetchRecordZoneChangesOperation(recordZoneIDs: [zoneID], configurationsByRecordZoneID: [zoneID: configuration])
-        operation.recordWasChangedBlock = { [weak operation] _, result in
-            guard case let .success(record) = result, let envelope = record.encryptedValues["zarf"] as? String else { return }
-            let letter = Letter(id: record.recordID.recordName, envelope: envelope, from: record.encryptedValues["gonderen"] as? String ?? "")
-            let stop: Bool = collect.withLock {
-                if full { return false }
-                let size = envelope.utf8.count
-                guard Self.fits(letters: letters.count, bytes: bytes, adding: size) else {
-                    full = true
-                    return true
-                }
-                letters.append(letter)
-                bytes += size
-                return false
-            }
-            // Bakış doldu: gerisi kutuda kalır, indirilmez
-            if stop { operation?.cancel() }
+        operation.recordWasChangedBlock = { _, result in
+            guard case let .success(record) = result else { return }
+            let held = record[Self.stateField] as? String == Self.heldState
+            collect.withLock { entries.append((record.recordID.recordName, held)) }
         }
         operation.recordZoneFetchResultBlock = { _, result in
             if case let .failure(error) = result, Self.isMissingZone(error) { collect.withLock { missing = true } }
         }
-        operation.fetchRecordZoneChangesResultBlock = { result in
-            collect.withLock {
-                // Bakış dolunca durdurulan işlem iptal hatasıyla biter: alınanlar döner
-                if full { return completion(.success(letters)) }
-                switch result {
-                case .success:
-                    completion(.success(letters))
-                case let .failure(error):
-                    let gone = missing || Self.isMissingZone(error)
-                    // Kendi kutusu silinmiş: abonelik yeniden kurulurken bölge de yeniden oluşturulur (S20)
-                    if gone { self.forget(zoneID) }
-                    completion(gone ? .success([]) : .failure(error))
-                }
+        operation.fetchRecordZoneChangesResultBlock = { [self] result in
+            let (listed, gone) = collect.withLock { (entries, missing) }
+            switch result {
+            case .success:
+                download(Self.wanted(listed, skipping: skipping), in: zoneID, completion: completion)
+            case let .failure(error):
+                let gone = gone || Self.isMissingZone(error)
+                // Kendi kutusu silinmiş: abonelik yeniden kurulurken bölge de yeniden oluşturulur (S20)
+                if gone { forget(zoneID) }
+                completion(gone ? .success([]) : .failure(error))
             }
         }
         database.add(operation)
     }
 
-    /// Verilen mektuplardan alıcının kutusunda hâlâ duranlar (alanları indirilmez). Alıcı aldığı mektubu kutusundan
-    /// siler: kaybolan mektup ona ulaşmıştır. Kutu hiç yoksa hiçbiri durmuyordur.
-    public func remaining(for recipient: String, ids: [String], completion: @escaping (Result<[String], Error>) -> Void) {
-        guard !ids.isEmpty else { return completion(.success([])) }
-        let zoneID = Self.zone(for: recipient)
-        var left: [String] = []
+    /// Zarfı indirilecek kayıtlar, kutudaki sırayla: işaretli olup gelen kutusunda duran atlanır (kasa açılınca uygulama siler),
+    /// en çok bir bakışın sayısı kadar.
+    public static func wanted(_ entries: [(name: String, held: Bool)], skipping: Set<String>) -> [String] {
+        Array(entries.filter { !($0.held && skipping.contains($0.name)) }.prefix(fetchLetters).map(\.name))
+    }
+
+    /// İndirilen mektuplar istenen sırayla, bakışın sınırına kadar (fits); gelmeyen (bu arada silinen, zarfsız) atlanır, sınırı
+    /// aşan ve sonrakiler kutuda kalır.
+    public static func take(_ wanted: [String], downloaded: [String: Letter]) -> [Letter] {
+        var letters: [Letter] = []
+        var bytes = 0
+        for name in wanted {
+            guard let letter = downloaded[name] else { continue }
+            let size = letter.envelope.utf8.count
+            guard fits(letters: letters.count, bytes: bytes, adding: size) else { break }
+            letters.append(letter)
+            bytes += size
+        }
+        return letters
+    }
+
+    /// Zarflar fetchBatch'lik gruplarla iner: bakış dolunca (bir mektup sığmadı) durulur, gerisi indirilmez (bellek sınırı).
+    private func download(
+        _ names: [String], from start: Int = 0, into downloaded: [String: Letter] = [:], in zoneID: CKRecordZone.ID,
+        completion: @escaping (Result<[Letter], Error>) -> Void
+    ) {
+        let end = min(start + Self.fetchBatch, names.count)
+        guard start < end else { return completion(.success(Self.take(names, downloaded: downloaded))) }
+        var merged = downloaded
         var failure: Error?
         let collect = NSLock()
-        let operation = CKFetchRecordsOperation(recordIDs: ids.map { CKRecord.ID(recordName: $0, zoneID: zoneID) })
-        operation.desiredKeys = []
+        let operation = CKFetchRecordsOperation(recordIDs: names[start..<end].map { CKRecord.ID(recordName: $0, zoneID: zoneID) })
+        operation.desiredKeys = ["zarf", "gonderen", Self.stateField]
         operation.perRecordResultBlock = { recordID, result in
             collect.withLock {
                 switch result {
-                case .success:
-                    left.append(recordID.recordName)
+                case let .success(record):
+                    guard let envelope = record.encryptedValues["zarf"] as? String else { return }
+                    let held = record[Self.stateField] as? String == Self.heldState
+                    merged[recordID.recordName] = Letter(id: recordID.recordName, envelope: envelope, from: record.encryptedValues["gonderen"] as? String ?? "", held: held)
+                case let .failure(error):
+                    if !Self.gone(error) { failure = failure ?? error }
+                }
+            }
+        }
+        operation.fetchRecordsResultBlock = { [self] result in
+            let (all, error) = collect.withLock {
+                (merged, result.error.flatMap { Self.isMissingZone($0) || Self.onlyUnknownItems($0) ? nil : $0 } ?? failure)
+            }
+            if let error { return completion(.failure(error)) }
+            let fetched = Array(names[..<end])
+            let taken = Self.take(fetched, downloaded: all)
+            // Bakış doldu: indirilenlerden biri sığmadı
+            if taken.count < fetched.filter({ all[$0] != nil }).count { return completion(.success(taken)) }
+            download(names, from: end, into: all, in: zoneID, completion: completion)
+        }
+        database.add(operation)
+    }
+
+    /// Verilen mektuplardan alıcının kutusunda hâlâ duranlar: bekleyenler ve alıcının "alındı" diye işaretledikleri (zarf
+    /// indirilmez, yalnız `durum`). Alıcı işlediği mektubu kutusundan siler: kaybolan mektup ona ulaşmıştır. Kutu hiç yoksa
+    /// hiçbiri durmuyordur.
+    public func remaining(for recipient: String, ids: [String], completion: @escaping (Result<(waiting: [String], held: [String]), Error>) -> Void) {
+        guard !ids.isEmpty else { return completion(.success(([], []))) }
+        let zoneID = Self.zone(for: recipient)
+        var found: [(name: String, state: String?)] = []
+        var failure: Error?
+        let collect = NSLock()
+        let operation = CKFetchRecordsOperation(recordIDs: ids.map { CKRecord.ID(recordName: $0, zoneID: zoneID) })
+        operation.desiredKeys = [Self.stateField]
+        operation.perRecordResultBlock = { recordID, result in
+            collect.withLock {
+                switch result {
+                case let .success(record):
+                    found.append((recordID.recordName, record[Self.stateField] as? String))
                 case let .failure(error):
                     if (error as? CKError)?.code != .unknownItem, !Self.isMissingZone(error) { failure = failure ?? error }
                 }
@@ -236,10 +300,82 @@ public final class IcloudPosta {
             collect.withLock {
                 // Sorgu başarısızsa hiçbir mektup alınmış sayılmaz
                 let error = result.error.flatMap { Self.isMissingZone($0) || Self.onlyUnknownItems($0) ? nil : $0 } ?? failure
-                completion(error.map { .failure($0) } ?? .success(left))
+                completion(error.map { .failure($0) } ?? .success(Self.boxState(found, ids: ids)))
             }
         }
         database.add(operation)
+    }
+
+    /// Gelen kutusuna alınan mektuplar silinmez, "alındı" diye işaretlenir: kayda yalnız `durum` yazılır (değişen alan; zarf ve
+    /// gönderen kalır). Yalnız var olan kayıt işaretlenir (27 Aralık 2026 incelemesi, bulgu D): kayıt önce okunur (yalnız `durum`),
+    /// sonra değişiklik etiketiyle kaydedilir (ifServerRecordUnchanged): bu arada silinen kayıt (gönderen giden kutusundan düşürdü)
+    /// yeniden oluşmaz, yok sayılır. Kalıcı olarak reddedilen (refusedForGood: ör. production şeması alanı bilmiyor) silinir, önceki
+    /// sürümdeki gibi; geçici hatada mektup işaretsiz kalır ve hata döner (sonraki bakış yeniden alıp işaretler).
+    public func hold(for deviceId: String, ids: [String], completion: @escaping (Error?) -> Void) {
+        guard !ids.isEmpty else { return completion(nil) }
+        let zoneID = Self.zone(for: deviceId)
+        var records: [CKRecord] = []
+        var failure: Error?
+        let collect = NSLock()
+        let operation = CKFetchRecordsOperation(recordIDs: ids.map { CKRecord.ID(recordName: $0, zoneID: zoneID) })
+        operation.desiredKeys = [Self.stateField]
+        operation.perRecordResultBlock = { _, result in
+            collect.withLock {
+                switch result {
+                case let .success(record): records.append(record)
+                case let .failure(error): if !Self.gone(error) { failure = failure ?? error }
+                }
+            }
+        }
+        operation.fetchRecordsResultBlock = { [self] result in
+            let (found, error) = collect.withLock {
+                (records, result.error.flatMap { Self.isMissingZone($0) || Self.onlyUnknownItems($0) ? nil : $0 } ?? failure)
+            }
+            mark(found, of: deviceId, failure: error, completion: completion)
+        }
+        database.add(operation)
+    }
+
+    private func mark(_ records: [CKRecord], of deviceId: String, failure earlier: Error?, completion: @escaping (Error?) -> Void) {
+        guard !records.isEmpty else { return completion(earlier) }
+        records.forEach { $0[Self.stateField] = Self.heldState as CKRecordValue }
+        var refused = Set<String>()
+        var failure = earlier
+        let collect = NSLock()
+        let operation = CKModifyRecordsOperation(recordsToSave: records, recordIDsToDelete: nil)
+        operation.savePolicy = .ifServerRecordUnchanged
+        operation.perRecordSaveBlock = { recordID, result in
+            guard let error = result.error, !Self.gone(error) else { return }
+            collect.withLock {
+                if Self.refusedForGood(error) { refused.insert(recordID.recordName) } else { failure = failure ?? error }
+            }
+        }
+        operation.modifyRecordsResultBlock = { [self] result in
+            let (doomed, error) = collect.withLock { () -> ([String], Error?) in
+                // Bütün işlemin hatası (kısmi değil): kayıt kayıt gelmemiş olabilir
+                if let whole = result.error, (whole as? CKError)?.code != .partialFailure {
+                    return Self.refusedForGood(whole) ? (records.map(\.recordID.recordName), failure) : (Array(refused), failure ?? whole)
+                }
+                return (Array(refused), failure)
+            }
+            remove(for: deviceId, ids: doomed) { removeError in completion(error ?? removeError) }
+        }
+        database.add(operation)
+    }
+
+    /// İşaretleme kalıcı olarak reddedildi: istek ya da alan geçersiz (production şeması alanı bilmiyorsa CloudKit "Invalid
+    /// Arguments" der). Ağ, hesap, hız sınırı, kayıt değişti gibi hatalar geçicidir: mektup işaretsiz kalır.
+    public static func refusedForGood(_ error: Error) -> Bool {
+        guard let error = error as? CKError else { return false }
+        if error.code == .partialFailure, let errors = error.partialErrorsByItemID?.values, !errors.isEmpty {
+            return errors.allSatisfy { refusedForGood($0) }
+        }
+        return [.invalidArguments, .serverRejectedRequest].contains(error.code)
+    }
+
+    /// Kayıt ya da bölge yok: silinmiş ya da hiç oluşmamış.
+    static func gone(_ error: Error) -> Bool {
+        (error as? CKError)?.code == .unknownItem || isMissingZone(error)
     }
 
     /// İşlenen mektupları kutudan siler; zaten silinmiş olanlar sorun değildir.

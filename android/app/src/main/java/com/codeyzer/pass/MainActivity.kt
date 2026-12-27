@@ -14,6 +14,7 @@ import com.codeyzer.pass.plugins.ScreenCapturePlugin
 import com.codeyzer.pass.plugins.SecureClipboardPlugin
 import com.codeyzer.pass.pano.SecureClipboard
 import com.codeyzer.pass.plugins.SharedStoragePlugin
+import com.codeyzer.pass.plugins.StoreReviewPlugin
 import com.codeyzer.pass.plugins.StoreUpdatePlugin
 import com.codeyzer.pass.plugins.TextScalePlugin
 import com.codeyzer.pass.posta.PostaWorker
@@ -65,6 +66,8 @@ class MainActivity : BridgeActivity() {
         registerPlugin(ScreenCapturePlugin::class.java)
         // Yeni sürüm denetimi: yalnız arayüz sorunca Play Store uygulamasına sorar (Play'den kurulmuşsa)
         registerPlugin(StoreUpdatePlugin::class.java)
+        // Mağaza değerlendirmesi: arayüz mutlu anda ister, kurulum kaynağı Play'i ya da AppGallery'yi seçer (14.6)
+        registerPlugin(StoreReviewPlugin::class.java)
         // Sistemin yazı boyutu arayüze gider, WebView'in kendi yazı büyütmesi kapanır (ARAYUZ_KURALLARI.md 5.6)
         registerPlugin(TextScalePlugin::class.java)
         super.onCreate(savedInstanceState)

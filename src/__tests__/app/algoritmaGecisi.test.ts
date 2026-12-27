@@ -4,7 +4,7 @@ import { VaultApp } from '../../app/VaultApp';
 import { ALGORITHMS, base64UrlToBytes, DeviceIdentity, DeviceRegistry, LocalCipher } from '../../core';
 import type { AlgorithmTable, DevicePublicInfo, ExportedDeviceIdentity, RegistryOp } from '../../core';
 import { entryOf } from '../../core/crypto/algorithms';
-import { kayit, NetworkHub, testPlatform, waitFor } from './appTestHelpers';
+import { kayit, konusmuyor, NetworkHub, testPlatform, waitFor } from './appTestHelpers';
 import { ED25519_TEST, X25519_TEST, YENI_TABLO, surumCihazi, yeniWebDsa, yeniWebKem } from '../core/sahteAlgoritmalar';
 
 /**
@@ -95,7 +95,7 @@ async function eskiKasa() {
   kuran.confirmPairing(true);
   await katilim;
   await waitFor(() => siteler(katilan).includes('GitHub') && es(katilan)?.nearby === true && es(kuran) !== undefined);
-  await waitFor(() => !kuran.getState().devices.some((d) => d.syncing) && !katilan.getState().devices.some((d) => d.syncing));
+  await waitFor(() => konusmuyor(kuran) && konusmuyor(katilan));
   return { mac, telefon, kuran, katilan };
 }
 

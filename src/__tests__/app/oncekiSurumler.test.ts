@@ -26,7 +26,9 @@ import {
 import type { AlgorithmTable, DevicePlatform, DsaBackend, ExportedDeviceIdentity, KemBackend, RegistryOp, SealedEnvelope, StoredBlob } from '../../core';
 import type { CloudPostService } from '../../services/cloudPost/CloudPostService';
 import type { PeerMessage, PeerNetworkService } from '../../services/peerNetwork/PeerNetworkService';
-import { kayit, MemoryCloud, NetworkHub, testPlatform, waitFor } from './appTestHelpers';
+import { peerHas } from '../../app/reach';
+import { parseInbox, parseSeen } from '../../core/sync/table';
+import { kayit, konusmuyor, MemoryCloud, NetworkHub, testPlatform, waitFor } from './appTestHelpers';
 import { ED25519_TEST, YENI_TABLO, yeniWebDsa, yeniWebKem } from '../core/sahteAlgoritmalar';
 
 /**
@@ -77,8 +79,25 @@ interface Manifest {
   aciklama: string[];
   kural: string;
   uretec: string;
+  /** Üretildiği çalışma ağacının commit'i; kirli: commit edilmemiş değişikliklerle üretildi (kodu sonraki commit'tedir). */
   commit: string;
+  kirli?: boolean;
   uretildi: string;
+  /**
+   * Geçişli bilgi taşıyan mektup sayısı (POSTA_VE_BULUT.md 3.8 › Geçişli bilgi; 2026-12-25-gorulen ve sonrası): okuyucu bu kadar
+   * mektupta seen bulmalı. Önceki klasörlerde yok.
+   */
+  gorulen?: number;
+  /**
+   * Okunan kutuları (boxes; POSTA_VE_BULUT.md 3.12 › Okunan kutular, 26 Aralık 2026) taşıyan mektup sayısı: okuyucu bu kadar
+   * mektupta boxes bulmalı. Önceki klasörlerde yok.
+   */
+  kutulu?: number;
+  /**
+   * Gelen kutularında bekleyenleri (inbox; POSTA_VE_BULUT.md 3.8 › Geçişli bilgi, 26 Aralık 2026) taşıyan mektup sayısı: okuyucu bu
+   * kadar mektupta inbox bulmalı (iki cihazlı kasada boş nesne: üçüncü bir eşin gelen kutusu yok). Önceki klasörlerde yok.
+   */
+  gelenKutulu?: number;
   /** İlk mağaza sürümü yayımlanınca true: üreteç bu klasörü bir daha yazmaz. */
   donmus: boolean;
   cihazlar: Record<CihazAdi, { dosya: string; deviceId: string; ad: string; platform: DevicePlatform }>;
@@ -111,7 +130,7 @@ function uygulama(platform: ReturnType<typeof testPlatform>['platform'], surum: 
 
 const siteler = (app: VaultApp) => app.getState().records.map((record) => record.metadata.serviceName ?? '').sort();
 const es = (app: VaultApp) => app.getState().devices.find((device) => !device.isSelf);
-const sessiz = (...apps: VaultApp[]) => apps.every((app) => !app.getState().devices.some((device) => device.syncing));
+const sessiz = (...apps: VaultApp[]) => apps.every(konusmuyor);
 
 // --- Okuyucular: dökümden platform, kimlik ve cihaz listesi ---
 
@@ -285,6 +304,370 @@ describe.skipIf(URET !== undefined)('önceki sürümlerin örnekleri', () => {
         expect(sender.deviceId).toBe(manifest.cihazlar[mektup.kimden].deviceId);
         expect((JSON.parse(bytesToUtf8(plaintext)) as { type: string }).type).toBe(mektup.tur);
       });
+
+      it.runIf(manifest.gorulen !== undefined)('geçişli bilgi taşıyan mektuplar alıcısında okunur', async () => {
+        let bulunan = 0;
+        for (const mektup of manifest.mektuplar) {
+          const alici = dokum(mektup.kime);
+          const kimlik = await kimlikOf(alici, surum);
+          const liste = await listeGozuyle(kimlik, listeOf(alici.depo));
+          const { plaintext } = await openEnvelope(kimlik, (iddia) => (iddia.deviceId === kimlik.deviceId ? undefined : liste.getDevice(iddia.deviceId)), oku<SealedEnvelope>(klasor, mektup.dosya));
+          const seen = (JSON.parse(bytesToUtf8(plaintext)) as { seen?: Array<{ d: string; by: string[] }> }).seen;
+          if (!seen) continue;
+          bulunan++;
+          // Gönderen kendini yazar: alıcının bir halini taşıyor
+          expect(seen.some((claim) => claim.by.includes(manifest.cihazlar[mektup.kimden].deviceId))).toBe(true);
+          seen.forEach((claim) => expect(claim.d).toMatch(/^[A-Za-z0-9_-]{43}$/));
+        }
+        expect(bulunan).toBe(manifest.gorulen);
+        expect(bulunan).toBeGreaterThan(0);
+      });
+
+      it.runIf(manifest.kutulu !== undefined)('okunan kutuları taşıyan mektuplar alıcısında okunur', async () => {
+        let bulunan = 0;
+        for (const mektup of manifest.mektuplar) {
+          const alici = dokum(mektup.kime);
+          const kimlik = await kimlikOf(alici, surum);
+          const liste = await listeGozuyle(kimlik, listeOf(alici.depo));
+          const { plaintext } = await openEnvelope(kimlik, (iddia) => (iddia.deviceId === kimlik.deviceId ? undefined : liste.getDevice(iddia.deviceId)), oku<SealedEnvelope>(klasor, mektup.dosya));
+          const boxes = (JSON.parse(bytesToUtf8(plaintext)) as { boxes?: unknown }).boxes;
+          if (boxes === undefined) continue;
+          bulunan++;
+          expect(Array.isArray(boxes) && boxes.every((box) => typeof box === 'string')).toBe(true);
+        }
+        expect(bulunan).toBe(manifest.kutulu);
+        expect(bulunan).toBeGreaterThan(0);
+      });
+
+      it.runIf(manifest.gelenKutulu !== undefined)('gelen kutularında bekleyenleri taşıyan mektuplar alıcısında okunur', async () => {
+        let bulunan = 0;
+        for (const mektup of manifest.mektuplar) {
+          const alici = dokum(mektup.kime);
+          const kimlik = await kimlikOf(alici, surum);
+          const liste = await listeGozuyle(kimlik, listeOf(alici.depo));
+          const { plaintext } = await openEnvelope(kimlik, (iddia) => (iddia.deviceId === kimlik.deviceId ? undefined : liste.getDevice(iddia.deviceId)), oku<SealedEnvelope>(klasor, mektup.dosya));
+          const inbox = (JSON.parse(bytesToUtf8(plaintext)) as { inbox?: unknown }).inbox;
+          if (inbox === undefined) continue;
+          bulunan++;
+          expect(parseInbox(inbox)).toEqual(inbox);
+        }
+        expect(bulunan).toBe(manifest.gelenKutulu);
+        expect(bulunan).toBeGreaterThan(0);
+      });
+    });
+  });
+});
+
+// --- Geliş sırası (POSTA_VE_BULUT.md 3.8 › Ulaştığı bilinmiyor; 25 Aralık 2026): önceki sürümle bir arada ---
+
+describe.skipIf(URET !== undefined)('geliş sırası önceki sürümlerle bir arada', () => {
+  const ilkKayit = (klasor: string) => oku<Manifest>(klasor, 'manifest.json');
+  /** Eş ağda yok: kasa açılır, eşin kartı dökümdeki eşitleme bilgisinden okunur. */
+  async function ac(depo: Record<string, string>, sirlar: Record<string, string>, cihaz: { ad: string; platform: DevicePlatform }) {
+    const test = dokumdenPlatform({ depo, sirlar }, cihaz);
+    const app = uygulama(test.platform);
+    await app.start();
+    await app.unlock();
+    return { app, test };
+  }
+
+  it.each(klasorler.filter((klasor) => !('test.gelis-sirasi' in oku<CihazDokumu>(klasor, ilkKayit(klasor).cihazlar.mac.dosya).depo)))(
+    '%s (sırasız): yeni sürüme geçince hiçbir kayıt "ulaştığı bilinmiyor" olmamalı, eşitlenen kayıtlar eşitlenmiş kalmalı',
+    async (klasor) => {
+      const manifest = ilkKayit(klasor);
+      const d = oku<CihazDokumu>(klasor, manifest.cihazlar.mac.dosya);
+      const { app, test } = await ac(d.depo, d.sirlar, manifest.cihazlar.mac);
+      const kart = es(app);
+      expect(kart?.seq).toBeUndefined();
+      expect(kart?.behind).toEqual({ cloud: 0, missing: 0, elsewhere: 0 });
+      // Kayıtlar yalnız sıra eklemek için yeniden yazılmaz (özetin yenilenmesi ayrı kural; 3.6)
+      const disk = JSON.parse(test.storage.items.get('test.kayitlar') as string) as Array<{ id: string; hlc: string; n?: number }>;
+      expect(disk.map(({ id, hlc, n }) => [id, hlc, n])).toEqual((JSON.parse(d.depo['test.kayitlar']) as Array<{ id: string; hlc: string }>).map(({ id, hlc }) => [id, hlc, undefined]));
+      await waitFor(() => test.storage.items.has('test.gelis-sirasi'));
+      expect(JSON.parse(test.storage.items.get('test.gelis-sirasi') as string)).not.toHaveProperty('legacyN');
+    }
+  );
+
+  const sirali = klasorler.filter((klasor) => 'test.gelis-sirasi' in oku<CihazDokumu>(klasor, ilkKayit(klasor).cihazlar.mac.dosya).depo);
+  it('en az bir sıralı klasör var', () => {
+    expect(sirali.length).toBeGreaterThan(0);
+  });
+
+  describe.each(sirali)('%s (sıralı)', (klasor) => {
+    const manifest = ilkKayit(klasor);
+    const d = oku<CihazDokumu>(klasor, manifest.cihazlar.mac.dosya);
+    const telefonId = manifest.cihazlar.iphone.deviceId;
+
+    it('sıra yerinde açılmalı: eşin sırası bütün kayıtları kapsamalı, sıra kayıtla birlikte saklı kalmalı', async () => {
+      const kayitlar = JSON.parse(d.depo['test.kayitlar']) as Array<{ n?: number }>;
+      kayitlar.forEach((record) => expect(Number.isSafeInteger(record.n)).toBe(true));
+      const { app } = await ac(d.depo, d.sirlar, manifest.cihazlar.mac);
+      expect(es(app)?.seq).toBeGreaterThanOrEqual(Math.max(...kayitlar.map((record) => record.n as number)));
+      expect(es(app)?.behind).toEqual({ cloud: 0, missing: 0, elsewhere: 0 });
+    });
+
+    it('önceki sürüm kaydı sırasız yazar, eşitleme bilgisine yalnız damga sınırını ekler: kayıt geç sayılmalı, damga sınırının içindeki kendi sürümü eşte kalmalı', async () => {
+      // Önceki sürüm: bir kaydı yeniden yazdı (encryptRecord bilmediği alanı yazmaz: sıra düşer), sonra eşle eşitlenmeden
+      // eşitleme bilgisini önceki birleştirmesiyle yazdı ({...önceki, ...yeni, through}: bilmediği alanları korur)
+      // Mac'in kendi yazdığı, silinmemiş bir kayıt (eşin yazdığı kayıt eşte zaten var: "wrote")
+      const macId = manifest.cihazlar.mac.deviceId;
+      const kayitlar = JSON.parse(d.depo['test.kayitlar']) as Array<{ id: string; hlc: string; deleted: boolean; n?: number }>;
+      const yazilan = kayitlar.find((record) => !record.deleted && record.hlc.endsWith(`:${macId}`)) as { id: string };
+      const depo: Record<string, string> = { ...d.depo, 'test.kayitlar': JSON.stringify(kayitlar.map(({ n, ...rest }) => (rest.id === yazilan.id ? rest : { ...rest, n }))) };
+      const esitleme = JSON.parse(d.depo['test.esitleme']) as Record<string, { at: number; through?: string; seq?: number }>;
+      const onceki = esitleme[telefonId];
+      depo['test.esitleme'] = JSON.stringify({ ...esitleme, [telefonId]: { ...onceki, ...{ at: onceki.at + 1_000, via: 'icloud' }, through: onceki.through } });
+      const { app, test } = await ac(depo, d.sirlar, manifest.cihazlar.mac);
+      const kart = es(app) as NonNullable<ReturnType<typeof es>>;
+      const kayit = app.getState().records.find((record) => record.id === yazilan.id) as { id: string; hlc: string };
+      expect(kart.seq).toBe(onceki.seq);
+      expect(kart.late?.[yazilan.id]).toBeDefined();
+      // Sürüm aynı (önceki sürüm yalnız sırayı düşürdü): eş onu damga sınırına kadar almıştı. Bu cihazın kendi değişikliğinde
+      // damga sınırı sıra geç dese de geçerli (4960d21 incelemesi, bulgu 1: "sadece bu cihazda" görünmesin); önceki sürümün
+      // yeni bir düzenlemesi sınırdan sonraki damgayı alır, eşte sayılmaz (reach.test.ts)
+      expect(peerHas(kart, kayit)).toBe(true);
+      expect(app.getState().sync.pendingCount).toBe(0);
+      // Diğer kayıtlar sıralarıyla eşte
+      expect(Object.keys(kart.late ?? {})).toEqual([yazilan.id]);
+      // Önceki sürümün eşitleme bilgisi bilmediği alanları korur; yeni sürüm onlara dokunmadan okur
+      expect(JSON.parse(test.storage.items.get('test.esitleme') as string)[telefonId].seq).toBe(onceki.seq);
+    });
+  });
+});
+
+describe.skipIf(URET !== undefined)('zincirin yerel alanları önceki sürümlerle bir arada (25 Aralık 2026)', () => {
+  const ilkKayit = (klasor: string) => oku<Manifest>(klasor, 'manifest.json');
+  async function ac(depo: Record<string, string>, sirlar: Record<string, string>, cihaz: { ad: string; platform: DevicePlatform }) {
+    const test = dokumdenPlatform({ depo, sirlar }, cihaz);
+    const app = uygulama(test.platform);
+    await app.start();
+    await app.unlock();
+    return { app, test };
+  }
+  /** Kaynak (StoredRecord.src), işlem sırası (gelis-sirasi.ops) ve kutu kanıtı (esitleme.boxes) taşıyan klasörler. */
+  const zincirli = klasorler.filter((klasor) => {
+    const depo = oku<CihazDokumu>(klasor, ilkKayit(klasor).cihazlar.mac.dosya).depo;
+    return (JSON.parse(depo['test.kayitlar']) as Array<{ src?: string }>).some((record) => record.src !== undefined);
+  });
+  it('en az bir zincirli klasör var', () => {
+    expect(zincirli.length).toBeGreaterThan(0);
+  });
+
+  describe.each(zincirli)('%s', (klasor) => {
+    const manifest = ilkKayit(klasor);
+    const d = oku<CihazDokumu>(klasor, manifest.cihazlar.mac.dosya);
+    const telefonId = manifest.cihazlar.iphone.deviceId;
+
+    it('alanlar yerinde okunmalı: eşin getirdiği kayıt eşte, kutu kanıtı kartta; değişiklikten sonra da saklı kalmalı', async () => {
+      const kayitlar = JSON.parse(d.depo['test.kayitlar']) as Array<{ id: string; src?: string }>;
+      expect(kayitlar.filter((record) => record.src === telefonId).length).toBeGreaterThan(0);
+      expect((JSON.parse(d.depo['test.gelis-sirasi']) as { ops?: unknown[] }).ops?.length).toBeGreaterThan(0);
+      expect(JSON.parse(d.depo['test.esitleme'])[telefonId]).toMatchObject({ boxes: { icloud: expect.any(Number) }, claimsAt: expect.any(Number) });
+      const { app, test } = await ac(d.depo, d.sirlar, manifest.cihazlar.mac);
+      expect(es(app)?.behind).toEqual({ cloud: 0, missing: 0, elsewhere: 0 });
+      expect(es(app)?.readsBoxes).toEqual(['icloud']);
+      // Başka bir kayıt değişince kayıtlar yeniden yazılır: dokunulmayanların kaynağı, sıra deposunun işlemleri kalır
+      await app.saveRecord(kayit('Yeni', 'deniz', 'yeni-parola', 'yeni.example'));
+      await waitFor(() => (JSON.parse(test.storage.items.get('test.kayitlar') as string) as unknown[]).length === kayitlar.length + 1);
+      const disk = JSON.parse(test.storage.items.get('test.kayitlar') as string) as Array<{ id: string; src?: string }>;
+      for (const record of kayitlar) expect(disk.find((kayit) => kayit.id === record.id)?.src).toBe(record.src);
+      await waitFor(() => ((JSON.parse(test.storage.items.get('test.gelis-sirasi') as string) as { ops?: unknown[] }).ops?.length ?? 0) > 0);
+    });
+
+    it('önceki sürüme dönülürse (alanları düşürür) yeni sürüm yine açılmalı, güvenli yönde saymalı: kayıp yok, yanlış "eşitlendi" yok', async () => {
+      // Önceki sürüm (4.0.6): kayıtları yeniden yazınca kaynağı, sıra deposunu yeniden yazınca işlem sırasını düşürür; eşitleme
+      // bilgisini {...önceki, ...yeni} diye birleştirir (kutu kanıtı kalır). En kötüsü: üçü de yok
+      const depo: Record<string, string> = {
+        ...d.depo,
+        'test.kayitlar': JSON.stringify((JSON.parse(d.depo['test.kayitlar']) as Array<Record<string, unknown>>).map(({ src: _src, ...rest }) => rest)),
+        'test.gelis-sirasi': JSON.stringify((({ ops: _ops, ...rest }) => rest)(JSON.parse(d.depo['test.gelis-sirasi']) as Record<string, unknown>)),
+        'test.esitleme': JSON.stringify(
+          Object.fromEntries(Object.entries(JSON.parse(d.depo['test.esitleme']) as Record<string, Record<string, unknown>>).map(([id, { boxes: _b, claimsAt: _c, ...rest }]) => [id, rest]))
+        ),
+      };
+      const { app } = await ac(depo, d.sirlar, manifest.cihazlar.mac);
+      expect(siteler(app)).toEqual(siteler((await ac(d.depo, d.sirlar, manifest.cihazlar.mac)).app));
+      // Kutu kanıtı yok: kutu "yolda" sayılmaz ama kayıtlar eşin sırasının içinde: yine eşte
+      expect(es(app)?.readsBoxes).toEqual([]);
+      expect(es(app)?.behind).toEqual({ cloud: 0, missing: 0, elsewhere: 0 });
+      expect(app.getState().sync.pendingCount).toBe(0);
+    });
+  });
+});
+
+// --- Okunan kutuların anı (POSTA_VE_BULUT.md 3.12 › Okunan kutular; inceleme, 26 Aralık 2026): önceki sürümle bir arada ---
+
+describe.skipIf(URET !== undefined)('okunan kutuların söylendiği an (readsSaidAt) önceki sürümlerle bir arada', () => {
+  const ilkKayit = (klasor: string) => oku<Manifest>(klasor, 'manifest.json');
+  const kutulu = klasorler.filter((klasor) => ilkKayit(klasor).kutulu !== undefined);
+  it('en az bir kutulu klasör var', () => {
+    expect(kutulu.length).toBeGreaterThan(0);
+  });
+
+  describe.each(kutulu)('%s', (klasor) => {
+    const manifest = ilkKayit(klasor);
+    const d = oku<CihazDokumu>(klasor, manifest.cihazlar.mac.dosya);
+    const macId = manifest.cihazlar.mac.deviceId;
+    const telefonId = manifest.cihazlar.iphone.deviceId;
+    /** iPhone'un Mac'e bulut mektupları ve okunan kutuları taşıyanların mühürlendiği anlar. */
+    async function mektuplar() {
+      const kimlik = await kimlikOf(d, {});
+      const liste = await listeGozuyle(kimlik, listeOf(d.depo));
+      const sonuc: Array<{ zarf: SealedEnvelope; sentAt?: number }> = [];
+      for (const mektup of manifest.mektuplar.filter((m) => m.kimden === 'iphone' && m.kime === 'mac' && m.yol === 'bulut')) {
+        const zarf = oku<SealedEnvelope>(klasor, mektup.dosya);
+        const { plaintext } = await openEnvelope(kimlik, (iddia) => (iddia.deviceId === kimlik.deviceId ? undefined : liste.getDevice(iddia.deviceId)), zarf);
+        const duz = JSON.parse(bytesToUtf8(plaintext)) as { boxes?: unknown; sentAt: number };
+        sonuc.push({ zarf, ...(duz.boxes !== undefined && { sentAt: duz.sentAt }) });
+      }
+      return sonuc;
+    }
+    /**
+     * Mac dökümden açılır, iPhone'un dondurulmuş mektupları buluttan gelir; hepsi alınınca kart döner. gelenKutusunda: mektuplar
+     * kasa kilitliyken o an gelen kutusuna alınmıştı (receivedAt), kasa açılınca okunur.
+     */
+    async function teslimEt(esitleme: Record<string, Record<string, unknown>>, gelenKutusunda?: number) {
+      const bulut = new MemoryCloud();
+      const gelen: Record<string, string> = gelenKutusunda === undefined ? {} : { 'test.gelen': JSON.stringify({ v: 1, letters: (await mektuplar()).map(({ zarf }) => ({ envelope: zarf, from: telefonId, receivedAt: gelenKutusunda, via: 'icloud' })) }) };
+      const test = dokumdenPlatform({ depo: { ...d.depo, ...gelen, 'test.esitleme': JSON.stringify(esitleme) }, sirlar: d.sirlar }, manifest.cihazlar.mac, { network: new NetworkHub().join(), cloud: bulut.join() });
+      const app = uygulama(test.platform);
+      await app.start();
+      await app.unlock();
+      const kutu = new Map(gelenKutusunda === undefined ? (await mektuplar()).map(({ zarf }) => [zarf.epk, { id: zarf.epk, envelope: zarf, from: telefonId }]) : []);
+      bulut.boxes.set(macId, kutu);
+      await waitFor(() => {
+        app.onForeground();
+        return kutu.size === 0 && (JSON.parse((test.storage.items.get('test.gelen') as string | undefined) ?? '{"letters":[]}') as { letters: unknown[] }).letters.length === 0;
+      }, 15_000);
+      // Mektupların okunan kutuları arkadan, sırayla işlenir
+      await (app as unknown as { link: { boxesWork: Promise<void> } }).link.boxesWork;
+      return { bilgi: () => (app as unknown as { syncMeta: Record<string, { reads?: string[]; readsSaidAt?: number }> }).syncMeta[telefonId] };
+    }
+    const esitleme = () => JSON.parse(d.depo['test.esitleme']) as Record<string, Record<string, unknown>>;
+
+    it('önceki sürümün eşitleme bilgisi (an yok) okunmalı: dondurulmuş mektupların söyleyişi işlenmeli, an yazılmalı', { timeout: 60_000 }, async () => {
+      // Anı yazan sürümün klasöründe (2026-12-26-gelenkutusu ve sonrası) an vardır: önceki sürümün bilgisi gibi atılır
+      const { readsSaidAt: _said, readsHeardAt: _heard, ...telefonun } = esitleme()[telefonId] ?? {};
+      const onceki = { ...esitleme(), [telefonId]: telefonun };
+      const enYeni = Math.max(...(await mektuplar()).flatMap(({ sentAt }) => (sentAt === undefined ? [] : [sentAt])));
+      // Önceki sürüm iPhone'un okumadığını söylemiş olsun: dondurulmuş mektuplar ("iCloud okuyorum") onu düzeltmeli
+      const { bilgi } = await teslimEt({ ...onceki, [telefonId]: { ...onceki[telefonId], reads: [] } });
+      expect(bilgi()?.reads).toEqual(['icloud']);
+      expect(bilgi()?.readsSaidAt).toBe(enYeni);
+    });
+
+    it('diskteki an dondurulmuş mektuplardan yeniyse ve yakın zamanda vardıysa onlar söyleyişi ezmemeli', { timeout: 60_000 }, async () => {
+      const onceki = esitleme();
+      const enYeni = Math.max(...(await mektuplar()).flatMap(({ sentAt }) => (sentAt === undefined ? [] : [sentAt])));
+      const { bilgi } = await teslimEt({ ...onceki, [telefonId]: { ...onceki[telefonId], reads: [], readsSaidAt: enYeni + 1, readsHeardAt: Date.now() } });
+      expect(bilgi()?.reads).toEqual([]);
+      expect(bilgi()?.readsSaidAt).toBe(enYeni + 1);
+    });
+
+    it('diskteki an yarım saatten önce vardıysa sıralamaz (yeni saat dönemi): dondurulmuş mektupların söyleyişi işlenmeli', { timeout: 60_000 }, async () => {
+      const onceki = esitleme();
+      const enYeni = Math.max(...(await mektuplar()).flatMap(({ sentAt }) => (sentAt === undefined ? [] : [sentAt])));
+      const { bilgi } = await teslimEt({ ...onceki, [telefonId]: { ...onceki[telefonId], reads: [], readsSaidAt: enYeni + 1, readsHeardAt: Date.now() - 31 * 60_000 } });
+      expect(bilgi()?.reads).toEqual(['icloud']);
+      expect(bilgi()?.readsSaidAt).toBe(enYeni);
+    });
+
+    it('kasa kilitliyken gelen kutusuna alınan mektuplar diskteki andan önce vardıysa pencere dolduktan sonra açılınca da onu ezmemeli (pencere varış anıyla)', { timeout: 60_000 }, async () => {
+      const onceki = esitleme();
+      const enYeni = Math.max(...(await mektuplar()).flatMap(({ sentAt }) => (sentAt === undefined ? [] : [sentAt])));
+      // Mektuplar 45 dakika önce gelen kutusuna alındı, daha yeni söyleyiş 40 dakika önce aynı ağdan duyuldu; kasa şimdi açılıyor
+      const { bilgi } = await teslimEt({ ...onceki, [telefonId]: { ...onceki[telefonId], reads: [], readsSaidAt: enYeni + 1, readsHeardAt: Date.now() - 40 * 60_000 } }, Date.now() - 45 * 60_000);
+      expect(bilgi()?.reads).toEqual([]);
+      expect(bilgi()?.readsSaidAt).toBe(enYeni + 1);
+    });
+
+    it('gelen kutusundaki mektuplar diskteki andan yarım saatten sonra vardıysa sıralanmaz (yeni saat dönemi): söyleyiş işlenmeli', { timeout: 60_000 }, async () => {
+      const onceki = esitleme();
+      const enYeni = Math.max(...(await mektuplar()).flatMap(({ sentAt }) => (sentAt === undefined ? [] : [sentAt])));
+      const { bilgi } = await teslimEt({ ...onceki, [telefonId]: { ...onceki[telefonId], reads: [], readsSaidAt: enYeni + 1, readsHeardAt: Date.now() - 80 * 60_000 } }, Date.now() - 45 * 60_000);
+      expect(bilgi()?.reads).toEqual(['icloud']);
+      expect(bilgi()?.readsSaidAt).toBe(enYeni);
+    });
+  });
+});
+
+// --- Gelen kutularında bekleyenler (inbox; POSTA_VE_BULUT.md 3.8 › Geçişli bilgi, 26 Aralık 2026): önceki sürümle bir arada ---
+
+describe.skipIf(URET !== undefined)('gelen kutularında bekleyenler (inbox) önceki sürümlerle bir arada', () => {
+  const ilkKayit = (klasor: string) => oku<Manifest>(klasor, 'manifest.json');
+  const gorulen = klasorler.filter((klasor) => ilkKayit(klasor).gorulen !== undefined);
+  it('en az bir geçişli bilgili klasör var', () => {
+    expect(gorulen.length).toBeGreaterThan(0);
+  });
+
+  describe.each(gorulen)('%s', (klasor) => {
+    const manifest = ilkKayit(klasor);
+    const d = oku<CihazDokumu>(klasor, manifest.cihazlar.mac.dosya);
+    const telefon = oku<CihazDokumu>(klasor, manifest.cihazlar.iphone.dosya);
+    const macId = manifest.cihazlar.mac.deviceId;
+    const telefonId = manifest.cihazlar.iphone.deviceId;
+    type Ic = { syncMeta: Record<string, { inboxHas?: unknown; inboxBy?: unknown; inboxT?: unknown }>; session: { engine: { sealStatus(peerId: string, table?: unknown): Promise<SealedEnvelope> } } };
+
+    it('önceki sürümün mektuplarında alan yok: alıcı bugünkü gibi, gelen kutusu bildirimi yazılmaz, kart değişmez', { timeout: 60_000 }, async () => {
+      const bulut = new MemoryCloud();
+      const test = dokumdenPlatform(d, manifest.cihazlar.mac, { network: new NetworkHub().join(), cloud: bulut.join() });
+      const app = uygulama(test.platform);
+      await app.start();
+      await app.unlock();
+      const zarflar = manifest.mektuplar.filter((m) => m.kimden === 'iphone' && m.kime === 'mac' && m.yol === 'bulut').map((m) => oku<SealedEnvelope>(klasor, m.dosya));
+      expect(zarflar.length).toBeGreaterThan(0);
+      const kutu = new Map(zarflar.map((zarf) => [zarf.epk, { id: zarf.epk, envelope: zarf, from: telefonId }]));
+      bulut.boxes.set(macId, kutu);
+      await waitFor(() => {
+        app.onForeground();
+        return kutu.size === 0;
+      }, 15_000);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      Object.values((app as unknown as Ic).syncMeta).forEach((info) => expect(info).not.toHaveProperty('inboxHas'));
+      expect(es(app)?.relayedInbox).toBeUndefined();
+      expect(es(app)?.behind).toEqual({ cloud: 0, missing: 0, elsewhere: 0 });
+    });
+
+    it('yeni sürümün mektubu önceki sürümün okuyucusuyla açılır: alan ayrı ve üst düzeyde, kayıtlar, işlemler, seen ve boxes aynen okunur; zincir alanı yazılmaz', { timeout: 60_000 }, async () => {
+      const test = dokumdenPlatform(d, manifest.cihazlar.mac);
+      const app = uygulama(test.platform);
+      await app.start();
+      await app.unlock();
+      const H = '000001700000000:000000:abc';
+      const seen = [{ d: 'A'.repeat(43), by: [macId] }];
+      const zarf = await (app as unknown as Ic).session.engine.sealStatus(telefonId, { seen, inbox: { ['C'.repeat(22)]: [['k1', H]] } });
+      const kimlik = await kimlikOf(telefon, {});
+      const liste = await listeGozuyle(kimlik, listeOf(telefon.depo));
+      const { plaintext } = await openEnvelope(kimlik, (iddia) => (iddia.deviceId === kimlik.deviceId ? undefined : liste.getDevice(iddia.deviceId)), zarf);
+      const duz = JSON.parse(bytesToUtf8(plaintext)) as Record<string, unknown>;
+      // 4.0.6'nın okuyucusu (parseLetter): tür, sentAt, kayıt ve işlem dizileri, kısa özet; bilmediği alanları atar
+      expect(duz.type).toBe('status');
+      expect(typeof duz.sentAt).toBe('number');
+      expect(Array.isArray(duz.records) && Array.isArray(duz.ops)).toBe(true);
+      expect(duz.digest).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      // 26 Aralık 2026'nın okuyucusu: tabloyu seen ve boxes'tan kurar; alan onları değiştirmez
+      expect(parseSeen(duz.seen)).toEqual(seen);
+      expect(duz.inbox).toEqual({ ['C'.repeat(22)]: [['k1', H]] });
+      expect(JSON.stringify(duz.seen)).not.toContain('k1');
+      // 26 Aralık'ın okuyucusu (parseInbox) olguları tek adımlı rapor gibi okur; zincir alanı (inboxRelay) artık yazılmaz
+      expect(parseInbox(duz.inbox)).toEqual({ ['C'.repeat(22)]: [['k1', H]] });
+      expect(duz).not.toHaveProperty('inboxRelay');
+    });
+
+    it('26 Aralık\'ın eşitleme bilgisindeki zincir alanları (bildiren başına rapor, damga, aktaran) yok sayılmalı', async () => {
+      const esitleme = JSON.parse(d.depo['test.esitleme']) as Record<string, Record<string, unknown>>;
+      const H = '000001700000000:000000:abc';
+      // Kaldırılan alanlar (seen.ts RETIRED_INBOX_FIELDS) okunmaz: gösterge değişmez
+      const depo = {
+        ...d.depo,
+        'test.esitleme': JSON.stringify({ ...esitleme, [telefonId]: { ...esitleme[telefonId], inboxBy: { ['Z'.repeat(22)]: [['k1', H]] }, inboxT: 5, inboxFrom: 'Z'.repeat(22) } }),
+      };
+      const app = uygulama(dokumdenPlatform({ depo, sirlar: d.sirlar }, manifest.cihazlar.mac).platform);
+      await app.start();
+      await app.unlock();
+      expect(es(app)?.relayedInbox).toBeUndefined();
+      expect(es(app)?.behind).toEqual({ cloud: 0, missing: 0, elsewhere: 0 });
+      expect(app.getState().sync.pendingCount).toBe(0);
     });
   });
 });
@@ -300,7 +683,11 @@ interface Yakalanan {
 
 describe.runIf(URET !== undefined)('önceki sürümün örneklerini üret', () => {
   it('Mac kurar, iPhone katılır; aynı ağda ve bulut kutusundan eşitlenir; dökümler ve mektuplar yazılır', { timeout: 120_000 }, async () => {
-    if (!/^\d{4}-\d{2}$/.test(URET as string)) throw new Error('ONCEKI_SURUM_URET YYYY-AA biçiminde olmalı (ör. 2026-12).');
+    // Aynı ayda ikinci biçim değişikliği günüyle (2026-12-25: geliş sırası), aynı günde ikincisi kısa bir adla (2026-12-25-gorulen:
+    // geçişli bilgi)
+    if (!/^\d{4}-\d{2}(-\d{2}(-[a-z]+)?)?$/.test(URET as string)) {
+      throw new Error('ONCEKI_SURUM_URET YYYY-AA, YYYY-AA-GG ya da YYYY-AA-GG-ad biçiminde olmalı (ör. 2026-12-25-gorulen).');
+    }
     const klasor = new URL(`${URET}/`, KOK);
     const eskiManifest = new URL('manifest.json', klasor);
     if (existsSync(eskiManifest) && (JSON.parse(readFileSync(eskiManifest, 'utf8')) as Manifest).donmus) {
@@ -441,12 +828,19 @@ describe.runIf(URET !== undefined)('önceki sürümün örneklerini üret', () =
     });
     expect(secilen.filter((m) => m.yol === 'yerel-ag').map((m) => m.kimden).sort()).toEqual(['iphone', 'mac']);
     const mektuplar: Array<ManifestMektubu & { zarf: SealedEnvelope }> = [];
+    let gecisli = 0;
+    let kutulu = 0;
+    let gelenKutulu = 0;
     for (const [sira, m] of secilen.entries()) {
       // Üretirken de açılır: türü manifest'e yazılır, açılmayan mektup dondurulmaz
       const kimlik = await kimlikOf(dokumler[m.kime], {});
       const liste = await listeGozuyle(kimlik, listeOf(dokumler[m.kime].depo));
       const { plaintext } = await openEnvelope(kimlik, (iddia) => liste.getDevice(iddia.deviceId), m.zarf);
-      const tur = (JSON.parse(bytesToUtf8(plaintext)) as { type: string }).type;
+      const duz = JSON.parse(bytesToUtf8(plaintext)) as { type: string; seen?: unknown; boxes?: unknown; inbox?: unknown };
+      const tur = duz.type;
+      if (Array.isArray(duz.seen)) gecisli++;
+      if (Array.isArray(duz.boxes)) kutulu++;
+      if (typeof duz.inbox === 'object' && duz.inbox !== null) gelenKutulu++;
       const dosya = `mektuplar/${String(sira + 1).padStart(2, '0')}-${m.kimden}-${m.kime}-${m.yol}-${tur}.json`;
       mektuplar.push({ dosya, kimden: m.kimden, kime: m.kime, yol: m.yol, tur, zarf: m.zarf });
     }
@@ -465,7 +859,11 @@ describe.runIf(URET !== undefined)('önceki sürümün örneklerini üret', () =
         'Bu klasör ilk mağaza sürümü yayımlanana kadar yeniden üretilebilir; yayımlanınca donmus: true yapılır, bir daha üretilmez ve değiştirilmez. Sonraki biçim değişikliği (anahtar, mühür, depo, mektup) yeni tarihli bir klasör ekler.',
       uretec: `ONCEKI_SURUM_URET=${URET} npx vitest run src/__tests__/app/oncekiSurumler.test.ts`,
       commit: execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim(),
+      ...(execSync('git status --porcelain --untracked-files=no', { encoding: 'utf8' }).trim() !== '' && { kirli: true }),
       uretildi: new Date().toISOString().slice(0, 10),
+      ...(gecisli > 0 && { gorulen: gecisli }),
+      ...(kutulu > 0 && { kutulu }),
+      ...(gelenKutulu > 0 && { gelenKutulu }),
       donmus: false,
       cihazlar: {
         mac: { dosya: 'cihazlar/mac.json', deviceId: macId, ad: 'MacBook', platform: 'macos' },

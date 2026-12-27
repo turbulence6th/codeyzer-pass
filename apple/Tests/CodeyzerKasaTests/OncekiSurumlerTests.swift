@@ -95,6 +95,8 @@ final class OncekiSurumlerTests: XCTestCase {
     func testİPhoneaGelenMektuplarAçılmalı() throws {
         try requireMlKem()
         var açılan = 0
+        // Geçişli bilgi (POSTA_VE_BULUT.md 3.8 › Geçişli bilgi; 2026-12-25-gorulen): uzantı seen alanını bilmez, mektubu yine açar
+        var geçişli = 0
         for örnek in try örnekler() {
             let keys = try DeviceKeys(keysJson: örnek.keysJson, kemJson: örnek.depo["test.kem-anahtarlari"])
             let güvenilen = try XCTUnwrap(NetworkSecrets(json: try XCTUnwrap(örnek.sırlar["test.ag-sirlari"]))).peers.map(\.info)
@@ -104,8 +106,10 @@ final class OncekiSurumlerTests: XCTestCase {
                 let zarf = try JSONSerialization.jsonObject(with: Data(contentsOf: örnek.klasör.appendingPathComponent(dosya)))
                 let açık = try Envelope.open(zarf, recipient: keys, trusted: güvenilen)
                 XCTAssertEqual(açık.sender.deviceId, örnek.cihazId(try XCTUnwrap(mektup["kimden"])), dosya)
-                let tür = (try JSONSerialization.jsonObject(with: açık.plaintext) as? [String: Any])?["type"] as? String
+                let düz = try JSONSerialization.jsonObject(with: açık.plaintext) as? [String: Any]
+                let tür = düz?["type"] as? String
                 XCTAssertEqual(tür, mektup["tur"], dosya)
+                if düz?["seen"] != nil { geçişli += 1 }
                 if tür == "update" {
                     for kayıt in try UpdateLetter.records(açık.plaintext) where !kayıt.deleted {
                         XCTAssertNotNil(try UpdateLetter.credential(id: kayıt.id, hlc: kayıt.hlc, in: açık.plaintext), dosya)
@@ -115,5 +119,6 @@ final class OncekiSurumlerTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(açılan, 0)
+        XCTAssertGreaterThan(geçişli, 0)
     }
 }

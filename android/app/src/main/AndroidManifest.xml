@@ -130,7 +130,5 @@
         <package android:name="com.miui.securitycenter" />
         <package android:name="com.huawei.systemmanager" />
         <package android:name="com.hihonor.systemmanager" />
-        <!-- Web görünümü Play Store'dan güncellenebiliyor mu (cihaz/WebViewUpdate.kt; Ayarlar'daki kuantum notu) -->
-        <package android:name="com.android.vending" />
     </queries>
 </manifest>

@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { CodeyzerDesktopBridge } from '../../src/services/desktop/desktopBridge';
 import { BridgeResult, valueOf } from '../../src/services/desktop/bridgeErrors';
 import { PendingApprovals } from './extensionApproval';
+import { fakeDriveInRenderer } from './endToEnd';
 import { GOOGLE_DESKTOP_CLIENT } from './googleConfig';
 import { errorReply, errorReplyOf } from '../../src/services/desktopLink/protocol';
 import type { ExtensionRequest, ExtensionRequestHandler } from '../../src/services/desktopLink/protocol';
@@ -137,7 +138,8 @@ const bridge: CodeyzerDesktopBridge = {
     send: (draft) => call('geri-bildirim:gonder', draft),
   },
   drive: {
-    supported: Boolean(GOOGLE_DESKTOP_CLIENT.id),
+    // Sahte Drive (uçtan uca test kipi): argümanı yalnız ana süreç ekler (main.ts › fakeDrive)
+    supported: Boolean(GOOGLE_DESKTOP_CLIENT.id) || fakeDriveInRenderer(process.argv),
     connect: () => call('drive:bagla'),
     disconnect: () => call('drive:kes'),
     token: (refresh) => call('drive:belirtec', refresh),
@@ -146,9 +148,10 @@ const bridge: CodeyzerDesktopBridge = {
   cloudPost: {
     accountStatus: () => call('bulut:durum'),
     send: (recipient, letters) => call('bulut:gonder', recipient, letters),
-    fetch: (self) => call('bulut:getir', self),
+    fetch: (self, have) => call('bulut:getir', self, have),
     remove: (self, ids) => call('bulut:sil', self, ids),
-    remaining: (recipient, ids) => call('bulut:kalan', recipient, ids),
+    hold: (self, ids) => call('bulut:isaretle', self, ids),
+    lookup: (recipient, ids) => call('bulut:kalan', recipient, ids),
     subscribe: (self) => call('bulut:abone', self),
     onIncoming: (handler) => {
       cloudListeners.add(handler);

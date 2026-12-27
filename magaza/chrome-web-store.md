@@ -141,3 +141,27 @@ No account needed. The extension stores no passwords; it uses the desktop app's 
 3. Click the toolbar icon, "Pair with the desktop app", approve the same code in the app.
 4. On the site's login page, click the Codeyzer icon in the username field and pick the account.
 ```
+
+## Sürüm notları 4.1.1
+
+Web Store'da sürüm notu alanı yok (paket yüklenince yalnız sürüm numarası değişir): bu metin duyurular ve GitHub sürümü için eklentinin payıdır, mağaza açıklamasına girmez; araç bu bölümü okumaz. Tarayıcıdan aktarma eklentide değil bilgisayardaki uygulamadadır (YEDEK_VE_KURTARMA.md 3.19).
+
+### Türkçe
+
+```text
+• Aynı hesabı kullanan sitelerde (Apple’ın bağlı siteler listesi) hesabın önerilir.
+• Eklenti daha çok giriş formunu tanır; kasa kilitliyken de alandaki simgesini gösterir.
+• Giriş listesi büyüdüğünde yanlışlıkla “yer değiştirdi” uyarısı çıkmaz.
+• Sildiğin kayıt 30 gün bilgisayardaki uygulamanın Son silinenler’inde durur.
+• Tarayıcıdaki parolalarını bilgisayardaki uygulamaya aktarabilirsin: Chrome, Brave ya da Edge’in dışa aktardığı dosyayı seçmen yeter, eklenti gerekmez.
+```
+
+### English
+
+```text
+• Sites that share the same account (Apple’s list of associated sites) suggest your account.
+• The extension recognizes more sign-in forms and shows its icon in the field even when the vault is locked.
+• A growing account list no longer triggers a false “moved” warning.
+• An item you delete stays in Recently deleted in the desktop app for 30 days.
+• You can import your browser’s passwords into the desktop app: just pick the file Chrome, Brave or Edge exported; no extension needed.
+```

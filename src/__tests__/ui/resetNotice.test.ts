@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { leftBehindNotice, lostKeysResetNotice, resetNotice } from '../../ui/resetNotice';
+import { leftBehindNotice, lostKeysResetNotice, rejoinNotice, resetNotice } from '../../ui/resetNotice';
 import { setLocale } from '../../i18n/locale';
 
 describe('bu cihazdaki kasayı silme onayı', () => {
@@ -121,5 +121,52 @@ describe('silmeden sonra: ayrılışın ulaşamadığı cihazlar (kurulum ekran�
     } finally {
       setLocale('tr');
     }
+  });
+});
+
+describe('silme onayı: bu cihazın eklediği cihaz henüz duyurulmadı (25 Aralık 2026 olayı)', () => {
+  const iki = [{ isSelf: false }, { isSelf: true }];
+
+  it('yeni cihazı diğerlerine yalnız bu cihazın tanıtabileceğini söyler, önce eşitlemeyi önerir', () => {
+    const notice = resetNotice(iki, true, false, ['Fedora']);
+    expect(notice.message).toContain('Fedora cihazını diğer cihazlarına yalnız bu cihaz tanıtabilir, henüz tanıtamadı. Silersen Fedora onlarla eşitlenemez.');
+    expect(notice.syncFirst).toBe(true);
+    expect(notice.offerBackup).toBe(false);
+  });
+
+  it('birden çok yeni cihaz için çoğul tam cümle', () => {
+    const notice = resetNotice(iki, true, false, ['Fedora', 'Pixel']);
+    expect(notice.message).toContain('Fedora ve Pixel cihazlarını diğer cihazlarına yalnız bu cihaz tanıtabilir, henüz tanıtamadı. Silersen Fedora ve Pixel onlarla eşitlenemez.');
+  });
+
+  it('normal kullanımda görünmez', () => {
+    expect(resetNotice(iki, true).syncFirst).toBeFalsy();
+    expect(resetNotice(iki, true, false, []).message).not.toContain('tanıtabilir');
+    // Kasadan çıkarılmış cihaz kimseyi tanıtamaz: uyarı yok
+    expect(resetNotice(iki, true, true, ['Fedora']).syncFirst).toBeFalsy();
+  });
+
+  it('İngilizce', () => {
+    setLocale('en');
+    try {
+      expect(resetNotice(iki, true, false, ['Fedora']).message).toContain('Only this device can introduce Fedora to your other devices');
+    } finally {
+      setLocale('tr');
+    }
+  });
+});
+
+describe('yeniden bağlanmanın onayı (ekleyen yeni cihazı tanıtamadan ayrıldı)', () => {
+  it('kasanın silinip başka cihazdan yeniden bağlanacağını söyler', () => {
+    const notice = rejoinNotice(0, true);
+    expect(notice.message).toContain('diğer cihazlarından birinden yeniden bağlarsın');
+    expect(notice.offerBackup).toBe(false);
+  });
+
+  it('yalnız bu cihazda duran değişiklik varsa kaybolacağını söyler ve önce yedek önerir', () => {
+    const notice = rejoinNotice(2, true);
+    expect(notice.message).toContain('Bu cihazdaki 2 değişiklik diğer cihazlarına gitmedi: silersen kaybolur.');
+    expect(notice.offerBackup).toBe(true);
+    expect(rejoinNotice(1, false).offerBackup).toBe(false);
   });
 });

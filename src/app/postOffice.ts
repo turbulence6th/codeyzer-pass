@@ -1,4 +1,4 @@
-import { HybridLogicalClock } from '../core';
+import { counterOf, HybridLogicalClock } from '../core';
 import type { SealedEnvelope } from '../core';
 import type { CloudKind } from '../services/cloudPost/CloudPostService';
 import type { StorageService } from '../services/storage/StorageService';
@@ -14,7 +14,7 @@ const INBOX_ATTEMPTS = 5;
 /**
  * Bulut kutusundan kaybolan mektup alıcıda sayılır ama bu kadar süre içinde alıcı onu bildiğini söylemezse (durum mektubu,
  * aynı ağda kısa özet) yeniden bırakılır (inceleme bulgusu H7): kutuyu silen biri teslimi durduramasın. Cihaz çıkarma
- * taşıyan mektup daha sık.
+ * ya da yeni cihazın eklenmesini taşıyan mektup daha sık.
  */
 export const RETRY_TAKEN_MS = 12 * 60 * 60 * 1000;
 export const RETRY_TAKEN_REMOVAL_MS = 60 * 60 * 1000;
@@ -38,10 +38,55 @@ export interface OutgoingLetter {
    */
   takenAt?: number;
   /**
+   * Alıcı mektubu kasası kilitliyken gelen kutusuna aldı, bulut kutusunda "alındı" diye işaretledi (POSTA_VE_BULUT.md 3.12 ›
+   * Alındı işareti; 27 Aralık 2026): bu cihazın gördüğü an. delivered da doğrudur (gelen kutusunda: "Ulaştı · kasası açılınca
+   * eklenecek"); kutuya bakılmaya devam edilir, mektup kutudan kaybolunca (alıcı işledi) alındı sayılır (takenAt). İşaret
+   * imzalı değildir, yalnız göstergedir: sahte işaretli mektubu alıcı gelen kutusunda bulamaz, yeniden alır. Yalnız giden
+   * kutusunda; zarfa girmez.
+   */
+  heldAt?: number;
+  /**
    * Mektuptaki cihaz çıkarma işlemleri (inceleme bulgusu H7): eş bildiğini söyleyene kadar arayüzde görünür (InTransit),
    * kaybolursa daha sık yeniden bırakılır, giden kutusu taşınca düşmez.
    */
   removals?: string[];
+  /**
+   * Mektuptaki, bu cihazın başka bir cihazı kasaya ekleyen işlemleri (POSTA_VE_BULUT.md 3.8 › Yeni cihazın duyurusu; 25 Aralık
+   * 2026): yeni cihazı diğerlerine yalnız onu ekleyen tanıtabilir. Eş bildiğini söyleyene kadar arayüzde görünür (InTransit),
+   * çıkarma gibi taşmada düşmez, kaybolursa erken yeniden bırakılır. Yalnız bu cihazın giden kutusunda durur; zarfa girmez.
+   */
+  adds?: string[];
+  /**
+   * Mühürlendiği andaki geliş sırası sayacı (sync/arrival.ts; POSTA_VE_BULUT.md 3.8 › Ulaştığı bilinmiyor): içindekiler bu
+   * cihazda en geç bu sırada saklanmıştı. Eşin bu cihazın en az bu sıradaki bir halini taşıdığı doğrudan bilinince (kısa
+   * özetler aynı, eşin bildirdiği özet bu cihazın o anki özetiydi) mektup atılır (pruneArrived). Yalnız giden kutusunda;
+   * zarfa girmez. Önceki sürümün mektubunda yok: o mektup bugünkü kurallarla (eşin özeti, tur) atılır.
+   */
+  seq?: number;
+  /**
+   * Geçişli bilgiyi taşıyan durum mektubu (POSTA_VE_BULUT.md 3.8 › Geçişli bilgi; postStatus): kayıt ve işlem taşımaz, eş başına
+   * tektir (yenisi eskisinin yerine). Eşin özeti, sırası ve tur onu atmaz; eşin gelen kutusuna bırakılınca ya da bulut
+   * kutusundan alınınca düşer. Göstergelerde sayılmaz. Önceki sürüm onu boş bir mektup sayar, ilk budamada atar.
+   */
+  status?: true;
+}
+
+/**
+ * Gönderenin alıcının bulut kutusuna bakışı (SyncCoordinator.checkTaken; POSTA_VE_BULUT.md 3.12 › Alındı işareti): kutuda
+ * hiç olmayanlar alınmıştır (gone; işaretli olduğu görülen de: alıcı işleyip sildi), "alındı" diye işaretlenip henüz öyle
+ * sayılmayanlar gelen kutusundadır (held). Bekleyen ve zaten işaretli sayılan değişmez.
+ */
+export function takenFrom(letters: readonly OutgoingLetter[], box: { waiting: readonly string[]; held: readonly string[] }): { gone: string[]; held: string[] } {
+  const waiting = new Set(box.waiting);
+  const held = new Set(box.held);
+  const result = { gone: [] as string[], held: [] as string[] };
+  for (const letter of letters) {
+    const id = letterId(letter.envelope);
+    if (waiting.has(id)) continue;
+    if (!held.has(id)) result.gone.push(id);
+    else if (letter.heldAt === undefined) result.held.push(id);
+  }
+  return result;
 }
 
 /** Eşin `getir` isteğindeki bilgisi: elindeki kayıtlar, işlemler ve gelen kutusunda bekleyen mektuplar. */
@@ -53,16 +98,29 @@ export interface PeerKnowledge {
 
 /** Eşe giden yolda duran kayıtlar (kimlik → en yeni hlc); eş henüz açtığını bildirmedi. */
 export interface InTransit {
-  /** Kilitli eşin gelen kutusuna bırakıldı: kayıt o cihazda, kasası açılınca işlenir. */
+  /** Kilitli eşin gelen kutusuna bırakıldı (yerel ağda, eş aldığını söyledi): kayıt o cihazda, kasası açılınca işlenir. */
   inbox: Record<string, string>;
+  /**
+   * Mektubu eşin bulut kutusundan kayboldu, eş henüz bildiğini söylemedi (OutgoingLetter.takenAt; 26 Aralık 2026); yoksa alan da
+   * yok. Eşin kilitli olduğu bilinmez: kasası açık eş işleyip durum mektubu yollar. Göstergede "kasası açılınca güncellenecek"
+   * sayılmaz, başka cihazlara gelen kutusu diye bildirilmez (reach.ts; POSTA_VE_BULUT.md 3.8 › Gelen kutusu); bu cihazdan çıkmış
+   * sayılır (onlyHere), alıcı bildiğini söylemezse yeniden bırakılır (retryTaken).
+   */
+  taken?: Record<string, string>;
   /** Eşin bulut kutusunda (iCloud ya da Google Drive): eş internete çıkınca alır. */
   cloud: Partial<Record<CloudKind, Record<string, string>>>;
   /** Mektubu bu cihazın giden kutusunda, henüz bir yere bırakılmadı (aktarılan değişiklik de). */
   outbox: Record<string, string>;
   /** Eşin henüz bildiğini söylemediği cihaz çıkarma işlemleri (inceleme bulgusu H7); yoksa alan da yok. */
   removals?: number;
+  /**
+   * Bu cihazın yaptığı, mektubu henüz bu cihazdan çıkmamış cihaz ekleme işlemleri (yeni cihazın duyurusu; işlem kimlikleri,
+   * sıralı); yoksa alan da yok. Eşin gelen ya da bulut kutusuna bırakılan sayılmaz: bu cihaz silinse de ulaşır (handedOver).
+   */
+  adds?: string[];
   /** Giden kutusunda bu eşe duran mektuplar (bırakılanlar dahil; eş bildiğini söyleyince çıkar); yoksa alan da yok. */
-  letters?: number;  /**
+  letters?: number;
+  /**
    * Bunlardan henüz bir yere bırakılmayanlar ve eşin bulut kutusunda duranlar; yoksa alan da yok. Kart da pencere gibi
    * gönderimleri sayar: başka cihazın aktarılan değişikliği ve cihaz listesi işlemleri kayıt sayısına girmez (kullanıcı,
    * 25 Aralık 2026: kart "gidecek değişiklik yok", pencere "1 gönderim" diyordu).
@@ -94,6 +152,17 @@ export interface InboxLetter {
   envelope: SealedEnvelope;
   from: string;
   receivedAt: number;
+  /**
+   * Mektubun geldiği yol (isteğe bağlı; 26 Aralık 2026): kasa açılınca onarım buna göre karar verir (POSTA_VE_BULUT.md 3.8 ›
+   * Zincir). Önceki sürümün ve yerel kodun (iPhone'un alıcısı, Android'in arka plan işi) yazdığı mektupta yok: koordinatör
+   * yolu eşten türetir (SyncCoordinator.inboxRoute).
+   */
+  via?: 'lan' | CloudKind;
+}
+
+/** Gelen kutusundaki mektubun saklı yolu; bilinmeyen ya da bozuk değer yok sayılır. */
+export function inboxVia(letter: Pick<InboxLetter, 'via'>): 'lan' | CloudKind | undefined {
+  return letter.via === 'lan' || letter.via === 'icloud' || letter.via === 'drive' ? letter.via : undefined;
 }
 
 /** Eşin bulut kutusunda kalan ama artık izlenmeyen mektup: gönderen buluttan siler (kutu sonsuza dek büyümesin). */
@@ -159,8 +228,34 @@ function dropLetters(
 }
 const sizeOf = (envelope: SealedEnvelope): number => JSON.stringify(envelope).length;
 
+/** Bırakılmış ya da alınmış durum mektuplarını atar (postStatus): kayıt taşımadıkları için onay beklemezler. */
+function dropHandedStatus(peers: OutboxData['peers'], expired: NonNullable<OutboxData['expired']>, peerId: string): void {
+  if ((peers[peerId] ?? []).some((letter) => letter.status && letter.delivered)) {
+    dropLetters(peers, expired, peerId, (letter) => !(letter.status && letter.delivered));
+  }
+}
+
+/** Göstergelerde sayılan mektup: durum mektubu değil, geçişli sıranın kapsamadığı (covered; sırasız mektup kapsanmaz). */
+const shown = (letter: OutgoingLetter, covered: number | undefined): boolean =>
+  !letter.status && !(covered !== undefined && counterOf(letter.seq) !== undefined && (letter.seq as number) <= covered);
+
+/**
+ * Mektubun bütün kayıtları, başka bir cihazın bildirdiğine göre eşin gelen kutusunda (aynı ya da daha yeni sürümüyle) bekliyor:
+ * göstergede sayılmaz (inTransit). İşlem taşıyan (cihaz listesi) ve kayıtsız mektup sayılır.
+ */
+function inRelayedInbox(letter: OutgoingLetter, relayed: Readonly<Record<string, string>> | undefined): boolean {
+  if (!relayed || letter.records.length === 0 || letter.ops.length > 0 || letter.removals?.length || letter.adds?.length) return false;
+  return letter.records.every(([id, hlc]) => {
+    const have = Object.prototype.hasOwnProperty.call(relayed, id) ? relayed[id] : undefined;
+    return have !== undefined && HybridLogicalClock.compare(have, hlc) >= 0;
+  });
+}
+
 /** Bir eşe mühürlenen mektup (kutuya girerken). */
-export type NewLetter = Pick<OutgoingLetter, 'envelope' | 'records' | 'ops' | 'removals'>;
+export type NewLetter = Pick<OutgoingLetter, 'envelope' | 'records' | 'ops' | 'removals' | 'adds' | 'seq'>;
+
+/** Cihaz listesini değiştiren, eşe ulaşması beklenen mektup (çıkarma ya da yeni cihazın eklenmesi): taşmada düşmez, erken yeniden bırakılır. */
+const carriesDevices = (letter: Pick<OutgoingLetter, 'removals' | 'adds'>): boolean => Boolean(letter.removals?.length || letter.adds?.length);
 
 const EMPTY_OUTBOX = (): OutboxData => ({ v: 1, peers: {} });
 
@@ -237,16 +332,47 @@ export class PostOffice {
     return this.updateOutbox((peers, expired, data) => {
       if (sealedThrough !== undefined && !covers(data.sealedThrough, sealedThrough)) data.sealedThrough = sealedThrough;
       for (const { peerId, letter } of entries) {
-        const letters = [...(peers[peerId] ?? []), { ...letter, createdAt: this.now() }];
+        const all = [...(peers[peerId] ?? []), { ...letter, createdAt: this.now() }];
+        // Durum mektubu (eş başına tek, küçük) sınıra sayılmaz ve taşmada düşmez: gerçek mektubu düşürmesin, kendisi de
+        // sessizce kaybolmasın (son gönderilenin izi seenKey'de: düşseydi geçişli bilgi bir sonraki değişikliğe kadar gitmezdi)
+        const status = all.filter((item) => item.status);
+        const letters = all.filter((item) => !item.status);
         let chars = letters.reduce((total, item) => total + sizeOf(item.envelope), 0);
         while (letters.length > MAX_OUTBOX_LETTERS || (letters.length > 1 && chars > MAX_OUTBOX_CHARS)) {
-          // Cihaz çıkarma taşıyan mektup düşmez (inceleme bulgusu H7): en eski öteki düşer, hepsi çıkarmaysa en eskisi
-          const index = Math.max(0, letters.findIndex((item) => !item.removals?.length));
+          // Cihaz çıkarma ya da yeni cihazın eklenmesini taşıyan mektup düşmez (inceleme bulgusu H7): en eski öteki düşer,
+          // hepsi öyleyse en eskisi
+          const index = Math.max(0, letters.findIndex((item) => !carriesDevices(item)));
           const [dropped] = letters.splice(index, 1) as [OutgoingLetter];
           chars -= sizeOf(dropped.envelope);
           expire(expired, peerId, [dropped]);
         }
-        peers[peerId] = letters;
+        peers[peerId] = [...letters, ...status];
+      }
+    });
+  }
+
+  /**
+   * Geçişli bilgiyi taşıyan durum mektubu (POSTA_VE_BULUT.md 3.8 › Geçişli bilgi): eşe ait önceki durum mektubunun yerine geçer
+   * (bulut kutusundaki kopyası silinmek üzere işaretlenir). Yerel ağda `birak` ile, uzaktaysa bulut kutusundan gider.
+   */
+  postStatus(peerId: string, envelope: SealedEnvelope): Promise<void> {
+    return this.updateOutbox((peers, expired) => {
+      const letters = dropLetters(peers, expired, peerId, (letter) => !letter.status);
+      peers[peerId] = [...letters, { envelope, records: [], ops: [], status: true, createdAt: this.now() }];
+    });
+  }
+
+  /**
+   * Durum mektupları atılır: bütün eşlerinki (kendini çıkarma: ayrılış mektubu geçişli bilgiyi kendisi taşır;
+   * SyncCoordinator.leave) ya da verilen eşinki (aynı ağda tablo konuşuldu: bilgi tabloyla gitti). Yoksa yazılmaz.
+   */
+  async dropStatus(only?: string): Promise<void> {
+    const { peers: current } = await this.readOutbox();
+    const ids = only === undefined ? Object.keys(current) : [only];
+    if (!ids.some((peerId) => current[peerId]?.some((letter) => letter.status))) return;
+    return this.updateOutbox((peers, expired) => {
+      for (const peerId of ids) {
+        if (peers[peerId]?.some((letter) => letter.status)) dropLetters(peers, expired, peerId, (letter) => !letter.status);
       }
     });
   }
@@ -269,6 +395,7 @@ export class PostOffice {
         if (have.has(letterId(letter.envelope))) {
           letter.delivered = true;
           delete letter.takenAt;
+          delete letter.heldAt;
           continue;
         }
         if (result.letters.length >= MAX_REPLY_LETTERS || (result.letters.length > 0 && chars + sizeOf(letter.envelope) > MAX_REPLY_CHARS)) {
@@ -278,6 +405,7 @@ export class PostOffice {
         chars += sizeOf(letter.envelope);
         result.letters.push(letter.envelope);
       }
+      dropHandedStatus(peers, expired, peerId);
     }).then(() => result);
   }
 
@@ -287,15 +415,30 @@ export class PostOffice {
    * Verilen mektup ancak eşin sonraki isteği onu gelen kutusunda gösterince bırakılmış sayılır (inceleme bulgusu H8):
    * kaydedilip yeniden gönderilen bir istek mektupları "bırakıldı" saydıramaz, onaylanmayan bir sonraki yoklamada yine verilir.
    */
+  /**
+   * Eşe bekleyen durum mektubu (postStatus; en çok bir), verilince atılır: kayıt taşımaz, onay beklemez (kısa özetler aynıyken
+   * posta cevabıyla). Yoksa boş.
+   */
+  takeStatus(peerId: string): Promise<SealedEnvelope[]> {
+    const taken: SealedEnvelope[] = [];
+    return this.updateOutbox((peers, expired) => {
+      const letters = peers[peerId] ?? [];
+      if (!letters.some((letter) => letter.status && !letter.delivered)) return;
+      taken.push(...letters.filter((letter) => letter.status && !letter.delivered).map((letter) => letter.envelope));
+      dropLetters(peers, expired, peerId, (letter) => !letter.status);
+    }).then(() => taken);
+  }
+
   collectUndelivered(peerId: string, have: string[]): Promise<{ letters: SealedEnvelope[]; more: boolean }> {
     const held = new Set(have);
     const result = { letters: [] as SealedEnvelope[], more: false };
-    return this.updateOutbox((peers) => {
+    return this.updateOutbox((peers, expired) => {
       let chars = 0;
       for (const letter of peers[peerId] ?? []) {
         if (held.has(letterId(letter.envelope))) {
           letter.delivered = true;
           delete letter.takenAt;
+          delete letter.heldAt;
           continue;
         }
         if (letter.delivered) continue;
@@ -306,6 +449,7 @@ export class PostOffice {
         chars += sizeOf(letter.envelope);
         result.letters.push(letter.envelope);
       }
+      dropHandedStatus(peers, expired, peerId);
     }).then(() => result);
   }
 
@@ -334,6 +478,21 @@ export class PostOffice {
     return [...new Set((peers[peerId] ?? []).flatMap((letter) => letter.removals ?? []))];
   }
 
+  /**
+   * Eşlerin gelen ya da bulut kutusuna bırakılmış, eşin henüz bildiğini söylemediği ekleme işlemleri (eş → işlem kimlikleri): bu
+   * cihaz silinse de ulaşırlar. Ayrılış mektubu bunu eklenen cihaza söyler (introduced; POSTA_VE_BULUT.md 3.8 › Yeni cihazın
+   * duyurusu).
+   */
+  async handedAdds(): Promise<Record<string, string[]>> {
+    const { peers } = await this.readOutbox();
+    const result: Record<string, string[]> = {};
+    for (const [peerId, letters] of Object.entries(peers)) {
+      const adds = [...new Set(letters.filter((letter) => letter.delivered || letter.uploaded).flatMap((letter) => letter.adds ?? []))];
+      if (adds.length > 0) result[peerId] = adds;
+    }
+    return result;
+  }
+
   /** Bırakılmamış mektubu olan eşler: aynı ağdaysa beklemeden onlarla eşitlenir. */
   async waitingPeers(): Promise<string[]> {
     const { peers } = await this.readOutbox();
@@ -342,10 +501,10 @@ export class PostOffice {
       .map(([peerId]) => peerId);
   }
 
-  /** Bu eşe giden mektupların üstündekiler, kutudaki sırayla (eskiden yeniye); zarf verilmez. */
+  /** Bu eşe giden mektupların üstündekiler, kutudaki sırayla (eskiden yeniye); zarf verilmez. Durum mektubu yok (postStatus). */
   async lettersFor(peerId: string): Promise<LetterLabel[]> {
     const { peers } = await this.readOutbox();
-    return (peers[peerId] ?? []).map((letter) => ({
+    return (peers[peerId] ?? []).filter((letter) => !letter.status).map((letter) => ({
       id: letterId(letter.envelope),
       createdAt: letter.createdAt,
       where: letter.delivered ? (letter.takenAt === undefined ? 'inbox' : 'taken') : letter.uploaded ? cloudOf(letter) : 'here',
@@ -360,10 +519,15 @@ export class PostOffice {
     return (peers[peerId] ?? []).filter((letter) => !letter.uploaded);
   }
 
-  /** Bu bulutun kutusuna bırakılmış, alındığı henüz bilinmeyen mektuplar. */
+  /**
+   * Bu bulutun kutusuna bırakılmış, alındığı henüz bilinmeyen mektuplar ve alıcının "alındı" diye işaretledikleri (heldAt:
+   * kutudan kaybolunca alındı sayılırlar).
+   */
   async inCloud(peerId: string, cloud: CloudKind): Promise<OutgoingLetter[]> {
     const { peers } = await this.readOutbox();
-    return (peers[peerId] ?? []).filter((letter) => letter.uploaded && !letter.delivered && cloudOf(letter) === cloud);
+    return (peers[peerId] ?? []).filter(
+      (letter) => letter.uploaded && (!letter.delivered || letter.heldAt !== undefined) && cloudOf(letter) === cloud
+    );
   }
 
   markUploaded(peerId: string, ids: string[], cloud: CloudKind): Promise<void> {
@@ -380,12 +544,14 @@ export class PostOffice {
   /** Eş mektupları gelen kutusuna aldığını söyledi (yerel ağda `birak`'ın cevabı, posta anahtarıyla doğrulanmış). */
   markDelivered(peerId: string, ids: string[]): Promise<void> {
     const delivered = new Set(ids);
-    return this.updateOutbox((peers) => {
+    return this.updateOutbox((peers, expired) => {
       peers[peerId]?.forEach((letter) => {
         if (!delivered.has(letterId(letter.envelope))) return;
         letter.delivered = true;
         delete letter.takenAt;
+        delete letter.heldAt;
       });
+      dropHandedStatus(peers, expired, peerId);
     });
   }
 
@@ -395,18 +561,37 @@ export class PostOffice {
    */
   markTaken(peerId: string, ids: string[]): Promise<void> {
     const taken = new Set(ids);
-    return this.updateOutbox((peers) => {
+    return this.updateOutbox((peers, expired) => {
       peers[peerId]?.forEach((letter) => {
-        if (!taken.has(letterId(letter.envelope)) || letter.delivered) return;
+        if (!taken.has(letterId(letter.envelope)) || (letter.delivered && letter.heldAt === undefined)) return;
         letter.delivered = true;
         letter.takenAt = this.now();
+        delete letter.heldAt;
       });
+      dropHandedStatus(peers, expired, peerId);
+    });
+  }
+
+  /**
+   * Alıcı mektupları kasası kilitliyken gelen kutusuna aldı, bulut kutusunda "alındı" diye işaretledi (POSTA_VE_BULUT.md 3.12 ›
+   * Alındı işareti): gelen kutusunda sayılır (yerel ağdaki `have` gibi, ama kutuya bakılmaya devam edilir). Yerel ağdan alındığı
+   * söylenen ve kutudan kaybolduğu görülen mektuba dokunulmaz. Yalnız bulut kutusuna bırakılmış mektup.
+   */
+  markHeld(peerId: string, ids: string[]): Promise<void> {
+    const held = new Set(ids);
+    return this.updateOutbox((peers, expired) => {
+      peers[peerId]?.forEach((letter) => {
+        if (!held.has(letterId(letter.envelope)) || !letter.uploaded || letter.heldAt !== undefined || letter.delivered) return;
+        letter.delivered = true;
+        letter.heldAt = this.now();
+      });
+      dropHandedStatus(peers, expired, peerId);
     });
   }
 
   /**
    * Kutudan kaybolduğundan beri süresi geçen ve eşin hâlâ bildiğini söylemediği mektuplar (giden kutusunda duruyor) yeniden
-   * bırakılmak üzere açılır: buluta yeniden yüklenir, aynı ağda yeniden verilir. Cihaz çıkarma taşıyan daha erken. Açılan
+   * bırakılmak üzere açılır: buluta yeniden yüklenir, aynı ağda yeniden verilir. Cihaz çıkarma ya da ekleme taşıyan daha erken. Açılan
    * mektup sayısı döner.
    */
   retryTaken(): Promise<number> {
@@ -415,7 +600,7 @@ export class PostOffice {
       for (const letters of Object.values(peers)) {
         for (const letter of letters) {
           if (letter.takenAt === undefined) continue;
-          const wait = letter.removals?.length ? RETRY_TAKEN_REMOVAL_MS : RETRY_TAKEN_MS;
+          const wait = carriesDevices(letter) ? RETRY_TAKEN_REMOVAL_MS : RETRY_TAKEN_MS;
           if (this.now() - letter.takenAt < wait) continue;
           delete letter.takenAt;
           letter.delivered = false;
@@ -436,21 +621,48 @@ export class PostOffice {
     return typeof value === 'string' && HybridLogicalClock.nodeIdOf(value) !== undefined ? value : undefined;
   }
 
-  async inTransit(): Promise<Record<string, InTransit>> {
+  /**
+   * covered: eş başına geçişli sıra (seen.ts; POSTA_VE_BULUT.md 3.8 › Geçişli bilgi): sırası onun içindeki mektuplar eşe
+   * ulaşmış sayılır, mektup sayılarında yok; kayıtların yeri yine bütün mektuplardan (teslim sürer, yalnız doğrudan bilgi budar;
+   * reach.ts geçişli sırayı yerden önce sayar). Eklemeler ve çıkarmalar da bütün mektuplardan: onların uyarıları (duyurulmamış
+   * yeni cihaz, kasayı silmeden önceki uyarı, ulaşmamış çıkarma) yalnız geçişli sırayla kalkmaz; mektup budanınca kalkar
+   * (doğrudan bilgi ya da verisi doğrudan bilinen taşıyanın iddiası, pruneRelayed). Durum mektupları hiç sayılmaz.
+   * relayed: eş başına başka cihazların bildirdiği gelen kutusu (seen.ts inboxFactsOf; 26 Aralık 2026): yalnız kayıt taşıyan
+   * (işlemsiz) ve bütün kayıtları orada (aynı ya da daha yeni sürümüyle) bekleyen mektup sayılarda yok; kayıtların yeri, teslim
+   * ve budama aynen.
+   */
+  async inTransit(
+    covered: Readonly<Record<string, number>> = {},
+    relayed: Readonly<Record<string, Readonly<Record<string, string>>>> = {}
+  ): Promise<Record<string, InTransit>> {
     const { peers } = await this.readOutbox();
     const result: Record<string, InTransit> = {};
-    for (const [peerId, letters] of Object.entries(peers)) {
+    for (const [peerId, all] of Object.entries(peers)) {
+      // Kayıtların yeri bütün mektuplardan (doğrudan bilgi isteyenler: onlyHere bulutta bekleyeni görmeli); sayılar yalnız
+      // göstergede sayılanlardan
+      const carrying = all.filter((letter) => !letter.status);
+      if (carrying.length === 0) continue;
+      const letters = carrying.filter((letter) => shown(letter, covered[peerId]) && !inRelayedInbox(letter, relayed[peerId]));
       const transit: InTransit = { inbox: {}, cloud: {}, outbox: {} };
-      const removals = new Set(letters.flatMap((letter) => letter.removals ?? []));
+      const removals = new Set(carrying.flatMap((letter) => letter.removals ?? []));
       if (removals.size > 0) transit.removals = removals.size;
+      // Eşin gelen ya da bulut kutusuna bırakılan ekleme, bu cihaz silinse de ulaşır (kendini çıkarmanın handedOver'ı gibi)
+      const adds = new Set(carrying.filter((letter) => !letter.delivered && !letter.uploaded).flatMap((letter) => letter.adds ?? []));
+      if (adds.size > 0) transit.adds = [...adds].sort();
       if (letters.length > 0) transit.letters = letters.length;
       const here = letters.filter((letter) => !letter.delivered && !letter.uploaded).length;
       const inCloud = letters.filter((letter) => !letter.delivered && letter.uploaded).length;
       if (here > 0) transit.lettersHere = here;
       if (inCloud > 0) transit.lettersInCloud = inCloud;
-      for (const letter of letters) {
-        // Hem buluta hem gelen kutusuna bırakılan mektup o cihazdadır
-        const box = letter.delivered ? transit.inbox : letter.uploaded ? (transit.cloud[cloudOf(letter)] ??= {}) : transit.outbox;
+      for (const letter of carrying) {
+        // Hem buluta hem gelen kutusuna bırakılan mektup o cihazdadır; bulut kutusundan alınan ayrı (işlendiği bilinmez)
+        const box = letter.delivered
+          ? letter.takenAt === undefined
+            ? transit.inbox
+            : (transit.taken ??= {})
+          : letter.uploaded
+            ? (transit.cloud[cloudOf(letter)] ??= {})
+            : transit.outbox;
         for (const [id, hlc] of letter.records) {
           if (box[id] === undefined || HybridLogicalClock.compare(hlc, box[id]) > 0) box[id] = hlc;
         }
@@ -469,10 +681,40 @@ export class PostOffice {
     });
   }
 
+  /**
+   * Eş bu cihazın geliş sırası seq olan bir halini taşıyor (doğrudan bilgi: kısa özetler aynı ya da eşin bildirdiği özet bu
+   * cihazın o anki özetiydi): o sıradan önce mühürlenmiş mektupların hepsi eskidi. Sırası olmayan (önceki sürümün) mektuba
+   * dokunulmaz.
+   */
+  pruneArrived(peerId: string, seq: number): Promise<void> {
+    return this.updateOutbox((peers, expired) => {
+      dropLetters(peers, expired, peerId, (letter) => !(counterOf(letter.seq) !== undefined && (letter.seq as number) <= seq));
+    });
+  }
+
+  /**
+   * Geçişli budama (Z2; POSTA_VE_BULUT.md 3.8 › Geçişli bilgi): taşıyan (verisi doğrudan bilinen eş; VaultApp.pruneVia) eşin bu
+   * cihazın seq sıralı bir halini taşıdığını söyledi: pruneArrived gibi, sırası seq'i geçmeyen mektuplar atılır (yeni cihaz
+   * ekleyen de: eklemeyi taşıyan biliyor, aktarır). Sırası olmayan (önceki sürümün, sayacı dolmuş) mektup kalır; onunla kalan
+   * ekleme "henüz duyurulmadı"yı açık tutar, yalnız doğrudan bilgi kapatır.
+   */
+  pruneRelayed(peerId: string, seq: number): Promise<void> {
+    return this.pruneArrived(peerId, seq);
+  }
+
+  /** Giden kutusundaki mektupların en büyük geliş sırası (sayacın alt sınırı; sync/arrival.ts); yoksa 0. */
+  async maxSeq(): Promise<number> {
+    const { peers } = await this.readOutbox();
+    return Object.values(peers)
+      .flat()
+      .reduce((max, letter) => Math.max(max, counterOf(letter.seq) ?? 0), 0);
+  }
+
   /** Etkileşimli tur bitti: tur başlamadan önce yazılmış mektupların hepsi ulaşmıştır. */
   clear(peerId: string, createdBefore: number): Promise<void> {
     return this.updateOutbox((peers, expired) => {
-      dropLetters(peers, expired, peerId, (letter) => letter.createdAt >= createdBefore);
+      // Durum mektubu turla eskimez: geçişli bilgiyi tur taşımaz (postStatus)
+      dropLetters(peers, expired, peerId, (letter) => letter.status === true || letter.createdAt >= createdBefore);
     });
   }
 
@@ -532,7 +774,7 @@ export class PostOffice {
    * ya da gönderenin giden kutusunda kalır, kasa açılıp kutu boşalınca gelir. Dönen: sırayla alınan mektup sayısı (zaten
    * kutuda olan da alınmış sayılır): ilk N alındı, gerisi alınmadı.
    */
-  receive(envelopes: SealedEnvelope[], from: string): Promise<number> {
+  receive(envelopes: SealedEnvelope[], from: string, via?: 'lan' | CloudKind): Promise<number> {
     let taken = 0;
     return this.updateInbox((letters) => {
       // Kutu arada değiştiyse yeniden okunup baştan sayılır
@@ -547,7 +789,7 @@ export class PostOffice {
         const size = sizeOf(envelope);
         if (letters.length >= MAX_INBOX_LETTERS || chars + size > MAX_INBOX_CHARS) break;
         known.add(letterId(envelope));
-        letters.push({ envelope, from, receivedAt: this.now() });
+        letters.push({ envelope, from, receivedAt: this.now(), ...(via && { via }) });
         chars += size;
         taken++;
       }
@@ -587,6 +829,9 @@ export class PostOffice {
   }
 
   /** Değişiklik okunmuşun bir kopyasında yapılır: yazma düşerse bellekteki hal depodakiyle aynı kalır. */
+  /** Giden kutusu bu nesneden her yazılışta artar: bir işin kutuyu değiştirip değiştirmediği (ör. budama) buradan anlaşılır. */
+  outboxRevision = 0;
+
   private updateOutbox(
     change: (peers: OutboxData['peers'], expired: NonNullable<OutboxData['expired']>, data: OutboxData) => void
   ): Promise<void> {
@@ -603,6 +848,7 @@ export class PostOffice {
       if (raw === current.raw || (current.raw === null && empty)) return;
       await this.storage.setItem(this.outboxKey, raw);
       this.outbox = { raw, data };
+      this.outboxRevision++;
     });
   }
 
@@ -640,8 +886,9 @@ export class PostOffice {
   }
 }
 
-/** Mektuptaki her kayıt eşte aynı ya da daha yeni sürümüyle, her işlem de eşte varsa mektup eskimiştir. */
+/** Mektuptaki her kayıt eşte aynı ya da daha yeni sürümüyle, her işlem de eşte varsa mektup eskimiştir. Durum mektubu eskimez (postStatus). */
 function isObsolete(letter: OutgoingLetter, theirs: Map<string, string>, ops: Set<string>): boolean {
+  if (letter.status) return false;
   return (
     letter.records.every(([id, hlc]) => {
       const their = theirs.get(id);

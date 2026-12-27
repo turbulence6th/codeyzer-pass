@@ -30,6 +30,7 @@ export function useVaultHint(): { hint: VaultHint | undefined; dismiss(): void }
   const { items } = usePermissions();
   const extension = useExtensionClients();
   const { devices, records, selfRemoved, settings } = useAppState();
+  const now = Date.now();
   const hint = vaultHint({
     records: records.length,
     paired: devices.some((device) => !device.isSelf),
@@ -41,7 +42,7 @@ export function useVaultHint(): { hint: VaultHint | undefined; dismiss(): void }
     extensionUnpaired: extension.unpaired,
     lastBackupAt: settings.lastBackupAt,
     dismissed: { ...settings.hints, pair: settings.pairHint },
-    now: Date.now(),
+    now,
   });
   const kind = hint?.kind;
   const dismiss = useCallback(() => {

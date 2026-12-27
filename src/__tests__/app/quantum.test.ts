@@ -50,6 +50,27 @@ describe('eşin kuantuma dayanıklı eşitlemesi (duyurularından)', () => {
   });
 });
 
+describe('sürümünü duyurmuş eş: sebep ayırt edilir (27 Aralık 2026)', () => {
+  const surumlu = (bilgi: DevicePublicInfo, appVersion: string): DevicePublicInfo => ({ ...bilgi, appVersion });
+
+  it('tablodaki algoritmaların hepsinin geldiği sürümde ya da sonrasında anahtarı eksik eşte sebep sistem', () => {
+    expect(peerQuantum(surumlu(cihaz([], 'ios'), '4.2.0'))).toBe('update-system');
+    expect(peerQuantum(surumlu(cihaz([KEM], 'android'), '4.2.0'))).toBe('update-system');
+    expect(peerQuantum(surumlu(cihaz([], 'android'), '4.0.5'))).toBe('update-system');
+    expect(peerQuantum(surumlu(cihaz([KEM, DSA], 'ios'), '4.2.0'))).toBe('ready');
+  });
+
+  it('o sürümden eski eşte uygulama eski (Android dahil)', () => {
+    expect(peerQuantum(surumlu(cihaz([], 'ios'), '4.0.4'))).toBe('update-app');
+    expect(peerQuantum(surumlu(cihaz([], 'android'), '4.0.4'))).toBe('update-app');
+  });
+
+  it('yeni sürümün tablosuyla: yeni algoritmanın geldiği sürümden eski eşte uygulama, o sürümdekinde sistem', () => {
+    expect(peerQuantum(surumlu(cihaz([KEM, DSA], 'android'), '4.2.0'), YENI_TABLO)).toBe('update-app');
+    expect(peerQuantum(surumlu(cihaz([KEM, DSA], 'android'), '9.0.0'), YENI_TABLO)).toBe('update-system');
+  });
+});
+
 describe('bu cihazın kuantuma dayanıklı eşitlemesi (çalışma ortamından)', () => {
   it('çalışma ortamı tablodakilerin hepsini çalıştırıyorsa hazır (duyuru henüz yapılmamış olsa da)', () => {
     expect(selfQuantum([KEM, DSA])).toBe('ready');

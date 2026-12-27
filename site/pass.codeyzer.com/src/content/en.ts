@@ -103,8 +103,8 @@ export const en: SiteContent = {
         },
       ],
       pairingCaption: 'The same code on both screens: only the device you confirm joins the vault, and nobody can step in between.',
-      pairingMacAlt: 'Pairing confirmation on the Mac: the iPhone wants to connect, security code 912 064',
-      pairingIphoneAlt: 'The same security code, 912 064, on the iPhone, waiting for the Mac to confirm',
+      pairingMacAlt: 'Pairing confirmation on the Mac: the iPhone wants to connect, security code 530 114',
+      pairingIphoneAlt: 'The same security code, 530 114, on the iPhone, waiting for the Mac to confirm',
     },
     platforms: {
       title: 'Which devices does it run on?',
@@ -133,12 +133,14 @@ export const en: SiteContent = {
               name: 'Mac',
               detail: 'macOS 13 or later, Macs with Apple silicon',
               links: [{ label: '.dmg', href: '{desktopMac}', ariaLabel: 'Download the .dmg for Mac' }],
+              badge: 'Apple notarized',
             },
             {
               icon: 'dizustu',
               name: 'Windows',
               detail: 'Windows 10 and 11 (x64)',
               links: [{ label: '.exe', href: '{desktopWindows}', ariaLabel: 'Download the .exe for Windows' }],
+              badge: 'Digitally signed',
             },
             {
               icon: 'dizustu',
@@ -200,7 +202,7 @@ export const en: SiteContent = {
           {
             icon: 'ag',
             title: 'Away from home: iCloud or Google Drive',
-            body: 'Changes pass as letters sealed to the receiving device through a hidden box in your own iCloud or Google Drive, and are deleted once picked up. Google Drive is optional; the app sees only its own hidden folder in your Drive.',
+            body: 'Changes pass as letters sealed to the receiving device through a hidden box in your own iCloud or Google Drive, and are deleted once the receiving device has processed them. Google Drive is optional; the app sees only its own hidden folder in your Drive.',
           },
           {
             icon: 'saat',
@@ -511,12 +513,12 @@ export const en: SiteContent = {
           {
             id: 'cloud',
             q: 'Are my passwords in the cloud? Can Apple or Google see them?',
-            a: 'Your vault isn’t stored in the cloud. Away from home, only changes pass through a hidden box in your iCloud or Google Drive, as letters sealed to the receiving device, and they’re deleted once picked up. Apple and Google can see which of your devices’ boxes received a letter, when, and how big it was (Google also sees which device sent it), not what’s inside; neither can we.',
+            a: 'Your vault isn’t stored in the cloud. Away from home, only changes pass through a hidden box in your iCloud or Google Drive, as letters sealed to the receiving device, and they’re deleted once that device has processed them. Apple and Google can see which of your devices’ boxes received a letter, when, and how big it was (Google also sees which device sent it), not what’s inside; neither can we.',
           },
           {
             id: 'drive',
             q: 'If I connect Google Drive, can the app see my files?',
-            a: 'No. The app can only reach its own hidden folder in your Drive; your other files are invisible to it. The folder holds only sealed messages, deleted as they are received.',
+            a: 'No. The app can only reach its own hidden folder in your Drive; your other files are invisible to it. The folder holds only sealed messages, deleted once the receiving device has processed them.',
           },
         ],
       },
@@ -744,7 +746,7 @@ export const en: SiteContent = {
         figure: {
           kind: 'crop',
           image: 'mac-cihazlar',
-          alt: 'The device list on the Mac: the MacBook Air and an iPhone synced a moment ago on the same network',
+          alt: 'The device list on the Mac: the MacBook Air and a synced iPhone',
           caption: 'The device list shows which devices can open your vault and when they last synced.',
         },
       },
@@ -752,7 +754,7 @@ export const en: SiteContent = {
         id: 'away',
         title: 'Away from home: the cloud is only a mailbox',
         body: [
-          'If the receiving device isn’t on the same network, the change is sealed into a letter only that device can open, left in its hidden box in your own iCloud or Google Drive, and deleted once picked up. Your vault isn’t stored in the cloud.',
+          'If the receiving device isn’t on the same network, the change is sealed into a letter only that device can open, left in its hidden box in your own iCloud or Google Drive, and deleted once the recipient has processed it. If the recipient picked the letter up while its vault was locked, the letter stays in the box marked “received” (that’s how the sending device knows it arrived) and is deleted when that vault is unlocked. Your vault isn’t stored in the cloud.',
           'Apple and Google can see which of your devices’ boxes received a letter, when, and how big it was (Google also sees which device sent it), not what’s inside; neither can we. Connecting Google Drive is optional, and the app sees only its own hidden folder in your Drive. iCloud tells your device about a new letter; with Google Drive there’s no server of ours to send a notification, so the box is checked at intervals.',
         ],
       },
@@ -931,7 +933,7 @@ export const en: SiteContent = {
             '**Keys are born on your device.** When you set up your vault, your device generates its own keys and puts them in the operating system’s secure storage. There’s no master password: Face ID, Touch ID, your fingerprint, Windows Hello or your device password unlocks it, and the operating system performs the check.',
             '**The vault is encrypted on the device.** Entries are always written to disk encrypted. While the vault is open, only the list details (site, username) are kept in memory; passwords are decrypted only at the moment they’re used. Each device uses its own key; there’s no key shared by all your devices.',
             '**Changes travel as sealed letters.** When you change an entry, your device seals the change separately for each of your other devices: only the receiving device can open the letter, and it verifies that the sender is a device in your vault.',
-            '**The cloud is only a mailbox.** On the same Wi-Fi, your devices hand letters to each other directly. Away from home, a letter waits in a hidden box in your own iCloud or Google Drive until its recipient picks it up, and is then deleted. Your vault isn’t stored there.',
+            '**The cloud is only a mailbox.** On the same Wi-Fi, your devices hand letters to each other directly. Away from home, a letter waits in a hidden box in your own iCloud or Google Drive until its recipient has processed it, and is then deleted (if the recipient’s vault is locked, the letter is marked “received” when picked up and deleted once that vault is unlocked). Your vault isn’t stored there.',
             '**You decide who joins your vault.** A new device joins only with a QR code and with your approval once both screens show the same security code.',
           ],
         },
@@ -1050,11 +1052,11 @@ export const en: SiteContent = {
             ],
             [
               '**Apple**, if iCloud sync is on',
-              'Which of your devices’ boxes received a sealed letter, when, and how big it was. Not what’s inside.',
+              'Which of your devices’ boxes received a sealed letter, when, and how big it was; when a letter picked up by a locked device was marked “received” and when it was deleted (the deletion roughly shows when that device’s vault was unlocked). Not what’s inside.',
             ],
             [
               '**Google**, if you connected Google Drive',
-              'Which of your devices sent a sealed letter to which device’s box in the hidden app folder of your Drive, when, and how big it was; devices appear as random-looking IDs, not by name. Not what’s inside.',
+              'Which of your devices sent a sealed letter to which device’s box in the hidden app folder of your Drive, when, and how big it was; when a letter picked up by a locked device was marked “received” and when it was deleted (the deletion roughly shows when that device’s vault was unlocked); devices appear as random-looking IDs, not by name. Not what’s inside.',
             ],
             [
               '**Someone on the same network**, such as café Wi-Fi',
@@ -1097,7 +1099,7 @@ export const en: SiteContent = {
         {
           status: 'yes',
           threat: 'Someone getting into your iCloud or Google account',
-          detail: 'Only sealed letters are there: they can’t read them, your devices reject any forged letter they leave, and they can’t add a device to your vault. They can delete letters or fill the box: that only delays things. Your device leaves a letter again when its recipient hasn’t received it, and the changes complete at the latest when your devices meet on the same network.',
+          detail: 'Only sealed letters are there: they can’t read them, your devices reject any forged letter they leave, and they can’t add a device to your vault. They can delete letters, mark them “received” or fill the box: that only delays things (the receiving device still picks up a marked letter). Your device leaves a letter again when its recipient hasn’t received it, and the changes complete at the latest when your devices meet on the same network. Only a device’s own verified message can say that it no longer reads a box.',
         },
         {
           status: 'yes',
@@ -1162,7 +1164,7 @@ export const en: SiteContent = {
         {
           status: 'no',
           threat: 'An unlocked, compromised device',
-          detail: 'While the vault is open, entries are in that device’s memory: someone who grabs it unlocked, or malware running on it with full privileges, can see them. No design can prevent this; remove the device from the list and change the passwords on their websites.',
+          detail: 'While the vault is open, entries are in that device’s memory: someone who grabs it unlocked, or malware running on it with full privileges, can see them. No design can prevent this; remove the device from the list and change the passwords on their websites. Such a device can also falsely claim that a change or a device removal has reached another of your devices, so your other devices stop resending it; no entry is lost, and the gap closes once your devices hear from each other directly.',
         },
         {
           status: 'no',
@@ -1208,7 +1210,7 @@ export const en: SiteContent = {
         {
           icon: 'ag',
           question: 'What if someone gets into my iCloud or Google account?',
-          answer: 'Your vault isn’t stored there; the cloud only holds sealed letters waiting for their recipient. Whoever gets into your account can’t read them, your devices reject any forged letter they leave, and they can’t add a device to your vault either: a new device joins only with a QR code and your approval. They can delete letters or fill the box: that only delays things. Your device leaves a letter again when its recipient hasn’t received it, and the changes complete at the latest when your devices meet on the same network.',
+          answer: 'Your vault isn’t stored there; the cloud only holds sealed letters waiting for their recipient to process them. Whoever gets into your account can’t read them, your devices reject any forged letter they leave, and they can’t add a device to your vault either: a new device joins only with a QR code and your approval. They can delete letters, mark them “received” or fill the box: that only delays things (the receiving device still picks up a marked letter). Your device leaves a letter again when its recipient hasn’t received it, and the changes complete at the latest when your devices meet on the same network.',
         },
         {
           icon: 'kalkan',
@@ -1291,7 +1293,7 @@ export const en: SiteContent = {
               'Each device encrypts its vault with a key it generated itself (AES-256-GCM); plain text is never written to disk.',
               'The keys live in the operating system’s secure storage: the keychain on Apple devices, the Android Keystore on Android, a key bound to Windows Hello on Windows and a key bound to the computer (to its security chip, the TPM, if it has one) on Linux. Face ID, Touch ID, your fingerprint, Windows Hello or your device password unlocks them; the operating system performs the check, and your biometric data is never given to the app.',
               'While the vault is open, only the entries’ list details (site, username) are kept in memory; passwords, verification code keys and passkeys are decrypted only at the moment they’re used. Everything is released when the vault locks.',
-              'Your devices’ names, the public keys created during pairing and the list of devices that can open the vault are also kept on your paired devices.',
+              'Your devices’ names, the Codeyzer Pass version on each, the public keys created during pairing and the list of devices that can open the vault are also kept on your paired devices.',
               'Icons of the websites in your entries are cached on each device, encrypted with the vault key, and are not synced. On a device where you turn off Settings › General › “Show site icons”, the icons are deleted.',
               'Settings (such as the auto-lock and clipboard timeouts) stay on that device only.',
               '**Clipboard:** before clearing a password or verification code you copied, the app checks that the clipboard still holds it, so it doesn’t erase something you copied afterwards. In the Mac, Windows and Linux app, when you add a verification code or import from Google Authenticator and press “Use image from clipboard”, the app reads the image on the clipboard once, at that moment, and decodes the QR code in it on the device; the image isn’t saved or sent anywhere. If you press “Clear clipboard”, it checks that the clipboard still holds that image and clears it. The app reads the clipboard for nothing else. On iPhone and iPad it doesn’t read the clipboard at all: it only checks whether anything has been copied since.',
@@ -1313,7 +1315,7 @@ export const en: SiteContent = {
             kind: 'ul',
             items: [
               '**On the same network:** your devices find each other with Bonjour (mDNS, `_codeyzer._tcp`) and connect directly. Codeyzer Pass puts no device name, ID or key in its network announcement. This traffic doesn’t leave your local network.',
-              '**iCloud (iPhone, iPad, Mac):** away from home, sealed messages wait in the app’s hidden box in your iCloud account’s private database (CloudKit) and are deleted once the receiving device picks them up. Apple stores the messages but can’t open them; iCloud is covered by [Apple’s privacy policy]({applePrivacy}). Turn it off with Settings › Sync › “Sync from anywhere with iCloud”.',
+              '**iCloud (iPhone, iPad, Mac):** away from home, sealed messages wait in the app’s hidden box in your iCloud account’s private database (CloudKit) and are deleted once the receiving device has processed them. If the receiving device’s vault is locked, a message isn’t deleted when picked up but marked “received” (that’s how the sending device knows it arrived) and deleted once the vault is unlocked; Apple can see when it was marked and deleted, which roughly shows when that device’s vault was unlocked. Apple stores the messages but can’t open them; iCloud is covered by [Apple’s privacy policy]({applePrivacy}). Turn it off with Settings › Sync › “Sync from anywhere with iCloud”.',
               '**Google Drive (optional):** only if you turn it on; details below.',
             ],
           },
@@ -1338,11 +1340,11 @@ export const en: SiteContent = {
               ['Data accessed', 'The app’s own files in its hidden Drive folder, and the connected account’s e-mail address.'],
               [
                 'How it is used',
-                'The app writes sealed sync messages for your devices to the folder, plus a small marker showing that this device reads from Drive; messages are deleted once the receiving device picks them up. Each message is labelled with the IDs of the receiving and sending devices (not their names, but random-looking values derived from their keys): Google can see which device sent a message to which, when, and how big it was, not what’s inside. The e-mail address is used only to show in Settings which account is connected.',
+                'The app writes sealed sync messages for your devices to the folder, plus a small marker showing that this device reads from Drive; messages are deleted once the receiving device has processed them. If the receiving device’s vault is locked, a message isn’t deleted when picked up: its type label is changed to “received” (that’s how the sending device knows it arrived) and it is deleted once the vault is unlocked. Each message is labelled with the IDs of the receiving and sending devices (not their names, but random-looking values derived from their keys): Google can see which device sent a message to which, when, and how big it was, and when a message picked up while locked was marked and deleted (that is, roughly when that device’s vault was unlocked), not what’s inside. The e-mail address is used only to show in Settings which account is connected.',
               ],
               [
                 'How it is stored',
-                'Messages stay in your Drive until they are received. The sign-in tokens Google issues are stored only on that device: in the keychain on iPhone and iPad, in Google Play services on Android, and encrypted by the operating system on computers.',
+                'Messages stay in your Drive until the receiving device has processed them (a message picked up while its vault was locked, until that vault is unlocked). The sign-in tokens Google issues are stored only on that device: in the keychain on iPhone and iPad, in Google Play services on Android, and encrypted by the operating system on computers.',
               ],
               [
                 'Sharing',
@@ -1350,7 +1352,7 @@ export const en: SiteContent = {
               ],
               [
                 'Deletion',
-                'When you disconnect, the app deletes its marker and this device’s box from the folder and revokes the permission at Google. You can also remove the permission at any time on your [Google Account’s third-party connections]({googleConnections}) page.',
+                'When you disconnect, the app deletes its marker and this device’s box from the folder and this device’s Google access; your other devices stay connected. You can remove the permission from all your devices at any time on your [Google Account’s third-party connections]({googleConnections}) page.',
               ],
             ],
           },
@@ -1379,6 +1381,10 @@ export const en: SiteContent = {
           {
             kind: 'p',
             text: 'There is no telemetry, analytics or other service. You can verify this yourself with a network monitor such as Little Snitch or LuLu.',
+          },
+          {
+            kind: 'p',
+            text: '**Store ratings (iPhone, iPad, Android):** after you have used the app for a while, at a moment when something went well (for example when you save an item) and rarely, the app asks your store to open its own rating prompt: the App Store, Google Play or AppGallery (whichever you installed it from). The store decides whether to show it. The app connects nowhere for this; your rating and review go straight to the store, and the app sees neither them nor whether the prompt was shown, and nothing comes to us. The counters that decide when to ask (how many days the app was used, when it last asked) stay on that device only.',
           },
         ],
       },
@@ -1445,6 +1451,7 @@ export const en: SiteContent = {
               'It reads the forms on the pages you open to find and fill login fields, which is why it asks to run on all websites. Page contents are never sent anywhere.',
               'To offer to save a password after you sign in to a site, it keeps the username and password you entered in Chrome’s in-memory storage for at most two minutes; if you save, they go to the vault on your computer, otherwise they are discarded.',
               'Chrome’s storage holds only the key that pairs the extension with the app on your computer and your “don’t ask on this site” list.',
+              'The app on your computer keeps, on that computer only, the name and connection time of each browser you connect (a hash of the pairing key, not the key itself) and just the last time an unconnected extension reached it (so the vault screen suggests connecting the extension rather than installing it; anything older than 30 days is ignored). None of this is sent anywhere, and it’s removed when you delete the vault on this device.',
               'If you press the button for it, it asks for permission to turn off Chrome’s own password saving and form autofill.',
               'The information the extension reads from pages is used only to fill and save your passwords; it is never sold, used for advertising or transferred to anyone.',
             ],
@@ -1475,7 +1482,7 @@ export const en: SiteContent = {
               'Your entries stay on your devices until you delete them. When you delete an entry, the deletion syncs to your other devices as well; on each device the deleted entry stays in Settings › Backup and import › Recently deleted for 30 days, encrypted with the vault’s key, and is then deleted automatically. You can restore it from there or delete it permanently right away.',
               'Settings › This device › “Delete the vault on this device” removes your vault from that device without touching your other devices.',
               'When you remove a device from the device list, its box in iCloud and Google Drive is deleted too.',
-              'Messages in iCloud and Google Drive are deleted once the receiving device picks them up. You can delete anything left over in iCloud’s storage management and in Google Drive’s settings under “Manage apps” (“Delete hidden app data”).',
+              'Messages in iCloud and Google Drive are deleted once the receiving device has processed them (a message it picked up while locked, once its vault is unlocked). You can delete anything left over in iCloud’s storage management and in Google Drive’s settings under “Manage apps” (“Delete hidden app data”).',
               'Apart from feedback and e-mails you send us, we keep no record about you. To have them deleted or get a copy, write to [{supportEmail}]({supportMailto}).',
             ],
           },
@@ -1716,7 +1723,7 @@ export const en: SiteContent = {
             kind: 'ul',
             items: [
               'Settings › This device › **Delete the vault on this device** removes your vault from that device. Once you delete it from all your devices, your vault is gone completely.',
-              'Messages in iCloud and Google Drive are deleted as they are received. You can delete anything left over in iCloud’s storage management and in Google Drive’s settings under “Manage apps”.',
+              'Messages in iCloud and Google Drive are deleted once the receiving device has processed them. You can delete anything left over in iCloud’s storage management and in Google Drive’s settings under “Manage apps”.',
               'We keep no record about you. Details: [Privacy policy]({privacyPath}).',
             ],
           },

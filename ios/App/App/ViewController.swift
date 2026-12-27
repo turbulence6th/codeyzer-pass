@@ -13,6 +13,7 @@ class ViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(SecureClipboardPlugin())
         bridge?.registerPluginInstance(IcloudPostaPlugin())
         bridge?.registerPluginInstance(StoreUpdatePlugin())
+        bridge?.registerPluginInstance(StoreReviewPlugin())
         bridge?.registerPluginInstance(PermissionsPlugin())
         bridge?.registerPluginInstance(GoogleDrivePlugin())
         bridge?.registerPluginInstance(FilesPlugin())

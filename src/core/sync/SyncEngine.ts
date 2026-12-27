@@ -9,11 +9,15 @@ import { HybridLogicalClock } from '../hlc';
 import type { ConflictStore, RecordStore, RegistryStore } from '../ports';
 import type { DevicePublicInfo, PriorOps, RecordConflict, RecordPayload, RegistryOp, SealedEnvelope, StoredRecord, VaultRecord } from '../types';
 import { DeviceRegistry, RegistryView } from './DeviceRegistry';
+import { arrivalOf, counterOf, nextArrival, UNKNOWN_ARRIVAL } from './arrival';
 import { isDigest, knowledgeDigest } from './knowledge';
 import type { Knowledge } from './knowledge';
 import { covers, historyOf, nextHistory } from './history';
 import { selectNewer } from './merge';
 import { isObject, isRecordConflict, isRecordId, isString, isSummaryEntry, isVaultRecord } from './validation';
+import { limitSeen, listedInbox, listedSeen, parseBoxes, parseInbox, parseIntroduced, parseSeen, tableFields } from './table';
+import type { InboxReport } from './table';
+import type { SeenClaim } from './table';
 
 const DEFAULT_SESSION_TIMEOUT_MS = 2 * 60 * 1000;
 const DEFAULT_MAX_ENVELOPE_LENGTH = 16 * 1024 * 1024;
@@ -33,6 +37,8 @@ const NONCE_BYTES = 16;
 const NONCE_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 /** Mektuptaki yolda listesinin sınırı: cihaz listesi bundan küçüktür, fazlası kırpılır. */
 const MAX_COVERED = 256;
+export { MAX_SEEN_CLAIMS } from './table';
+export type { InboxReport, SeenClaim } from './table';
 
 /**
  * Kaydın liste bilgisini (özet) üreten ve okuyan kural (uygulamanınki: app/recordSummary.ts). Özet gizli alan taşımaz;
@@ -53,6 +59,11 @@ export type RecordWrite<P> = { id?: string; payload: P } | { id: string; deleted
 
 export interface SyncEngineOptions<P = RecordPayload, S = unknown> {
   identity: DeviceIdentity;
+  /**
+   * Bu cihazdaki Codeyzer Pass'in sürümü: verilirse cihaz duyurusunda (announce) yer alır (DevicePublicInfo.appVersion;
+   * KASA_VE_ANAHTARLAR.md 3.1 › Codeyzer Pass sürümü). Yoksa alan yazılmaz.
+   */
+  appVersion?: string;
   cipher: LocalCipher;
   records: RecordStore;
   registryStore: RegistryStore;
@@ -77,6 +88,17 @@ export interface SyncEngineOptions<P = RecordPayload, S = unknown> {
    * içeriğin birbirini görmeden yazılan iki silmesi verilmez. Hata atarsa gelen kayıtlar yazılmaz.
    */
   onSupersededRemovals?: (ids: string[]) => Promise<void>;
+  /**
+   * Geliş sırasının alt sınırı (sync/arrival.ts): sayaç bundan ve diskteki kayıtların en büyük sırasından devam eder.
+   * Uygulama, sayacın dışarıda kullanılmış her değerini verir (eşlerin sırası, mektuplar, özet halkası): sayaç kaybolsa da
+   * bir değer iki farklı ana verilmez.
+   */
+  arrivalFloor?: number;
+  /**
+   * Sırasız saklanmış kayıtların (önceki sürüm yazdı) geliş sırası (varsayılan 0: sıradan önce). Önceki sürüm arada kayıt
+   * yazdıysa uygulama yeni bir sıra verir: eşlerin bugünkü sırası onları kapsamaz. Kayıtlar bunun için yeniden yazılmaz.
+   */
+  legacyArrival?: number;
   /** Fiziksel saat (varsayılan Date.now). */
   now?: () => number;
   /** Gelen kayıt ve işlemlerde izin verilen en fazla ileri saat kayması (varsayılan 24 saat). */
@@ -123,6 +145,21 @@ export interface RemoteRemoval {
 interface IndexEntry {
   hlc: string;
   deleted: boolean;
+  /** Geliş sırası (sync/arrival.ts): sırasız saklanmış (önceki sürüm) 0, sayaç dolduysa UNKNOWN_ARRIVAL. */
+  n: number;
+  /** Sürümü getiren eş (StoredRecord.src); kendi yazmasında ve önceki sürümün sakladığında yok. */
+  src?: string;
+}
+
+/**
+ * Bir kaydın bu cihazdaki sürümü ve geliş sırası (sync/arrival.ts; sırasız saklanmış 0, bilinmeyen UNKNOWN_ARRIVAL) ve onu
+ * getiren eş (src; sürüm o eşte de var).
+ */
+export interface RecordArrival {
+  id: string;
+  hlc: string;
+  n: number;
+  src?: string;
 }
 
 interface MessageHeader {
@@ -160,6 +197,17 @@ interface UpdateMessage<P> {
   sentAt: number;
   /** Değişikliğin mektubu yolda olan cihazlar (isteğe bağlı; önceki sürüm yazmaz, okumaz). */
   covered?: string[];
+  /** Geçişli bilgi (SeenClaim; isteğe bağlı, önceki sürüm yazmaz, okumaz). */
+  seen?: SeenClaim[];
+  /** Gönderenin okuduğu bulut kutuları (table.ts; isteğe bağlı, önceki sürüm yazmaz, okumaz). */
+  boxes?: string[];
+  /** Eşlerin gelen kutusunda bekleyen kayıtlar (table.ts InboxReport; isteğe bağlı, önceki sürüm okumaz). */
+  inbox?: InboxReport;
+  /**
+   * Yalnız ayrılış mektubunda: alıcıyı ekleyen mektubu gelen ya da bulut kutusuna bırakılmış cihazlar (onlar alıcıyı tanıyacak;
+   * table.ts parseIntroduced; isteğe bağlı, 27 Aralık 2026, önceki sürüm yazmaz, okurken atar).
+   */
+  introduced?: string[];
 }
 
 /**
@@ -173,6 +221,26 @@ export interface LetterStatus extends Knowledge {
 interface StatusMessage extends LetterStatus {
   type: 'status';
   sentAt: number;
+  /** Geçişli bilgi (SeenClaim; isteğe bağlı). */
+  seen?: SeenClaim[];
+  /** Gönderenin okuduğu bulut kutuları (table.ts; isteğe bağlı). */
+  boxes?: string[];
+  /** Eşlerin gelen kutusunda bekleyen kayıtlar (table.ts InboxReport; isteğe bağlı). */
+  inbox?: InboxReport;
+}
+
+/**
+ * Mektubun tablosu, mühürlerken: geçişli bilgi (yalnız dizi verilirse, bugünkü çağrılar) ya da geçişli bilgi ve gelen kutularında
+ * bekleyenler (table.ts).
+ */
+export type LetterTable = SeenClaim[] | { seen?: SeenClaim[]; inbox?: InboxReport; introduced?: string[] };
+
+function letterTable(table: LetterTable | undefined): { seen?: SeenClaim[]; inbox?: InboxReport; introduced?: string[] } {
+  if (!table) return {};
+  if (Array.isArray(table)) return { seen: table };
+  // Mühürlerken de okurken gibi sınırlanır (en çok MAX_INBOX_RECORDS çift)
+  const introduced = parseIntroduced(table.introduced);
+  return { ...(table.seen && { seen: table.seen }), ...(table.inbox && { inbox: parseInbox(table.inbox) }), ...(introduced && { introduced }) };
 }
 
 type MessageBody<P> = SummaryBody | DeltaBody<P>;
@@ -198,12 +266,15 @@ interface SummaryWindow {
 
 interface EngineState<P, S> {
   identity: DeviceIdentity;
+  appVersion?: string;
   cipher: LocalCipher;
   records: RecordStore;
   registryStore: RegistryStore;
   registry: DeviceRegistry;
   clock: HybridLogicalClock;
   index: Map<string, IndexEntry>;
+  /** Geliş sırası sayacı: kalıcı her değişiklikte (kayıt ya da cihaz listesi işlemi) bir artar, geri gitmez. */
+  arrival: number;
   unreadable: Set<string>;
   summarizer?: RecordSummarizer<P, S>;
   conflicts?: ConflictStore;
@@ -247,6 +318,8 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
   private readonly lastWants = new Map<string, string>();
   private readonly summaryWindows = new Map<string, SummaryWindow>();
   private readonly changeListeners = new Set<(change: EngineChange<P>) => void>();
+  /** Bu cihazın okuduğu bulut kutuları (setBoxes): her mektup söyler; verilmemişse alan yazılmaz. */
+  private boxes?: string[];
 
   private constructor(private readonly state: EngineState<P, S>) {}
 
@@ -262,6 +335,7 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
     const now = options.now ?? Date.now;
     const selfId = options.identity.deviceId;
     const { cipher, summarizer } = options;
+    const legacyArrival = counterOf(options.legacyArrival) ?? 0;
 
     // Çözülemeyenler dizine alınmaz ki eşitlemede karşı taraftan yeniden gelsin
     const readable: StoredRecord[] = [];
@@ -302,12 +376,20 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
 
     const engine = new SyncEngine<P, S>({
       identity: options.identity,
+      appVersion: options.appVersion,
       cipher,
       records: options.records,
       registryStore: options.registryStore,
       registry,
       clock,
-      index: new Map(readable.map((record) => [record.id, { hlc: record.hlc, deleted: record.deleted }])),
+      index: new Map(
+        readable.map((record) => [
+          record.id,
+          { hlc: record.hlc, deleted: record.deleted, n: arrivalOf(record.n) ?? legacyArrival, ...(isSource(record.src) && { src: record.src }) },
+        ])
+      ),
+      // Sayaç dışarıda kullanılmış değerlerden ve diskteki sıralardan (okunamayan kayıtlarınki de) geri başlamaz
+      arrival: stored.reduce((max, record) => Math.max(max, arrivalOf(record.n) ?? 0), Math.max(counterOf(options.arrivalFloor) ?? 0, legacyArrival)),
       unreadable,
       summarizer,
       conflicts: options.conflicts,
@@ -370,6 +452,20 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
   onChange(listener: (change: EngineChange<P>) => void): () => void {
     this.changeListeners.add(listener);
     return () => this.changeListeners.delete(listener);
+  }
+
+  /**
+   * Geliş sırası sayacı (sync/arrival.ts): son kalıcı değişikliğin sırası. Kayıtlar diske yazılıp dizine girdiği anda artar
+   * (aynı adımda): okuyan, bildiklerini (knowledge) bundan sonra alırsa onların bu değerden eski hiçbir sürümü kaçırmadığını
+   * bilir.
+   */
+  arrivalCount(): number {
+    return this.state.arrival;
+  }
+
+  /** Okunabilen kayıtların bu cihazdaki sürümü ve geliş sırası (silme işaretleri dahil). Kasa çözülmez. */
+  arrivals(): RecordArrival[] {
+    return Array.from(this.state.index, ([id, entry]) => ({ id, hlc: entry.hlc, n: entry.n, ...(entry.src !== undefined && { src: entry.src }) }));
   }
 
   /** Diskte olup çözülemeyen (bozulmuş) kayıtlar; eşitlemede karşı cihazdan onarılır veya silinebilir. */
@@ -575,7 +671,8 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
         const digests = await DeviceRegistry.priorOpsOf(identity.deviceId, alg, ops);
         if (digests.length > 0) priorOps.push({ alg, ops: digests });
       }
-      const target = priorOps.length > 0 ? { ...identity.listedInfo, priorOps } : identity.listedInfo;
+      const { appVersion } = this.state;
+      const target = { ...identity.listedInfo, ...(priorOps.length > 0 && { priorOps }), ...(appVersion && { appVersion }) };
       // Listede cihazın en son duyurusu geçerlidir: yeni duyuru öncekini geçmeli (saati ileriyken yapılmış olsa da; S4)
       const previous = latest(
         ops.filter((op) => op.kind === 'add' && op.actor.deviceId === identity.deviceId && op.targetId === identity.deviceId).map((op) => op.hlc)
@@ -633,18 +730,30 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
    * uygulanmaz, depoya yazılmaz, değişiklik bildirilmez: cihaz ardından kasasını siler. Uygulansaydı cihaz kendini
    * çıkarılmış sayar, eşlerine mühürleyemezdi. Mektupta "yolda" listesi yoktur: ona ulaşan her eş, işlemi gönderen
    * dışındaki eşlerine aktarır (bu cihaz hangisine ulaşacağını bilemeden silinir). Mühürlenemeyen eş (anahtarı bozuk)
-   * mektupsuz kalır. Kendisi zaten çıkarılmış cihazda UntrustedDeviceError.
+   * mektupsuz kalır. Kendisi zaten çıkarılmış cihazda UntrustedDeviceError. seen: eş başına geçişli bilgi (SeenClaim; alan
+   * onu ayrılıştan önce okur: takılan yeni cihaz, kalanlardan kimin onu tanıdığını böyle öğrenir; POSTA_VE_BULUT.md 3.8).
    */
-  sealLeave(): Promise<{ op: RegistryOp; letters: Array<{ peerId: string; envelope: SealedEnvelope }> }> {
+  sealLeave(
+    seen?: (peerId: string) => LetterTable | undefined
+  ): Promise<{ op: RegistryOp; letters: Array<{ peerId: string; envelope: SealedEnvelope }> }> {
     return this.exclusive(async () => {
       if (this.state.registry.isSelfRemoved()) {
         throw new UntrustedDeviceError('Bu cihaz kasadan çıkarılmış.');
       }
       const op = await DeviceRegistry.createRemoveOp(this.state.identity, this.deviceId, this.state.clock.now());
-      const message: UpdateMessage<P> = { type: 'update', records: [], ops: [op], sentAt: this.state.now() };
-      const body = utf8ToBytes(JSON.stringify(message));
+      const sentAt = this.state.now();
       const letters: Array<{ peerId: string; envelope: SealedEnvelope }> = [];
       for (const peer of this.state.registry.trustedPeers()) {
+        const table = letterTable(seen?.(peer.deviceId));
+        const message: UpdateMessage<P> = {
+          type: 'update',
+          records: [],
+          ops: [op],
+          sentAt,
+          ...tableFields(limitSeen(table.seen), this.boxes, table.inbox),
+          ...(table.introduced && { introduced: table.introduced }),
+        };
+        const body = utf8ToBytes(JSON.stringify(message));
         try {
           letters.push({ peerId: peer.deviceId, envelope: await sealEnvelope(this.state.identity, peer, body) });
         } catch {
@@ -725,17 +834,21 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
   /**
    * Kayıtları ve işlemleri eşe mühürler. Mektup oturum değeri taşımaz: karşı cihaz kilitliyken bırakılır ya da
    * daha sonra alınır. Tekrar gelmesi zararsızdır; kayıtlar son yazan kazanır kuralıyla birleşir, işlemler etkisizdir.
-   * covered: değişikliğin mektubu yolda olan cihazlar; alan cihaz değişikliği yalnız kalanlara aktarır.
+   * covered: değişikliğin mektubu yolda olan cihazlar; alan cihaz değişikliği yalnız kalanlara aktarır. seen: geçişli bilgi
+   * (SeenClaim).
    */
-  sealUpdate(peerId: string, records: VaultRecord<P>[], ops: RegistryOp[], covered?: string[]): Promise<SealedEnvelope> {
+  sealUpdate(peerId: string, records: VaultRecord<P>[], ops: RegistryOp[], covered?: string[], seen?: LetterTable): Promise<SealedEnvelope> {
     return this.exclusive(async () => {
       const peer = this.requirePeer(peerId);
+      const table = letterTable(seen);
+      const claims = limitSeen(table.seen);
       const message: UpdateMessage<P> = {
         type: 'update',
         records,
         ops,
         sentAt: this.state.now(),
         ...(covered && { covered: covered.slice(0, MAX_COVERED) }),
+        ...tableFields(claims, this.boxes, table.inbox),
       };
       return sealEnvelope(this.state.identity, peer, utf8ToBytes(JSON.stringify(message)));
     }, { whenClosed: true });
@@ -744,28 +857,49 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
   /**
    * Bu cihazın elindekilerin kısa özetini eşe mühürler. Bulut yolunda eş, değişikliğinin buraya ulaştığını başka türlü
    * öğrenemez (yerel ağda bunu kısa yoklama söyler). Kısa özet eşinkiyle aynıysa eş, bu cihazın onun her şeyine sahip
-   * olduğunu bilir; bütün kasanın listesi taşınmaz (listeler önceki sürümler için boş).
+   * olduğunu bilir; bütün kasanın listesi taşınmaz (listeler önceki sürümler için boş). seen: geçişli bilgi (SeenClaim).
    */
-  sealStatus(peerId: string): Promise<SealedEnvelope> {
+  sealStatus(peerId: string, seen?: LetterTable, full = false): Promise<SealedEnvelope> {
     return this.exclusive(async () => {
       const peer = this.requirePeer(peerId);
-      const message: StatusMessage = {
-        type: 'status',
-        records: [],
-        ops: [],
-        digest: await knowledgeDigest(this.knowledge()),
-        sentAt: this.state.now(),
-      };
+      const table = letterTable(seen);
+      const claims = limitSeen(table.seen);
+      const knowledge = this.knowledge();
+      // Bütün liste (onarım, Z1: özetler bir gündür tutmuyor): önceki biçimdeki durum mektubu, kısa özetsiz; eş tam farkı
+      // bulur. Her sürüm okur (önceki sürüm de bu biçimi yollardı)
+      const message: StatusMessage = full
+        ? { type: 'status', records: knowledge.records, ops: knowledge.ops, sentAt: this.state.now(), ...tableFields(claims, this.boxes, table.inbox) }
+        : { type: 'status', records: [], ops: [], digest: await knowledgeDigest(knowledge), sentAt: this.state.now(), ...tableFields(claims, this.boxes, table.inbox) };
       return sealEnvelope(this.state.identity, peer, utf8ToBytes(JSON.stringify(message)));
     }, { whenClosed: true });
   }
 
   /**
    * Mektubu açar: güncellemeyse birleştirir, durum mektubuysa özeti döner (kasaya dokunmaz). changed: mektup kasada bir
-   * şey değiştirdi (aynı değişikliğin ikinci kopyası değiştirmez). Gönderen güvenilir değilse UntrustedDeviceError,
-   * bozuksa SyncProtocolError fırlatır.
+   * şey değiştirdi (aynı değişikliğin ikinci kopyası değiştirmez). seen: mektubun geçişli bilgisi, mektup uygulandıktan
+   * sonraki listeyle: bu cihaz ve listede olmayan cihazlar (mektubun çıkardığı, ayrılan gönderen dahil) çıkar; kalmayan girdi
+   * düşer. Gönderen güvenilir değilse UntrustedDeviceError, bozuksa SyncProtocolError fırlatır.
    */
-  receiveLetter(envelope: SealedEnvelope): Promise<{ sender: string; status?: LetterStatus; changed: boolean }> {
+  /**
+   * Bu cihazın o an okuduğu bulut kutuları (POSTA_VE_BULUT.md 3.12 › Okunan kutular): sonraki her mektup (güncelleme, durum,
+   * ayrılış) söyler. Boş liste de bilgidir; undefined alanı yazmaz (önceki davranış).
+   */
+  setBoxes(boxes: readonly string[] | undefined): void {
+    this.boxes = boxes === undefined ? undefined : [...boxes];
+  }
+
+  receiveLetter(
+    envelope: SealedEnvelope
+  ): Promise<{
+    sender: string;
+    status?: LetterStatus;
+    changed: boolean;
+    seen?: SeenClaim[];
+    boxes?: string[];
+    inbox?: InboxReport;
+    introduced?: string[];
+    sentAt?: number;
+  }> {
     return this.exclusive(async () => {
       if (envelopeLength(envelope) > this.state.maxEnvelopeLength) {
         throw new SyncProtocolError('Mesaj izin verilen boyutu aşıyor.');
@@ -778,18 +912,51 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
       const message = parseLetter<P>(bytesToUtf8(plaintext));
       if (message.type === 'status') {
         const { records, ops, digest } = message;
-        return { sender: sender.deviceId, status: { records, ops, ...(digest !== undefined && { digest }) }, changed: false };
+        const seen = this.listedSeen(message.seen);
+        return {
+          sender: sender.deviceId,
+          status: { records, ops, ...(digest !== undefined && { digest }) },
+          changed: false,
+          ...tableFields(seen, message.boxes, this.listedInbox(message.inbox, sender.deviceId)),
+          ...(message.boxes && { sentAt: message.sentAt }),
+        };
       }
       this.noteClockRejections(message.records, message.ops);
       let changed = (await this.applyOps(message.ops, sender.deviceId, message.covered)) > 0;
       if (this.state.registry.isTrusted(sender.deviceId) && !this.state.registry.isSelfRemoved()) {
         changed = (await this.applyRecords(message.records, sender.deviceId, message.covered)) > 0 || changed;
       }
-      return { sender: sender.deviceId, changed };
+      const seen = this.listedSeen(message.seen);
+      // Ayrılış mektubunun introduced'ı: listedeki diğer cihazlar (bu cihaz ve gönderen çıkar)
+      const introduced = this.state.registry.isSelfRemoved()
+        ? undefined
+        : message.introduced?.filter((id) => id !== this.deviceId && id !== sender.deviceId && this.state.registry.isTrusted(id));
+      return {
+        sender: sender.deviceId,
+        changed,
+        ...tableFields(seen, message.boxes, this.listedInbox(message.inbox, sender.deviceId)),
+        ...(introduced?.length && { introduced }),
+        ...(message.boxes && { sentAt: message.sentAt }),
+      };
     });
   }
 
   // --- İç işleyiş ---
+
+  /** Geçişli bilginin listedeki cihazları: bu cihaz ve listede olmayanlar (kaynak dahil) çıkar, boş kalan girdi düşer (receiveLetter). */
+  private listedSeen(seen: SeenClaim[] | undefined): SeenClaim[] | undefined {
+    if (!seen || this.state.registry.isSelfRemoved()) return undefined;
+    return listedSeen(seen, this.deviceId, (id) => this.state.registry.isTrusted(id));
+  }
+
+  /**
+   * Gelen kutularında bekleyenlerin listedeki cihazları: bu cihaz, gönderen ve listede olmayanlar çıkar (receiveLetter; table.ts
+   * listedInbox). 26 Aralık'ın zincir alanı (inboxRelay) okunmaz.
+   */
+  private listedInbox(inbox: InboxReport | undefined, sender: string): InboxReport | undefined {
+    if (!inbox || this.state.registry.isSelfRemoved()) return undefined;
+    return listedInbox(inbox, this.deviceId, (id) => this.state.registry.isTrusted(id), sender);
+  }
 
   /** İşler sırayla; motor kapandıysa (close) yalnız whenClosed işler (mühürleme) çalışır. */
   private exclusive<T>(task: () => Promise<T>, { whenClosed = false } = {}): Promise<T> {
@@ -936,6 +1103,8 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
     if (accepted.length === 0 && removed.length === 0) return 0;
     accepted.forEach((op) => this.state.clock.tryReceive(op.hlc));
     if (accepted.length > 0) await this.state.registryStore.putMany(accepted);
+    // Cihaz listesi değişti: sayaç da artar (eşin bu cihazın bir halini taşıdığı bilgisi işlemleri de kapsar; mektuplar)
+    this.state.arrival = nextArrival(this.state.arrival) ?? this.state.arrival;
     this.emit({ records: [], ops: accepted, from, ...(covered && { covered }), ...(removed.length > 0 && { removedOps: removed }) });
     return accepted.length;
   }
@@ -1051,10 +1220,16 @@ export class SyncEngine<P = RecordPayload, S = unknown> {
         summarizer && !record.deleted && record.payload !== undefined ? summarizeSafely(summarizer, record.payload) : undefined
       )
     );
-    const stored = await Promise.all(records.map((record, index) => this.state.cipher.encryptRecord(record, summaries[index])));
+    // Geliş sırası kayıtla aynı yazmada (sync/arrival.ts); sayaç dolduysa sürüm sırasız yazılır, hiçbir eşte sayılmaz
+    const n = nextArrival(this.state.arrival);
+    const encrypted = await Promise.all(records.map((record, index) => this.state.cipher.encryptRecord(record, summaries[index])));
+    // Getiren eş de (src): sürüm onda da var (POSTA_VE_BULUT.md 3.8 › Kaynak); kendi yazmasında yok
+    const stored = encrypted.map((record) => ({ ...record, ...(n !== undefined && { n }), ...(from !== undefined && { src: from }) }));
     await this.state.records.putMany(stored);
+    // Sayaç dizinle aynı adımda ilerler: bildiklerini sayaçtan sonra okuyan bu sürümleri de görür
+    if (n !== undefined) this.state.arrival = n;
     stored.forEach((record, index) => {
-      this.state.index.set(record.id, { hlc: record.hlc, deleted: record.deleted });
+      this.state.index.set(record.id, { hlc: record.hlc, deleted: record.deleted, n: n ?? UNKNOWN_ARRIVAL, ...(from !== undefined && { src: from }) });
       this.state.unreadable.delete(record.id);
       const summary = summaries[index];
       if (summary === undefined) this.state.summaries.delete(record.id);
@@ -1244,8 +1419,10 @@ function parseLetter<P>(text: string): UpdateMessage<P> | StatusMessage {
       ops: value.ops.filter(isString),
       ...(isDigest(value.digest) && { digest: value.digest }),
       sentAt: value.sentAt,
+      ...tableFields(parseSeen(value.seen), parseBoxes(value.boxes), parseInbox(value.inbox)),
     };
   }
+  const introduced = parseIntroduced(value.introduced);
   return {
     type: 'update',
     records: value.records.filter(isVaultRecord) as VaultRecord<P>[],
@@ -1255,5 +1432,14 @@ function parseLetter<P>(text: string): UpdateMessage<P> | StatusMessage {
     ...(Array.isArray(value.covered) && {
       covered: value.covered.filter((id): id is string => isString(id) && id.length > 0).slice(0, MAX_COVERED),
     }),
+    ...tableFields(parseSeen(value.seen), parseBoxes(value.boxes), parseInbox(value.inbox)),
+    ...(introduced && { introduced }),
   };
+}
+
+
+
+/** Diskten okunan kaynak (StoredRecord.src): boş olmayan, cihaz kimliği uzunluğunda metin; değilse yok sayılır. */
+function isSource(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 200;
 }

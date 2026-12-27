@@ -13,6 +13,11 @@ export class DesktopDeviceInfoService implements DeviceInfoService {
     return getDesktopBridge().deviceName();
   }
 
+  /** Electron uygulamasının sürümü (ana süreçte app.getVersion; güncelleme denetimi de onu kullanır). */
+  async appVersion(): Promise<string | undefined> {
+    return (await getDesktopBridge().updates.state()).currentVersion || undefined;
+  }
+
   applyLocale(locale: Locale): Promise<void> {
     return getDesktopBridge().setLocale(locale);
   }

@@ -138,7 +138,10 @@ public struct DeviceKeys {
     /// algoritma bilinmiyor ya da sistem iOS 26'dan eski) o mektup açılmaz; klasik mühürlü mektuplar yine açılır.
     let kemKeys: [String: KemKey]
 
-    /// - keysJson: `codeyzer.anahtarlar` içeriği: { identity: { ecdhPublicKey, ecdhPrivateKey (JWK), signingPublicKey }, localKey }.
+    /// - keysJson: `codeyzer.anahtarlar` içeriği: { identity: { ecdhPublicKey, ecdhPrivateKey (JWK), signingPublicKey, deviceId? },
+    ///   localKey }. Saklanan deviceId varsa anahtarlardan türeyenle aynı olmalı, yoksa depo okunamaz sayılır (TypeScript'teki
+    ///   DeviceIdentity.restore ile aynı kural; null yok demektir): anahtarları değişmiş cihazın kimliği anahtarlarından türemez
+    ///   (anahtar değişimi, 4.1.0'da kapalı; KARMA_MUHUR.md 3.14).
     /// - kemJson: `codeyzer.kem-anahtarlari` içeriği (kasa anahtarıyla şifreli KEM anahtarları, KemKey.store); yoksa nil.
     public init(keysJson: String, kemJson: String? = nil) throws {
         try self.init(keysJson: keysJson, kemKeys: kemJson.map { KemKey.store(json: $0, keysJson: keysJson) } ?? [])
@@ -159,7 +162,9 @@ public struct DeviceKeys {
         ecdh = key
         self.ecdhPublicKey = ecdhPublicKey
         // src/core/crypto/DeviceIdentity.ts › computeDeviceId: SHA-256(ECDH ‖ imza açık anahtarı) ilk 16 bayt
-        deviceId = Base64URL.encode(Data(SHA256.hash(data: ecdhRaw + signingRaw)).prefix(16))
+        let computed = Base64URL.encode(Data(SHA256.hash(data: ecdhRaw + signingRaw)).prefix(16))
+        if let stored = identity["deviceId"], !(stored is NSNull), stored as? String != computed { throw PostaFailure.unreadable }
+        deviceId = computed
         self.kemKeys = Dictionary(kemKeys.map { ($0.alg, $0) }, uniquingKeysWith: { first, _ in first })
     }
 }
@@ -273,6 +278,21 @@ public enum PostFrame {
         let plaintext = try unpackAndOpen(packed, key: SymmetricKey(data: key), aad: aad([context, 1, "cevap", id]))
         guard let reply = try JSONSerialization.jsonObject(with: plaintext) as? [String: Any] else { throw PostaFailure.unreadable }
         return reply
+    }
+}
+
+/// Posta istekleri (src/core/post.ts): uygulamanın ve Android'in kurduğuyla birebir aynı (test-verileri/posta).
+public enum PostRequests {
+    /// "Ayrılıyorum" (AWAY_REQUEST): mektupsuz, kısa özetsiz `birak`, `away: true`. Arka plan işi bir eşle konuşmayı bitirince
+    /// gönderir: eş bu cihazı hemen bağlı saymaz olur, kartındaki "Bağlı" kalkar (POSTA_VE_BULUT.md 3.8 › Kart). Önceki sürüm
+    /// alanı tanımaz, yoklama sayar.
+    public static var away: [String: Any] { ["type": "birak", "letters": [Any](), "away": true] }
+
+    /// Arka plan işinin konuşma sonundaki ayrılıyorumu: yalnız eş cevap verdiyse ve uygulama o an önde değilse (iş sürerken
+    /// uygulama açıldıysa arayüz eşle konuşuyordur, geç giden ayrılıyorum eşin kartındaki "Bağlı"yı kaldırırdı; 27 Aralık 2026
+    /// incelemesi, bulgu G). Ortak örnek test-verileri/posta/ayriliyorum.json › arkaPlanIsi.
+    public static func farewell(answered: Bool, foreground: Bool) -> [String: Any]? {
+        answered && !foreground ? away : nil
     }
 }
 

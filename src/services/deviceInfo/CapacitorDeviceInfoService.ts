@@ -1,10 +1,11 @@
+import { App } from '@capacitor/app';
 import { registerPlugin } from '@capacitor/core';
 import type { DevicePlatform } from '../../core';
 import { t } from '../../i18n/locale';
-import { phoneExportGuide, type BrowserExportGuide, type DeviceInfoService, type RuntimeUpdate } from './DeviceInfoService';
+import { phoneExportGuide, type BrowserExportGuide, type DeviceInfoService } from './DeviceInfoService';
 
 /** Android: cihazın kullanıcıya görünen adı (android/.../plugins/DeviceNamePlugin.kt). */
-const DeviceName = registerPlugin<{ get(): Promise<{ name: string }>; webView(): Promise<{ update: RuntimeUpdate }> }>('DeviceName');
+const DeviceName = registerPlugin<{ get(): Promise<{ name: string }> }>('DeviceName');
 
 /**
  * iOS ve Android. Android'de cihazın Ayarlar'daki adı (ör. "Redmi Pad 2"); okunamazsa tarayıcı kimliğindeki model kodu.
@@ -30,13 +31,12 @@ export class CapacitorDeviceInfoService implements DeviceInfoService {
     return model && model !== 'K' ? model : t('Android telefon');
   }
 
-  async applyLocale(): Promise<void> {}
-
-  /** Android'de web görünümünün güncellenme yolu; eski yerel katman bildirmez (undefined). iOS'ta web görünümü sistemle gelir. */
-  async runtimeUpdate(): Promise<RuntimeUpdate | undefined> {
-    if (this.os !== 'android') return undefined;
-    return DeviceName.webView().then(({ update }) => (update === 'store' || update === 'system' ? update : undefined), () => undefined);
+  /** Uygulamanın mağazadaki sürümü (iPhone'da CFBundleShortVersionString, Android'de versionName). */
+  async appVersion(): Promise<string | undefined> {
+    return (await App.getInfo()).version;
   }
+
+  async applyLocale(): Promise<void> {}
 
   browserExportGuide(): BrowserExportGuide {
     return phoneExportGuide(this.os === 'ios');

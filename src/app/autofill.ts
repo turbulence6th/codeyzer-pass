@@ -91,7 +91,7 @@ export const AUTOFILL_STALE_MS = 60 * 60_000;
 
 export interface AutofillOptions {
   /** Uygulama öne gelince durum sorulur (Ayarlar'dan dönüş). */
-  visibility?: VisibilityService;
+  visibility?: Pick<VisibilityService, 'isVisible' | 'onVisible'>;
   intervalMs?: number;
   now?: () => number;
   /** Zamanlayıcı; dönen işlev iptal eder. */

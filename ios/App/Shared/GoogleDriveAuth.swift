@@ -13,7 +13,6 @@ enum GoogleDriveAuth {
     static let redirectUri = "\(callbackScheme):/oauth2redirect"
     static let scope = "https://www.googleapis.com/auth/drive.appdata"
     private static let tokenUrl = URL(string: "https://oauth2.googleapis.com/token")!
-    private static let revokeUrl = URL(string: "https://oauth2.googleapis.com/revoke")!
     private static let refreshKey = "google-drive"
     private static let accessKey = "google-drive.erisim"
 
@@ -72,11 +71,9 @@ enum GoogleDriveAuth {
         }
     }
 
-    /// İzin Google'da geri alınır (ağ yoksa belirteçler yine silinir).
-    static func revoke() async {
-        if let refresh = try? VaultStore.loadBackgroundSecret(refreshKey) {
-            _ = try? await post(revokeUrl, ["token": refresh])
-        }
+    /// Yalnız bu cihazın belirteçleri silinir; izin Google'da geri alınmaz: Google izni hesap ve uygulama başına verir,
+    /// geri almak aynı hesaba bağlı bütün cihazların bağlantısını keserdi (POSTA_VE_BULUT.md 3.12).
+    static func forget() {
         try? VaultStore.removeSecret(refreshKey)
         try? VaultStore.removeSecret(accessKey)
     }

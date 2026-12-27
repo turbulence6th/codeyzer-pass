@@ -37,6 +37,8 @@ import { getPermissionService } from './permissions/permissionServiceFactory';
 import type { ScreenCaptureService } from './screenCapture/ScreenCaptureService';
 import { getScreenCaptureService } from './screenCapture/screenCaptureServiceFactory';
 import type { FeedbackService } from './feedback/FeedbackService';
+import type { ReviewService } from './review/ReviewService';
+import { getReviewService } from './review/reviewServiceFactory';
 import { getFeedbackService } from './feedback/feedbackServiceFactory';
 import type { KemBackendSource } from '../core/crypto/kem';
 import { getPlatformKemBackends } from './kem/kemBackendFactory';
@@ -87,6 +89,8 @@ export interface AppPlatform {
   screenCapture: ScreenCaptureService;
   /** Kullanıcının geri bildirimi (Ayarlar › Destek; şimdilik masaüstünde, MASAUSTU_UYGULAMASI.md 7.12). */
   feedback: FeedbackService;
+  /** Mağazanın kendi değerlendirme penceresi (iPhone ve Android; ne zaman isteneceği src/app/reviewPrompt.ts). */
+  review: ReviewService;
   /**
    * Platformun kendi KEM'leri, algoritma başına: tarayıcı motoru WebCrypto'da desteklemezken (iPhone'da CryptoKit, iOS 26 ve
    * sonrası); yoksa yok. Çekirdek her algoritmada önce WebCrypto'yu dener (kem.ts › chooseKemBackend).
@@ -123,6 +127,7 @@ export function createAppPlatform(): AppPlatform {
     files: getFileService(),
     screenCapture: getScreenCaptureService(),
     feedback: getFeedbackService(),
+    review: getReviewService(),
     kem: getPlatformKemBackends(),
     dsa: getPlatformDsaBackends(),
   };

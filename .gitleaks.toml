@@ -13,3 +13,9 @@ paths = [
   '''(^|/)android/app/src/test/''',
   '''(^|/)test-verileri/''',
 ]
+
+[[allowlists]]
+description = "Yetenek kurallarının adları (KARMA_MUHUR.md 3.14 › Anahtar değişimi): duyurulan kural adı, sır değil"
+regexes = [
+  '''anahtar-degisimi-v\d+''',
+]

@@ -36,6 +36,11 @@ export class WebDeviceInfoService implements DeviceInfoService {
     return profile ? `${name} (${profile})` : name;
   }
 
+  /** Tarayıcıdaki geliştirme sürümünün sürümü yok: duyurulmaz. */
+  async appVersion(): Promise<string | undefined> {
+    return undefined;
+  }
+
   async applyLocale(): Promise<void> {}
 
   /** ?arayuz=ios gibi önizlemede o cihazın yolu */

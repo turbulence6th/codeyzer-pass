@@ -17,6 +17,7 @@ import { useNow } from '../hooks';
 import { radius, text } from '../theme/styles';
 import { colors, fonts } from '../theme/tokens';
 import { useT } from '../i18n';
+import { LeftBehindNotice } from './WelcomeScreen';
 
 type JoinProgress = Extract<PairingView, { role: 'joiner'; stage: 'searching' | 'waiting' }>;
 type ShowingCode = Extract<PairingView, { role: 'joiner'; stage: 'showing' }>;
@@ -84,6 +85,8 @@ export function JoinScreen() {
   return (
     <Page gap={2.75}>
       <StepHeader to="/" label={t('Diğer cihazımdan bağlan')} />
+      {/* "Yeniden bağlan"dan sonra: silmenin ulaşamadığı cihazlar (karşılama ekranındaki not) */}
+      <LeftBehindNotice />
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
         <Box component="h1" sx={{ ...text.title1, fontSize: 26, lineHeight: '32px' }}>
           {t('Bu cihazı kasana ekle')}

@@ -7,15 +7,15 @@ export interface DeviceInfoService {
   /** Kurulumda önerilen cihaz adı; kullanıcı değiştirebilir. */
   defaultName(): Promise<string>;
   /**
+   * Bu cihazdaki Codeyzer Pass'in sürümü (4.1.0): cihaz listesinde duyurulur (KASA_VE_ANAHTARLAR.md 3.1 › Codeyzer Pass sürümü).
+   * Bilinmiyorsa (tarayıcıdaki geliştirme sürümü) yok.
+   */
+  appVersion(): Promise<string | undefined>;
+  /**
    * Arayüzün dili, arayüzün dışındaki metinler için (AGENTS.md 16.3): masaüstünde ana süreç menüleri, sistemin doğrulama
    * pencerelerini ve kilidin hazır olmama sebebini bu dilde yazar. Telefonda ve tarayıcıda bir şey yapılmaz.
    */
   applyLocale(locale: Locale): Promise<void>;
-  /**
-   * Arayüzü çalıştıran web görünümü nereden güncellenir (Android; KARMA_MUHUR.md 3.14 › gösterge): store kullanıcı mağazadan
-   * güncelleyebilir, system yalnız sistem güncellemesiyle gelir. Bildirmeyen platformda yok.
-   */
-  runtimeUpdate?(): Promise<RuntimeUpdate | undefined>;
   /** Tarayıcıdan parola aktarmanın anlattığı yol bu cihazda (YEDEK_VE_KURTARMA.md 3.19). */
   browserExportGuide(): BrowserExportGuide;
 }
@@ -45,4 +45,3 @@ export function phoneExportGuide(iphone: boolean): BrowserExportGuide {
   return { phoneFallback: true, safari: iphone };
 }
 
-export type RuntimeUpdate = 'store' | 'system';

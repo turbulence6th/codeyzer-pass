@@ -12,10 +12,15 @@ package com.codeyzer.pass.net
  * servis kaybolduktan hemen sonra süren istekler (arka plandaki posta turunun sonraki istekleri) yeniden çözümleme
  * beklemeden bağlanır; arka planda sistemin araması cevap alamıyor (PostaFetcher). Bu liste de sınırlıdır.
  *
+ * Bağlanılamayan uç nokta (eş askıya alınıp döndü, portu değişti; 25 Aralık 2026) geçersiz sayılır (invalidate): servis
+ * bilinmeye devam eder, bağlanırken ad yeniden çözülür ve bulunan adres yerine yazılır (refresh). Önceden önbellekteki eski
+ * port hep kullanılıyordu.
+ *
  * Tek iş parçacığında kullanılır (PeerNetwork'ün durum iş parçacığı); uç nokta tipi testte basit bir değerdir.
  */
 class FoundServices<Endpoint>(val max: Int, private val remembered: Int = 0) {
-    private class Entry<E>(var endpoint: E, val browseIds: MutableSet<String>)
+    /** endpoint null: geçersiz sayıldı, bağlanırken yeniden çözülür. */
+    private class Entry<E>(var endpoint: E?, val browseIds: MutableSet<String>)
 
     /** Bulunma sırasıyla: duran taramanın gördükleri en eskisinden unutulur, unutulanlardan önce o düşer. */
     private val entries = LinkedHashMap<String, Entry<Endpoint>>()
@@ -42,7 +47,7 @@ class FoundServices<Endpoint>(val max: Int, private val remembered: Int = 0) {
         if (!entry.browseIds.remove(browseId)) return false
         if (entry.browseIds.isEmpty()) {
             entries.remove(name)
-            remember(name, entry.endpoint)
+            entry.endpoint?.let { remember(name, it) }
         }
         return true
     }
@@ -53,6 +58,18 @@ class FoundServices<Endpoint>(val max: Int, private val remembered: Int = 0) {
      */
     fun forget(browseId: String) {
         entries.keys.toList().forEach { lost(it, browseId) }
+    }
+
+    /** Uç noktasına bağlanılamadı: artık kullanılmaz (servis bilinmeye devam eder, kaybı yine bildirilir). */
+    fun invalidate(name: String) {
+        entries[name]?.endpoint = null
+        forgotten.remove(name)
+    }
+
+    /** Ad bağlanmak için yeniden çözüldü: bilinen servisin uç noktası olur, bilinmeyenin unutulanlar arasında hatırlanır. */
+    fun refresh(name: String, endpoint: Endpoint) {
+        val entry = entries[name]
+        if (entry != null) entry.endpoint = endpoint else remember(name, endpoint)
     }
 
     /** Ağ durdu: hiçbir şey bilinmez, unutulanların uç noktaları da. */

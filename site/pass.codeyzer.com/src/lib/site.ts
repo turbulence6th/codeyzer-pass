@@ -29,10 +29,10 @@ export const SITE = {
   gaMeasurementId: 'G-JVRNM1HJM9' as string,
 
   /** Gizlilik politikasının yürürlük tarihi (ISO); sayfada dile göre yazılır. Metin değişince güncellenir. */
-  privacyUpdated: '2026-12-25',
+  privacyUpdated: '2026-12-27',
 
   /** Güvenlik sayfasının tarihi (ISO): uygulamanın korumasını anlatan metin değişince güncellenir (TANITIM_SITESI.md 12.8). */
-  securityUpdated: '2026-12-25',
+  securityUpdated: '2026-12-27',
 
   /** `sitemap.xml`'deki `lastmod`: içerik gerçekten değişince güncellenir. */
   contentUpdated: '2026-12-20',

@@ -15,6 +15,7 @@ public class IcloudPostaPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "fetch", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "remaining", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "hold", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "subscribe", returnType: CAPPluginReturnPromise),
     ]
 
@@ -49,10 +50,12 @@ public class IcloudPostaPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func fetch(_ call: CAPPluginCall) {
         guard let deviceId = call.getString("deviceId") else { return call.reject("Cihaz kimliği gerekli.") }
-        posta.fetch(for: deviceId) { result in
+        // Gelen kutusundakiler: işaretli olanlardan bunlar verilmez (POSTA_VE_BULUT.md 3.12 › Alındı işareti)
+        let have = Set(call.getArray("have", String.self) ?? [])
+        posta.fetch(for: deviceId, skipping: have) { result in
             switch result {
             case let .success(letters):
-                call.resolve(["letters": letters.map { ["id": $0.id, "envelope": $0.envelope, "from": $0.from] }])
+                call.resolve(["letters": letters.map { ["id": $0.id, "envelope": $0.envelope, "from": $0.from, "held": $0.held] }])
             case let .failure(error):
                 call.reject(error.localizedDescription, IcloudPosta.issue(of: error))
             }
@@ -72,9 +75,19 @@ public class IcloudPostaPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         posta.remaining(for: recipient, ids: ids) { result in
             switch result {
-            case let .success(left): call.resolve(["ids": left])
+            case let .success(state): call.resolve(["ids": state.waiting, "held": state.held])
             case let .failure(error): call.reject(error.localizedDescription, IcloudPosta.issue(of: error))
             }
+        }
+    }
+
+    /// Kasa kilitliyken gelen kutusuna alınan mektuplar silinmez, "alındı" diye işaretlenir (POSTA_VE_BULUT.md 3.12 › Alındı işareti).
+    @objc func hold(_ call: CAPPluginCall) {
+        guard let deviceId = call.getString("deviceId"), let ids = call.getArray("ids", String.self) else {
+            return call.reject("Cihaz kimliği ve mektuplar gerekli.")
+        }
+        posta.hold(for: deviceId, ids: ids) { error in
+            if let error { call.reject(error.localizedDescription, IcloudPosta.issue(of: error)) } else { call.resolve() }
         }
     }
 

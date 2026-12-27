@@ -35,14 +35,19 @@ android {
         applicationId = "com.codeyzer.pass"
         minSdk = rootProject.ext.minSdkVersion
         targetSdk = rootProject.ext.targetSdkVersion
-        versionCode = 6
+        versionCode = 7
         // iPhone'la aynı sürüm (Xcode'daki MARKETING_VERSION)
-        versionName = "4.1.0"
+        versionName = "4.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     sourceSets {
         // Diller arası ortak test verisi (TEST_STRATEJISI.md 9.5): TypeScript ve Swift testleri de aynı dosyaları okur
         test.resources.srcDirs += rootProject.file('../test-verileri')
+    }
+    buildFeatures {
+        // BuildConfig.DEBUG: ağ katmanının günlüğü (CzAg) yalnız hata ayıklama derlemesinde yazar, R8 yayında kodunu siler
+        // (ANDROID_UYGULAMASI.md 14)
+        buildConfig = true
     }
     androidResources {
         // Pakete girmeyen dosyalar (Capacitor'ın şablonundaki desen: web derlemesinin '.' ile başlayan dosyaları dahil)
@@ -118,6 +123,9 @@ dependencies {
     implementation "io.github.zxing-cpp:android:3.1.1"
     // Google Drive posta kutusu (isteğe bağlı): izin Google Play hizmetlerinden, sadece drive.appdata
     implementation "com.google.android.gms:play-services-auth:22.0.0"
+    // Mağaza değerlendirmesi, Google Play'den kurulanda (ANDROID_UYGULAMASI.md 14.6): Play'in In-App Review penceresi. Play Store
+    // uygulamasıyla konuşur, uygulama ağa bağlanmaz; puan ve yorum doğrudan Play'e gider (Play Core SDK şartları)
+    implementation "com.google.android.play:review:2.0.2"
     // Uygulama kapalıyken aynı ağdan ve Drive kutusundan mektup almak (PostaWorker)
     implementation "androidx.work:work-runtime-ktx:2.12.0"
     // Otomatik doldurma önerileri klavyenin öneri şeridinde (Android 11+): InlineSuggestionUi

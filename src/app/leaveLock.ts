@@ -5,7 +5,7 @@ import type { AppPlatform } from '../services/appPlatform';
  * telefonda uygulama arka plana geçince, masaüstünde pencere küçültülünce ya da gizlenince kasa kilitlenir
  * (LockSignalService.onLeave). Bazı işler kullanıcıyı uygulamadan çıkarır ama kasanın açık kalması beklenir: sistemin dosya
  * seçicisi (yedek, tarayıcıdan aktarma), kimlik doğrulama (Face ID, cihaz parolası), QR kamerası, sistemin izin penceresi,
- * Google girişi; sistem ayarı, tarayıcıda açılan bağlantı ya da e-posta. Bunlar kilitlemez:
+ * Google girişi, mağazanın değerlendirme penceresi; sistem ayarı, tarayıcıda açılan bağlantı ya da e-posta. Bunlar kilitlemez:
  *
  *  · during: sonucu beklenen iş (dosya seçici, doğrulama, kamera) sürerken çıkış ve dönüş kilitlemez. İş dışarıdayken
  *    biterse (sonuç uygulama öne gelmeden döner) dışarıda kalış süresi işin bitişinden sayılır: 6 dakika süren dosya seçimi
@@ -128,7 +128,9 @@ export class LeaveGuard {
  * Platformun uygulamadan çıkaran işlerini sarar: VaultApp ve arayüz aynı sarılmış platformu kullanır. Servisin diğer üyeleri
  * olduğu gibi kalır (sınıf yöntemleri kendi nesnesinde çalışır).
  */
-export function guardLeaving<P extends Pick<AppPlatform, 'secrets' | 'files' | 'qrScanner' | 'permissions' | 'autofill' | 'drive' | 'updates'>>(
+export function guardLeaving<
+  P extends Pick<AppPlatform, 'secrets' | 'files' | 'qrScanner' | 'permissions' | 'autofill' | 'drive' | 'updates' | 'review'>,
+>(
   platform: P,
   guard: LeaveGuard
 ): P {
@@ -140,7 +142,7 @@ export function guardLeaving<P extends Pick<AppPlatform, 'secrets' | 'files' | '
     <A extends unknown[], R>(call: (...args: A) => Promise<R>) =>
     (...args: A) =>
       guard.expecting(() => call(...args));
-  const { secrets, files, qrScanner, permissions, autofill, drive, updates } = platform;
+  const { secrets, files, qrScanner, permissions, autofill, drive, updates, review } = platform;
   const download = updates.download.bind(updates);
   return {
     ...platform,
@@ -163,6 +165,9 @@ export function guardLeaving<P extends Pick<AppPlatform, 'secrets' | 'files' | '
     }),
     // Google'ın hesap ve izin ekranı
     drive: wrap(drive, { connect: during(drive.connect.bind(drive)) }),
+    // Mağazanın değerlendirme penceresi: AppGallery'ninki ayrı bir uygulama, Play'inki ayrı bir ekran (yerel katman pencere
+    // kapanınca döner; reviewPrompt.ts)
+    review: wrap(review, { request: during(review.request.bind(review)) }),
     // Telefonda "Güncelle" mağazayı açar (yerel katman hemen döner); masaüstü kendisi indirir, uygulamadan çıkmaz
     updates: wrap(updates, { download: async () => ((await updates.state()).store ? expecting(download)() : download()) }),
   };

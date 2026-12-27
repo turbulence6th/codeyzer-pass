@@ -8,9 +8,8 @@ import type { ExtensionConnection } from '../../services/extensionLink/Extension
 import type { LoginItemStatus } from '../../services/loginItem/LoginItemService';
 import type { UiPlatform } from '../../services/uiPlatform';
 import { getPlatformType, PlatformType } from '../../utils/platformUtil';
-import { manualCheckNotice } from '../../app/updates';
+import { aboutVersionView, manualCheckNotice } from '../../app/updates';
 import type { UpdateStatus } from '../../services/update/UpdateService';
-import type { RuntimeUpdate } from '../../services/deviceInfo/DeviceInfoService';
 import { useAppState, usePermissionMonitor, usePermissions, usePlatform, useRun, useUpdateMonitor, useUpdates, useVault } from '../AppContext';
 import useNotifier from '../../hooks/useNotifier';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -20,8 +19,7 @@ import { Screen } from '../components/Screen';
 import { UpdateNotice } from '../components/UpdateNotice';
 import { useIsDesktop } from '../hooks';
 import { lastBackupLabel, minutesLabel, momentLabel, percentLabel, platformLabel, secondsLabel, unlockIcon, unlockLabel } from '../format';
-import { quantumNotice } from '../quantumNotice';
-import { resetNotice } from '../resetNotice';
+import { quantumOverview, quantumRowNotice } from '../quantumNotice';
 import { radius, text } from '../theme/styles';
 import { colors } from '../theme/tokens';
 import { extensionStoreUrl, privacyPolicyUrl, supportPageUrl } from '../links';
@@ -35,6 +33,7 @@ import { ChromeImportDialog } from './ChromeImportDialog';
 import { FeedbackDialog } from './FeedbackDialog';
 import { backupRows } from '../backupOpenerNotice';
 import { RestoreDialog } from './RestoreBackup';
+import { ResetDeviceDialog } from './ResetDeviceDialog';
 import { LanguageMode, LANGUAGE_NAMES, LOCALES, MsgId } from '../../i18n';
 import { t, tCount } from '../../i18n/locale';
 import { useLocale, useT } from '../i18n';
@@ -53,10 +52,8 @@ export function SettingsScreen() {
   const desktop = useIsDesktop();
   const updates = useUpdates();
   const [confirmReset, setConfirmReset] = useState(false);
-  const [backingUp, setBackingUp] = useState(false);
   const { settings } = state;
   const method = unlockLabel(state.unlockMethod, ui);
-  const reset = resetNotice(state.devices, files.isSupported(), state.selfRemoved);
 
   return (
     <Screen gap={2}>
@@ -173,34 +170,12 @@ export function SettingsScreen() {
         <PageRow
           icon="bilgi"
           title={t('Hakkında ve destek')}
-          value={updates.supported ? updates.currentVersion : undefined}
+          value={aboutVersionView(updates)?.version}
           to="/ayarlar/hakkinda"
         />
       </Group>
 
-      <ConfirmDialog
-        open={confirmReset}
-        title={t('Bu cihazdaki kasa silinsin mi?')}
-        message={reset.message}
-        confirmLabel={t('Kasayı sil')}
-        onConfirm={() => {
-          setConfirmReset(false);
-          void run(() => app.resetDevice());
-        }}
-        onClose={() => setConfirmReset(false)}
-        extra={
-          reset.offerBackup
-            ? {
-                label: t('Önce şifreli yedek al'),
-                onClick: () => {
-                  setConfirmReset(false);
-                  setBackingUp(true);
-                },
-              }
-            : undefined
-        }
-      />
-      <BackupDialog open={backingUp} onClose={() => setBackingUp(false)} />
+      <ResetDeviceDialog open={confirmReset} onClose={() => setConfirmReset(false)} />
     </Screen>
   );
 }
@@ -345,20 +320,24 @@ function useSupportMailUrl(feedback: FeedbackService): string {
 }
 
 /**
- * Hakkında (yalnız kendini güncelleyebilen platformda, masaüstü; MASAUSTU_UYGULAMASI.md 7.11): kurulu sürüm, elle denetim
- * ve kendiliğinden denetim anahtarı. Anahtar kapalıyken uygulama GitHub'a kendiliğinden bağlanmaz, elle denetim yine çalışır.
- * Elle denetimin sonucu: yeni sürüm şeritte (grubun üstünde), güncel ya da denetlenemedi bildirimle.
+ * Hakkında'nın "Sürüm" grubu (ARAYUZ_KURALLARI.md 5.18; aboutVersionView): kurulu sürüm biliniyorsa hep görünür (elle kurulan
+ * Android APK'sında mağaza denetimi yok, sürüm yine görünür); eklentide ve tarayıcıda sürüm yok, grup da yok. Elle denetim ve
+ * kendiliğinden denetim anahtarı yalnız denetlenebilen kurulumda (masaüstü, MASAUSTU_UYGULAMASI.md 7.11; mağazadan kurulan
+ * telefon, DUYURU_BILDIRIMLERI.md 17). Anahtar kapalıyken uygulama GitHub'a kendiliğinden bağlanmaz, elle denetim yine
+ * çalışır. Elle denetimin sonucu: yeni sürüm şeritte (grubun üstünde), güncel ya da denetlenemedi bildirimle.
  */
 function AboutGroup() {
   const t = useT();
   const app = useVault();
   const run = useRun();
   const monitor = useUpdateMonitor();
-  const { supported, currentVersion, status, store } = useUpdates();
+  const updates = useUpdates();
+  const { status, store } = updates;
   const { settings } = useAppState();
   const { notifySuccess, notifyError } = useNotifier();
   const [checking, setChecking] = useState(false);
-  if (!supported) return null;
+  const view = aboutVersionView(updates);
+  if (!view) return null;
 
   const check = async () => {
     if (checking) return;
@@ -377,23 +356,27 @@ function AboutGroup() {
   return (
     <>
       <Group title={t('Sürüm')}>
-        <ValueRow icon="bilgi" title={t('Sürüm')} value={currentVersion} />
-        <ActionRow icon="yenile" title={t('Güncellemeleri kontrol et')} value={checking ? t('Kontrol ediliyor…') : updateRowValue(status)} onClick={() => void check()} />
-        <SwitchRow
-          icon="saat"
-          title={t('Güncellemeleri kendiliğinden kontrol et')}
-          hint={
-            store
-              ? t(
-                  "Açılışta ve uygulamaya döndüğünde, en çok 12 saatte bir GitHub'daki sürüm dosyasına bakıp mağazada yeni sürüm var mı diye kontrol eder; yalnız sürüm bilgisi alınır, kasandan hiçbir şey gönderilmez. Kapalıyken yalnız sen kontrol edince bakar."
-                )
-              : t(
-                  "Açılışta ve 6 saatte bir GitHub'a bağlanıp yeni sürüm var mı diye bakar; yalnız sürüm bilgisi alınır, kasandan hiçbir şey gönderilmez. Kapalıyken yalnız sen kontrol edince bağlanır."
-                )
-          }
-          checked={settings.autoUpdateCheck}
-          onChange={(autoUpdateCheck) => void run(() => app.updateSettings({ autoUpdateCheck }))}
-        />
+        <ValueRow icon="bilgi" title={t('Sürüm')} value={view.version} />
+        {view.checks && (
+          <>
+            <ActionRow icon="yenile" title={t('Güncellemeleri kontrol et')} value={checking ? t('Kontrol ediliyor…') : updateRowValue(status)} onClick={() => void check()} />
+            <SwitchRow
+              icon="saat"
+              title={t('Güncellemeleri kendiliğinden kontrol et')}
+              hint={
+                store
+                  ? t(
+                      "Açılışta ve uygulamaya döndüğünde, en çok 12 saatte bir GitHub'daki sürüm dosyasına bakıp mağazada yeni sürüm var mı diye kontrol eder; yalnız sürüm bilgisi alınır, kasandan hiçbir şey gönderilmez. Kapalıyken yalnız sen kontrol edince bakar."
+                    )
+                  : t(
+                      "Açılışta ve 6 saatte bir GitHub'a bağlanıp yeni sürüm var mı diye bakar; yalnız sürüm bilgisi alınır, kasandan hiçbir şey gönderilmez. Kapalıyken yalnız sen kontrol edince bağlanır."
+                    )
+              }
+              checked={settings.autoUpdateCheck}
+              onChange={(autoUpdateCheck) => void run(() => app.updateSettings({ autoUpdateCheck }))}
+            />
+          </>
+        )}
       </Group>
     </>
   );
@@ -602,7 +585,7 @@ function DriveRow() {
       <ConfirmDialog
         open={dialog === 'disconnect'}
         title={t('Google Drive bağlantısı kesilsin mi?')}
-        message={t('Bu cihaz evden uzaktayken eşitlenmez; aynı ağda eşitleme sürer. İzin Google hesabından da kaldırılır.')}
+        message={t('Bu cihaz evden uzaktayken eşitlenmez; aynı ağda eşitleme sürer. Diğer cihazların bağlantısı sürer.')}
         confirmLabel={t('Bağlantıyı kes')}
         onConfirm={() => void disconnect()}
         onClose={() => setDialog(undefined)}
@@ -656,43 +639,31 @@ function SwitchRow({
 }
 
 /**
- * Bu cihaz kuantuma dayanıklı eşitlemeyi desteklemiyorsa (çalışma ortamından) ya da uygulaması eşlerinden eskiyse (eşi bu
- * sürümün bilmediği bir algoritmayı duyurdu; KARMA_MUHUR.md 3.14 › gösterge): ne olduğu ve ne yapılacağı, sade dille. Destekliyorsa satır yok (korumalar normal kullanımda görünmez, ARAYUZ_KURALLARI.md 5.11).
+ * Kuantuma dayanıklı eşitleme bütün kasaya göre (KARMA_MUHUR.md 3.14 › gösterge; kullanıcının kararı, 26 Aralık 2026: kasa en
+ * zayıf cihazı kadar korunur; quantumOverview): bu cihaz desteklemiyorsa ya da eşlerinden eskiyse ne olduğu ve ne yapılacağı;
+ * hepsi hazırsa "açık"; bir ya da birkaç eş desteklemiyorsa "eksik" ve adları. Sade dille, alarm rengi yok: açıkken simge
+ * markanın sakin rengi, değilse soluk (ARAYUZ_KURALLARI.md 5.11).
  */
 function QuantumRow() {
   useT();
-  const self = useAppState().devices.find((device) => device.isSelf);
-  const runtime = useRuntimeUpdate(self !== undefined && self.quantum !== 'ready');
-  const notice = self ? quantumNotice(self.quantum, self.info.platform, runtime) : undefined;
-  if (!notice) return null;
+  const { devices } = useAppState();
+  const self = devices.find((device) => device.isSelf);
+  const overview = quantumOverview(devices);
+  if (!self || !overview) return null;
+  const notice = quantumRowNotice(overview, self.info.platform);
   return (
     <Box component="li" sx={{ minHeight: 48, boxSizing: 'border-box', display: 'flex', alignItems: 'flex-start', gap: 1.5, py: 1.25, pl: '14px', pr: '12px' }}>
-      <Icon name="kalkan" color={colors.muted} style={{ marginTop: 1 }} />
+      <Icon name="kalkan" color={notice.tone === 'on' ? colors.primaryText : colors.muted} style={{ marginTop: 1 }} />
       <Box component="span" sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
         <Box component="span" sx={{ fontSize: 15, fontWeight: 600 }}>
           {notice.title}
         </Box>
         <Box component="span" sx={{ fontSize: 13, lineHeight: 1.35, color: colors.muted }}>
-          {notice.detail} {notice.fix}
+          {notice.detail}
         </Box>
       </Box>
     </Box>
   );
-}
-
-/** Web görünümünün güncellenme yolu (Android; quantumNotice): yalnız not gösterilecekse bir kez sorulur. */
-function useRuntimeUpdate(needed: boolean): RuntimeUpdate | undefined {
-  const { device } = usePlatform();
-  const [runtime, setRuntime] = useState<RuntimeUpdate>();
-  useEffect(() => {
-    if (!needed || !device.runtimeUpdate) return;
-    let live = true;
-    void device.runtimeUpdate().then((value) => live && setRuntime(value));
-    return () => {
-      live = false;
-    };
-  }, [needed, device]);
-  return runtime;
 }
 
 /**

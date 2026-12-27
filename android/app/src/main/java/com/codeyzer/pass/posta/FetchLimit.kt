@@ -12,6 +12,12 @@ object FetchLimit {
     const val BYTES = 16 * 1024 * 1024
     const val LETTER_BYTES = 16 * 1024 * 1024
 
+    /**
+     * Bir bakışta listelenen en çok dosya: bekleyenler ve "alındı" diye işaretlenip gelen kutusunda duranlar (en çok gelen kutusu
+     * kadar; uygulamada CLOUD_LIST_FILES). İşaretliler indirilmez, mektup sınırına girmez.
+     */
+    const val LISTED = 1000
+
     /** Sırayla, bakışın sınırına kadar: en çok LETTERS mektup, toplamı en çok BYTES (ilk mektup her zaman alınır). */
     fun <T> select(items: List<T>, size: (T) -> Long): List<T> {
         var total = 0L

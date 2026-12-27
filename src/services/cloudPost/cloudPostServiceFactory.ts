@@ -1,14 +1,16 @@
 import { PluginListenerHandle, registerPlugin } from '@capacitor/core';
 import { getDesktopBridge } from '../desktop/desktopBridge';
 import { getPlatformType, PlatformType } from '../../utils/platformUtil';
-import { CloudAccount, CloudLetter, CloudPostService, fromRaw, RawCloudLetter, toRaw } from './CloudPostService';
+import { CloudAccount, CloudBoxState, CloudLetter, CloudPostService, fromRaw, icloudReads, RawCloudLetter, toRaw } from './CloudPostService';
 
 interface IcloudPostaPlugin {
   status(): Promise<{ state: CloudAccount }>;
   send(options: { recipient: string; letters: RawCloudLetter[] }): Promise<void>;
-  fetch(options: { deviceId: string }): Promise<{ letters: RawCloudLetter[] }>;
+  fetch(options: { deviceId: string; have?: string[] }): Promise<{ letters: RawCloudLetter[] }>;
   remove(options: { deviceId: string; ids: string[] }): Promise<void>;
-  remaining(options: { recipient: string; ids: string[] }): Promise<{ ids: string[] }>;
+  /** ids: işaretsiz bekleyenler; held: alıcının "alındı" diye işaretledikleri (POSTA_VE_BULUT.md 3.12 › Alındı işareti). */
+  remaining(options: { recipient: string; ids: string[] }): Promise<{ ids: string[]; held?: string[] }>;
+  hold(options: { deviceId: string; ids: string[] }): Promise<void>;
   subscribe(options: { deviceId: string }): Promise<void>;
   addListener(event: 'yeniMektup', handler: () => void): Promise<PluginListenerHandle>;
 }
@@ -16,6 +18,7 @@ interface IcloudPostaPlugin {
 /** iOS: ios/App/App/Plugins/IcloudPostaPlugin.swift (CloudKit). Arka planda aynı işi yerel kod yapar. */
 export class IosCloudPostService implements CloudPostService {
   readonly kind = 'icloud' as const;
+  readonly presumedReader = icloudReads;
 
   constructor(private readonly plugin: IcloudPostaPlugin = registerPlugin<IcloudPostaPlugin>('IcloudPosta')) {}
 
@@ -31,8 +34,8 @@ export class IosCloudPostService implements CloudPostService {
     return this.plugin.send({ recipient, letters: letters.map(toRaw) });
   }
 
-  async fetch(self: string): Promise<CloudLetter[]> {
-    return fromRaw((await this.plugin.fetch({ deviceId: self })).letters ?? []);
+  async fetch(self: string, have?: ReadonlySet<string>): Promise<CloudLetter[]> {
+    return fromRaw((await this.plugin.fetch({ deviceId: self, ...(have && { have: [...have] }) })).letters ?? []);
   }
 
   remove(self: string, ids: string[]): Promise<void> {
@@ -40,7 +43,16 @@ export class IosCloudPostService implements CloudPostService {
   }
 
   async remaining(recipient: string, ids: string[]): Promise<string[]> {
-    return (await this.plugin.remaining({ recipient, ids })).ids ?? [];
+    return (await this.lookup(recipient, ids)).waiting;
+  }
+
+  hold(self: string, ids: string[]): Promise<void> {
+    return this.plugin.hold({ deviceId: self, ids });
+  }
+
+  async lookup(recipient: string, ids: string[]): Promise<CloudBoxState> {
+    const found = await this.plugin.remaining({ recipient, ids });
+    return { waiting: found.ids ?? [], held: found.held ?? [] };
   }
 
   subscribe(self: string): Promise<void> {
@@ -57,6 +69,7 @@ export class IosCloudPostService implements CloudPostService {
 /** Mac: iCloud'a ağ yardımcısı erişir (desktop/mac/ag; kendi imza profili vardır). Windows ve Linux'ta iCloud yok. */
 class DesktopCloudPostService implements CloudPostService {
   readonly kind = 'icloud' as const;
+  readonly presumedReader = icloudReads;
 
   isSupported(): boolean {
     return getDesktopBridge().os === 'macos';
@@ -70,16 +83,24 @@ class DesktopCloudPostService implements CloudPostService {
     return getDesktopBridge().cloudPost.send(recipient, letters.map(toRaw));
   }
 
-  async fetch(self: string): Promise<CloudLetter[]> {
-    return fromRaw(await getDesktopBridge().cloudPost.fetch(self));
+  async fetch(self: string, have?: ReadonlySet<string>): Promise<CloudLetter[]> {
+    return fromRaw(await getDesktopBridge().cloudPost.fetch(self, have ? [...have] : undefined));
   }
 
   remove(self: string, ids: string[]): Promise<void> {
     return getDesktopBridge().cloudPost.remove(self, ids);
   }
 
-  remaining(recipient: string, ids: string[]): Promise<string[]> {
-    return getDesktopBridge().cloudPost.remaining(recipient, ids);
+  async remaining(recipient: string, ids: string[]): Promise<string[]> {
+    return (await this.lookup(recipient, ids)).waiting;
+  }
+
+  hold(self: string, ids: string[]): Promise<void> {
+    return getDesktopBridge().cloudPost.hold(self, ids);
+  }
+
+  lookup(recipient: string, ids: string[]): Promise<CloudBoxState> {
+    return getDesktopBridge().cloudPost.lookup(recipient, ids);
   }
 
   subscribe(self: string): Promise<void> {
@@ -93,6 +114,7 @@ class DesktopCloudPostService implements CloudPostService {
 
 export class NoCloudPostService implements CloudPostService {
   readonly kind = 'icloud' as const;
+  readonly presumedReader = icloudReads;
 
   isSupported(): boolean {
     return false;

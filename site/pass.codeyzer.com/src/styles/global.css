@@ -1113,6 +1113,24 @@ a.lang-opt:focus-visible {
   background: #134440;
 }
 
+/* İndirme düğmesinin üstündeki güven işareti (Mac: notarize, Windows: dijital imza): düğmeyle birlikte kartın altında */
+.availability .trust-badge {
+  display: flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  margin: auto 0 0;
+  padding-top: 20px;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.availability .trust-badge + .store-links {
+  margin-top: 0;
+  padding-top: 10px;
+}
+
 @media (max-width: 880px) {
   .availability {
     grid-column: 1 / -1;

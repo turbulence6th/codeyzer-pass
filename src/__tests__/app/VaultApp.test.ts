@@ -6,6 +6,8 @@ import type { DeviceView } from '../../app/VaultApp';
 import type { SyncCoordinator } from '../../app/SyncCoordinator';
 import { RETRY_TAKEN_MS } from '../../app/postOffice';
 import { peerHas, reachOf, waitsInCloud } from '../../app/reach';
+import { peerIntroduction, strandedStatus, unannouncedDevices } from '../../app/introductions';
+import { peerStatusFor } from '../../ui/components/PeerStatus';
 import {
   BackupFormatError,
   base64UrlToBytes,
@@ -29,7 +31,7 @@ import { SecretAccessDeniedError, SecretLostError } from '../../services/secretS
 import type { PeerNetworkService } from '../../services/peerNetwork/PeerNetworkService';
 import type { StorageService } from '../../services/storage/StorageService';
 import { messageOf } from '../../app/errorMessages';
-import { kayit, MemoryCloud, MemoryDrive, NetworkHub, testPlatform, waitFor } from './appTestHelpers';
+import { kayit, konusmuyor, MemoryCloud, MemoryDrive, NetworkHub, testPlatform, waitFor } from './appTestHelpers';
 import { flipByte } from '../core/coreTestHelpers';
 import { desteksizKem, yerelKem } from '../core/kemTestHelpers';
 import { desteksizDsa, yerelDsa } from '../core/dsaTestHelpers';
@@ -46,6 +48,23 @@ const kemOf = (bilgi?: DevicePublicInfo) => entryOf(bilgi?.algKeys, KEM)?.key;
 const dsaOf = (bilgi?: DevicePublicInfo) => entryOf(bilgi?.algKeys, DSA)?.key;
 /** Hep aynı arka uç (deneme sonucu arka uç başına saklanır). */
 const sabit = <T,>(arka: T) => () => arka;
+
+/**
+ * Hepsi birbirini aynı ağda görsün: ilanı onu tanımadan duyan cihaz yok sayar (eşleşmeden sonra ağ sırları biraz geç yayılır),
+ * gerçek mDNS ilanları aralıkla yeniden yayınlar; burada yayın koşul sağlanana dek yinelenir. Önceden değişiklik 1,5 sn
+ * beklediği için kurulumun son ilanları testten önce duyuluyordu; beklemeden gidince (26 Aralık 2026) test başlarken
+ * duyulabiliyordu, "evden çıkan" cihaz bir an sonra yeniden bulunuyordu.
+ */
+async function hepsiYakinda(hub: NetworkHub, apps: VaultApp[], timeoutMs = 15_000): Promise<void> {
+  let bakis = 0;
+  await waitFor(() => {
+    const ids = apps.map((app) => app.getState().self?.deviceId);
+    const sees = (app: VaultApp) => ids.every((id) => id === app.getState().self?.deviceId || app.getState().devices.some((device) => device.info.deviceId === id && device.nearby));
+    if (apps.every(sees)) return true;
+    if (bakis++ % 20 === 0) hub.reannounce();
+    return false;
+  }, timeoutMs);
+}
 
 function uygulama(
   platform: ReturnType<typeof testPlatform>['platform'],
@@ -64,6 +83,17 @@ function uygulama(
   const app = new VaultApp(platform, { now, backupIterations: async () => 1_000, ...secenekler });
   acik.push(app);
   return app;
+}
+
+/**
+ * Eşlerin bulut kutularından son yedi günde okuduğu (Z4; POSTA_VE_BULUT.md 3.8 › Bulut yolunun kanıtı) app'in eşitleme bilgisine
+ * yazılır: kutuda bekleyen değişiklik "sadece bu cihazda" sayılmaz, aktarılmaz. Gerçek akış (kutudan alınca, kutuya bırakınca)
+ * VaultApp.zincir.test.ts'de; burada yalnız aynı ağda eşleşmiş cihazların daha önce buluttan konuştuğunu varsaymak için.
+ */
+async function kutudanOkudu(app: VaultApp, kind: 'icloud' | 'drive' = 'icloud', at = Date.now()): Promise<void> {
+  const holder = app as unknown as { recordSync(peerId: string, info: { boxes: Partial<Record<'icloud' | 'drive', number>> }): Promise<void>; requestRefresh(): void };
+  for (const device of app.getState().devices.filter((entry) => !entry.isSelf)) await holder.recordSync(device.info.deviceId, { boxes: { [kind]: at } });
+  holder.requestRefresh();
 }
 
 afterEach(async () => {
@@ -639,6 +669,13 @@ describe('VaultApp - kurulum ve kilit', () => {
     expect(app.getState().settings.lastBackupAt).toBeUndefined();
   });
 
+  it('"Önce eşitle": ulaşılabilen cihaz yoksa (aynı ağda yok, bulut yolu yok) bunu söylemeli', async () => {
+    const app = uygulama(testPlatform().platform);
+    await app.start();
+    await app.createVault('Mac');
+    expect(await app.syncNow()).toBe(false);
+  });
+
   it('kopyalanan parola ayarlanan süre sonunda panodan silinmeli, kullanıcı adı silinmemeli', async () => {
     const test = testPlatform();
     const app = uygulama(test.platform);
@@ -1052,7 +1089,8 @@ describe('VaultApp - eşleştirme ve eşitleme', () => {
   }
 
   const yakinda = (app: VaultApp) => app.getState().devices.some((device) => !device.isSelf && device.nearby);
-  const esitleniyor = (...apps: VaultApp[]) => apps.some((app) => app.getState().devices.some((device) => device.syncing));
+  /** Yerel ağda süren konuşma var (eşin ilk cevabından önce de; "Eşitleniyor…" ancak cevapla görünür, peerTalks.ts). */
+  const esitleniyor = (...apps: VaultApp[]) => !apps.every(konusmuyor);
 
   it('kuantuma dayanıklı anahtarlar eşleşmede öğrenilmeli: ilk tur (kasanın tamamı) karma mühürle ve imzalı gelmeli (3.14)', async () => {
     const hub = new NetworkHub();
@@ -1290,7 +1328,7 @@ describe('VaultApp - eşleştirme ve eşitleme', () => {
     await waitFor(() => b.getState().devices.some((device) => !device.isSelf && device.nearby));
 
     await b.saveRecord(kayit('Slack', 'deniz-is', 's2'));
-    await waitFor(() => !b.getState().devices.some((device) => device.syncing));
+    await waitFor(() => konusmuyor(b));
     expect(b.getState().sync.kind === 'pending' || b.getState().sync.kind === 'synced').toBe(true);
 
     await b.syncNow();
@@ -1418,7 +1456,7 @@ describe('VaultApp - eşleştirme ve eşitleme', () => {
     await waitFor(() => b.getState().records.length === 2);
   });
 
-  it('bir an ulaşılamayan eş ondan istek gelince yeniden yakında sayılmalı: ilanı değişmediği için yeniden duyulmaz', async () => {
+  it('bir an ulaşılamayan eş ondan istek gelince hemen yeniden yakında sayılmalı: ilanı değişmediği için yeniden duyulmaz, yeniden denemesi beklenmez', async () => {
     const { hub, telefonAgi, a, b, katilim } = await eslesmisIkili();
     a.confirmPairing(true);
     await katilim;
@@ -1436,6 +1474,223 @@ describe('VaultApp - eşleştirme ve eşitleme', () => {
     await a.saveRecord(kayit('Slack', 'deniz-is', 's2'));
     await a.syncNow();
     await waitFor(() => b.getState().records.length === 2);
+  });
+
+  /** Bu keşif döneminin başından bir saniye sonrası: dönem (10 dk) test boyunca değişmesin, ilan aynı kalsın. */
+  const donemBasi = () => Math.floor(Date.now() / 600_000) * 600_000 + 1_000;
+  const adresi = (platform: ReturnType<typeof testPlatform>['platform']) => (platform.network as unknown as { address: string }).address;
+
+  it('birbirini düşüren iki cihaz yeni "bulundu" olayı beklemeden yeniden denemeli: mektup gitmeli, eş yine aynı ağda görünmeli (25 Aralık 2026)', async () => {
+    let saat = donemBasi();
+    const { hub, telefonAgi, a, b, mac, katilim } = await eslesmisIkili(() => saat, 50);
+    a.confirmPairing(true);
+    await katilim;
+    await waitFor(() => yakinda(a) && yakinda(b) && !esitleniyor(a, b));
+    await a.updateSettings({ autoLockMinutes: 0 });
+    await b.updateSettings({ autoLockMinutes: 0 });
+
+    // İki tablet aynı anda birbirine ulaşamıyor (yeni kurulum, ağ yeni açıldı): ikisi de öbürünü düşürür
+    hub.unanswered.add(telefonAgi.address);
+    hub.unanswered.add(adresi(mac.platform));
+    await a.syncNow();
+    await b.syncNow();
+    await waitFor(() => !yakinda(a) && !yakinda(b));
+    await a.saveRecord(kayit('Slack', 'deniz-is', 's2'));
+    hub.unanswered.clear();
+
+    // İlan değişmedi, kimse yeniden duyulmuyor; bekleme süresi dolmadan denenmez
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(yakinda(a) || yakinda(b)).toBe(false);
+
+    // Yarım dakika sonra ikisi de yeniden dener: mektup gider, eş yine aynı ağda
+    saat += 31_000;
+    await waitFor(() => yakinda(a) && yakinda(b));
+    await waitFor(() => b.getState().records.length === 2);
+  });
+
+  it('"Önce eşitle" düşen eşe yeniden ulaşınca "hiçbirine ulaşılamıyor" dememeli: ulaşılabilirlik eşitlemeden sonra ölçülür', async () => {
+    const saat = donemBasi();
+    const { hub, telefonAgi, a, b, mac, katilim } = await eslesmisIkili(() => saat);
+    a.confirmPairing(true);
+    await katilim;
+    await waitFor(() => yakinda(a) && yakinda(b) && !esitleniyor(a, b));
+    await a.updateSettings({ autoSync: false });
+    await b.updateSettings({ autoSync: false });
+
+    // İkisi de öbürünü düşürdü, bulut yok
+    hub.unanswered.add(telefonAgi.address);
+    hub.unanswered.add(adresi(mac.platform));
+    await a.syncNow();
+    await b.syncNow();
+    await waitFor(() => !yakinda(a) && !yakinda(b));
+    hub.unanswered.clear();
+
+    // "Önce eşitle": düşen eş beklemeden yeniden denenir ve ulaşılır
+    expect(await a.syncNow()).toBe(true);
+    expect(yakinda(a)).toBe(true);
+  });
+
+  it('önceki dönemde düşen eş yüzünden yakında kimse yokken giden kutusuna bakılmamalı (pil: öndeki kilitli telefon)', async () => {
+    let saat = donemBasi();
+    const { hub, telefonAgi, a, b, katilim } = await eslesmisIkili(() => saat, 50);
+    a.confirmPairing(true);
+    await katilim;
+    await waitFor(() => yakinda(a) && yakinda(b) && !esitleniyor(a, b));
+    await b.updateSettings({ autoSync: false });
+
+    // Telefonun Wi-Fi'ı haber vermeden kapandı: Mac onu düşürür, ilanı geri çekilmedi
+    hub.goodbye = false;
+    await telefonAgi.stop();
+    await a.syncNow();
+    await waitFor(() => !yakinda(a));
+    const post = (a as unknown as { post: { waitingPeers(): Promise<string[]> } }).post;
+    const bakis = vi.spyOn(post, 'waitingPeers');
+
+    // Keşif dönemi değişti: eski adres artık geçersiz, denenecek eş yok
+    saat += 600_000;
+    for (let adim = 0; adim < 5; adim++) {
+      saat += 30_000;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect(bakis).not.toHaveBeenCalled();
+  });
+
+  /** Mac'in ağ koordinatörü ve telefonun kimliği: yarışları kurmak için iç durum. */
+  const koordinator = (app: VaultApp) =>
+    (app as unknown as { session: { coordinator: SyncCoordinator } }).session.coordinator as unknown as {
+      nearby: Map<string, { endpoint: { address: string; txt: Record<string, string> } }>;
+      dropped: Map<string, unknown>;
+      secrets: { peers: unknown[] };
+      onFound(endpoint: { address: string; txt: Record<string, string> }): Promise<void>;
+      updateSecrets(secrets: unknown): Promise<void>;
+    };
+  const esKimligi = (app: VaultApp) => app.getState().devices.find((device) => !device.isSelf)!.info.deviceId;
+
+  it('alışveriş sürerken eş yeniden duyulursa (yeni ilan) eski adresin hatası yeni kaydı silmemeli, eşi düşürmemeli', async () => {
+    const saat = donemBasi();
+    const { telefonAgi, a, b, mac, katilim } = await eslesmisIkili(() => saat);
+    a.confirmPairing(true);
+    await katilim;
+    await waitFor(() => yakinda(a) && yakinda(b) && !esitleniyor(a, b));
+    await b.updateSettings({ autoSync: false });
+    const coordinator = koordinator(a);
+    const telefon = esKimligi(a);
+    const network = mac.platform.network;
+    const exchange = network.exchange.bind(network);
+    const eski = coordinator.nearby.get(telefon)!.endpoint;
+    let duyuldu = false;
+    vi.spyOn(network, 'exchange').mockImplementation(async (endpoint, message) => {
+      if (endpoint === eski) {
+        // Eşin ilanı alışveriş sürerken yeniden duyuldu (ör. adı değişti); eski uçla bağlantı kurulamaz
+        if (!duyuldu) await coordinator.onFound({ ...eski });
+        duyuldu = true;
+        throw new Error('Uç noktaya ulaşılamadı.');
+      }
+      return exchange(endpoint, message);
+    });
+
+    await a.syncNow();
+
+    expect(coordinator.nearby.has(telefon)).toBe(true);
+    expect(coordinator.dropped.has(telefon)).toBe(false);
+    expect(yakinda(a)).toBe(true);
+  });
+
+  it('listeden çıkarılan eş, sürmekte olan denemesi sonra başarısız olsa da düşenlere (yeniden denenecekler) girmemeli', async () => {
+    const saat = donemBasi();
+    const { telefonAgi, a, b, mac, katilim } = await eslesmisIkili(() => saat);
+    a.confirmPairing(true);
+    await katilim;
+    await waitFor(() => yakinda(a) && yakinda(b) && !esitleniyor(a, b));
+    await b.updateSettings({ autoSync: false });
+    const coordinator = koordinator(a);
+    const telefon = esKimligi(a);
+    const network = mac.platform.network;
+    vi.spyOn(network, 'exchange').mockImplementation(async (endpoint) => {
+      if (endpoint.address === telefonAgi.address) {
+        // Deneme sürerken cihaz listesi değişti: eş artık güvenilmiyor
+        await coordinator.updateSecrets({ ...coordinator.secrets, peers: [] });
+      }
+      throw new Error('Uç noktaya ulaşılamadı.');
+    });
+
+    await a.syncNow();
+
+    expect(coordinator.dropped.has(telefon)).toBe(false);
+    expect(coordinator.nearby.has(telefon)).toBe(false);
+  });
+
+  it('kendini çıkarırken bu dönemde düşen eş de son adresiyle denenmeli: ayrılış ona ulaşmalı, söylenecek bir şey kalmamalı', async () => {
+    const saat = donemBasi();
+    const { hub, telefonAgi, a, b, mac, katilim } = await eslesmisIkili(() => saat);
+    a.confirmPairing(true);
+    await katilim;
+    await waitFor(() => yakinda(a) && yakinda(b) && !esitleniyor(a, b));
+    await a.updateSettings({ autoSync: false });
+    await b.updateSettings({ autoSync: false });
+    hub.unanswered.add(telefonAgi.address);
+    hub.unanswered.add(adresi(mac.platform));
+    await a.syncNow();
+    await b.syncNow();
+    await waitFor(() => !yakinda(a) && !yakinda(b));
+    hub.unanswered.clear();
+
+    await b.resetDevice();
+
+    expect(b.getState().leftBehind).toBeUndefined();
+    await waitFor(() => a.getState().devices.length === 1);
+  }, 30_000);
+
+  it('ulaşılamayan eş sınırlı ve seyrekleşen aralıklarla denenmeli: bekleyen mektup varken en çok dakikada bir, beş kez', async () => {
+    let saat = donemBasi();
+    const { hub, telefonAgi, a, b, mac, katilim } = await eslesmisIkili(() => saat, 50);
+    a.confirmPairing(true);
+    await katilim;
+    await waitFor(() => yakinda(a) && yakinda(b) && !esitleniyor(a, b));
+    await a.updateSettings({ autoLockMinutes: 0 });
+    await b.updateSettings({ autoSync: false, autoLockMinutes: 0 });
+
+    // Tablet haber vermeden ağdan çıktı (Wi-Fi kapandı): ilanı geri çekilmedi ama ulaşılamaz
+    hub.unanswered.add(telefonAgi.address);
+    await a.syncNow();
+    await waitFor(() => !yakinda(a));
+    await a.saveRecord(kayit('Slack', 'deniz-is', 's2'));
+    const dusus = saat;
+    const denemeler = new Set<number>();
+    const network = mac.platform.network;
+    const exchange = network.exchange.bind(network);
+    vi.spyOn(network, 'exchange').mockImplementation(async (endpoint, message) => {
+      if (endpoint.address === telefonAgi.address) denemeler.add((saat - dusus) / 1_000);
+      return exchange(endpoint, message);
+    });
+
+    // Dokuz dakika, yarım dakikalık adımlarla (keşif dönemi değişmez)
+    for (let adim = 0; adim < 18; adim++) {
+      saat += 30_000;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+
+    expect([...denemeler]).toEqual([30, 90, 150, 210, 270]);
+    expect(yakinda(a)).toBe(false);
+  });
+
+  it('kilit açılınca düşen eş beklemeden denenmeli', async () => {
+    const saat = donemBasi();
+    const { hub, telefonAgi, a, b, katilim } = await eslesmisIkili(() => saat);
+    a.confirmPairing(true);
+    await katilim;
+    await waitFor(() => yakinda(a) && yakinda(b) && !esitleniyor(a, b));
+    // Telefon kendisi eşitlemez (Mac'e ulaşıp onu uyandırmasın), isteklere cevap verir
+    await b.updateSettings({ autoSync: false });
+    hub.unanswered.add(telefonAgi.address);
+    await a.syncNow();
+    await waitFor(() => !yakinda(a));
+    hub.unanswered.delete(telefonAgi.address);
+
+    a.lock();
+    await a.unlock();
+
+    await waitFor(() => yakinda(a));
   });
 
   it('aynı ağda eşitlemesi kapalı cihaz, eşi ona ulaştıkça eşini 5 dakika sonra uzakta saymamalı', async () => {
@@ -1595,8 +1850,9 @@ describe('VaultApp - eşleştirme ve eşitleme', () => {
     await waitFor(() => a.getState().sync.kind === 'partial');
     expect(a.getState().sync).toMatchObject({ kind: 'partial', pendingCount: 0, behind: ['Tablet'] });
     const geride = (ad: string) => a.getState().devices.find((device) => device.info.name === ad)?.behind;
-    expect(geride('Pixel')).toEqual({ cloud: 0, missing: 0 });
-    expect(geride('Tablet')).toEqual({ cloud: 0, missing: 1 });
+    expect(geride('Pixel')).toEqual({ cloud: 0, missing: 0, elsewhere: 0 });
+    // Telefon onu doğrudan tutuyor olabilir (carried; kart "Değişiklikler yolda" der): yine geride
+    expect(geride('Tablet')).toMatchObject({ cloud: 0, missing: 1, elsewhere: 0 });
   });
 
   it('listeden çıkarılan cihazın eşitleme kaydı da silinmeli (1 Aralık 2026: Mac\'te 9 Kasım\'dan kalan kayıt)', async () => {
@@ -1641,7 +1897,7 @@ describe('VaultApp - eşleştirme ve eşitleme', () => {
     await a.saveRecord(kayit('Netflix', 'deniz', 's3'));
 
     await b.syncNow();
-    await waitFor(() => !b.getState().devices.some((device) => device.syncing));
+    await waitFor(() => konusmuyor(b));
     expect(b.getState().records.map((record) => record.metadata.serviceName)).toEqual(['GitHub']);
   });
 
@@ -1684,7 +1940,7 @@ describe('VaultApp - eşleştirme ve eşitleme', () => {
     const siteler = (app: VaultApp) => app.getState().records.map((record) => record.metadata.serviceName).sort();
     await waitFor(() => siteler(tablet).includes('Netflix'), 15_000);
     await yabanci.syncNow();
-    await waitFor(() => !yabanci.getState().devices.some((device) => device.syncing), 15_000);
+    await waitFor(() => konusmuyor(yabanci), 15_000);
     expect(siteler(yabanci)).toEqual(['GitHub']);
   }, 30_000);
 });
@@ -1722,8 +1978,9 @@ describe('VaultApp - bu cihazdaki kasayı silmek: kendini çıkarma (3.16)', () 
     const tablet = cihaz('Tablet', secenekler.tabletAgi ? secenekler.tabletAgi(tabletAgi) : tabletAgi, 'android');
     await katil(tablet);
     const hepsi = [mac, pixel, tablet];
+    await hepsiYakinda(hub, hepsi.map(({ app }) => app));
     await waitFor(
-      () => hepsi.every(({ app }) => app.getState().devices.length === 3 && !app.getState().devices.some((device) => device.syncing)),
+      () => hepsi.every(({ app }) => app.getState().devices.length === 3 && konusmuyor(app)),
       15_000
     );
     return { hub, mac, pixel, tablet, adres: { mac: macAgi.address, pixel: pixelAgi.address, tablet: tabletAgi.address } };
@@ -1854,7 +2111,7 @@ describe('VaultApp - bu cihazdaki kasayı silmek: kendini çıkarma (3.16)', () 
     expect(tablet.test.storage.items.get('test.giden')).toBe(giden);
     expect(tablet.test.storage.items.get('test.cihaz-listesi')).toBe(liste);
     await mac.app.syncNow();
-    await waitFor(() => !mac.app.getState().devices.some((device) => device.syncing));
+    await waitFor(() => konusmuyor(mac.app));
     expect(adlar(mac.app)).toEqual(['MacBook', 'Pixel', 'Tablet']);
   }, 30_000);
 
@@ -1871,7 +2128,7 @@ describe('VaultApp - bu cihazdaki kasayı silmek: kendini çıkarma (3.16)', () 
     expect(tablet.app.getState().leftBehind).toBeUndefined();
     expect(bekleme).not.toContain(true);
     await mac.app.syncNow();
-    await waitFor(() => !mac.app.getState().devices.some((device) => device.syncing));
+    await waitFor(() => konusmuyor(mac.app));
     expect(adlar(mac.app)).toEqual(['MacBook', 'Pixel', 'Tablet']);
   }, 30_000);
 
@@ -1922,7 +2179,7 @@ describe('VaultApp - bu cihazdaki kasayı silmek: kendini çıkarma (3.16)', () 
     await waitFor(() => a.getState().pairing?.stage === 'confirm');
     a.confirmPairing(true);
     await katilim;
-    await waitFor(() => !a.getState().devices.some((device) => device.syncing) && !b.getState().devices.some((device) => device.syncing));
+    await waitFor(() => konusmuyor(a) && konusmuyor(b));
     const telefonId = b.getState().self?.deviceId as string;
     await waitFor(() => bulut.count(telefonId) === 0);
     // Mac evden uzakta: telefona yalnız iCloud'dan ulaşır
@@ -2369,7 +2626,7 @@ describe('VaultApp - kasa kilitliyken eşitleme (posta)', () => {
     a.confirmPairing(true);
     await katilim;
     await waitFor(() => b.getState().devices.some((device) => !device.isSelf && device.nearby));
-    await waitFor(() => !a.getState().devices.some((device) => device.syncing) && !b.getState().devices.some((device) => device.syncing));
+    await waitFor(() => konusmuyor(a) && konusmuyor(b));
     return { hub, mac, telefon, a, b };
   }
 
@@ -2675,7 +2932,7 @@ describe('VaultApp - kasa kilitliyken eşitleme (posta)', () => {
     await b.updateSettings({ autoSync: true });
     await b.unlock();
     await b.syncNow();
-    await waitFor(() => !b.getState().devices.some((device) => device.syncing));
+    await waitFor(() => konusmuyor(b));
     expect(siteler(b)).toEqual(['GitHub']);
     expect(telefon.storage.items.has('test.gelen')).toBe(false);
   });
@@ -2691,7 +2948,7 @@ describe('VaultApp - kasa kilitliyken eşitleme (posta)', () => {
     await b.updateSettings({ autoSync: true });
     await b.unlock();
     await b.syncNow();
-    await waitFor(() => !b.getState().devices.some((device) => device.syncing));
+    await waitFor(() => konusmuyor(b));
     expect(siteler(b)).toEqual(['GitHub']);
   });
 });
@@ -2716,7 +2973,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
     await waitFor(() => a.getState().pairing?.stage === 'confirm');
     a.confirmPairing(true);
     await katilim;
-    await waitFor(() => !a.getState().devices.some((device) => device.syncing) && !b.getState().devices.some((device) => device.syncing));
+    await waitFor(() => konusmuyor(a) && konusmuyor(b));
     // Eşleşmenin kendi mektupları kutudan alınsın
     await waitFor(() => bulut.count(b.getState().self?.deviceId as string) === 0 && bulut.count(a.getState().self?.deviceId as string) === 0);
     return { hub, bulut, mac, telefon, a, b, telefonId: b.getState().self?.deviceId as string };
@@ -2732,7 +2989,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
   async function evdenUzakta(a: VaultApp, b: VaultApp) {
     await a.updateSettings({ autoSync: false });
     await b.updateSettings({ autoSync: false });
-    await waitFor(() => !a.getState().devices.some((device) => device.syncing) && !b.getState().devices.some((device) => device.syncing));
+    await waitFor(() => konusmuyor(a) && konusmuyor(b));
   }
 
   it('iCloud kutusuna boşta seyrek bakılmalı: etkinlikten sonraki bir saatte 2, sonra 10 dakikada bir; kullanıcının dokunuşu yeniden sıklaştırmalı (inceleme bulgusu S31)', async () => {
@@ -2784,13 +3041,16 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
     await a.updateSettings({ autoSync: false });
 
     await b.unlock();
-    await waitFor(() => siteler(b).includes('Slack'));
+    // Telefon mektubu önce işler, sonra kutusundan siler: kayıt silinmeden önce görünür
+    await waitFor(() => siteler(b).includes('Slack') && bulut.count(telefonId) === 0);
     expect(siteler(b)).toEqual(['GitHub', 'Slack']);
-    expect(bulut.count(telefonId)).toBe(0);
   });
 
   it('kilitli telefon iCloud mektubunu açmadan gelen kutusuna almalı; kasa açılınca işlemeli', async () => {
-    const { bulut, telefon, a, b, telefonId } = await eslesmis();
+    const { hub, bulut, telefon, a, b, telefonId } = await eslesmis();
+    // Evden uzakta: mektup yalnız iCloud'dan gidebilir. Önceden ağ açıktı, telefonun otomatik eşitlemesi açılınca yerel ağda
+    // Mac'ten almadan önce iCloud'a bakması 1,5 sn'lik beklemeye dayanıyordu (beklemeden gidince sıra karışıyordu)
+    hub.connected = false;
     b.lock();
     await b.updateSettings({ autoSync: false });
     await a.saveRecord(kayit('Slack', 'deniz-is', 's2', 'slack.com'));
@@ -2799,8 +3059,8 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
     await a.updateSettings({ autoSync: false });
 
     await b.updateSettings({ autoSync: true });
-    await waitFor(() => (telefon.storage.items.get('test.gelen') ?? '').includes('epk'));
-    expect(bulut.count(telefonId)).toBe(0);
+    // Mektup önce gelen kutusuna yazılır, sonra buluttan silinir
+    await waitFor(() => (telefon.storage.items.get('test.gelen') ?? '').includes('epk') && bulut.count(telefonId) === 0);
     expect(b.getState().phase).toBe('locked');
 
     await b.unlock();
@@ -2838,6 +3098,8 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
 
   it('iCloud\'a bırakılan değişiklik, alıcı kapalıyken de bekleyen sayılmamalı', async () => {
     const { bulut, mac, a, b, telefonId } = await eslesmis();
+    // Telefon iCloud kutusundan okuyor (Z4): kanıtsız kutudaki değişiklik bekleyen sayılırdı
+    await kutudanOkudu(a);
     // Eşleşmede cevap veren taraftı: telefonun kasayı aldığını kendi turundan öğrenir
     await waitFor(() => a.getState().devices.some((device) => !device.isSelf && device.nearby));
     await a.syncNow();
@@ -2882,7 +3144,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
     await new Promise((resolve) => setTimeout(resolve, 1_600));
     await b.syncNow();
     await waitFor(() => !(telefon.storage.items.get('test.giden') ?? '').includes('epk'));
-    await waitFor(() => b.getState().devices.some((device) => !device.isSelf && device.nearby && !device.syncing));
+    await waitFor(() => b.getState().devices.some((device) => !device.isSelf && device.nearby) && konusmuyor(b));
     hub.connected = false;
 
     await a.saveRecord(kayit('Slack', 'deniz-is', 's2', 'slack.com'));
@@ -2917,14 +3179,17 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
     await waitFor(() => waitsInCloud(telefonGorunumu() as DeviceView, slack) === 'icloud');
 
     a.onForeground();
-    await waitFor(() => peerHas(telefonGorunumu() as DeviceView, slack));
+    // Alınan mektup doğrudan bilgide gelen kutusunda sayılır ("sadece bu cihazda" kalkar); kart ve kaydın satırı onu ulaştığı
+    // bilinmeyen sayar: telefonun kilitli olduğu bilinmez (POSTA_VE_BULUT.md 3.8 › Gelen kutusu, geçişli › Bulut kutusundan alınan)
+    await waitFor(() => peerHas(telefonGorunumu() as DeviceView, slack, true));
     expect(waitsInCloud(telefonGorunumu() as DeviceView, slack)).toBeUndefined();
+    expect(reachOf(telefonGorunumu() as DeviceView, slack)).toBe('elsewhere');
   });
 
   it('ilanını geri çeken telefon (uygulama arka planda) yakında sayılmamalı; Mac ona bağlanmayı beklemeden iCloud\'a bırakmalı', async () => {
     const { hub, bulut, a, b, telefonId } = await eslesmis();
     // Mac telefonu bulmuş ve ilk eşitlemesini bitirmiş olsun
-    await waitFor(() => a.getState().devices.some((device) => !device.isSelf && device.nearby && !device.syncing));
+    await waitFor(() => a.getState().devices.some((device) => !device.isSelf && device.nearby) && konusmuyor(a));
     // Bağlanmaya çalışsaydı bu deneme testin süresini aşardı
     hub.unreachableDelayMs = 10_000;
     b.lock();
@@ -2933,7 +3198,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
 
     await a.saveRecord(kayit('Slack', 'deniz-is', 's2', 'slack.com'));
     await waitFor(() => bulut.count(telefonId) > 0);
-    expect(a.getState().devices.some((device) => device.syncing)).toBe(false);
+    expect(konusmuyor(a)).toBe(true);
   });
 
   it('yakında sanılan telefona yerel ağdan ulaşılamazsa mektup bir dakika beklemeden iCloud\'a bırakılmalı', async () => {
@@ -2964,7 +3229,8 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
 
     b.onForeground();
     await waitFor(() => siteler(b).includes('Slack'));
-    expect(bulut.count(telefonId)).toBe(0);
+    // Mektuplar işlendikten sonra kutudan silinir (kayıt ekranda ondan önce görünebilir): iki dakikalık bakışı beklemeden
+    await waitFor(() => bulut.count(telefonId) === 0, 2_000);
   });
 
   it('arka planda gelen kutusuna giren mektup, uygulama öne gelince hemen işlenmeli', async () => {
@@ -3001,7 +3267,8 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
     const telefonda = (site: string) => {
       const telefon = a.getState().devices.find((device) => !device.isSelf);
       const kayit = a.getState().records.find((record) => record.metadata.serviceName === site);
-      return Boolean(telefon && kayit && telefon.waiting.inbox[kayit.id]);
+      // Bulut kutusundan kaybolan mektup alındı sayılır, işlendiği bilinmez (InTransit.taken; gelen kutusu değil)
+      return Boolean(telefon && kayit && telefon.waiting.taken?.[kayit.id]);
     };
 
     await a.saveRecord(kayit('Slack', 'deniz-is', 's2', 'slack.com'));
@@ -3040,7 +3307,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
     await waitFor(() => b.getState().records.some((record) => record.metadata.serviceName === 'Slack'), 10_000);
   }, 30_000);
 
-  it("iCloud bildirimi gelmeyen gönderen, kasası açık alıcının işlediğini yarım dakikada 'eşitlendi' görmeli; kilitli alıcıda 'kasası açılınca işlenecek' kalmalı (inceleme bulgusu E12)", async () => {
+  it("iCloud bildirimi gelmeyen gönderen, kasası açık alıcının işlediğini yarım dakikada 'eşitlendi' görmeli; kilitli alıcıda 'ulaştığı bilinmiyor' kalmalı (inceleme bulgusu E12)", async () => {
     let now = Date.now();
     const { bulut, a, b, telefonId } = await eslesmis({ now: () => now, tickMs: 50 });
     const macId = a.getState().self?.deviceId as string;
@@ -3071,19 +3338,20 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
     await waitFor(() => durum('Slack') === 'reached');
     expect(bulut.count(telefonId)).toBe(0);
 
-    // Kilitli Mac: mektup kutusundan alınır (kilitliyken gelen kutusuna) ama durum mektubu gelmez
+    // Kilitli Mac: mektup kutusundan alınır (kilitliyken gelen kutusuna) ama durum mektubu gelmez. Gönderen yalnız kutudan
+    // kalktığını bilir: "kasası açılınca güncellenecek" değil, ulaştığı bilinmiyor (26 Aralık 2026; POSTA_VE_BULUT.md 3.8)
     a.lock();
     await b.saveRecord(kayit('Figma', 'deniz', 's3', 'figma.com'));
     await waitFor(() => bulut.count(macId) > 0);
     bulut.boxes.get(macId)?.clear();
     await ilerle(30_000);
-    await waitFor(() => durum('Figma') === 'inbox');
+    await waitFor(() => durum('Figma') === 'elsewhere');
     // İki dakika boyunca kendi kutusuna yarım dakikada bir bakılır; durum mektubu gelmediği için gösterge doğru kalır
     for (let i = 0; i < 3; i++) {
       const once = bakis();
       await ilerle(30_000);
       await waitFor(() => bakis() > once);
-      expect(durum('Figma')).toBe('inbox');
+      expect(durum('Figma')).toBe('elsewhere');
     }
     // İki dakika doldu: yedek aralığa (iki dakika) dönülür
     const sonra = bakis();
@@ -3091,7 +3359,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
     expect(bakis()).toBe(sonra);
     await ilerle(90_000);
     await waitFor(() => bakis() > sonra);
-    expect(durum('Figma')).toBe('inbox');
+    expect(durum('Figma')).toBe('elsewhere');
   }, 30_000);
 
   it('kutusuna bakmayan cihaza bırakılan mektubun alınıp alınmadığına zamanla seyrek bakılmalı: bir günden sonra saatte bir (inceleme bulgusu E7)', async () => {
@@ -3211,6 +3479,7 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
 
   it('iCloud depolama alanı doluyken bırakılamayan mektup bildirilmeli (Ayarlar › İzinler); yer açılınca bırakılıp uyarı kalkmalı', async () => {
     const { bulut, a, b, telefonId } = await eslesmis();
+    await kutudanOkudu(a);
     // Eşleşmede cevap veren taraftı: telefonun kasayı aldığını kendi turundan öğrenir
     await waitFor(() => a.getState().devices.some((device) => !device.isSelf && device.nearby));
     await a.syncNow();
@@ -3246,8 +3515,8 @@ describe('VaultApp - iCloud posta kutusu (evden uzakta)', () => {
     bulut.muted.delete(macId);
     await a.updateSettings({ icloudSync: true });
 
-    await waitFor(() => siteler(a).includes('Figma'));
-    expect(bulut.count(macId)).toBe(0);
+    // Mektup önce işlenir, sonra kutudan silinir
+    await waitFor(() => siteler(a).includes('Figma') && bulut.count(macId) === 0);
     // Slack hâlâ bırakılamadı: uyarı durur
     expect(a.getState().cloudIssues.icloud).toBe('full');
   }, 15_000);
@@ -3368,9 +3637,10 @@ describe('VaultApp - aktarma (değişikliği alan cihaz kime gönderir)', () => 
     }
     const hepsi = [mac, telefon, tablet];
     await waitFor(() => hepsi.every((app) => app.getState().devices.length === 3 && app.getState().records.length === 1), 15_000);
+    await hepsiYakinda(hub, hepsi);
     // Kurulumun mektupları (cihaz listesi, ML-KEM duyurusu) gitsin
     await new Promise((resolve) => setTimeout(resolve, 2000));
-    await waitFor(() => hepsi.every((app) => !app.getState().devices.some((device) => device.syncing)), 10_000);
+    await waitFor(() => hepsi.every((app) => konusmuyor(app)), 10_000);
     const kimlik = (app: VaultApp) => app.getState().self?.deviceId as string;
     const mektup = vi.spyOn(SyncEngine.prototype, 'sealUpdate');
     /** Cihazın mühürlediği mektupların alıcıları. */
@@ -3431,9 +3701,16 @@ describe('VaultApp - aktarma (değişikliği alan cihaz kime gönderir)', () => 
     const { bulut, mac, macDeposu, telefon, kimlik, telefonCikar } = await ucCihaz();
     await telefonCikar();
     mac.lock();
-    await telefon.saveRecord(kayit('Slack', 'deniz-is', 's2', 'slack.com'));
+    const slack = await telefon.saveRecord(kayit('Slack', 'deniz-is', 's2', 'slack.com'));
     const gelen = () => (JSON.parse(macDeposu.items.get('test.gelen') ?? '{"letters":[]}') as { letters: unknown[] }).letters.length;
-    await waitFor(() => gelen() > 0 && bulut.count(kimlik(mac)) === 0, 10_000);
+    // Slack'in mektubu iCloud'a bırakıldı ve kilitli Mac onu gelen kutusuna aldı. Gelen kutusundaki herhangi bir mektup yetmez:
+    // telefonun durum mektubu önce gelebilir, Slack'inki kasa açılırken gelirse bulut kutusundan alınıp (accept) yazılamayınca
+    // orada kalıyordu, gelen kutusu boş görünüyordu (yük altında ara sıra)
+    let birakildi = false;
+    await waitFor(() => {
+      void telefon.lettersTo(kimlik(mac)).then((mektuplar) => (birakildi = mektuplar.some((mektup) => mektup.where !== 'here' && mektup.records.some((record) => record.id === slack))));
+      return birakildi && gelen() > 0 && bulut.count(kimlik(mac)) === 0;
+    }, 10_000);
     // Açılışta kayıt deposu bir kez yazılamaz (disk dolu gibi)
     const yaz = macDeposu.setItem.bind(macDeposu);
     let hata = 0;
@@ -3564,7 +3841,7 @@ describe('VaultApp - aktarma (değişikliği alan cihaz kime gönderir)', () => 
     await waitFor(() => siteler(mac).includes('Slack'), 10_000);
     await mac.syncNow();
     await waitFor(() => siteler(tablet).includes('Slack'), 10_000);
-    await waitFor(() => !mac.getState().devices.some((device) => device.syncing));
+    await waitFor(() => konusmuyor(mac));
 
     // iPhone herkese bir kez mühürler (tabletinki onun giden kutusunda bekler), Mac sadece ulaşılamayan tablete
     expect(alicilar(telefon)).toEqual([kimlik(mac), kimlik(tablet)].sort());
@@ -3581,16 +3858,24 @@ describe('VaultApp - aktarma (değişikliği alan cihaz kime gönderir)', () => 
 
     await mac.saveRecord(kayit('Netflix', 'deniz', 's3', 'netflix.com'));
     await waitFor(() => siteler(telefon).includes('Netflix') && siteler(tablet).includes('Netflix'), 10_000);
-    await waitFor(() => [mac, telefon, tablet].every((app) => !app.getState().devices.some((device) => device.syncing)));
+    await waitFor(() => [mac, telefon, tablet].every((app) => konusmuyor(app)));
 
     expect(alicilar(mac)).toEqual([kimlik(telefon), kimlik(tablet)].sort());
     expect(alicilar(telefon)).toEqual([]);
     expect(alicilar(tablet)).toEqual([]);
     // Değişikliği Mac götürdü: iPhone'da tabletin kartı onu bu cihazda bekliyor saymaz (iPhone'un sorumluluğu değil)
     const netflix = kayitOf(telefon, 'Netflix')!;
-    expect(reachOf(kart(telefon, tablet) as DeviceView, netflix)).toBe('elsewhere');
-    expect(kart(telefon, tablet)?.behind).toEqual({ cloud: 0, missing: 0 });
-    expect(kart(tablet, telefon)?.behind).toEqual({ cloud: 0, missing: 0 });
+    expect(['elsewhere', 'reached']).toContain(reachOf(kart(telefon, tablet) as DeviceView, netflix));
+    // Bekleyen değil; ulaştığı bilinmiyorsa kart onay yerine "Son eşitleme" der, iPhone ile tablet özetlerini karşılaştırınca ya da
+    // Mac'in tablosu söyleyince kalkar (POSTA_VE_BULUT.md 3.8 › Ulaştığı bilinmiyor; kalkması VaultApp.reachUnknown.test.ts'te).
+    // Tablo beklemeden gittiği için (26 Aralık 2026) bu an kalkmış da olabilir. Kasa ekranı yine "Eşitlendi"
+    for (const [kimde, kimin] of [
+      [telefon, tablet],
+      [tablet, telefon],
+    ] as const) {
+      expect(kart(kimde, kimin)?.behind).toMatchObject({ cloud: 0, missing: 0 });
+      expect(kart(kimde, kimin)?.behind?.elsewhere).toBeLessThanOrEqual(1);
+    }
     expect(telefon.getState().sync.kind).toBe('synced');
   }, 30_000);
 
@@ -3614,6 +3899,99 @@ describe('VaultApp - aktarma (değişikliği alan cihaz kime gönderir)', () => 
     expect(telefon.getState().devices.some((device) => device.info.deviceId === kimlik(tablet))).toBe(false);
     expect(alicilar(telefon)).toEqual([]);
   }, 30_000);
+
+  it('yeni cihazın eklenmesi diğer cihazlara ulaşana kadar ekleyende görünmeli, yeni cihaz da onları ekleyenden öğreneceğini bilmeli (25 Aralık 2026 olayı)', async () => {
+    const { hub, bulut, aglar, mac, telefon, tablet, kimlik, telefonCikar, yeniKatil } = await ucCihaz();
+    // iPhone evden uzakta ve iCloud'a ulaşılamıyor, tablet de evde değil: Mac'in eklediği iPad'i ikisi de henüz öğrenemez
+    await telefonCikar();
+    bulut.available = false;
+    hub.leave(aglar.tablet.address);
+    await waitFor(() => !mac.getState().devices.some((device) => device.nearby && device.info.deviceId === kimlik(tablet)));
+    const ipad = await yeniKatil();
+    await waitFor(() => (kart(mac, tablet)?.pendingAdds ?? []).includes(kimlik(ipad)) && (kart(mac, telefon)?.pendingAdds ?? []).includes(kimlik(ipad)), 10_000);
+    expect(unannouncedDevices(mac.getState().devices)).toEqual([{ deviceId: kimlik(ipad), name: 'iPad' }]);
+    // Yeni cihazın kendi kartında yok: eklemeyi eşleşmede aldı
+    expect(kart(mac, ipad)?.pendingAdds).toBeUndefined();
+    await waitFor(() => ipad.getState().devices.length === 4, 10_000);
+    expect(peerIntroduction(kart(ipad, tablet) as DeviceView, ipad.getState().devices, Date.now(), false).learnsFrom).toBe('Mac');
+    expect(strandedStatus(ipad.getState().devices, Date.now())).toBeUndefined();
+
+    // iCloud geri geldi: ekleme iPhone'un bulut kutusuna bırakılır, Mac silinse de ulaşır: uyarı kalkar (kendini çıkarmadaki gibi)
+    bulut.muted.add(kimlik(telefon));
+    bulut.available = true;
+    mac.onForeground();
+    await waitFor(() => unannouncedDevices(mac.getState().devices).length === 0, 10_000);
+    expect(kart(mac, tablet)?.pendingAdds).toEqual([kimlik(ipad)]);
+
+    // Tablet eve döndü: Mac'le eşitlenir, iPad'i öğrenir; ekleyendeki uyarı kalkar, tablet iPad'le de buluşur
+    hub.arrive(aglar.tablet.address);
+    await waitFor(() => kart(mac, tablet)?.pendingAdds === undefined && unannouncedDevices(mac.getState().devices).length === 0, 15_000);
+    await waitFor(() => peerIntroduction(kart(ipad, tablet) as DeviceView, ipad.getState().devices, Date.now(), false).learnsFrom === undefined, 15_000);
+  }, 45_000);
+
+  /** Olayın başı: iPhone evden uzakta, iCloud'a ulaşılamıyor, tablet evde değil; Mac iPad'i ekler, kimse öğrenemez. */
+  async function tanitilmamisIpad() {
+    const kurulum = await ucCihaz();
+    const { hub, bulut, aglar, mac, tablet, kimlik, telefonCikar, yeniKatil } = kurulum;
+    await telefonCikar();
+    bulut.available = false;
+    hub.leave(aglar.tablet.address);
+    await waitFor(() => !mac.getState().devices.some((device) => device.nearby && device.info.deviceId === kimlik(tablet)));
+    const ipad = await yeniKatil();
+    await waitFor(() => ipad.getState().devices.length === 4 && unannouncedDevices(mac.getState().devices).length === 1, 10_000);
+    await hepsiYakinda(hub, [mac, ipad]);
+    expect(peerIntroduction(kart(ipad, tablet) as DeviceView, ipad.getState().devices, Date.now(), false).learnsFrom).toBe('Mac');
+    expect(strandedStatus(ipad.getState().devices, Date.now())).toBeUndefined();
+    return { ...kurulum, ipad };
+  }
+
+  it('25 Aralık 2026 olayı: ekleyen eklemeyi iletmeden kaybolursa yeni cihaz diğerleriyle eşitlenmemeli, "Seni henüz tanımıyor" görmeli', async () => {
+    const { hub, aglar, mac, tablet, kimlik, ipad } = await tanitilmamisIpad();
+    // Mac kendini çıkarmadan kayboldu (uygulama kaldırıldı gibi): ağdan düşer, bir daha bir şey göndermez
+    hub.leave(aglar.mac.address);
+    mac.lock();
+    await mac.updateSettings({ autoSync: false });
+    // Tablet eve döndü: iPad'le aynı ağda, ikisinin de kasası açık
+    hub.arrive(aglar.tablet.address);
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await ipad.syncNow();
+    // iPad'de tabletin kartı: hiç eşitlenmedi; iPad'in kendini duyuran mektubu ona bekliyor (tablet onu tanımadıkça açamaz).
+    // Bekleyen gönderim olsa da "Seni henüz tanımıyor" (kullanıcı, 25 Aralık 2026: Redmi'de "Gidecek değişiklik var" yanıltıyordu)
+    expect(kart(ipad, tablet)).toMatchObject({ lastSyncAt: undefined, through: undefined, nearby: false, waiting: { lettersHere: 1 } });
+    expect(peerStatusFor(ipad.getState(), kart(ipad, tablet) as DeviceView, Date.now())).toMatchObject({ text: 'Seni henüz tanımıyor', hint: 'Mac cihazı diğer cihazlarınla eşitlenince seni tanır.' });
+    await ipad.saveRecord(kayit('Slack', 'deniz-is', 's2', 'slack.com'));
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+
+    // Gizlilik: tablet tanımadığı cihazı kabul etmez, keşif de eşleşmez; iPad'in kaydı ona ulaşmaz
+    expect(tablet.getState().devices.map((device) => device.info.deviceId)).not.toContain(kimlik(ipad));
+    expect(siteler(tablet)).not.toContain('Slack');
+    expect(kart(ipad, tablet)?.lastSyncAt).toBeUndefined();
+    expect(kart(ipad, tablet)?.through).toBeUndefined();
+    // iPad'de: katılma yeni, ekleyenden başka kimse eşitlenmedi; Mac hâlâ listesinde: takıldığını bilemez (belgeli sınır)
+    expect(peerIntroduction(kart(ipad, tablet) as DeviceView, ipad.getState().devices, Date.now(), false).learnsFrom).toBe('Mac');
+    expect(strandedStatus(ipad.getState().devices, Date.now())).toBeUndefined();
+  }, 60_000);
+
+  it('ekleyen yeni cihazı kimseye tanıtamadan kendini çıkarırsa yeni cihaz takılmalı; buluta bırakılan kendi değişiklikleri de kaybolacak sayılmalı', async () => {
+    const { bulut, mac, ipad } = await tanitilmamisIpad();
+    // Henüz iPad'den ulaşılabilen cihaz var (Mac aynı ağda)
+    expect(await ipad.syncNow()).toBe(true);
+
+    // Mac kasasını siler: kendini çıkaran imzalı işlem yalnız aynı ağdaki iPad'e ulaşır
+    await mac.resetDevice();
+    expect(mac.getState().leftBehind?.devices).toEqual(['iPhone', 'Tablet']);
+    await waitFor(() => strandedStatus(ipad.getState().devices, Date.now()) !== undefined, 10_000);
+    expect(strandedStatus(ipad.getState().devices, Date.now())).toEqual({ adder: 'Mac', devices: ['iPhone', 'Tablet'] });
+
+    // iCloud geri geldi: iPad'in yeni kaydı iPhone'un bulut kutusuna bırakılır ("henüz sadece bu cihazda" sayılmaz), ama iPhone
+    // iPad'i tanımıyor, mektubu hiç açamaz: yeniden bağlanırken kaybolacak sayılır
+    bulut.available = true;
+    // iPhone iCloud kutusundan okuyor (Z4)
+    await kutudanOkudu(ipad);
+    await ipad.saveRecord(kayit('Slack', 'deniz-is', 's2', 'slack.com'));
+    await waitFor(() => ipad.getState().records.length === 2 && ipad.getState().sync.pendingCount === 0, 15_000);
+    expect(ipad.getState().sync.unacknowledged).toBe(1);
+  }, 60_000);
 });
 
 describe('VaultApp - Google Drive posta kutusu (isteğe bağlı)', () => {
@@ -3642,7 +4020,7 @@ describe('VaultApp - Google Drive posta kutusu (isteğe bağlı)', () => {
     await waitFor(() => a.getState().pairing?.stage === 'confirm');
     a.confirmPairing(true);
     await katilim;
-    await waitFor(() => !a.getState().devices.some((device) => device.syncing) && !b.getState().devices.some((device) => device.syncing));
+    await waitFor(() => konusmuyor(a) && konusmuyor(b));
     await waitFor(() => bulut.count(b.getState().self?.deviceId as string) === 0 && bulut.count(a.getState().self?.deviceId as string) === 0);
     // Mac kayıtlarının karşıya ulaştığını öğrensin: sonraki değişiklikler tek başına bekleyen sayılır
     await waitFor(() => a.getState().sync.pendingCount === 0);
@@ -3685,12 +4063,13 @@ describe('VaultApp - Google Drive posta kutusu (isteğe bağlı)', () => {
     hub.connected = false;
     await a.saveRecord(kayit('Slack', 'deniz-is', 's2', 'slack.com'));
     await waitFor(() => drive.letters(ikinciId) > 0);
+    const bekleyenler = drive.letterIds(ikinciId);
     expect(bulut.sent.get(ikinciId) ?? 0).toBe(0);
     expect(es(a)?.cloudRoute).toBe('drive');
-    // Kullanıcı uygulamayı açtı: Drive'ın bildirimi yok, kutuya öne gelince bakılır
+    // Kullanıcı uygulamayı açtı: Drive'ın bildirimi yok, kutuya öne gelince bakılır. Tablet mektubu işleyip sonra siler (kayıt
+    // silinmeden önce görünür); Mac'in sonraki bir mektubu kutuya tablet baktıktan sonra da düşebilir
     b.onForeground();
-    await waitFor(() => siteler(b).includes('Slack'));
-    expect(drive.letters(ikinciId)).toBe(0);
+    await waitFor(() => siteler(b).includes('Slack') && !drive.letterIds(ikinciId).some((id) => bekleyenler.includes(id)));
     // Tablet aldığını Drive'dan durum mektubuyla bildirir (Mac'i hâlâ yakında sayıyorsa önce aynı ağdan dener, ulaşamayınca).
     // Mektup kaydın tablette görünmesinden sonra da yüklenebilir: Mac kutusuna ondan önce bakarsa bir sonraki bakışta
     // (yarım dakika) bulur, test o yüzden yüklenmesini bekler.
@@ -3715,8 +4094,19 @@ describe('VaultApp - Google Drive posta kutusu (isteğe bağlı)', () => {
     await b.connectDrive();
     // Mac kutudan okuyanları öne gelince yeniden öğrenir
     a.onForeground();
-    await waitFor(() => drive.letters(ikinciId) > 0 && a.getState().sync.pendingCount === 0);
+    await waitFor(() => drive.letters(ikinciId) > 0);
+    const bekleyenler = drive.letterIds(ikinciId);
     expect(es(a)).toMatchObject({ cloudRoute: 'drive', cloudFix: undefined });
+    // Tablet kutusundan okuduğu görülmedikçe (Z4) değişiklik sadece Mac'te sayılır; tablet alınca sayılmaz. Tablet kutu listesini
+    // (Drive'ı okuyor) bu arada söylemiş de olabilir: bağlanınca tablo aynı ağdaki Mac'e beklemeden gider, ağ kopuk olduğu için
+    // durum mektubuyla Drive'dan gider (önceden 1,5 sn sonra, bu satırdan sonra gidiyordu)
+    expect(a.getState().sync.pendingCount).toBeLessThanOrEqual(1);
+    b.onForeground();
+    // Tablet bekleyen mektupları alır. Mac'in sonraki bir durum mektubu tablet baktıktan sonra da gelebilir: kutunun
+    // boşalması beklenmez, tabletin sonraki bakışında gider
+    await waitFor(() => siteler(b).includes('Slack') && !drive.letterIds(ikinciId).some((id) => bekleyenler.includes(id)));
+    a.onForeground();
+    await waitFor(() => a.getState().sync.pendingCount === 0);
   }, 20_000);
 
   it('Google depolama alanı doluysa bildirilmeli (Ayarlar › İzinler); yer açılınca bırakılıp uyarı kalkmalı', async () => {
@@ -3807,9 +4197,13 @@ describe('VaultApp - Google Drive posta kutusu (isteğe bağlı)', () => {
       () => !Array.from(drive.files.values()).some((file) => file.appProperties.kimlik === ilk) && drive.letters(ikinciId) === 200,
       15_000
     );
-    // İlk kayıt artık hiçbir kutuda değil: yalnızca bu cihazda sayılır, aynı ağdaki ilk turda gider
-    await waitFor(() => a.getState().sync.pendingCount === 1);
-  }, 40_000);
+    // Tablet kutusundan hiç okumadı (Z4): kutudakiler de güvende sayılmaz, hepsi yalnız bu cihazda; aynı ağdaki ilk turda gider
+    await waitFor(() => a.getState().sync.pendingCount === 201, 15_000);
+    // Okuduğu bilinseydi yalnız ilk kayıt (artık hiçbir kutuda değil) sayılırdı
+    await kutudanOkudu(a, 'drive');
+    a.onForeground();
+    await waitFor(() => a.getState().sync.pendingCount === 1, 15_000);
+  }, 60_000);
 
   it('silinen okur işareti yeniden konmalı; bağlantıyı kesen cihazınki geri gelmemeli (inceleme bulgusu H7)', async () => {
     const { drive, b, macId, ikinciId } = await eslesmis();

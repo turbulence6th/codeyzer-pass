@@ -7,7 +7,7 @@ import { NoCloudPostService } from '../../services/cloudPost/cloudPostServiceFac
 import type { PeerNetworkService } from '../../services/peerNetwork/PeerNetworkService';
 import type { PermissionKind, PermissionService, PermissionStatus, SettingsPage } from '../../services/permissions/PermissionService';
 import type { VisibilityService } from '../../services/visibility/VisibilityService';
-import { kayit, MemoryCloud, MemoryDrive, NetworkHub, testPlatform, waitFor } from './appTestHelpers';
+import { kayit, konusmuyor, MemoryCloud, MemoryDrive, NetworkHub, testPlatform, waitFor } from './appTestHelpers';
 
 const acik: VaultApp[] = [];
 const izleyiciler: PermissionMonitor[] = [];
@@ -88,6 +88,7 @@ function sahteGorunurluk() {
       handlers.add(handler);
       return () => handlers.delete(handler);
     },
+    reachableWhenHidden: () => false,
   };
   return { service, oneGel: () => handlers.forEach((handler) => handler()) };
 }
@@ -126,7 +127,7 @@ async function eslesmis() {
   await waitFor(() => a.getState().pairing?.stage === 'confirm');
   a.confirmPairing(true);
   await katilim;
-  await waitFor(() => !a.getState().devices.some((device) => device.syncing) && !b.getState().devices.some((device) => device.syncing));
+  await waitFor(() => konusmuyor(a) && konusmuyor(b));
   return { hub, bulut, mac, a, b, telefonId: b.getState().self?.deviceId as string };
 }
 

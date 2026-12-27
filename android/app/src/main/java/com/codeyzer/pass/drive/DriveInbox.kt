@@ -15,8 +15,8 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
- * Google Drive kutusundaki mektupları gelen kutusuna alır ve Drive'dan siler (iPhone'daki DriveInbox'ın karşılığı):
- * uygulama kapalıyken arka plan işi (PostaWorker) çağırır. Mektuplar açılmaz, kasa anahtarı gerekmez; kasa açılınca
+ * Google Drive kutusundaki mektupları gelen kutusuna alır ve Drive'da "alındı" diye işaretler (iPhone'daki DriveInbox'ın
+ * karşılığı; POSTA_VE_BULUT.md 3.12 › Alındı işareti, DriveLetters): uygulama kapalıyken arka plan işi (PostaWorker) çağırır. Mektuplar açılmaz, kasa anahtarı gerekmez; kasa açılınca
  * uygulama birleştirir. Biçim uygulamanınkiyle aynı: Drive'da mektup başına dosya, alıcı, gönderen ve kimlik uygulamaya
  * özel özelliklerde (src/services/cloudPost/DriveCloudPostService.ts).
  */
@@ -30,6 +30,9 @@ object DriveInbox {
 
     /** Dosya sınırdan büyük: okunamayan sayılır (Drive'ın listedeki boyutu tutmazsa diye, okurken de denetlenir). */
     private class TooLarge : IOException("Mektup çok büyük.")
+
+    /** Drive isteği durum koduyla reddetti (işaretleme kalıcı ret mi: DriveLetters.holdRefusedForGood). */
+    private class Rejected(val status: Int) : IOException("Google Drive isteği reddetti ($status).")
 
     /** Gelen kutusuna eklenen mektup sayısı; Drive'a bağlı değilse ya da kasa kurulmamışsa 0. Ağ hatası yukarı çıkar. */
     fun pull(context: Context): Int {
@@ -46,18 +49,18 @@ object DriveInbox {
 
     private fun pull(context: Context, selfId: String, token: String): Int {
         val envelopes = LinkedHashMap<String, MutableList<JSONObject>>()
-        val files = HashMap<String, String>()
-        // Eskiden yeniye, bir bakışın sınırına kadar (inceleme bulgusu H7): gerisi Drive'da kalır, sonraki bakışta gelir
-        val listed = list(token, "${property("tur", "mektup")} and ${property("alici", selfId)}", FetchLimit.LETTERS)
+        val files = HashMap<String, DriveLetters.File>()
+        val inbox = Inbox(VaultFiles.of(context))
+        // Eskiden yeniye, bir bakışın sınırına kadar (inceleme bulgusu H7): gerisi Drive'da kalır, sonraki bakışta gelir. İşaretli
+        // olup gelen kutusunda duranlar indirilmez
+        val listed = DriveLetters.plan(list(token, DriveLetters.boxQuery(selfId), FetchLimit.LISTED), inbox.ids()).download
         // Açılamayacak kadar büyük mektup indirilmez, okunamayan gibi silinir
-        val (oversized, fitting) = listed.partition { it.optLong("size") > FetchLimit.LETTER_BYTES }
-        for (file in oversized) runCatching { request(token, "$API/files/${file.optString("id")}", "DELETE") }
-        for (file in FetchLimit.select(fitting) { it.optLong("size") }) {
-            val properties = file.optJSONObject("appProperties") ?: continue
-            val id = properties.optString("kimlik")
-            val from = properties.optString("gonderen")
-            val fileId = file.optString("id")
-            if (id.isEmpty() || from.isEmpty() || fileId.isEmpty()) continue
+        val (oversized, fitting) = listed.partition { it.size > FetchLimit.LETTER_BYTES }
+        for (file in oversized) runCatching { request(token, "$API/files/${file.id}", "DELETE") }
+        for (file in FetchLimit.select(fitting) { it.size }) {
+            val id = file.letterId
+            val from = file.from
+            val fileId = file.id
             // Ağ hatası yukarı çıkar (mektup kutuda kalır); sadece okunamayan içerik silinir
             val envelope = runCatching { JSONObject(request(token, "$API/files/$fileId?alt=media", limit = FetchLimit.LETTER_BYTES)) }
                 .onFailure { if (it is IOException && it !is TooLarge) throw it }
@@ -68,13 +71,19 @@ object DriveInbox {
                 continue
             }
             envelopes.getOrPut(from) { mutableListOf() }.add(envelope)
-            files[id] = fileId
+            files[id] = file
         }
-        // Sadece gelen kutusunda duranlar Drive'dan silinir: gönderen ulaştığını böyle öğrenir. Kutu doluysa gerisi
-        // Drive'da kalır (inceleme bulgusu H7). Arayüz (arka planda da çalışır) kutuyu karşılaştırarak yazar, eklenenleri
-        // ezmez (inceleme bulgusu O3).
-        val appended = Inbox(VaultFiles.of(context)).append(envelopes)
-        for ((id, fileId) in files) if (id in appended.stored) runCatching { request(token, "$API/files/$fileId", "DELETE") }
+        // Sadece gelen kutusunda duranlar Drive'da "alındı" diye işaretlenir: gönderen gelen kutusunda beklediğini böyle öğrenir,
+        // kasa açılınca uygulama siler. Zaten işaretli olan (gelen kutusunda yoktu, yeniden alındı) bir daha işaretlenmez;
+        // yalnız kalıcı olarak işaretlenemeyen silinir (önceki sürümün davranışı), geçici hatada (ağ, sunucu) işaretsiz kalır: sonraki
+        // bakış yeniden alır ve işaretler. Kutu doluysa gerisi Drive'da kalır (inceleme bulgusu H7). Arayüz (arka
+        // planda da çalışır) kutuyu karşılaştırarak yazar, eklenenleri ezmez (inceleme bulgusu O3).
+        val appended = inbox.append(envelopes)
+        for ((id, file) in files) {
+            if (id !in appended.stored || file.held) continue
+            runCatching { request(token, "$API/files/${file.id}", DriveLetters.HOLD_METHOD, body = DriveLetters.HOLD_BODY) }
+                .onFailure { if (DriveLetters.holdRefusedForGood((it as? Rejected)?.status)) runCatching { request(token, "$API/files/${file.id}", "DELETE") } }
+        }
         return appended.added
     }
 
@@ -104,19 +113,27 @@ object DriveInbox {
         return files.take(limit)
     }
 
-    /** limit: gövdenin en büyük boyutu (bayt); aşarsa TooLarge, fazlası okunmaz. */
-    private fun request(token: String, url: String, method: String = "GET", limit: Int = Int.MAX_VALUE): String {
+    /**
+     * limit: gövdenin en büyük boyutu (bayt); aşarsa TooLarge, fazlası okunmaz. body: işaretleme isteğinin gövdesi (başlıkları
+     * DriveLetters.HOLD_HEADERS).
+     */
+    private fun request(token: String, url: String, method: String = "GET", limit: Int = Int.MAX_VALUE, body: String? = null): String {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = method
             connection.connectTimeout = TIMEOUT_MS
             connection.readTimeout = TIMEOUT_MS
             connection.setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) {
+                for ((key, value) in DriveLetters.HOLD_HEADERS) connection.setRequestProperty(key, value)
+                connection.doOutput = true
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
             val status = connection.responseCode
             if (status == 401) throw Unauthorized()
             // Zaten silinmiş dosya hata sayılmaz
             if (method == "DELETE" && status == 404) return ""
-            if (status !in 200..299) throw IOException("Google Drive isteği reddetti ($status).")
+            if (status !in 200..299) throw Rejected(status)
             return connection.inputStream.use { input -> readAtMost(input, limit).toString(Charsets.UTF_8) }
         } finally {
             connection.disconnect()
@@ -133,10 +150,5 @@ object DriveInbox {
             body.write(buffer, 0, read)
             if (body.size() > limit) throw TooLarge()
         }
-    }
-
-    private fun property(key: String, value: String): String {
-        val quoted = value.replace("\\", "\\\\").replace("'", "\\'")
-        return "appProperties has { key='$key' and value='$quoted' }"
     }
 }

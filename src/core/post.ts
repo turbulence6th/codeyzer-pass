@@ -4,6 +4,8 @@ import { base64UrlToBytes, bytesToBase64Url, bytesToUtf8, canonicalJson, concatB
 import { SyncProtocolError } from './errors';
 import { isDigest } from './sync/knowledge';
 import { isObject, isSealedEnvelope, isString, isSummaryEntry } from './sync/validation';
+import { parseBoxes, parseInbox, parseSeen, tableFields } from './sync/table';
+import type { InboxReport, SeenClaim } from './sync/table';
 import type { DevicePublicInfo, SealedEnvelope } from './types';
 
 const CONTEXT = 'codeyzer-posta-v1';
@@ -35,15 +37,36 @@ export interface PostFrame {
  * olmayınca isteyen bugünkü yola döner.
  *
  * Cevaplayanın saati (`at`, isteğe bağlı): cevabın kurulduğu an. İsteyen saat farkını buradan ölçer (yalnız gösterim;
- * inceleme bulgusu S15): cevap isteğe bağlıdır, yeniden oynatılamaz. Önceki sürüm yazmaz, okumaz.
+ * inceleme bulgusu S15): cevap isteğe bağlıdır, yeniden oynatılamaz. Önceki sürüm yazmaz, okumaz. İstek de gönderenin
+ * anını taşır (26 Aralık 2026): tablonun okunan kutuları eşin mektuplarıyla onun saatine göre sıralanır (istekten önce
+ * mühürlenen mektup istekle geleni ezmesin; POSTA_VE_BULUT.md 3.12 › Okunan kutular). Önceki sürüm isteğin anını okumaz.
+ *
+ * Bilgi tablosu (`seen`, `boxes`; isteğe bağlı, sync/table.ts; 26 Aralık 2026): istek de cevap da gönderenin eşler hakkındaki
+ * geçişli iddialarını ve okuduğu bulut kutularını, isteğe bağlı olarak da eşlerin gelen kutusunda bekleyen kayıtları (`inbox`:
+ * kendi bıraktıkları ve başkalarından duydukları) taşır. Aynı ağda her konuşmada değiş tokuş edilir; ayrı durum mektubu gerekmez. Çerçeve iki eşin posta anahtarıyla doğrulanır: tablo, isteği açan anahtarın eşinindir. Önceki sürüm alanları
+ * tanımaz, yok sayar.
+ *
+ * Yoklama (probe): mektupsuz, kısa özetsiz `birak` (SyncCoordinator.probeNearby): eşi bağlı sayar. `away: true` taşıyan yoklama
+ * "ayrılıyorum" bildirimidir (27 Aralık 2026; POSTA_VE_BULUT.md 3.8 › Kart): telefon arka plana geçince ve yerel arka plan işi
+ * eşlerle konuşmayı bitirince gider, eş onu hemen bağlı saymaz olur. Önceki sürüm alanı tanımaz, isteği yoklama sayar.
  */
+type Table = { seen?: SeenClaim[]; boxes?: string[]; inbox?: InboxReport };
 export type PostRequest =
-  | { type: 'getir'; records: Array<[string, string]>; ops: string[]; have: string[]; digest?: string }
-  | { type: 'birak'; letters: SealedEnvelope[]; digest?: string };
+  | ({ type: 'getir'; records: Array<[string, string]>; ops: string[]; have: string[]; digest?: string; at?: number } & Table)
+  | ({ type: 'birak'; letters: SealedEnvelope[]; digest?: string; at?: number; away?: true } & Table);
+
+/** "Ayrılıyorum" bildirimi: Android (PostRequests.away) ve iPhone (PostRequests.away) birebir aynısını kurar (test-verileri/posta). */
+export const AWAY_REQUEST: PostRequest = { type: 'birak', letters: [], away: true };
+
+/** Açılan istek yoklama mı, ayrılıyorum mu; ikisi de değilse (konuşma) undefined. */
+export function probeKind(request: PostRequest): 'probe' | 'away' | undefined {
+  if (request.type !== 'birak' || request.letters.length > 0 || request.digest !== undefined) return undefined;
+  return request.away === true ? 'away' : 'probe';
+}
 
 export type PostReply =
-  | { type: 'getir'; letters: SealedEnvelope[]; unlocked: boolean; more: boolean; digest?: string; at?: number }
-  | { type: 'birak'; accepted: number; digest?: string; unlocked?: boolean; pending?: boolean; at?: number };
+  | ({ type: 'getir'; letters: SealedEnvelope[]; unlocked: boolean; more: boolean; digest?: string; at?: number } & Table)
+  | ({ type: 'birak'; accepted: number; digest?: string; unlocked?: boolean; pending?: boolean; at?: number } & Table);
 
 /** Gelen isteği açmak için denenecek anahtarlar: hangisi açarsa istek o eştendir. */
 export interface PostKey {
@@ -176,6 +199,12 @@ function checkLength(frame: PostFrame): void {
   }
 }
 
+/**
+ * Gönderenin saatiyle an: negatif olmayan güvenli tamsayı. Üst sınırı yok (alanın saatini bilmez): ileri tarihli anı kullanan
+ * sınırlar (SyncCoordinator.noteBoxes).
+ */
+const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
 /** Geçersiz tek tek girdiler atlanır; çerçeve bozuksa istek reddedilir. */
 function parseRequest(value: Record<string, unknown>): PostRequest {
   const invalid = new SyncProtocolError('Posta isteği beklenen yapıda değil.');
@@ -187,6 +216,8 @@ function parseRequest(value: Record<string, unknown>): PostRequest {
       ops: value.ops.filter(isString),
       have: value.have.filter(isString).slice(0, MAX_HAVE),
       ...(isDigest(value.digest) && { digest: value.digest }),
+      ...(isTime(value.at) && { at: value.at }),
+      ...tableOf(value),
     };
   }
   if (value.type === 'birak') {
@@ -195,12 +226,20 @@ function parseRequest(value: Record<string, unknown>): PostRequest {
       type: 'birak',
       letters: value.letters.filter(isSealedEnvelope).slice(0, MAX_LETTERS),
       ...(isDigest(value.digest) && { digest: value.digest }),
+      ...(isTime(value.at) && { at: value.at }),
+      ...(value.away === true && { away: true as const }),
+      ...tableOf(value),
     };
   }
   throw invalid;
 }
 
-const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+/**
+ * Çerçevedeki tablo: bozuk girdi atlanır, fazlası kırpılır (ilk 5 iddia, iddia başına ilk 256 kimlik, ilk 8 kutu; metin olmayan
+ * öğesi olan kutu listesi bütünüyle yok sayılır), çerçeve yine açılır (sync/table.ts).
+ */
+const tableOf = (value: Record<string, unknown>): Table =>
+  tableFields(parseSeen(value.seen), parseBoxes(value.boxes), parseInbox(value.inbox));
 
 function parseReply(value: unknown): PostReply {
   const invalid = new SyncProtocolError('Posta cevabı beklenen yapıda değil.');
@@ -214,6 +253,7 @@ function parseReply(value: unknown): PostReply {
       more: value.more,
       ...(isDigest(value.digest) && { digest: value.digest }),
       ...(isTime(value.at) && { at: value.at }),
+      ...tableOf(value),
     };
   }
   if (value.type === 'birak') {
@@ -225,6 +265,7 @@ function parseReply(value: unknown): PostReply {
       ...(typeof value.unlocked === 'boolean' && { unlocked: value.unlocked }),
       ...(typeof value.pending === 'boolean' && { pending: value.pending }),
       ...(isTime(value.at) && { at: value.at }),
+      ...tableOf(value),
     };
   }
   throw invalid;

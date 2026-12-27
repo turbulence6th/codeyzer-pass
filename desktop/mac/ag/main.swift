@@ -179,13 +179,16 @@ func handle(_ command: [String: Any]) {
         posta.send(to: recipient, letters: letters, completion: done)
     case "bulut-getir":
         guard let device = deviceId(command["deviceId"]) else { return invalid() }
-        posta.fetch(for: device) { result in
+        // Gelen kutusundakiler (isteğe bağlı): işaretli olanlardan bunlar verilmez (POSTA_VE_BULUT.md 3.12 › Alındı işareti).
+        // Yalnız süzgeçtir: mektup kimliği biçiminde olmayan atlanır, komut reddedilmez
+        let have = Set((command["have"] as? [String] ?? []).filter(IcloudPosta.isLetterId))
+        posta.fetch(for: device, skipping: have) { result in
             switch result {
             case let .success(letters):
                 // Adı mektup kimliği olmayan kayıt bizim bıraktığımız mektup değildir: uygulamaya verilmez. Silme komutu onu kabul
                 // etmez; verilseydi aynı bakışta alınan diğer mektuplar da silinemezdi
                 let ours = letters.filter { IcloudPosta.isLetterId($0.id) }
-                respond(["letters": ours.map { ["id": $0.id, "envelope": $0.envelope, "from": $0.from] }])
+                respond(["letters": ours.map { ["id": $0.id, "envelope": $0.envelope, "from": $0.from, "held": $0.held] }])
             case let .failure(error): respond(failure(error))
             }
         }
@@ -193,10 +196,13 @@ func handle(_ command: [String: Any]) {
         guard let recipient = deviceId(command["recipient"]), let ids = letterIds(command["ids"]) else { return invalid() }
         posta.remaining(for: recipient, ids: ids) { result in
             switch result {
-            case let .success(left): respond(["ids": left])
+            case let .success(state): respond(["ids": state.waiting, "held": state.held])
             case let .failure(error): respond(failure(error))
             }
         }
+    case "bulut-isaretle":
+        guard let device = deviceId(command["deviceId"]), let ids = letterIds(command["ids"]) else { return invalid() }
+        posta.hold(for: device, ids: ids, completion: done)
     case "bulut-sil":
         guard let device = deviceId(command["deviceId"]), let ids = letterIds(command["ids"]) else { return invalid() }
         posta.remove(for: device, ids: ids, completion: done)

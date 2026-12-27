@@ -60,6 +60,14 @@ export function tCount(count: number, one: MsgId, other: MsgId, params?: I18nPar
 }
 
 /**
+ * Adların listesi dilin bağlacıyla ("Casper ve Honor", "Casper, Honor and Pixel"): cihaz adları gibi çevrilmeyen değerler.
+ * Cümlenin tekili ve çoğulu ayrı anahtardır; bu yalnız adları birleştirir.
+ */
+export function listNames(names: readonly string[]): string {
+  return new Intl.ListFormat(localeTag(current), { style: 'long', type: 'conjunction' }).format(names);
+}
+
+/**
  * Tarih, saat ve sıralamanın dil etiketi: sistemin dili arayüzün diliyse sistemin bölgesiyle (`en-US`: "Nov 23, 2:05 PM"),
  * değilse dilin varsayılanı (`localeTag`).
  */

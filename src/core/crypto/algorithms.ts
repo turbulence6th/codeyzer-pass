@@ -13,10 +13,19 @@
  */
 import { base64UrlToBytes } from '../encoding';
 
-/** Anahtar kapsülleme (KEM; karma mühür). */
-export interface KemSpec {
+/** Bütün algoritmalarda ortak. */
+interface SpecBase {
   /** Algoritmanın adı; WebCrypto'daki adı da budur. */
   id: string;
+  /**
+   * Algoritmanın geldiği ilk Codeyzer Pass sürümü (bütün platformlarda): sürümünü duyurmuş eşte anahtarı eksikse sebep bundan
+   * eskiyse uygulama, değilse sistemdir (quantum.ts; KARMA_MUHUR.md 3.14 › gösterge).
+   */
+  since: string;
+}
+
+/** Anahtar kapsülleme (KEM; karma mühür). */
+export interface KemSpec extends SpecBase {
   kind: 'kem';
   /** Mühürlerken iki tarafın ortak KEM'lerinden büyük sıralı olan seçilir. */
   rank: number;
@@ -28,8 +37,7 @@ export interface KemSpec {
 }
 
 /** İmza (karma imza). */
-export interface SignatureSpec {
-  id: string;
+export interface SignatureSpec extends SpecBase {
   kind: 'sig';
   publicKeyBytes: number;
   signatureBytes: number;
@@ -43,6 +51,7 @@ export type AlgorithmTable = readonly AlgorithmSpec[];
 /** ML-KEM-1024 (FIPS 203; kategori 5): tohum d ‖ z. */
 export const ML_KEM_1024: KemSpec = {
   id: 'ML-KEM-1024',
+  since: '4.0.5',
   kind: 'kem',
   rank: 1,
   publicKeyBytes: 1568,
@@ -54,6 +63,7 @@ export const ML_KEM_1024: KemSpec = {
 /** ML-DSA-87 (FIPS 204; kategori 5): tohum ξ. */
 export const ML_DSA_87: SignatureSpec = {
   id: 'ML-DSA-87',
+  since: '4.0.5',
   kind: 'sig',
   publicKeyBytes: 2592,
   signatureBytes: 4627,

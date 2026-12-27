@@ -2,8 +2,8 @@ package com.codeyzer.pass.plugins
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.util.Log
+import com.codeyzer.pass.guncelleme.InstallSource
 import com.codeyzer.pass.guncelleme.StoreUpdates
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -64,14 +64,8 @@ class StoreUpdatePlugin : Plugin() {
         call.reject("Mağaza açılamadı.", "magaza-yok")
     }
 
-    /** Kurulum kaynağı yalnız yerel sorgu: Android 11 ve sonrasında getInstallSourceInfo, öncesinde getInstallerPackageName. */
-    private fun store(): StoreUpdates.Store? = StoreUpdates.store(
-        runCatching {
-            val packages = context.packageManager
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) packages.getInstallSourceInfo(context.packageName).installingPackageName
-            else @Suppress("DEPRECATION") packages.getInstallerPackageName(context.packageName)
-        }.getOrNull(),
-    )
+    /** Kurulum kaynağının mağazası (InstallSource; mağaza değerlendirmesiyle ortak). */
+    private fun store(): StoreUpdates.Store? = InstallSource.store(context)
 
     /** Ortak sürüm dosyası: durum kodu ve gövde (en çok MAX_BYTES). GitHub'ın indirme yönlendirmesi izlenir (https → https). */
     private fun fetch(): Pair<Int, String?> {

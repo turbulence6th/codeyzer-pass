@@ -16,6 +16,7 @@ import {
 import { APPROVAL_NOT_READY, ApprovalAnswer } from './extensionApproval';
 import type { ExtensionClients } from './extensionClients';
 import { encodeFrame, readFrame } from './framing';
+import { UnpairedExtensionMark } from './unpairedExtension';
 import { HelperBridgeServer } from './windows/bridgeServer';
 
 /**
@@ -139,6 +140,11 @@ export interface ExtensionBridgeOptions {
   origins?: readonly string[];
   /** Saat (testler); verilmezse Date.now. */
   now?: () => number;
+  /**
+   * Bağlanmamış eklentinin izi (unpairedExtension.ts): ana süreç veri klasöründeki dosyasıyla verir. Verilmezse yalnız
+   * bellekte tutulur (testler).
+   */
+  unpaired?: UnpairedExtensionMark;
 }
 
 /**
@@ -154,17 +160,20 @@ export class ExtensionBridge {
   private approving = false;
   private rejectedAt = -Infinity;
   /**
-   * Bağlanmamış (onaysız) bir eklenti bu çalışmada masaüstüne ulaştı mı: eklenti kurulu ama bağlı değil. Kasa ekranının
-   * şeridi "Eklentiyi kur" yerine "Eklentiyi bağla" der (eklenti:eslesmemis, ARAYUZ_KURALLARI.md 5.14).
+   * Bağlanmamış (onaysız) bir eklenti masaüstüne ulaştı mı: eklenti kurulu ama bağlı değil. Kasa ekranının şeridi
+   * "Eklentiyi kur" yerine "Eklentiyi bağla" der (eklenti:eslesmemis, ARAYUZ_KURALLARI.md 5.14). Bir tarayıcı bağlanınca
+   * silinir.
    */
-  unpairedSeen = false;
+  private readonly unpaired: UnpairedExtensionMark;
 
   constructor(
     private readonly socketPath: string,
     private readonly clients: ExtensionClients,
     private readonly handlers: ExtensionBridgeHandlers,
     private readonly options: ExtensionBridgeOptions = {}
-  ) {}
+  ) {
+    this.unpaired = options.unpaired ?? new UnpairedExtensionMark(undefined, options.now);
+  }
 
   async start(): Promise<void> {
     if (process.platform === 'win32' && this.options.windowsHelper) {
@@ -279,13 +288,15 @@ export class ExtensionBridge {
           return errorReply('Bağlantı reddedildi.', { code: 'reddedildi' });
         }
         await this.clients.approve(client);
+        await this.unpaired.clear();
         return { result: true };
       } finally {
         this.approving = false;
       }
     }
     if (!approved) {
-      this.unpairedSeen = true;
+      // Hata çıkarmaz; günde en çok bir kez yazar
+      await this.unpaired.record();
       return errorReply(
         process.platform === 'darwin' ? 'Bu tarayıcı Mac uygulamasına bağlanmamış.' : 'Bu tarayıcı masaüstü uygulamasına bağlanmamış.',
         { code: 'eslesmemis' },

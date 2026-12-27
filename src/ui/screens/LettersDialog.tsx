@@ -26,7 +26,7 @@ const WHERE: Record<LetterView['where'], { label: MsgId; tone: PillTone; icon: I
   here: { label: 'Gönderilmeyi bekliyor', tone: 'warning', icon: 'saat' },
   icloud: { label: "iCloud'da bekliyor", tone: 'accent', icon: 'bulut' },
   drive: { label: "Google Drive'da bekliyor", tone: 'accent', icon: 'bulut' },
-  inbox: { label: 'Ulaştı · kasası açılınca eklenecek', tone: 'success', icon: 'onay' },
+  inbox: { label: 'Ulaştı · kasası açılınca güncellenecek', tone: 'success', icon: 'onay' },
   taken: { label: 'Buluttan alındı', tone: 'success', icon: 'onay' },
 };
 

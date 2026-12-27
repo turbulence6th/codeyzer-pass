@@ -153,8 +153,9 @@ export function WelcomeScreen() {
 /**
  * Kasa bu cihazdan silindi ama kendini çıkaran işlem bazı cihazlara bırakılamadı (AppState.leftBehind, KASA_VE_ANAHTARLAR.md
  * 3.16): onları adlarıyla söyler, kullanıcı bu cihazı orada elle çıkarır. "Tamam" denene kadar durur (yalnız bellekte).
+ * "Yeniden bağlan" silmeden sonra doğrudan "Diğer cihazımdan bağlan"ı açar: not orada da görünür (JoinScreen).
  */
-function LeftBehindNotice() {
+export function LeftBehindNotice() {
   const t = useT();
   const app = useVault();
   const { leftBehind } = useAppState();

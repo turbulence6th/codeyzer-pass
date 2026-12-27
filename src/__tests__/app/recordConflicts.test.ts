@@ -4,7 +4,7 @@ import { conflictInfo, differingFields } from '../../app/recordConflicts';
 import { VaultApp } from '../../app/VaultApp';
 import { HybridLogicalClock } from '../../core';
 import type { RecordConflict, RecordPayload } from '../../core';
-import { kayit, NetworkHub, testPlatform, waitFor } from './appTestHelpers';
+import { kayit, konusmuyor, NetworkHub, testPlatform, waitFor } from './appTestHelpers';
 
 const acik: VaultApp[] = [];
 
@@ -91,7 +91,7 @@ describe('VaultApp - aynı anda düzenleme (inceleme bulgusu S7)', () => {
     return { hub, mac, telefon, a, b, id };
   }
 
-  const esitleniyor = (...apps: VaultApp[]) => apps.some((app) => app.getState().devices.some((device) => device.syncing));
+  const esitleniyor = (...apps: VaultApp[]) => !apps.every(konusmuyor);
   /** İki cihazdaki kayıtlar aynı halde (damgalarıyla). */
   const ayni = (a: VaultApp, b: VaultApp) =>
     JSON.stringify(a.getState().records.map((record) => [record.id, record.hlc])) === JSON.stringify(b.getState().records.map((record) => [record.id, record.hlc]));

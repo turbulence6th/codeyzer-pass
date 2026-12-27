@@ -46,6 +46,14 @@ export const COMPONENTS = [
     url: 'https://developer.android.com/studio/terms',
     maven: ['com.google.android.gms'],
   },
+  // Mağaza değerlendirmesi, Google Play'den kurulanda (plugins/StoreReviewPlugin; ANDROID_UYGULAMASI.md 14.6, 25 Aralık 2026)
+  {
+    name: 'Google Play In-App Review',
+    license: 'Play Core Software Development Kit Terms of Service',
+    where: 'android',
+    url: 'https://developer.android.com/guide/playcore/license',
+    maven: ['com.google.android.play'],
+  },
   // QR okuyucu (qr/QrScannerActivity): ML Kit'in yerine, 2 Aralık 2026 (kullanım ölçümü göndermez)
   { name: 'zxing-cpp', license: 'Apache-2.0', where: 'android', url: 'https://github.com/zxing-cpp/zxing-cpp', maven: ['io.github.zxing-cpp'] },
   // Kayıt edilebilir alan adının listesi: tldts'in içinde (her uygulama ve eklenti), Android'in ve Apple'ın otomatik doldurma

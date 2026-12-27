@@ -36,7 +36,7 @@ import { isLocale } from '../../src/i18n';
 import { getLocale, setLanguage, setLocale, t } from '../../src/i18n/locale';
 import { BridgeResult, failureOf } from '../../src/services/desktop/bridgeErrors';
 import { computerName } from './deviceName';
-import { endToEndAuth, endToEndMode } from './endToEnd';
+import { endToEndAuth, endToEndMode, FAKE_DRIVE_ARG, fakeDriveOrigin } from './endToEnd';
 import { developmentRun, launchViolations } from './launchGuard';
 import { AUTOFILL_GROUP, AUTOFILL_SOCKET, AutofillBridge, socketDescriptor } from './mac/autofillBridge';
 import { AUTOFILL_EXTENSION_IDENTIFIER, BRIDGE_IDENTIFIER, ownCodeRequirement } from './codeSignatures';
@@ -52,6 +52,7 @@ import { ApprovalAttention, dockAttention } from './approvalAttention';
 import { ExtensionBridge, extensionOrigins, extensionSocketPath } from './extensionBridge';
 import { LINUX_BRIDGE, type LinuxNative, trustedBridgePeer } from './linux/bridgePeer';
 import { ExtensionClients } from './extensionClients';
+import { UnpairedExtensionMark } from './unpairedExtension';
 import { registerNativeHost, registerWindowsNativeHost, singleFlight, writeLauncher, writeWindowsLauncher } from './nativeHost';
 import { NativePeerNetwork } from './mac/nativeNetwork';
 import { touchId, type EnclaveNative } from './mac/touchId';
@@ -184,6 +185,8 @@ if (profile !== undefined && !/^[a-z0-9-]{1,16}$/i.test(profile)) {
 const mac = process.platform === 'darwin';
 // Uçtan uca test kipi (endToEnd.ts): yalnız geliştirme çalıştırmasında ve uctan-uca- profilinde
 const endToEnd = endToEndMode(process.argv, development, profile);
+// Sahte Google Drive (endToEnd.ts › fakeDriveOrigin): yalnız test kipinde, CZ_SAHTE_DRIVE verildiyse
+const fakeDrive = fakeDriveOrigin(endToEnd, process.env);
 
 app.setName('Codeyzer Pass');
 // Geliştirme ve deneme profilleri gerçek kasadan ayrı klasör kullanır
@@ -224,6 +227,8 @@ let quitting = false;
 let secrets: SecretVault;
 let network: DesktopNetwork;
 let extensionClients: ExtensionClients;
+/** Bağlanmamış bir eklentinin son ulaştığı an (ARAYUZ_KURALLARI.md 5.14); kasa silinince gider (3.16). */
+let unpairedExtension: UnpairedExtensionMark;
 let extensionBridge: ExtensionBridge | undefined;
 let autofillBridge: AutofillBridge | undefined;
 /** Kasanın kalıcı deposu (fileStorage.ts): kullanıcı veri klasöründe dosyalar. */
@@ -480,6 +485,7 @@ function start(): void {
   secrets = new SecretVault(path.join(userData, 'anahtarlar'), { systemAuth: systemAuth(), excludeFromBackup: backupExclusion() });
   void secrets.protect();
   extensionClients = new ExtensionClients(path.join(userData, 'eklenti-baglantilari.json'));
+  unpairedExtension = new UnpairedExtensionMark(path.join(userData, 'eklenti-eslesmemis.json'));
   updates = createUpdater({
     enabled: !development && !profile && !endToEnd,
     mock: development && !endToEnd ? mockUpdateMode(process.env.CZ_SAHTE_GUNCELLEME) : 'off',
@@ -594,6 +600,7 @@ function createWindow(visible: boolean): BrowserWindow {
       nodeIntegration: false,
       spellcheck: false,
       devTools: development,
+      additionalArguments: fakeDrive ? [FAKE_DRIVE_ARG] : [],
     },
   });
   // Linux'ta Electron'un pencere içi menü çubuğu (Düzen, Pencere) gizlenir, kısayolları çalışmaya devam eder
@@ -875,7 +882,7 @@ async function connectExtension(): Promise<void> {
     extensionClients,
     { answer: answerExtension, approve: approveExtension, verifyPeer: bridgePeerCheck() },
     // Windows'ta borunun sunucusu yardımcı programdır: bağlananın imzasını o denetler (H23)
-    { windowsHelper: process.platform === 'win32' ? WINDOWS_HELPER : undefined, origins: EXTENSIONS },
+    { windowsHelper: process.platform === 'win32' ? WINDOWS_HELPER : undefined, origins: EXTENSIONS, unpaired: unpairedExtension },
   );
   try {
     await extensionBridge.start();
@@ -1130,21 +1137,25 @@ function registerIpc(): void {
   handle('geri-bildirim:gonder', (draft: unknown) => sendFeedback(draft));
   handle('bulut:durum', () => cloud().cloudAccount());
   handle('bulut:gonder', (recipient: string, letters: RawCloudLetter[]) => cloud().cloudSend(recipient, letters));
-  handle('bulut:getir', (self: string) => cloud().cloudFetch(self));
+  handle('bulut:getir', (self: string, have?: string[]) => cloud().cloudFetch(self, have));
   handle('bulut:sil', (self: string, ids: string[]) => cloud().cloudRemove(self, ids));
-  handle('bulut:kalan', (recipient: string, ids: string[]) => cloud().cloudRemaining(recipient, ids));
+  handle('bulut:isaretle', (self: string, ids: string[]) => cloud().cloudHold(self, ids));
+  handle('bulut:kalan', (recipient: string, ids: string[]) => cloud().cloudLookup(recipient, ids));
   handle('bulut:abone', (self: string) => cloud().cloudSubscribe(self));
   // Google Drive posta kutusu: giriş ve belirteçler burada, arayüze sadece kısa ömürlü erişim belirteci gider
-  const drive = new GoogleDrive(path.join(app.getPath('userData'), 'google-drive.bin'));
+  const drive = new GoogleDrive(path.join(app.getPath('userData'), 'google-drive.bin'), fakeDrive);
   handle('drive:bagla', () => drive.connect());
   handle('drive:kes', () => drive.disconnect());
   handle('drive:belirtec', (refresh: unknown) => drive.token(refresh === true));
   handle('drive:istek', (request: DriveRequest) => drive.request(request));
   handle('pencere:gorunur', () => (window ? shownToUser(window.isVisible(), window.isMinimized()) : false));
   handle('eklenti:istemciler', () => extensionClients.list());
-  handle('eklenti:eslesmemis', () => extensionBridge?.unpairedSeen ?? false);
+  handle('eklenti:eslesmemis', () => unpairedExtension.seen());
   handle('eklenti:istemciyi-kaldir', (id: unknown) => extensionClients.remove(id));
-  handle('eklenti:istemcileri-sifirla', () => extensionClients.clear());
+  // Bu cihazdaki kasa silinince (3.16): onaylı tarayıcılar ve bağlanmamış eklentinin izi
+  handle('eklenti:istemcileri-sifirla', async () => {
+    await Promise.all([extensionClients.clear(), unpairedExtension.clear()]);
+  });
   handle('giris:durum', () => ({
     supported: loginItemSupported(),
     enabled: loginItemSupported() && app.getLoginItemSettings(LOGIN_ITEM).openAtLogin,

@@ -3,7 +3,7 @@ import readline from 'node:readline';
 import type { DiscoveryAdvertisement } from '../../../src/core/discovery';
 import type { SealedEnvelope } from '../../../src/core/types';
 import type { DesktopNetwork, PeerNetworkEvents } from '../network';
-import type { CloudAccount, RawCloudLetter } from '../../../src/services/cloudPost/CloudPostService';
+import type { CloudAccount, CloudBoxState, RawCloudLetter } from '../../../src/services/cloudPost/CloudPostService';
 import type { LocalNetworkAccess } from '../../../src/services/peerNetwork/PeerNetworkService';
 
 /** Beklenmedik kapanıştan sonra yeniden başlatmadan önce beklenir (hemen çöken yardımcı döngüye girmesin). */
@@ -99,15 +99,21 @@ export class NativePeerNetwork implements DesktopNetwork {
     await this.call({ op: 'bulut-gonder', recipient, letters }, CLOUD_CALL_MS);
   }
 
-  async cloudFetch(self: string): Promise<RawCloudLetter[]> {
-    const { letters } = await this.call({ op: 'bulut-getir', deviceId: self }, CLOUD_CALL_MS);
+  /** have: gelen kutusundakiler; "alındı" diye işaretli olanlardan bunlar verilmez (POSTA_VE_BULUT.md 3.12 › Alındı işareti). */
+  async cloudFetch(self: string, have?: string[]): Promise<RawCloudLetter[]> {
+    const { letters } = await this.call({ op: 'bulut-getir', deviceId: self, ...(Array.isArray(have) && { have: have.map(String) }) }, CLOUD_CALL_MS);
     return Array.isArray(letters) ? (letters as RawCloudLetter[]) : [];
   }
 
-  /** Alıcının kutusunda hâlâ duran mektuplar (verilenler arasından). */
-  async cloudRemaining(recipient: string, ids: string[]): Promise<string[]> {
-    const { ids: left } = await this.call({ op: 'bulut-kalan', recipient, ids }, CLOUD_CALL_MS);
-    return Array.isArray(left) ? left.map(String) : [];
+  /** Alıcının kutusunda hâlâ duran mektuplar (verilenler arasından): bekleyenler ve alıcının işaretledikleri. */
+  async cloudLookup(recipient: string, ids: string[]): Promise<CloudBoxState> {
+    const { ids: left, held } = await this.call({ op: 'bulut-kalan', recipient, ids }, CLOUD_CALL_MS);
+    return { waiting: Array.isArray(left) ? left.map(String) : [], held: Array.isArray(held) ? held.map(String) : [] };
+  }
+
+  /** Gelen kutusuna alınan mektuplar silinmez, "alındı" diye işaretlenir. */
+  async cloudHold(self: string, ids: string[]): Promise<void> {
+    await this.call({ op: 'bulut-isaretle', deviceId: self, ids }, CLOUD_CALL_MS);
   }
 
   async cloudRemove(self: string, ids: string[]): Promise<void> {

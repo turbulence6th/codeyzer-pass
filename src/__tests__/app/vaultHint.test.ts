@@ -217,3 +217,11 @@ describe('Kısa ekranda sıkışık kartın açıklaması (ARAYUZ_KURALLARI.md 5
     expect(compactKeepsDetail('safety')).toBe(false);
   });
 });
+
+describe('vaultHint: "Kasaya katıldın" kaldırıldı (2. aşama, 25 Aralık 2026: bunu eşin kartı söyler)', () => {
+  it('ayarda kalan eski kapatma bir şerit doğurmaz ve okunurken atılır', () => {
+    const settings = normalizeSettings({ ...DEFAULT_SETTINGS, hints: { joined: { at: now, count: 1 } } as never });
+    expect(settings.hints).toBeUndefined();
+    expect(vaultHint({ ...alone, paired: true })).toBeUndefined();
+  });
+});

@@ -10,6 +10,7 @@ import { errorReply, localizeReply } from '../../services/desktopLink/protocol';
 import { AutofillBridge, socketDescriptor } from '../../../desktop/src/mac/autofillBridge';
 import { APPROVAL_COOLDOWN_MS, DEVELOPMENT_EXTENSION_ORIGIN, ExtensionBridge, extensionOrigins, extensionSocketPath, STORE_EXTENSION_ORIGIN } from '../../../desktop/src/extensionBridge';
 import { ExtensionClients } from '../../../desktop/src/extensionClients';
+import { UnpairedExtensionMark } from '../../../desktop/src/unpairedExtension';
 import { encodeFrame, readFrame } from '../../../desktop/src/framing';
 import type { ExtensionRequest } from '../../services/desktopLink/protocol';
 
@@ -449,26 +450,50 @@ describe('Chrome köprüsünün cevap sınırı', () => {
 });
 
 describe('bağlanmamış eklentinin ulaşması (kasa şeridi: "Eklentiyi kur" yerine "Eklentiyi bağla", ARAYUZ_KURALLARI.md 5.14)', () => {
-  async function kopruKur() {
+  async function kopruKur(onay = false) {
     const yer = klasor();
     const istemciler = new ExtensionClients(path.join(yer, 'eklenti-baglantilari.json'));
+    const izDosyasi = path.join(yer, 'eklenti-eslesmemis.json');
     const bagli = { id: '6f1c2b8e-1d2a-4c3b-9e4f-5a6b7c8d9e0f', key: 'a'.repeat(43), name: 'Chrome' };
     const yabanci = { id: '0a1b2c3d-1d2a-4c3b-9e4f-5a6b7c8d9e0f', key: 'b'.repeat(43), name: 'Brave' };
     await istemciler.approve(bagli);
     const soket = extensionSocketPath(yer);
-    const kopru = new ExtensionBridge(soket, istemciler, { answer: async () => ({ result: [] }), approve: async () => false });
+    const iz = new UnpairedExtensionMark(izDosyasi);
+    const kopru = new ExtensionBridge(soket, istemciler, { answer: async () => ({ result: [] }), approve: async () => onay }, { unpaired: iz });
     await kopru.start();
     temizlik.push(() => kopru.stop());
-    return { kopru, soket, bagli, yabanci };
+    return { kopru, iz, izDosyasi, soket, bagli, yabanci };
   }
 
   it('onaysız istemcinin isteği "eslesmemis" alır ve kaydedilir; onaylı istemci ve izinsiz köken kaydettirmez', async () => {
-    const { kopru, soket, bagli, yabanci } = await kopruKur();
-    expect(kopru.unpairedSeen).toBe(false);
+    const { iz, soket, bagli, yabanci } = await kopruKur();
+    expect(await iz.seen()).toBe(false);
     await sor(soket, { origin: STORE_EXTENSION_ORIGIN, client: bagli, request: { type: 'durum' } });
     await sor(soket, { origin: 'chrome-extension://baskasi', client: yabanci, request: { type: 'durum' } });
-    expect(kopru.unpairedSeen).toBe(false);
+    expect(await iz.seen()).toBe(false);
     expect(await sor(soket, { origin: STORE_EXTENSION_ORIGIN, client: yabanci, request: { type: 'durum' } })).toMatchObject({ code: 'eslesmemis' });
-    expect(kopru.unpairedSeen).toBe(true);
+    expect(await iz.seen()).toBe(true);
+  });
+
+  it('bilgi diske yazılır: uygulama yeniden açılınca (tarayıcı kapalıyken de) eklenti kurulu bilinir', async () => {
+    const { soket, izDosyasi, yabanci } = await kopruKur();
+    await sor(soket, { origin: STORE_EXTENSION_ORIGIN, client: yabanci, request: { type: 'durum' } });
+    expect(await new UnpairedExtensionMark(izDosyasi).seen()).toBe(true);
+  });
+
+  it('bir tarayıcı bağlanınca bilgi silinir', async () => {
+    const { iz, soket, izDosyasi, yabanci } = await kopruKur(true);
+    await sor(soket, { origin: STORE_EXTENSION_ORIGIN, client: yabanci, request: { type: 'durum' } });
+    expect(await iz.seen()).toBe(true);
+    expect(await sor(soket, { origin: STORE_EXTENSION_ORIGIN, client: yabanci, request: { type: 'eslestir' } })).toEqual({ result: true });
+    expect(await iz.seen()).toBe(false);
+    expect(await new UnpairedExtensionMark(izDosyasi).seen()).toBe(false);
+  });
+
+  it('reddedilen bağlantı bilgiyi silmez', async () => {
+    const { iz, soket, yabanci } = await kopruKur(false);
+    await sor(soket, { origin: STORE_EXTENSION_ORIGIN, client: yabanci, request: { type: 'durum' } });
+    expect(await sor(soket, { origin: STORE_EXTENSION_ORIGIN, client: yabanci, request: { type: 'eslestir' } })).toMatchObject({ code: 'reddedildi' });
+    expect(await iz.seen()).toBe(true);
   });
 });

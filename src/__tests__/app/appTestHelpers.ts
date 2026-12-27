@@ -4,12 +4,14 @@ import { SecretAccessDeniedError, SecretStore, UNLOCK_READY, UnlockMethod, Unloc
 import type { ClipboardService, CopyOptions } from '../../services/clipboard/ClipboardService';
 import type { EnvelopeHandler, PeerEndpoint, PeerNetworkService } from '../../services/peerNetwork/PeerNetworkService';
 import { UnsupportedPeerNetworkService } from '../../services/peerNetwork/UnsupportedPeerNetworkService';
+import { icloudReads } from '../../services/cloudPost/CloudPostService';
 import type { CloudLetter, CloudPostService } from '../../services/cloudPost/CloudPostService';
 import { NoCloudPostService } from '../../services/cloudPost/cloudPostServiceFactory';
 import type { DriveRequest, DriveResponse, DriveTransport } from '../../services/cloudPost/DriveCloudPostService';
 import { NoDriveTransport } from '../../services/cloudPost/driveTransportFactory';
 import type { ScreenCaptureService } from '../../services/screenCapture/ScreenCaptureService';
-import type { VaultPlatform } from '../../app/VaultApp';
+import type { ReviewService } from '../../services/review/ReviewService';
+import type { VaultApp, VaultPlatform } from '../../app/VaultApp';
 
 export class MemoryStorage implements StorageService {
   readonly items = new Map<string, string>();
@@ -124,6 +126,28 @@ export class MemoryScreenCapture implements ScreenCaptureService {
   }
 }
 
+/** Mağazanın değerlendirme penceresi (iPhone'da StoreKit, Android'de Play ya da AppGallery yerine): istekleri sayar. */
+export class MemoryReview implements ReviewService {
+  requests = 0;
+  /** false: bu kurulumda istenemedi (elle kurulan Android). */
+  requested = true;
+
+  constructor(readonly appVersion = '4.1.0') {}
+
+  isSupported(): boolean {
+    return true;
+  }
+
+  async request(): Promise<boolean> {
+    this.requests++;
+    return this.requested;
+  }
+
+  async version(): Promise<string> {
+    return this.appVersion;
+  }
+}
+
 interface HubNode {
   advertisement?: DiscoveryAdvertisement;
   handler?: EnvelopeHandler;
@@ -136,7 +160,11 @@ export class NetworkHub {
     owner: string;
     onFound: (endpoint: PeerEndpoint) => void;
     onLost?: (address: string) => void;
+    /** Takılan tarama (stall): ilanların gelip gitmesini duymaz. */
+    stuck?: boolean;
   }>();
+  /** Düğümün adresini değiştiren (restart): ağ nesnesi kendi adresini bilir. */
+  private readonly moves = new Map<string, (next: string) => void>();
   private counter = 0;
   /** Artık dinlemeyen uca bağlanma denemesi bu kadar sürüp düşer (gerçekte bağlantı zaman aşımı). */
   unreachableDelayMs = 0;
@@ -163,7 +191,7 @@ export class NetworkHub {
   leave(address: string): void {
     if (this.away.has(address)) return;
     this.away.add(address);
-    this.browsers.forEach(({ owner, onLost }) => {
+    this.listening().forEach(({ owner, onLost }) => {
       if (owner !== address) {
         if (this.nodes.get(address)?.advertisement) onLost?.(address);
         return;
@@ -178,17 +206,82 @@ export class NetworkHub {
   arrive(address: string): void {
     if (!this.away.delete(address)) return;
     this.announce(address);
-    this.browsers.forEach(({ owner, onFound }) => {
+    this.listening().forEach(({ owner, onFound }) => {
       if (owner !== address || !this.reachable) return;
       this.nodes.forEach((node, other) => {
-        if (other !== address && node.advertisement && !this.away.has(other)) onFound({ address: other, txt: node.advertisement.txt });
+        if (other !== address && node.advertisement && this.together(address, other)) onFound({ address: other, txt: node.advertisement.txt });
       });
+    });
+  }
+
+  /** İlan değişikliklerini duyan taramalar (takılanlar hariç). */
+  private listening() {
+    return [...this.browsers].filter((entry) => !entry.stuck);
+  }
+
+  /**
+   * Cihazın o anki taramaları takıldı: ilanların gelip gitmesini duymaz (ör. Wi-Fi kapanıp açılırken ilan değişikliğini kaçıran
+   * tarayıcı). Yeniden kurulan tarama ağdaki ilanları bildirir.
+   */
+  stall(address: string): void {
+    this.browsers.forEach((entry) => {
+      if (entry.owner === address) entry.stuck = true;
+    });
+  }
+
+  /**
+   * Cihazın uygulaması yeniden başladı: yeni adreste dinler (yeni port, yeni örnek adı), eski adrese bağlanılamaz. Eski ilanın
+   * kalkması ve yenisi tarayan eşlere bildirilir (takılan tarama duymaz). Yeni adres döner; ağ nesnesinin `address`'i de değişir.
+   */
+  restart(address: string): string {
+    const node = this.nodes.get(address);
+    if (!node) throw new Error('Düğüm yok.');
+    const next = `dugum-${++this.counter}`;
+    this.nodes.delete(address);
+    this.nodes.set(next, node);
+    this.browsers.forEach((entry) => {
+      if (entry.owner === address) entry.owner = next;
+    });
+    const move = this.moves.get(address);
+    this.moves.delete(address);
+    if (move) {
+      this.moves.set(next, move);
+      move(next);
+    }
+    if (node.advertisement && this.goodbye) {
+      this.listening().forEach(({ owner, onLost }) => {
+        if (owner !== next) onLost?.(address);
+      });
+    }
+    this.announce(next);
+    return next;
+  }
+
+  /** Birbirini hiç göremeyen çiftler (zincir: A–B ve B–C konuşur, A–C hiç; ör. farklı ağlarda ya da istemci yalıtımı). */
+  private readonly apart = new Set<string>();
+
+  /**
+   * Bütün ilanlar yeniden duyulur (gerçek mDNS'te ilanlar aralıkla yeniden yayınlanır, tarayıcılar sorgu yollar): eşleşmeden
+   * önce duyulan, o an tanınmayan ilan da tanınır.
+   */
+  reannounce(): void {
+    this.nodes.forEach((_, address) => this.announce(address));
+  }
+
+  /** İki uç birbirini göremez ve ulaşamaz olur; diğerleriyle ağ sürer. İlanlar ikisinde de kaybolur. */
+  split(a: string, b: string): void {
+    const key = [a, b].sort().join('|');
+    if (this.apart.has(key)) return;
+    this.apart.add(key);
+    this.listening().forEach(({ owner, onLost }) => {
+      const other = owner === a ? b : owner === b ? a : undefined;
+      if (other !== undefined && this.nodes.get(other)?.advertisement) onLost?.(other);
     });
   }
 
   /** İki uç yerel ağda birbirine ulaşabilir mi. */
   private together(a: string, b: string): boolean {
-    return this.reachable && !this.away.has(a) && !this.away.has(b);
+    return this.reachable && !this.away.has(a) && !this.away.has(b) && !this.apart.has([a, b].sort().join('|'));
   }
 
   /** Kullanıcı sistem ayarından izni değiştirdi: ağ katmanı taramadan öğrenip bildirir. */
@@ -198,10 +291,13 @@ export class NetworkHub {
   }
 
   join(): PeerNetworkService & { readonly address: string } {
-    const address = `dugum-${++this.counter}`;
+    let address = `dugum-${++this.counter}`;
     const hub = this;
+    this.moves.set(address, (next) => (address = next));
     return {
-      address,
+      get address() {
+        return address;
+      },
       isSupported: () => true,
       async serve(advertisement, handler) {
         hub.nodes.set(address, { advertisement, handler });
@@ -220,7 +316,7 @@ export class NetworkHub {
         const node = hub.nodes.get(address);
         hub.nodes.delete(address);
         if (node?.advertisement && hub.goodbye) {
-          hub.browsers.forEach(({ owner, onLost }) => {
+          hub.listening().forEach(({ owner, onLost }) => {
             if (owner !== address) onLost?.(address);
           });
         }
@@ -260,7 +356,7 @@ export class NetworkHub {
   private announce(address: string): void {
     const advertisement = this.nodes.get(address)?.advertisement;
     if (!advertisement) return;
-    this.browsers.forEach(({ owner, onFound }) => {
+    this.listening().forEach(({ owner, onFound }) => {
       if (owner !== address && this.together(owner, address)) onFound({ address, txt: advertisement.txt });
     });
   }
@@ -304,6 +400,7 @@ export class MemoryCloud {
     const notifyHandlers = () => handlers.forEach((handler) => handler());
     return {
       kind: 'icloud',
+      presumedReader: icloudReads,
       isSupported: () => true,
       async accountStatus() {
         return cloud.account;
@@ -372,6 +469,13 @@ export class MemoryDrive {
   available = true;
   /** Cihazda Google Drive kullanılabilir mi (Google Play hizmetleri yoksa false: ayar görünmez). */
   usable = true;
+  /**
+   * Alındı işareti reddedilir: kilitli alıcı mektubu işaretleyemeyince siler (SyncCoordinator; önceki sürümün alıcısı da
+   * kilitliyken alıp siler). Gönderen mektubun kaybolduğunu görür (InTransit.taken).
+   */
+  holdRefused = false;
+  /** Alındı işareti geçici hatayla düşer (503): mektup işaretsiz kalır, silinmez. */
+  holdFailing = false;
   /** Bu kadar yüklemeden sonra ağ kopar: sonraki yükleme hata verir (bir kez). */
   failUploadAfter?: number;
   private nextId = 1;
@@ -403,7 +507,14 @@ export class MemoryDrive {
 
   /** Cihazın Drive kutusundaki mektup sayısı. */
   letters(deviceId: string): number {
-    return Array.from(this.files.values()).filter((file) => file.appProperties.tur === 'mektup' && file.appProperties.alici === deviceId).length;
+    return this.letterIds(deviceId).length;
+  }
+
+  /** Cihazın Drive kutusundaki (işaretsiz) mektupların kimlikleri. */
+  letterIds(deviceId: string): string[] {
+    return Array.from(this.files.values())
+      .filter((file) => file.appProperties.tur === 'mektup' && file.appProperties.alici === deviceId)
+      .map((file) => file.appProperties.kimlik);
   }
 
   /** Drive'dan okuduğunu duyuran cihazlar. */
@@ -434,6 +545,16 @@ export class MemoryDrive {
       const entry = this.files.get(file);
       if (entry) this.downloaded.push(file);
       return entry ? { status: 200, body: entry.content } : json(404, { error: { code: 404 } });
+    }
+    // Üst bilgiyi değiştirmek (PATCH, POST ve X-HTTP-Method-Override ile): appProperties birleşir, içerik kalır
+    if (file && request.method === 'POST' && request.headers?.['X-HTTP-Method-Override'] === 'PATCH') {
+      const entry = this.files.get(file);
+      if (!entry) return json(404, { error: { code: 404 } });
+      if (this.holdRefused) return json(400, { error: { code: 400 } });
+      if (this.holdFailing) return json(503, { error: { code: 503 } });
+      const changes = (JSON.parse(request.body ?? '{}') as { appProperties?: Record<string, string> }).appProperties ?? {};
+      entry.appProperties = { ...entry.appProperties, ...changes };
+      return json(200, { id: file });
     }
     if (request.method === 'DELETE' && file) {
       return this.files.delete(file) ? { status: 204, body: '' } : json(404, { error: { code: 404 } });
@@ -467,6 +588,8 @@ export function testPlatform(
     drive?: DriveTransport;
     platform?: DevicePlatform;
     name?: string;
+    /** Codeyzer Pass'in sürümü (DeviceInfoService.appVersion); verilmezse platform bildirmez (tarayıcı gibi). */
+    appVersion?: string;
     /** Platformun yerel ML-KEM-1024'ü (iPhone'da CryptoKit'in taklidi); başka algoritmada yok. */
     kem?: KemBackend;
     /** Platformun yerel ML-DSA-87'si (iPhone'da CryptoKit'in taklidi); başka algoritmada yok. */
@@ -475,6 +598,13 @@ export function testPlatform(
     autofillSaves?: boolean;
     /** Platform uygulamanın ekranını ekran görüntüsüne kapatabilir (Android; ScreenCaptureService). */
     screenCapture?: boolean;
+    /** Platformda mağazanın değerlendirme penceresi var (iPhone, Android; ReviewService). */
+    review?: boolean;
+    /**
+     * Uygulama gizliyken eşler ona ulaşabilir mi (VisibilityService.reachableWhenHidden: masaüstü true, telefon false). Verilmezse
+     * platform bildirmez: uygulamadan çıkınca "ayrılıyorum" denmez.
+     */
+    reachableWhenHidden?: boolean;
   } = {}
 ) {
   const storage = new MemoryStorage();
@@ -482,6 +612,7 @@ export function testPlatform(
   const clipboard = new MemoryClipboard();
   const screenCapture = new MemoryScreenCapture(options.screenCapture ?? false);
   const loginsPending = new Set<() => void>();
+  const review = options.review ? new MemoryReview() : undefined;
   const platform: VaultPlatform = {
     namespace: 'test',
     storage,
@@ -490,6 +621,7 @@ export function testPlatform(
     device: {
       platform: () => options.platform ?? 'macos',
       defaultName: async () => options.name ?? 'Test Mac',
+      appVersion: async () => options.appVersion,
       applyLocale: async () => undefined,
       browserExportGuide: () => ({ phoneFallback: false, safari: false }),
     },
@@ -497,6 +629,8 @@ export function testPlatform(
     cloudPost: options.cloud ?? new NoCloudPostService(),
     drive: options.drive ?? new NoDriveTransport(),
     screenCapture,
+    ...(review && { review }),
+    ...(options.reachableWhenHidden !== undefined && { visibility: { reachableWhenHidden: () => options.reachableWhenHidden as boolean } }),
     ...(options.kem && { kem: (alg: string) => (alg === 'ML-KEM-1024' ? options.kem : undefined) }),
     ...(options.dsa && { dsa: (alg: string) => (alg === 'ML-DSA-87' ? options.dsa : undefined) }),
     ...(options.autofillSaves !== undefined && {
@@ -511,7 +645,7 @@ export function testPlatform(
   };
   /** Servisin haberi: bekleyen kayıt eklendi (AutofillPlugin › loginsPending). */
   const announceLoginsPending = () => loginsPending.forEach((handler) => handler());
-  return { platform, storage, secrets, clipboard, screenCapture, announceLoginsPending };
+  return { platform, storage, secrets, clipboard, screenCapture, review, announceLoginsPending };
 }
 
 export function kayit(serviceName: string, kullaniciAdi: string, parola: string, url?: string): RecordPayload {
@@ -526,4 +660,30 @@ export async function waitFor(condition: () => boolean, timeoutMs = 5000): Promi
     }
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
+}
+
+const kimlikOf = (app: VaultApp) => app.getState().self?.deviceId;
+
+/**
+ * a, b'nin a'daki her kayıt sürümünü taşıdığını doğrudan biliyor: a'nın kartında b'nin sırası var ve ondan sonra a'ya gelen
+ * sürüm yok (DeviceView.seq, late; arrivals.ts). Yerel ağdaki konuşmanın bittiği bundan anlaşılır: "Eşitleniyor…" eş ilk kez
+ * cevap verince başladığı için (peerTalks.ts, 27 Aralık 2026) syncing'in düşmesi konuşma hiç başlamadan da doğrudur.
+ */
+export function guncel(a: VaultApp, b: VaultApp): boolean {
+  const kart = a.getState().devices.find((device) => device.info.deviceId === kimlikOf(b));
+  return kart?.seq !== undefined && kart.late === undefined;
+}
+
+/** Her cihaz diğer her cihazın kendindeki her sürümü taşıdığını biliyor (guncel, iki yönde). */
+export function hepsiGuncel(apps: readonly VaultApp[]): boolean {
+  return apps.every((a) => apps.every((b) => a === b || guncel(a, b)));
+}
+
+/**
+ * Cihazın yerel ağda başlattığı konuşma yok (SyncCoordinator'ın PeerTalks'u; cevap gelmeden önceki an da sayılır). Ölçümden önce
+ * "bu cihaz şimdi kimseyle konuşmuyor" için; konuşmanın sonucu bekleniyorsa guncel.
+ */
+export function konusmuyor(app: VaultApp): boolean {
+  const link = (app as unknown as { link?: { talks: { runningPeers: ReadonlySet<string> } } }).link;
+  return !link || link.talks.runningPeers.size === 0;
 }

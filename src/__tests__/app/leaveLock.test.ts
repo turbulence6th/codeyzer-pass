@@ -228,12 +228,13 @@ describe('guardLeaving: uygulamadan çıkaran platform işleri', () => {
       permissions: { kinds: [], pages: [], request: () => secici, openSettings: async () => void cagrilar.push('settings') },
       autofill: { supported: true, requestEnable: () => secici, openSettings: async () => void cagrilar.push('autofill'), openBrowserSettings: async () => undefined },
       drive: { connect: () => secici },
+      review: { isSupported: () => true, request: () => secici, version: async () => '4.1.0' },
       updates: { state: async () => ({ supported: true, currentVersion: '4.0.6', status: null, store: true }), download: async () => void cagrilar.push('download') },
     };
     return { fake: fake as unknown as AppPlatform, cagrilar };
   }
 
-  it('dosya seçici, biyometri, kamera ve Google girişi sürerken çıkış kilitlemez', async () => {
+  it('dosya seçici, biyometri, kamera, Google girişi ve mağazanın değerlendirme penceresi sürerken çıkış kilitlemez', async () => {
     const { now } = saat();
     const calls: Array<(p: AppPlatform) => Promise<unknown>> = [
       (p) => p.files.save({ name: 'a', mimeType: 'x', text: '' }),
@@ -241,6 +242,8 @@ describe('guardLeaving: uygulamadan çıkaran platform işleri', () => {
       (p) => p.secrets.load('k', 'neden'),
       (p) => p.qrScanner.scan({ signal: new AbortController().signal }),
       (p) => p.drive.connect(),
+      // AppGallery'nin yorum penceresi ayrı bir uygulamadır; Play'inki ayrı bir ekran (ANDROID_UYGULAMASI.md 14.6)
+      (p) => p.review.request(),
     ];
     for (const call of calls) {
       const guard = new LeaveGuard(now);

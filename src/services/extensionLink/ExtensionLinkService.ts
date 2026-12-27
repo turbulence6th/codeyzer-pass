@@ -33,8 +33,9 @@ export interface ExtensionLinkService {
   /** Onaylanmış tarayıcılar, en yenisi önce. */
   clients(): Promise<ExtensionConnection[]>;
   /**
-   * Bağlanmamış bir eklenti bu açılıştan beri masaüstüne ulaştı mı (eklenti kurulu ama bu uygulamaya bağlı değil): kasa
-   * ekranının şeridi kurmayı değil bağlamayı söyler (ARAYUZ_KURALLARI.md 5.14).
+   * Bağlanmamış bir eklenti son 30 günde masaüstüne ulaştı mı (eklenti kurulu ama bu uygulamaya bağlı değil; yeniden
+   * açılışta da bilinir, bir tarayıcı bağlanınca ve kasa silinince unutulur): kasa ekranının şeridi kurmayı değil bağlamayı
+   * söyler (ARAYUZ_KURALLARI.md 5.14).
    */
   unpairedSeen(): Promise<boolean>;
   /** Tek bir tarayıcının onayını kaldırır; o tarayıcı yeniden eşleştirme ister. */

@@ -6,7 +6,7 @@
  * Denetimin zamanlaması ana süreçte (src/__tests__/desktop/updateController.test.ts).
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { connectUpdates, dismissKey, manualCheckNotice, updateBannerView } from '../../app/updates';
+import { aboutVersionView, connectUpdates, dismissKey, manualCheckNotice, updateBannerView } from '../../app/updates';
 import { VaultApp } from '../../app/VaultApp';
 import type { UpdateService, UpdateState, UpdateStatus } from '../../services/update/UpdateService';
 import { testPlatform } from './appTestHelpers';
@@ -187,5 +187,22 @@ describe('güncelleme izleyicisi', () => {
     emit({ status: 'available', version: '4.0.1', manual: true });
     expect(updateBannerView(monitor.getState().status, monitor.getState().dismissed).kind).toBe('available');
     monitor.stop();
+  });
+});
+
+// Ayarlar › Hakkında'nın "Sürüm" grubu (ARAYUZ_KURALLARI.md 5.18): kurulu sürüm biliniyorsa hep görünür (elle kurulan
+// Android APK'sında mağaza denetimi desteklenmez, sürüm yine görünür); güncelleme satırları yalnız denetlenebilen kurulumda.
+describe('Hakkında: sürüm ve güncelleme satırları', () => {
+  it('denetlenebilen kurulumda sürüm ve güncelleme satırları', () => {
+    expect(aboutVersionView({ supported: true, currentVersion: '4.1.0' })).toEqual({ version: '4.1.0', checks: true });
+  });
+
+  it('mağaza denetimi desteklenmiyor (elle kurulan APK): yalnız sürüm', () => {
+    expect(aboutVersionView({ supported: false, currentVersion: '4.1.0' })).toEqual({ version: '4.1.0', checks: false });
+  });
+
+  it('sürüm bilinmiyorsa (eklenti, tarayıcı) grup yok', () => {
+    expect(aboutVersionView({ supported: false, currentVersion: '' })).toBeUndefined();
+    expect(aboutVersionView({ supported: true, currentVersion: '' })).toBeUndefined();
   });
 });

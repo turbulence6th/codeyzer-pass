@@ -26,16 +26,20 @@ import {
   sealBackup,
   calibrateBackupIterations,
   storedKnowledge,
+  arrivalOf,
+  knowledgeDigest,
   signatureSpecs,
   specOf,
   SyncEngine,
   UserError,
   parseOtpAuth,
   totp,
+  isAppVersion,
 } from '../core';
 import type { AlgorithmTable, DsaBackend, KemBackend, KemSpec, SignatureSpec } from '../core';
-import type { BackupContents, DevicePublicInfo, ExportedDeviceIdentity, Knowledge, MigrationBatch, RecordPayload, RecordWrite, RemoteRemoval, StoredBlob, StoredRecord, VaultRecord } from '../core';
+import type { BackupContents, DevicePublicInfo, EngineChange, ExportedDeviceIdentity, Knowledge, MigrationBatch, RecordArrival, RecordPayload, RecordWrite, RemoteRemoval, InboxReport, SeenClaim, StoredBlob, StoredRecord, VaultRecord } from '../core';
 import type { AppPlatform } from '../services/appPlatform';
+import type { VisibilityService } from '../services/visibility/VisibilityService';
 import type { UpdateService } from '../services/update/UpdateService';
 import type { AutofillService } from '../services/autofill/AutofillService';
 import type { ExtensionApproval, ExtensionLinkService } from '../services/extensionLink/ExtensionLinkService';
@@ -45,18 +49,27 @@ import { cloudIssueOf, DRIVE_CONNECT_FAILED } from '../services/cloudPost/CloudP
 import type { CloudIssue, CloudKind } from '../services/cloudPost/CloudPostService';
 import { DriveCloudPostService } from '../services/cloudPost/DriveCloudPostService';
 import { AppSettings, DEFAULT_SETTINGS, idleLockMinutes, normalizeSettings } from './settings';
+import { calmOf, ReviewPrompter } from './reviewPrompt';
+import type { ReviewService } from '../services/review/ReviewService';
 import { LeaveGuard } from './leaveLock';
+import { announcesAway } from './liveTracker';
 import { BACKUP_RULE_PARAMS, backupFileName, backupPasswordProblem, RestorePlan, restorePlan } from './backup';
 import { StorageConflictStore, StorageRecordStore, StorageRegistryStore } from './storageStores';
 import { conflictInfo, type RecordConflictInfo } from './recordConflicts';
 import { deletedAtOf, deletedDisplayOf, deletedInfoName, deletedInfoOf, isExpired, readDeletedDisplay, sortDeleted, StorageDeletedStore } from './recentlyDeleted';
 import type { DeletedDisplay, DeletedEntry, DeletedRecordInfo } from './recentlyDeleted';
-import { PeerSyncInfo, SyncCoordinator } from './SyncCoordinator';
+import { BOX_EVIDENCE_MS, mergeBoxes, PeerSyncInfo, SyncCoordinator } from './SyncCoordinator';
+import type { InboxTable } from './SyncCoordinator';
 import { deriveNetworkSecrets, emptySecrets, NetworkSecrets, parseSecrets, serializeSecrets } from './networkSecrets';
 import { peerQuantum, selfQuantum } from './quantum';
 import type { QuantumStatus } from './quantum';
 import { InTransit, LetterLabel, PostOffice } from './postOffice';
-import { onlyHere, PeerBehind, peerBehind } from './reach';
+import { lateVersions, onlyHere, PeerBehind, peerBehind, peerHas, reachOf, unacknowledged } from './reach';
+import { anchorAt, anchorsOf, arrivalFloor, hasArrivalEvidence, legacyArrival, legacyMark, LegacyTrace, mergeEvidence, noteDigest, noteOps, parseArrivalLog, seenAt, seqOf } from './arrivals';
+import { strandedStatus, unannouncedDevices } from './introductions';
+import { deriveSeen, inboxFacts, inboxFactsOf, keptInboxFacts, mergeInboxFacts, mergeTransitive, reachSeqOf, receiveSeen, RETIRED_INBOX_FIELDS, seqViaOf, shortHash, transitiveOf } from './seen';
+import type { ArrivalLog } from './arrivals';
+import type { RepairInput, RepairOp } from './repair';
 import { joinShowingCode, joinVault } from './joinVault';
 import { siteOf, sortRecords } from './recordView';
 import { createRecordSummarizer, PASSWORD_FINGERPRINT, readRecordInfo, summarizeRecord, toRecordSummaries } from './recordSummary';
@@ -91,6 +104,8 @@ export type VaultPlatform = Pick<
   AppPlatform,
   'namespace' | 'storage' | 'secrets' | 'clipboard' | 'device' | 'network' | 'cloudPost' | 'drive' | 'kem' | 'dsa' | 'screenCapture'
 > & {
+  /** Mağazanın değerlendirme penceresi (iPhone ve Android; reviewPrompt.ts). Yoksa ya da desteklenmiyorsa hiçbir şey sayılmaz. */
+  review?: Pick<ReviewService, 'isSupported' | 'request' | 'version'>;
   /** Otomatik doldurma parolayı kaydetmeyi öneriyorsa (Android) servise bu cihazın açık anahtarı bırakılır. */
   autofill?: Pick<AutofillService, 'saveLogins' | 'onLoginsPending'>;
   /** Güncellemeleri kendiliğinden kontrol et ayarı ana sürece bildirilir (masaüstü; ayar cihaza özel, autoUpdateCheck). */
@@ -100,6 +115,11 @@ export type VaultPlatform = Pick<
    * geçer, onaylamak kimliği yeniden doğrular (approveExtension). Yoksa platformda tarayıcı bağlantısı yok.
    */
   extensionLink?: Pick<ExtensionLinkService, 'resetClients' | 'onApproval'>;
+  /**
+   * Uygulama gizliyken eşler ona ulaşabilir mi (masaüstü evet, telefon hayır): değilse uygulamadan çıkınca yakındaki eşlere
+   * "ayrılıyorum" denir (onBackground). Yoksa denmez.
+   */
+  visibility?: Pick<VisibilityService, 'reachableWhenHidden'>;
 };
 
 /** Yeni tarayıcının bekleyen onayı: answer cevabı masaüstü köprüsüne verir, result verilen cevaptır (bitince). */
@@ -117,18 +137,48 @@ export interface DeviceView {
   lastSyncAt?: number;
   /** Bu cihaz (kayıt ekranındaki durum için: kendi değişikliği eşe mektubu olmasa da bu cihazda bekler). */
   selfId: string;
-  /** Bu eşe ulaştığı bilinen en yeni HLC. */
+  /** Bu eşe ulaştığı bilinen en yeni HLC (eşin sırası yokken geçerli; reach.ts). */
   through?: string;
+  /** Eşin sırası: bu cihazda geliş sırası bundan büyük olmayan her sürüm onda (arrivals.ts; yoksa through). */
+  seq?: number;
+  /** Eşin sırasından sonra bu cihaza gelen sürümler (kimlik → damga; reach.lateVersions). */
+  late?: Readonly<Record<string, string>>;
+  /**
+   * Geçişli bilgi (seen.ts; POSTA_VE_BULUT.md 3.8 › Geçişli bilgi): eşin bu sıraya kadar her sürümü taşıdığını başka bir cihaz
+   * (device, o anki aracı; listeden çıkmış olabilir) at anında söyledi. Yalnız doğrudan sıradan ilerideyse; late o sıradan sonra
+   * gelenler. Yalnız göstergeler sayar: mektupları doğrudan bilgi budar.
+   */
+  transitive?: { seq: number; late?: Readonly<Record<string, string>>; device: string; at: number; deviceName?: string };
+  /**
+   * Başka cihazların bildirdiği, eşin gelen kutusunda bekleyen kayıtlar (kimlik → en yeni hlc; PeerReach.relayedInbox; POSTA_VE_BULUT.md
+   * 3.8 › Geçişli bilgi, 26 Aralık 2026). Yalnız göstergeler; yoksa alan da yok.
+   */
+  relayedInbox?: Readonly<Record<string, string>>;
+  /**
+   * Bu cihazı ekleyen mektup eşin gelen ya da bulut kutusunda bekliyordu (ekleyenin ayrılış mektubu söyledi, PeerSyncInfo.introducedAt):
+   * eş bu cihazı uyanınca tanıyacak. Yalnız takılma kararında (introductions.strandedStatus).
+   */
+  introduced?: true;
   /** Son eşitlemenin yolu. */
   via?: PeerSyncInfo['via'];
   /** Eşe evden uzakta hangi bulut kutusundan ulaşılır (iki Apple cihazı arasında iCloud, Drive'dan okuyana Drive). */
   cloudRoute?: CloudKind;
+  /**
+   * Eşin son yedi günde okuduğu ya da mektup bıraktığı bulut kutuları (Z4; PeerReach.readsBoxes): "sadece bu cihazda" yalnız
+   * bunlarda bekleyeni güvende sayar. Bu cihaz için yok.
+   */
+  readsBoxes?: CloudKind[];
   /** Bulut yolu yoksa onu açacak ayar; değişiklikler o zamana kadar aynı ağda buluşmayı bekler. */
   cloudFix?: CloudFix;
   /** Bu eşe giden yolda duran kayıtlar (gelen kutusunda, bulut kutusunda ya da henüz bu cihazın giden kutusunda). */
   waiting: InTransit;
   /** Bu cihazdaki kayıtlardan eşe henüz ulaşmayanlar; ikisi de sıfırsa eş güncel (bu cihaz için hep sıfır). */
   behind: PeerBehind;
+  /**
+   * Bu cihazdan bu eşe gidecek değişiklikleri (behind.carried) doğrudan tuttuğu bilinen başka bir cihaz (zincir; 25 Aralık
+   * 2026): o, eşe aktarır ("Değişiklikler yolda"). Yalnız gösterilir; yoksa alan da yok.
+   */
+  carrier?: { deviceId: string; name: string };
   /**
    * Karşı cihazın saat farkı (ms, pozitif: karşı taraf ileride): yerel ağdaki posta alışverişinden ya da etkileşimli turdan
    * (inceleme bulgusu S15). Bulut yolunda ölçülmez (mektubun yolda geçen süresi bilinmez).
@@ -139,7 +189,13 @@ export interface DeviceView {
    * SyncEngine.clockRejectionsFrom, inceleme bulgusu S4). Sıfırdan büyükse Cihazlar ekranı saatleri denetletir.
    */
   clockRejected: number;
+  /** Aynı ağda (ilanı duyuldu ya da yakın zamanda yerel ağda konuşuldu; eşitleme zamanlaması ve ipuçları buna göre). */
   nearby: boolean;
+  /**
+   * Şu an doğrudan bağlı: aynı ağda ve son dakika içinde yerel ağda cevap verdi ya da bu cihaza ulaştı (SyncCoordinator.isConnected).
+   * Kartın "Bağlı" etiketi ve onayı buna göre (POSTA_VE_BULUT.md 3.8 › Kart); arka plana geçip cevap vermeyen telefon nearby kalır, bağlı değildir.
+   */
+  connected: boolean;
   syncing: boolean;
   /**
    * Bu cihazın listede yalnız bu cihaz üzerinden tanıdığı cihazlar: bu cihaz çıkarılınca da listede kalırlar (çıkarma
@@ -162,6 +218,13 @@ export interface DeviceView {
    * bildiren cihazların adları. Sabitleme değişmez; Cihazlar ekranı sade bir not gösterir. Saldırı yokken yok.
    */
   keyConflict?: { reportedBy: string[] };
+  /**
+   * Bu cihazın kasaya eklediği, bu eşin henüz bildiğini söylemediği cihazlar (kimlikleri, sıralı; POSTA_VE_BULUT.md 3.8 ›
+   * Yeni cihazın duyurusu): eklemenin mektubu giden kutusunda bekliyor, eşin gelen ya da bulut kutusuna da bırakılmadı (bırakılan
+   * bu cihaz silinse de ulaşır, InTransit.adds). Yeni cihazı diğerlerine yalnız onu ekleyen tanıtabilir;
+   * Cihazlar ekranı hangisinin henüz hiçbir cihaza duyurulmadığını bundan bulur (introductions.ts). Yoksa alan da yok.
+   */
+  pendingAdds?: string[];
 }
 
 /**
@@ -233,6 +296,12 @@ export interface SyncView {
   kind: SyncKind;
   /** Bu cihazda yapılıp henüz sadece bu cihazda duran değişiklik sayısı (ne bir eşe ulaştı ne bir eşe ya da iCloud'a bırakıldı). */
   pendingCount: number;
+  /**
+   * Bu cihazın kendi değişikliklerinden hiçbir eşin ulaşıldığını söylemediği (through) sayı; sıfırsa alan yok (reach.unacknowledged).
+   * Bulut ya da gelen kutusuna bırakılanlar da sayılır: takılan yeni cihazı (introductions.strandedStatus) kalan eşler
+   * tanımaz, mektuplarını açamaz. "Yeniden bağlan"ın onayı kaybolacakları bundan söyler (POSTA_VE_BULUT.md 3.8).
+   */
+  unacknowledged?: number;
   lastSync?: { deviceName: string; at: number };
   /** Güncel olmayan eşlerin adları (partial). */
   behind?: string[];
@@ -426,6 +495,8 @@ interface Session {
   known: Set<string>;
   /** Cihaza özel şifreli veriler için (simge önbelleği). */
   cipher: LocalCipher;
+  /** Bu cihazdaki Codeyzer Pass'in sürümü (platformdan); duyurulur, bu cihazın ayrıntısında görünür. Bilinmiyorsa yok. */
+  appVersion?: string;
   /** Arayüzün sıralı listesi (motorun özetlerinden); kayıtlar değişince yeniden kurulur (aynı liste aynı nesnedir). */
   sorted?: RecordSummary[];
 }
@@ -516,6 +587,12 @@ const KNOWN_DEVICES = 'bilinen-cihazlar';
 const CONFLICTS = 'cakismalar';
 /** Son silinenler (cihaza özel, eşitlenmez; recentlyDeleted.ts). */
 const DELETED = 'silinenler';
+/** Geliş sırası sayacı ve özet halkası (cihaza özel, eşitlenmez; arrivals.ts, POSTA_VE_BULUT.md 3.8 › Ulaştığı bilinmiyor). */
+const ARRIVALS = 'gelis-sirasi';
+/** Bu cihazın son duyurduğu okunan bulut kutuları (cihaza özel; SyncCoordinator.reconcileBoxes, POSTA_VE_BULUT.md 3.12). */
+const ANNOUNCED_BOXES = 'okunan-kutular';
+/** Sıra deposu okunmadan uygulanan işlem gruplarından en çok bu kadarı bekler (VaultApp.pendingOpArrivals). */
+const MAX_PENDING_OP_ARRIVALS = 64;
 const STORAGE_NAMES = [
   'cihaz',
   KNOWN_DEVICES,
@@ -524,6 +601,8 @@ const STORAGE_NAMES = [
   DELETED,
   'cihaz-listesi',
   'esitleme',
+  ARRIVALS,
+  ANNOUNCED_BOXES,
   'giden',
   'gelen',
   ICON_STORE,
@@ -611,10 +690,37 @@ export class VaultApp {
   private syncMetaUrgent = false;
   private syncMetaWrittenAt = -Infinity;
   private syncMetaTimer?: ReturnType<typeof setTimeout>;
+  /**
+   * Geliş sırası sayacı ve özet halkası (arrivals.ts): ilk gerektiğinde depodan okunur (kasa kilitliyken de), değişince
+   * sırayla yazılır. Kaybolması yalnız bilgi kaybıdır (eşlerin sırası yeniden ölçülür): sayaç dışarıda kullanılmış
+   * değerlerden geri başlamaz.
+   */
+  private arrivals?: ArrivalLog;
+  private arrivalsLoading?: Promise<ArrivalLog>;
+  /** Kasa silinince artar: süren okumanın sonucu (eski kasanınki) atılır. */
+  private arrivalsEpoch = 0;
+  /** Sırasız kayıtların izi (arrivals.LegacyTrace): sıra deposu okununca diskten bir kez kurulur, değişikliklerle küçülür. */
+  private legacyTrace?: LegacyTrace;
+  private arrivalsQueue: Promise<void> = Promise.resolve();
+  private arrivalsDirty = false;
+  /** Sıra deposu okunmadan uygulanan cihaz listesi işlemleri: okununca sırasıyla girer (noteOpArrivals; yoksa hiç onarılmazdı). */
+  private pendingOpArrivals: Array<{ opIds: string[]; n: number; src?: string; current: ReadonlySet<string> }> = [];
+  private stopArrivalWatch?: () => void;
+  /**
+   * Bu cihazın kilitli eşlerin gelen kutusuna bıraktığı, eşlerin henüz açtığını bildirmediği kayıtlar (son çizimdeki
+   * InTransit.inbox; eş → kimlik → hlc): diğer eşlere tabloyla gider (seen.ts inboxFacts; POSTA_VE_BULUT.md 3.8 › Gelen kutusu,
+   * geçişli). Çizilmeden önce yok: olgu yazılmaz.
+   */
+  private inboxes?: Record<string, Record<string, string>>;
   /** Arayüz yenilemeleri sırayla çalışır: geç başlayan erken bitip eski durumu yazmaz. */
   private renderQueue: Promise<void> = Promise.resolve();
   private renderRequested = false;
   private lastActivity: number;
+  /**
+   * Uygulama kullanıcının önünde mi (onVisible, onForeground; onBackground'da kalkar): yakındaki eşlere yoklama yalnız öndeyken
+   * (SyncCoordinator.probeNearby; kartın "Bağlı" etiketi). Başlangıçta bilinmez: arayüz görünürlüğü bildirene kadar yoklama yok.
+   */
+  private visible = false;
   private idleTimer?: ReturnType<typeof setInterval>;
   private clipboardTimer?: ReturnType<typeof setTimeout>;
   /** Panoda silinmeyi bekleyen parola ya da kod (süre dolunca ya da kilitte silinir, sonra bırakılır). */
@@ -632,12 +738,16 @@ export class VaultApp {
   private extensionAuth?: Promise<void>;
   /** Kasa açıkken bellekte; kilitlenince bırakılır. */
   private iconEntries: SiteIconCache = {};
+  /** Platformdan bir kez okunan sürüm (readAppVersion). */
+  private appVersion?: Promise<string | undefined>;
   /** Google Drive posta kutusu (isteğe bağlı; kullanıcı bağlanınca açılır). */
   private readonly drive: DriveCloudPostService;
   /** Eşitleme turunun aralığı; testler kısaltır (SyncCoordinatorOptions.tickMs). */
   private readonly tickMs?: number;
   /** Kendini çıkarmanın en uzun beklemesi (LEAVE_WAIT_MS); testler kısaltır. */
   private readonly leaveWaitMs: number;
+  /** Acil olmayan bilginin bulut aralığı (SyncCoordinator LAZY_MS); testler kısaltır. */
+  private readonly lazyMs?: number;
   /** Yedeğin tur sayısı (testte sabit); verilmezse cihazda ölçülür (calibrateBackupIterations). */
   private readonly backupIterations?: () => Promise<number>;
   /** Bu sürümün bildiği algoritmalar (algorithms.ts); testler sahte bir algoritmayla genişletip yeni sürümü kurar. */
@@ -649,6 +759,8 @@ export class VaultApp {
   private readonly webDsa?: (alg: string) => DsaBackend;
   /** "Uygulamadan çıkınca" kilidinin kararı (leaveLock.ts); platform aynı bekçiyle sarılır (guardLeaving). */
   private readonly leaveGuard: LeaveGuard;
+  /** Mağaza değerlendirmesi (reviewPrompt.ts): yalnız penceresi olan platformda (iPhone, Android). */
+  private readonly review?: ReviewPrompter;
 
   constructor(
     private readonly platform: VaultPlatform,
@@ -661,18 +773,38 @@ export class VaultApp {
       webDsa?: (alg: string) => DsaBackend;
       backupIterations?: () => Promise<number>;
       leaveWaitMs?: number;
+      /** Acil olmayan bilginin bulut aralığı (SyncCoordinator LAZY_MS); testler kısaltır. */
+      lazyMs?: number;
       leaveGuard?: LeaveGuard;
+      /** Mutlu andan mağaza isteğine kadarki bekleme (testler 0 verir; reviewPrompt.ts › REVIEW_RULES.delayMs). */
+      reviewDelayMs?: number;
+      /**
+       * Arayüz sakin mi (mağaza değerlendirmesi, reviewPrompt.ts › calmOf): kendi penceresi açık değil, sayfa görünüyor.
+       * VaultApp arayüzün pencerelerini bilmez; istek anında sorulur. Verilmezse sakin sayılır.
+       */
+      isCalm?: () => boolean;
     } = {}
   ) {
     this.now = options.now ?? Date.now;
     this.tickMs = options.tickMs;
     this.leaveWaitMs = options.leaveWaitMs ?? LEAVE_WAIT_MS;
+    this.lazyMs = options.lazyMs;
     this.backupIterations = options.backupIterations;
     this.algorithms = options.algorithms ?? ALGORITHMS;
     this.unsupported = new Set(options.unsupported ?? []);
     this.webKem = options.webKem;
     this.webDsa = options.webDsa;
     this.leaveGuard = options.leaveGuard ?? new LeaveGuard(this.now);
+    if (platform.review?.isSupported()) {
+      this.review = new ReviewPrompter({
+        service: platform.review,
+        now: this.now,
+        history: () => this.state.settings.review,
+        save: (review) => this.updateSettings({ review }),
+        calm: () => calmOf(this.state, options.isCalm?.() ?? true),
+        ...(options.reviewDelayMs !== undefined && { delayMs: options.reviewDelayMs }),
+      });
+    }
     this.lastActivity = this.now();
     this.records = new StorageRecordStore(platform.storage, this.key('kayitlar'));
     this.registry = new StorageRegistryStore(platform.storage, this.key('cihaz-listesi'));
@@ -870,6 +1002,7 @@ export class VaultApp {
    * bakılır (inceleme bulgusu S3): mektuplar gelen kutusuna alınır, kasa açılınca birleşir.
    */
   onForeground(): void {
+    this.onVisible();
     // "Uygulamadan çıkınca": beklenen çıkış (sistem ayarı) uzun sürdüyse dönüşte kilitlenir. Bekçi her dönüşte sıfırlanır
     const late = this.leaveGuard.visible();
     if (this.session && this.state.settings.lockOnLeave && late) this.lock();
@@ -886,6 +1019,18 @@ export class VaultApp {
   }
 
   /**
+   * Uygulama kullanıcıya göründü (açılışta görünürse, masaüstünde pencere gösterildi, telefonda öne geldi): yakındaki eşler
+   * beklemeden yoklanır, kart "Bağlı"yı hemen gösterir; sonra öndeyken yarım dakikada bir (SyncCoordinator.probeNearby).
+   */
+  onVisible(): void {
+    if (this.visible) return;
+    this.visible = true;
+    // Arka planda süresi dolan bağlantılar arayüze bildirilmedi (SyncCoordinator.refreshLive)
+    if (this.session) this.requestRefresh();
+    void this.link?.probeNearby();
+  }
+
+  /**
    * Bilgisayar uykudan uyandı (masaüstü; inceleme bulgusu S3): eşitleme taramayı yeniden kurar, eşleri yeniden bulur ve
    * bulut kutusuna bakar. Kasa kilitliyken de: kilitli Mac'in bekleyen mektubu uyanınca gider.
    */
@@ -896,9 +1041,13 @@ export class VaultApp {
   /**
    * Uygulama arka plana geçti, masaüstünde pencere küçültüldü ya da gizlendi (LockSignalService.onLeave). Otomatik kilit
    * "Uygulamadan çıkınca"ysa kilitler; uygulamadan çıkaran iş sürerken (dosya seçici, doğrulama, kamera) ve QR gösterilirken
-   * kilitlemez (leaveLock.ts).
+   * kilitlemez (leaveLock.ts). Platform gizliyken ulaşılamıyorsa (telefon) yakındaki eşlere "ayrılıyorum" denir: kartlarındaki
+   * "Bağlı" hemen kalkar (POSTA_VE_BULUT.md 3.8 › Kart); masaüstü bildirim alanından eşitlemeye devam eder, demez.
    */
   onBackground(): void {
+    const wasVisible = this.visible;
+    this.visible = false;
+    if (wasVisible && announcesAway(this.platform.visibility)) void this.link?.announceAway();
     if (!this.session || !this.state.settings.lockOnLeave || this.pairingLive()) return;
     if (this.leaveGuard.hidden()) this.lock();
   }
@@ -974,12 +1123,25 @@ export class VaultApp {
       // kasanın şifreli içeriğiyle yeniden yazmasın: önce biterler
       await this.engineClosing.catch(() => undefined);
       await this.deletedQueue;
+      // Geliş sırasının süren yazması ve okuması silinen depoyu yeniden oluşturmasın, eski kasanın sayacını ve halkasını geri
+      // getirmesin (dönem değişti: süren okumanın sonucu atılır; 4960d21 incelemesi, bulgu 3)
+      this.arrivalsEpoch++;
+      this.arrivals = undefined;
+      this.arrivalsLoading = undefined;
+      this.pendingOpArrivals = [];
+      this.legacyTrace = undefined;
+      this.inboxes = undefined;
+      this.stopArrivalWatch?.();
+      this.stopArrivalWatch = undefined;
+      this.arrivalsDirty = false;
+      await this.arrivalsQueue;
       await this.platform.secrets.remove(this.key('anahtarlar'));
       await this.platform.secrets.remove(this.key(NETWORK_SECRETS)).catch(() => undefined);
       await Promise.all(STORAGE_NAMES.map((name) => this.platform.storage.removeItem(this.key(name))));
-      // Cihaz başkasına verilebilir: Google Drive izni geri alınır (Drive'ı kullanma ayarı da kapanır), onaylı tarayıcılar
-      // unutulur; yeni kasa önceki sahibinin hesabıyla ve tarayıcı güvenleriyle başlamaz (1 Aralık 2026'da Windows'ta ikisi
-      // de kalmıştı). Ağ yoksa ya da takılırsa silme beklemez; yerel belirteç ağdan önce silinir (masaüstü). Son yedeğin
+      // Cihaz başkasına verilebilir: bu cihazın Google Drive belirteci silinir (Drive'ı kullanma ayarı da kapanır), onaylı
+      // tarayıcılar unutulur; yeni kasa önceki sahibinin hesabıyla ve tarayıcı güvenleriyle başlamaz (1 Aralık 2026'da Windows'ta
+      // ikisi de kalmıştı). İzin Google hesabında kalır: geri almak aynı hesaptaki diğer cihazların da bağlantısını keserdi (26
+      // Aralık 2026); cihazı başkasına veren izni Google hesabından kaldırır. Ağ yoksa ya da takılırsa silme beklemez. Son yedeğin
       // zamanı silinen kasanındır: kalsaydı yeni kasa eski tarihi gösterir, yedek şeridi çıkmazdı (3.16)
       await this.updateSettings({ driveSync: false, lastBackupAt: undefined }).catch(() => undefined);
       await Promise.race([
@@ -1019,19 +1181,28 @@ export class VaultApp {
    * Kendini çıkarma (KASA_VE_ANAHTARLAR.md 3.16): silmeden önce diğer cihazlara bu cihazı listeden çıkaran imzalı işlem
    * gider (SyncEngine.sealLeave, SyncCoordinator.leave). Kasa önce ağdan bırakılır: ayrılış bu cihazda uygulanmaz, tur onu
    * geri getirmesin. Ulaşılamayan cihazlar adlarıyla döner; adlar şimdi alınır (silince liste de gider), yalnız gösterilir.
-   * Listede başka cihaz yoksa ya da bu cihaz zaten çıkarılmışsa bir şey gönderilmez.
+   * Listede başka cihaz yoksa ya da bu cihaz zaten çıkarılmışsa bir şey gönderilmez. Takılan yeni cihaz da ayrılışını bırakır
+   * ("Sil ve yeniden bağlan"; strandedStatus yalnız yerel bir tahmin: ekleyen eklemeyi kilitli bir eşin kutusuna bırakmış
+   * olabilir, önceki sürümün ekleyeni bunu söylemez; o eş eklemeyi sonra işler, ayrılış gelmeseydi silinen cihazı listede
+   * tutardı) ama kalanların cevabı beklenmez, not da çıkmaz: onu tanımayanlar yerel ağda kabul etmez, mektup yalnız bulut
+   * kutularına bırakılır (27 Aralık 2026 incelemesi; önceden 15 sn bekleyip yanlış "bildirilemedi" notu çıkıyordu).
    */
   private async leave(session: Session): Promise<LeftBehind | undefined> {
     const { engine, coordinator, identity } = session;
     if (engine.registry.isSelfRemoved()) return undefined;
+    const stranded = strandedStatus(this.state.devices, this.now()) !== undefined;
     const peers = engine.registry.trustedPeers();
     if (peers.length === 0) return undefined;
     this.setState({ leaving: true });
     let unreached: string[];
     try {
-      const { op, letters } = await engine.sealLeave();
+      // Ayrılış mektubu da geçişli bilgiyi taşır: takılan yeni cihaz kalanlardan kimin onu tanıdığını böyle öğrenir (seen.ts).
+      // Bu cihazın eklediği cihaza, eklemesi gelen ya da bulut kutusuna bırakılmış eşler de yazılır (introduced): onlar onu
+      // uyanınca tanıyacak, yeni cihaz takıldı sanmasın
+      const introduced = await this.handedIntroductions(engine);
+      const { op, letters } = await engine.sealLeave((peerId) => ({ seen: this.seenFor(peerId), introduced: introduced.get(peerId) }));
       await coordinator.detach();
-      unreached = await coordinator.leave(letters, op.opId, this.leaveWaitMs);
+      unreached = await coordinator.leave(letters, op.opId, this.leaveWaitMs, stranded);
       // Bu cihazın bulut kutusu (Drive'daki okur işareti dahil) da silinir; olmazsa kalır, mektuplar zaten açılamaz
       await Promise.race([coordinator.forget(identity.deviceId), new Promise((resolve) => setTimeout(resolve, LEAVE_CLEANUP_MS))]);
     } catch {
@@ -1039,7 +1210,7 @@ export class VaultApp {
     } finally {
       this.setState({ leaving: false });
     }
-    if (unreached.length === 0) return undefined;
+    if (unreached.length === 0 || stranded) return undefined;
     const missing = new Set(unreached);
     return {
       self: identity.publicInfo.name,
@@ -1049,6 +1220,19 @@ export class VaultApp {
         .sort((a, b) => a.localeCompare(b, 'tr')),
       someReached: missing.size < peers.length,
     };
+  }
+
+  /** Eklenen cihaz → eklemesi gelen ya da bulut kutusuna bırakılmış eşler (postOffice.handedAdds; okunamazsa boş). */
+  private async handedIntroductions(engine: Session['engine']): Promise<Map<string, string[]>> {
+    const result = new Map<string, string[]>();
+    const handed = await this.post.handedAdds().catch((): Record<string, string[]> => ({}));
+    for (const [peerId, opIds] of Object.entries(handed)) {
+      for (const op of engine.registry.getOpsByIds(opIds)) {
+        if (op.kind !== 'add' || op.targetId === peerId) continue;
+        result.set(op.targetId, [...(result.get(op.targetId) ?? []), peerId]);
+      }
+    }
+    return result;
   }
 
   /**
@@ -1126,9 +1310,10 @@ export class VaultApp {
    * Kaydı yazar: id yoksa yeni kayıt; varsa değişiklik (RecordEdit) kaydın tam içeriği üzerine motorun sırasında uygulanır,
    * kayıt arada silindiyse yazılmaz (Kayıt bulunamadı). undoable: güncellemenin önceki hali birkaç dakika geri alınabilir
    * (undoUpdate). Dışarıdan gelen güncellemeler içindir: Chrome eklentisinin "Güncelle"si, Android'de otomatik doldurmanın
-   * kaydetmesi (inceleme bulguları H11, H16). Yeni kayıtta geri alınacak bir şey yoktur.
+   * kaydetmesi (inceleme bulguları H11, H16). Yeni kayıtta geri alınacak bir şey yoktur. external: kayıt formdan değil
+   * dışarıdan geldi (eklentinin "Kaydet"i): mağaza değerlendirmesinin mutlu anı sayılmaz (reviewPrompt.ts).
    */
-  saveRecord(edit: RecordEdit, id?: string, options: { undoable?: boolean } = {}): Promise<string> {
+  saveRecord(edit: RecordEdit, id?: string, options: { undoable?: boolean; external?: boolean } = {}): Promise<string> {
     return this.track(async () => {
       const session = this.requireSession();
       const lastUpdated = new Date(this.now()).toISOString();
@@ -1146,6 +1331,8 @@ export class VaultApp {
       const before = previous.get(record.id);
       if (options.undoable && before) this.rememberUndo(record.id, before, record.hlc);
       session.coordinator.changed();
+      // Formdan kaydedilen kayıt mutlu andır; eklentinin ve otomatik doldurmanın kaydı ya da güncellemesi değil
+      if (!options.undoable && !options.external) this.review?.happy('recordSaved');
       return record.id;
     });
   }
@@ -1323,6 +1510,7 @@ export class VaultApp {
       );
       await this.refresh();
       session.coordinator.changed();
+      if (entries.length > 0) this.review?.happy('importDone');
     });
   }
 
@@ -1367,6 +1555,7 @@ export class VaultApp {
           written += chunk.length;
           if (start + CHROME_IMPORT_CHUNK < entries.length) await new Promise((resolve) => setTimeout(resolve, 0));
         }
+        if (written > 0) this.review?.happy('importDone');
       } finally {
         if (written > 0 && this.session === session) {
           session.coordinator.changed();
@@ -1756,6 +1945,8 @@ export class VaultApp {
       // Sebep (tarayıcının, yerel katmanın İngilizce iletisi) günlüğe gider (inceleme bulgusu A7)
       throw new UserError('Panoya kopyalanamadı.', { cause });
     }
+    // Kullanıcı yeni bir işe başladı: bekleyen mağaza değerlendirmesi istenmez (reviewPrompt.ts)
+    this.review?.cancel();
     clearTimeout(this.clipboardTimer);
     this.copied = clearAfterSeconds ? text : undefined;
     if (clearAfterSeconds) {
@@ -1805,25 +1996,29 @@ export class VaultApp {
     return this.track(async () => {
       const selfId = this.requireSelfId();
       await this.platform.drive.connect();
-      await this.drive.announce(selfId).catch((cause: unknown) => {
+      const left = await this.drive.announce(selfId).catch((cause: unknown) => {
         throw driveConnectError(cause);
       });
+      // İşaret duruyordu (bağlantı kesilirken silinemedi): eşler bu cihazı Drive'dan okumuyor biliyor olabilir, duyurulur
+      if (left) this.link?.readAgain('drive');
       this.setCloudIssue('drive', undefined);
+      // Eşler bu cihazın Drive'dan okuduğunu hemen öğrenir (aynı ağda tablo, uzaktakilere Drive'dan; 3.12)
       await this.updateSettings({ driveSync: true });
       await this.refreshDriveAccount();
     });
   }
 
   /**
-   * Google Drive bağlantısını keser: bu cihazın işareti ve Drive kutusu silinir, izin Google'da geri alınır. Gönderenler
+   * Google Drive bağlantısını keser: bu cihazın işareti, Drive kutusu ve belirteci silinir; izin Google'da kalır (diğer cihazlar bağlı kalır). Gönderenler
    * mektuplarını giden kutularında tutar; aynı ağda buluşunca yine gelir.
    */
   disconnectDrive(): Promise<void> {
     return this.track(async () => {
       const selfId = this.requireSelfId();
-      // Önce ayar: eşitleme Drive'ı bırakır, kaybolan işareti yeniden koymaz (SyncCoordinator.cloudReaders)
+      // Önce ayar: eşitleme Drive'ı bırakır, kaybolan işareti yeniden koymaz (SyncCoordinator.cloudReaders); eşler bırakıldığını hemen öğrenir
       await this.updateSettings({ driveSync: false });
-      // Bağlantı zaten kopmuşsa (izin Google hesabından kaldırıldı) kutu silinemez; izin yine geri alınır
+      // Bağlantı zaten kopmuşsa (izin Google hesabından kaldırıldı) kutu silinemez; yerel belirteç yine silinir (izin Google'da
+      // kalır: hesap ve uygulama başınadır, diğer cihazlar bağlı kalır)
       await this.drive.clear(selfId).catch(() => undefined);
       await this.platform.drive.disconnect();
       await this.post.forgetCloud('drive');
@@ -1904,8 +2099,19 @@ export class VaultApp {
     });
   }
 
-  async syncNow(): Promise<void> {
-    await this.requireSession().coordinator.syncNearby(true);
+  /**
+   * Elle eşitleme (Cihazlar'daki "Eşitle", silme onayındaki "Önce eşitle"): aynı ağdaki eşlerle hemen, bulut kutularına da
+   * bakılır ve bekleyen mektuplar bırakılır. Eşitlemeden sonra ulaşılabilen eş (aynı ağda ya da bulut yolu olan) yoksa false:
+   * arayüz bunu söyler. Önceden bakılmaz: bu dönemde düşen eş de yeniden denenir, ulaşılırsa yine aynı ağdadır.
+   */
+  async syncNow(): Promise<boolean> {
+    const { coordinator, engine } = this.requireSession();
+    await Promise.all([coordinator.syncNearby(true), coordinator.pumpCloud(true)]);
+    // Duyurulmamış yeni cihazın kendisi sayılmaz: ona ulaşmak eklemeyi diğer cihazlara götürmez ("Önce eşitle"; 27 Aralık 2026)
+    const unannounced = new Set(unannouncedDevices(this.state.devices).map((device) => device.deviceId));
+    return engine.registry
+      .trustedPeers()
+      .some((peer) => !unannounced.has(peer.deviceId) && (coordinator.isNearby(peer.deviceId) || coordinator.cloudRoute(peer.deviceId) !== undefined));
   }
 
   /**
@@ -1959,6 +2165,9 @@ export class VaultApp {
     if (patch.driveSync !== undefined) {
       this.link?.cloudsChanged();
     }
+    // Okunan kutular değişti: eşler turu beklemeden öğrenir. Turda hesaplanınca kapatıp iki tur arasında yeniden açmak hiç
+    // söylenmiyordu (tablo kapalıyı söylemişti; eş o kutuyu reddedilmiş sayıyordu)
+    if (patch.icloudSync !== undefined || patch.driveSync !== undefined) this.link?.boxesChanged();
     // Kasa kilitliyken ağ sadece otomatik eşitleme açıksa çalışır
     if (patch.autoSync !== undefined && !this.session && this.link) {
       if (settings.autoSync && this.link.hasPeers) void this.link.start().catch(() => undefined);
@@ -2064,6 +2273,10 @@ export class VaultApp {
     added.forEach((deviceId) => session.known.add(deviceId));
     await this.writeJson(KNOWN_DEVICES, { v: 1, ids: [...session.known] } satisfies KnownDevices);
     await this.render({});
+    // Bu cihazın eklediği cihaz tanındı: ikinci cihaz bağlandı, eşleştirme bitti (bildirim kalktıysa sakin an;
+    // reviewPrompt.ts). Başka bir cihazın eklediği cihazın bildirimi güvenlik içindir, mutlu an değildir
+    const selfId = session.identity.deviceId;
+    if (added.some((deviceId) => session.engine.registry.introducer(deviceId)?.by.deviceId === selfId)) this.review?.happy('deviceAdded');
   }
 
   /** Güvenlik kodları aynıysa true ile onaylanır. */
@@ -2157,13 +2370,23 @@ export class VaultApp {
     // Önceki kilidin motoru kapanmadan açılmaz: yeni motorun saati onun son yazdıklarını görsün, düzenleme eşlerde
     // reddedilecek küçük bir damga almasın (inceleme bulgusu S11)
     await this.engineClosing;
+    // Geliş sırası sayacı dışarıda kullanılmış değerlerden geri başlamaz (arrivals.ts). Okunamazsa kilit yine açılır (sıra yalnız
+    // bilgidir; 4960d21 incelemesi, bulgu 2), ama bu açılışta sıra kullanılmaz: sayaç dolmuş gibi (arrival.ts) sürümler
+    // sırasız yazılır, eşlerin sırası ölçülmez. Diskteki en büyük sıradan devam etmek yetmezdi: sayaç onu geçmiş olabilir (cihaz
+    // listesi işlemleri de sayar), yeni sürüm eşin eski sırasının içinde kalıp yanlışlıkla "Eşitlendi" görünürdü. Sonraki
+    // açılışta sırasız kayıtlar sayacın bir fazlasında sayılır (legacyArrival)
+    const arrivals = await this.arrivalInfo().catch(() => undefined);
+    const appVersion = await this.readAppVersion();
     // Kasa açılınca yalnız kayıtların özetleri (liste bilgisi) çözülür; gizli alanlar kullanılacakları an
     const engine = await SyncEngine.open<RecordPayload, RecordInfo>({
       identity,
+      appVersion,
       cipher,
       records: this.records,
       registryStore: this.registry,
       conflicts: this.conflicts,
+      arrivalFloor: arrivals ? arrivals.n : Number.MAX_SAFE_INTEGER,
+      legacyArrival: arrivals?.legacyN,
       now: this.now,
       summarizer: createRecordSummarizer(fingerprint),
       onRemoteRemovals: (removed) => this.keepRemoteRemovals(cipher, removed),
@@ -2174,8 +2397,26 @@ export class VaultApp {
     await this.syncInfo();
     const coordinator = this.link ?? this.createLink(identity.deviceId, emptySecrets(identity.deviceId));
     this.link = coordinator;
-    const session: Session = { identity, engine, coordinator, known, cipher };
+    const session: Session = { identity, engine, coordinator, known, cipher, appVersion };
     this.session = session;
+    // Sayaç motorla birlikte, kilitten sonra da (kapanan motorun süren turu): kasa kilitliyken özet halkası bunu kullanır.
+    // Her değişiklikten sonraki hal özet halkasına girer (sayaç ve bildikler aynı anda okunur): eş sonradan bu hale eşit
+    // olduğunu bildirirse (durum mektubu, posta cevabı) bu cihaz o arada değişmiş olsa da tanınır
+    this.stopArrivalWatch?.();
+    const noteState = (change?: EngineChange<RecordPayload>) => {
+      // Bu sürümün yazdığı kayıtlar sıra aldı: sırasız kayıtların izinden çıkar (artımlı; bulgu 5)
+      if (change) this.legacyTrace?.written(change.records.map((record) => record.id));
+      const n = engine.arrivalCount();
+      const knowledge = engine.knowledge();
+      this.noteArrival(n);
+      // Cihaz listesi işlemlerinin geliş sırası (onarım, repair.ts): motor işlemleri uygularken sayacı artırdı
+      if (change && (change.ops.length > 0 || (change.removedOps?.length ?? 0) > 0)) {
+        this.noteOpArrivals(change.ops.map((op) => op.opId), n, change.from, new Set(knowledge.ops));
+      }
+      if (liveCounter(n) !== undefined) void knowledgeDigest(knowledge).then((digest) => this.noteSeenDigest(digest, n), () => undefined);
+    };
+    this.stopArrivalWatch = engine.onChange(noteState);
+    noteState();
     this.stopEngineWatch?.();
     this.stopEngineWatch = engine.onChange((change) => {
       // Motor özetleri kendisi tutar: liste bir sonraki yenilemede onlardan kurulur
@@ -2212,6 +2453,8 @@ export class VaultApp {
     void this.applyAppLinks();
     void this.applyPendingPasskeys();
     void this.applyPendingLogins();
+    // Mağaza değerlendirmesinin kullanım günü (reviewPrompt.ts; yalnız penceresi olan platformda)
+    void this.review?.active();
     // Ağ başlatılamazsa kasa yine açılır; eşitleme yapılmaz
     await coordinator.start().catch(() => undefined);
     void coordinator.syncNearby();
@@ -2235,6 +2478,7 @@ export class VaultApp {
 
   /** Kasa kilitli açılış: ağ sırları varsa ve otomatik eşitleme açıksa mektup alışverişi başlar. */
   private async startLockedNetwork(selfId: string): Promise<void> {
+    await this.arrivalInfo().catch(() => undefined);
     const raw = await this.platform.secrets.loadBackground(this.key(NETWORK_SECRETS)).catch(() => null);
     const link = this.createLink(selfId, parseSecrets(raw, selfId) ?? emptySecrets(selfId));
     this.link = link;
@@ -2253,12 +2497,32 @@ export class VaultApp {
         selfId,
         now: this.now,
         tickMs: this.tickMs,
+        ...(this.lazyMs !== undefined && { lazyMs: this.lazyMs }),
+        knownSeq: (deviceId) => reachSeqOf(this.syncMeta?.[deviceId]),
         userActiveAt: () => this.lastActivity,
+        foreground: () => this.visible,
         knowledge: () => this.knowledge(),
         latestHlc: () => this.latestHlc(),
         autoSync: () => this.state.settings.autoSync,
         // Bırakılan ağın (kasa silindi) geç biten işi eşitleme bilgisini yeniden yazmasın
         onSynced: (peerId, info) => (this.link === link ? this.recordSync(peerId, info) : Promise.resolve()),
+        boxEvidence: (peerId) => this.syncMeta?.[peerId]?.boxes,
+        readsOf: (peerId) => this.syncMeta?.[peerId],
+        announcedBoxes: () => this.readJson(ANNOUNCED_BOXES),
+        saveAnnouncedBoxes: (boxes) => (this.link === link ? this.writeJson(ANNOUNCED_BOXES, boxes) : Promise.resolve()),
+        repairInput: (peerId) => this.repairInput(peerId),
+        diffInfo: (peerId) => this.syncMeta?.[peerId],
+        // Geliş sırası (arrivals.ts): kasa açıksa motorun sayacı, kilitliyse son bilinen; depo okunmadıysa ölçülmez
+        arrival: () => (this.arrivals ? liveCounter(this.session?.engine.arrivalCount() ?? this.arrivals.n) : undefined),
+        noteDigest: (digest, n) => this.noteSeenDigest(digest, n),
+        seenAt: (peerId, digest) => (this.arrivals ? (seenAt(this.arrivals, digest) ?? anchorAt(this.syncMeta?.[peerId], digest)) : undefined),
+        seenFor: (peerId) => this.seenFor(peerId),
+        inboxFor: (peerId) => this.inboxFor(peerId),
+        onInbox: (sender, table) => (this.link === link ? this.noteInbox(sender, table) : Promise.resolve()),
+        onIntroduced: (peerIds) => (this.link === link ? this.noteIntroduced(peerIds) : Promise.resolve()),
+        echoOf: (peerId) => this.echoOf(peerId),
+        onSeen: (sender, claims) => (this.link === link ? this.noteSeen(sender, claims) : Promise.resolve()),
+        arrivals: () => this.recordArrivals(),
         onChange: () => this.requestRefresh(),
         onCloudIssue: (kind, issue) => this.setCloudIssue(kind, issue),
       },
@@ -2321,13 +2585,25 @@ export class VaultApp {
     const session = this.session;
     if (!session) return;
     const { engine, coordinator, identity } = session;
-    const [stored, transit] = await Promise.all([this.records.getAll(), this.post.inTransit()]);
+    this.pruneSyncInfo((deviceId) => engine.registry.isRemoved(deviceId));
+    // Sıra deposu okunamadıysa (bulgu 2) sayaç eşlerin eski sırasının altından başlamış olabilir: sıra kullanılmaz
+    const counting = this.arrivals !== undefined && liveCounter(engine.arrivalCount()) !== undefined;
+    // Geçişli sıranın kapsadığı mektuplar göstergede sayılmaz (teslim sürer; seen.ts)
+    const covered = counting ? reachedSeqs(this.syncMeta ?? {}) : {};
+    // Başka cihazlardan bilinen gelen kutusu olguları (seen.ts inboxFactsOf)
+    const relayed = Object.fromEntries(
+      Object.entries(this.syncMeta ?? {}).flatMap(([deviceId, info]) => {
+        const inbox = inboxFactsOf(info);
+        return inbox && engine.registry.isTrusted(deviceId) ? [[deviceId, inbox] as const] : [];
+      })
+    );
+    const [stored, transit] = await Promise.all([this.records.getAll(), this.post.inTransit(covered, relayed)]);
     if (this.session !== session) return;
+    this.noteInboxes(transit);
     // İz listeye çıkmaz: yalnız hangi kayıtların aynı parolayı paylaştığı (reusedWith)
     session.sorted ??= sortRecords(toRecordSummaries(engine.summaries()));
     const records = session.sorted;
     const trusted = engine.registry.trustedDevices();
-    this.pruneSyncInfo((deviceId) => engine.registry.isRemoved(deviceId));
     const meta = this.syncMeta ?? {};
 
     // Eşlerinden biri bu sürümün bilmediği bir algoritmayı duyurduysa bu cihazdaki uygulama eski (outdated, 3.14 › gösterge)
@@ -2338,12 +2614,28 @@ export class VaultApp {
       engine.registry.newerPeers().length > 0
     );
     const conflicts = new Map(engine.registry.keyConflicts().map((conflict) => [conflict.deviceId, conflict.reportedBy]));
-    const devices: DeviceView[] = trusted.map((info) => {
-      const isSelf = info.deviceId === identity.deviceId;
+    // Kayıtların geliş sırası: motorun dizininden (okunamayan kaydınki diskten): eşin sırasından sonra gelenler eşte bilinmez
+    // Sayaç dolduysa (2^53) sıra kullanılmaz: önceki kurala (damga sınırı) dönülür
+    const versions = arrivalVersions(engine, stored, this.arrivals?.legacyN ?? 0);
+    const devices: DeviceView[] = trusted.map((listed) => {
+      const isSelf = listed.deviceId === identity.deviceId;
+      // Bu cihazın sürümü kendisinden (listedeki kaydı kimliğin açık bilgisidir)
+      const info = isSelf && session.appVersion ? { ...listed, appVersion: session.appVersion } : listed;
+      const seq = isSelf || !counting ? undefined : seqOf(meta[info.deviceId]);
+      // Bu eşin getirdiği sürüm onda da var (kaynak): taşıyanın kartı "ulaştığı bilinmiyor" demez
+      const late = seq === undefined ? undefined : lateVersions(versions, seq, info.deviceId);
+      const via = isSelf || !counting ? undefined : transitiveOf(meta[info.deviceId]);
+      const viaLate = via && lateVersions(versions, via.seq, info.deviceId);
+      // Aracının güncel adı (yalnız gösterilir); listeden çıktıysa yok
+      const viaName = via && trusted.find((device) => device.deviceId === via.device)?.name;
       const reach = {
         info,
         selfId: identity.deviceId,
         through: meta[info.deviceId]?.through,
+        ...(seq !== undefined && { seq }),
+        ...(late && { late }),
+        ...(via && { transitive: { seq: via.seq, ...(viaLate && { late: viaLate }), device: via.device, at: via.at, ...(viaName && { deviceName: viaName }) } }),
+        ...(!isSelf && relayed[info.deviceId] && { relayedInbox: relayed[info.deviceId] }),
         waiting: transit[info.deviceId] ?? { inbox: {}, cloud: {}, outbox: {} },
       };
       const cloudRoute = coordinator.cloudRoute(info.deviceId);
@@ -2352,24 +2644,31 @@ export class VaultApp {
         isSelf,
         lastSyncAt: meta[info.deviceId]?.at,
         via: meta[info.deviceId]?.via,
+        ...(!isSelf && meta[info.deviceId]?.introducedAt !== undefined && { introduced: true as const }),
         cloudRoute,
+        readsBoxes: isSelf ? undefined : provenBoxes(meta[info.deviceId]?.boxes, this.now()),
         cloudFix: isSelf || cloudRoute ? undefined : this.cloudFix(info),
         // Silinen kayıtlar da sayılır: silme de eşe ulaşmalı
-        behind: isSelf ? { cloud: 0, missing: 0 } : peerBehind(reach, stored),
+        behind: isSelf ? { cloud: 0, missing: 0, elsewhere: 0 } : peerBehind(reach, stored),
         clockOffsetMs: isSelf ? undefined : (coordinator.clockOffsetWith(info.deviceId) ?? engine.clockOffsetWith(info.deviceId)),
         clockRejected: isSelf ? 0 : engine.clockRejectionsFrom(info.deviceId),
         nearby: coordinator.isNearby(info.deviceId),
+        connected: !isSelf && coordinator.connectedForView(info.deviceId),
         syncing: coordinator.isSyncing(info.deviceId),
         dependents: engine.registry.dependentsOf(info.deviceId),
         ...introductionOf(engine, info.deviceId),
         quantum: isSelf ? selfStatus : peerQuantum(info, this.algorithms),
         ...keyConflictOf(engine, conflicts.get(info.deviceId)),
+        ...(isSelf ? {} : pendingAddsOf(engine, reach.waiting.adds)),
       };
     });
     const peers = devices.filter((device) => !device.isSelf);
+    withCarriers(peers, stored);
+    this.pruneInboxFacts(peers, stored);
     // Bekleyen: sadece bu cihazda duran kendi değişiklikleri. Bir eşe ulaşan, kilitli eşin gelen kutusuna ya da bir bulut
     // kutusuna bırakılan değişiklik bekleyen sayılmaz (bu cihaz kaybolsa da kaybolmaz).
     const pendingCount = onlyHere(identity.deviceId, peers, stored);
+    const unconfirmed = unacknowledged(identity.deviceId, peers, stored);
 
     const sortedDevices = devices.sort((a, b) => Number(b.isSelf) - Number(a.isSelf) || a.info.name.localeCompare(b.info.name, 'tr'));
     const unreadable = engine.unreadableRecordIds();
@@ -2380,7 +2679,7 @@ export class VaultApp {
       devices: sortedDevices,
       newDevices: sortedDevices.filter((device) => !device.isSelf && !session.known.has(device.info.deviceId)).map((device) => device.info.deviceId),
       selfRemoved: engine.registry.isSelfRemoved(),
-      sync: syncView(peers, pendingCount),
+      sync: { ...syncView(peers, pendingCount), ...(unconfirmed > 0 && { unacknowledged: unconfirmed }) },
     };
     const { state } = this;
     const unchanged =
@@ -2395,11 +2694,14 @@ export class VaultApp {
     if (!unchanged) this.setState({ ...patch, ...next });
   }
 
-  /** Bulut yolu olmayan eşe yolu açacak ayar (SyncCoordinator'ın rotasıyla: iki Apple cihazı arasında iCloud, değilse Drive). */
+  /**
+   * Bulut yolu olmayan eşe yolu açacak ayar (SyncCoordinator'ın rotasıyla: iki cihaz da okur işaretsiz bulutu okuyorsa, iki Apple
+   * cihazı arasında iCloud, değilse Drive; varsayım bulutun servisinde, CloudPostService.presumedReader).
+   */
   private cloudFix(peer: DevicePublicInfo): CloudFix | undefined {
-    const apple = (platform: DevicePublicInfo['platform']) => platform === 'ios' || platform === 'macos';
+    const reads = (platform: DevicePublicInfo['platform']) => this.platform.cloudPost.presumedReader?.(platform) === true;
     const { icloudSync, driveSync } = this.state.settings;
-    if (apple(this.platform.device.platform()) && apple(peer.platform) && this.platform.cloudPost.isSupported()) {
+    if (reads(this.platform.device.platform()) && reads(peer.platform) && this.platform.cloudPost.isSupported()) {
       return icloudSync ? undefined : 'icloud';
     }
     if (!this.state.driveSupported) return undefined;
@@ -2527,19 +2829,225 @@ export class VaultApp {
    * değiştiyse SYNC_INFO_IDLE_MS'de bir yazılır.
    */
   private async recordSync(peerId: string, info: PeerSyncInfo): Promise<void> {
-    const meta = await this.syncInfo();
+    // Oku-değiştir-yaz beklemeden: bekleme öncesinde alınan nesne yayılsa eşzamanlı başka bir yazma kaybolurdu
+    await this.syncInfo();
+    const meta = this.syncMeta ?? {};
     // Ulaşan kayıt geri alınamaz: eski bir özet (gecikmiş durum mektubu) ulaşılan HLC'yi geriye çekmez
+    // Eşin sırası da yalnız ilerler (arrivals.ts); geçersiz değer yok sayılır
     const previous = meta[peerId];
-    const next: PeerSyncInfo = { ...previous, ...info, through: laterHlc(previous?.through, info.through) };
+    const { seq: _seq, anchors: _anchors, reads: _reads, readsAt: _readsAt, readsSaidAt: _readsSaidAt, readsHeardAt: _readsHeardAt, denies: _denies, seqVia: _seqVia, viaDevice: _viaDevice, viaAt: _viaAt, viaOrigin: _viaOrigin, inboxHas: _inboxHas, ...merged0 } = { ...previous, ...info };
+    // 26 Aralık'ın damgalı zinciri (seen.ts RETIRED_INBOX_FIELDS) okunmaz: ilk yazmada düşer
+    const rest: Partial<PeerSyncInfo> = Object.fromEntries(Object.entries(merged0).filter(([key]) => !(RETIRED_INBOX_FIELDS as readonly string[]).includes(key)));
+    // Gelen kutusu olguları yalnız büyür (seen.ts mergeInboxFacts): eşzamanlı iki bildiren birbirini ezmez, yankı zararsız
+    const inboxHas = mergeInboxFacts(previous?.inboxHas, info.inboxHas);
+    // Geçişli sıra da yalnız ilerler, aracısı ve kaynağıyla birlikte (eşzamanlı iki geçişli bilgi aynı eski kayda bakmış olabilir)
+    const transitive = (seqViaOf(info) ?? -1) > (seqViaOf(previous) ?? -1) ? info : previous;
+    // Okunan kutular yalnız daha yeni bir söyleyişle değişir (POSTA_VE_BULUT.md 3.12 › Okunan kutular); eşin reddettiği kutunun
+    // kanıtı silinir: eş o kutudan okumuyor, eski kanıt onu orada ulaşılır göstermesin
+    const told = info.reads !== undefined && (previous?.readsAt === undefined || (info.readsAt ?? 0) >= previous.readsAt);
+    const reads = told ? info.reads : previous?.reads;
+    const readsAt = told ? info.readsAt : previous?.readsAt;
+    const denies = told ? info.denies : previous?.denies;
+    // Söyleyişin eşin saatiyle anı yalnız SyncCoordinator.noteBoxes'tan (sınırlanmış); tek başına da gelir (aynı söyleyiş)
+    const saidNow = info.readsSaidAt !== undefined && (info.reads === undefined || told);
+    const readsSaidAt = saidNow ? info.readsSaidAt : previous?.readsSaidAt;
+    const readsHeardAt = saidNow ? info.readsHeardAt : previous?.readsHeardAt;
+    const merged = mergeBoxes(previous?.boxes, info.boxes);
+    const boxes = merged && denies?.length ? Object.fromEntries(Object.entries(merged).filter(([kind]) => !denies.includes(kind as CloudKind))) : merged;
+    const next: PeerSyncInfo = {
+      ...rest,
+      ...(transitive?.seqVia !== undefined && { seqVia: transitive.seqVia }),
+      ...(transitive?.viaDevice !== undefined && { viaDevice: transitive.viaDevice }),
+      ...(transitive?.viaAt !== undefined && { viaAt: transitive.viaAt }),
+      ...(transitive?.viaOrigin !== undefined && { viaOrigin: transitive.viaOrigin }),
+      through: laterHlc(previous?.through, info.through),
+      ...mergeEvidence(previous, info),
+      ...(boxes && { boxes }),
+      ...(reads && { reads }),
+      ...(readsAt !== undefined && { readsAt }),
+      ...(readsSaidAt !== undefined && { readsSaidAt }),
+      ...(readsHeardAt !== undefined && { readsHeardAt }),
+      ...(denies?.length && { denies }),
+      ...(inboxHas && { inboxHas }),
+    };
     this.syncMeta = { ...meta, [peerId]: next };
     this.syncMetaDirty = true;
-    if (!previous || next.through !== previous.through || next.via !== previous.via) this.syncMetaUrgent = true;
+    // Yalnız aynı söyleyişin anı ilerledi (her konuşmada gelir): bellekte yeter, sonraki yazmayla diske iner. Yazma aralığını
+    // başlatmaz: başlatsa aynı konuşmanın ulaşılan değişikliği diske bir dakika geç inerdi
+    if (Object.keys(info).every((key) => key === 'readsSaidAt' || key === 'readsHeardAt')) return;
+    if (!previous || next.through !== previous.through || next.via !== previous.via || next.seq !== previous.seq || next.seqVia !== previous.seqVia) {
+      this.syncMetaUrgent = true;
+    }
+    // Eşlerin sırası ya da özetleri değişti: geçişli bilgi de değişmiş olabilir (seen.ts; söyleme kuyruğu)
+    if (next.seq !== previous?.seq || next.seqVia !== previous?.seqVia || JSON.stringify(next.anchors) !== JSON.stringify(previous?.anchors)) this.link?.knowledgeChanged();
+    // Taşıyanın doğrudan sırası ilerledi: onun daha önceki iddiası artık budayabilir (Z2; iddia sıradan önce gelmiş olabilir:
+    // aynı mektupta geçişli bilgi durum özetinden önce okunur)
+    const carrierSeq = seqOf(next);
+    if (carrierSeq !== undefined && carrierSeq !== seqOf(previous)) await this.pruneVia(peerId, carrierSeq);
     const wait = (this.syncMetaUrgent ? SYNC_INFO_MS : SYNC_INFO_IDLE_MS) - (this.now() - this.syncMetaWrittenAt);
     if (wait <= 0) {
       await this.flushSyncInfo();
     } else if (this.syncMetaUrgent && !this.syncMetaTimer) {
       this.syncMetaTimer = setTimeout(() => void this.flushSyncInfo(), wait);
     }
+  }
+
+  /** Taşıyanın iddia ettiği geçişli sıralar, taşıyanın doğrudan sırasına kadar budar (Z2; postOffice.pruneRelayed). */
+  private async pruneVia(carrier: string, carrierSeq: number): Promise<void> {
+    const engine = this.session?.engine;
+    if (!engine?.registry.isTrusted(carrier) || !this.syncMeta) return;
+    for (const [deviceId, info] of Object.entries(this.syncMeta)) {
+      const via = seqViaOf(info);
+      if (info.viaDevice !== carrier || via === undefined || !engine.registry.isTrusted(deviceId)) continue;
+      await this.post.pruneRelayed(deviceId, Math.min(via, carrierSeq)).catch(() => undefined);
+    }
+  }
+
+  /**
+   * Eşe giden mektubun geçişli bilgisi (seen.ts deriveSeen; POSTA_VE_BULUT.md 3.8 › Geçişli bilgi): kasa açıkken, geliş sırası
+   * sayılırken; yoksa undefined (mektup bugünkü biçimde gider).
+   */
+  private seenFor(peerId: string): SeenClaim[] | undefined {
+    const engine = this.session?.engine;
+    if (!engine || liveCounter(engine.arrivalCount()) === undefined || !this.syncMeta) return undefined;
+    const members = engine.registry.trustedPeers().map((peer) => peer.deviceId);
+    const claims = deriveSeen(engine.deviceId, peerId, this.syncMeta, members, this.arrivals?.ring[0]);
+    return claims.length > 0 ? claims : undefined;
+  }
+
+  /**
+   * Eşe söylenecek gelen kutusu olguları (seen.ts inboxFacts; POSTA_VE_BULUT.md 3.8 › Gelen kutusu, geçişli): bu cihazın
+   * bıraktıkları ve başkalarından duydukları birlikte (inbox), aciliyet için yalnız kendi gözlemi (own). Kasa açıkken ve bir kez
+   * çizildikten sonra; söylenecek bir şey yoksa undefined (alan yazılmaz: boş rapor bilgi değildir).
+   */
+  private inboxFor(peerId: string): InboxTable | undefined {
+    const engine = this.session?.engine;
+    if (!engine || !this.inboxes) return undefined;
+    const members = engine.registry.trustedPeers().map((peer) => peer.deviceId);
+    const heard = Object.fromEntries(Object.entries(this.syncMeta ?? {}).map(([deviceId, info]) => [deviceId, info.inboxHas]));
+    const inbox = inboxFacts(engine.deviceId, peerId, this.inboxes, heard, members);
+    const own = inboxFacts(engine.deviceId, peerId, this.inboxes, {}, members);
+    if (Object.keys(inbox).length === 0) return undefined;
+    return { inbox, ...(Object.keys(own).length > 0 && { own }) };
+  }
+
+  /** Çizimin gelen kutuları (InTransit.inbox): değiştiyse eşlere söylenir (söyleme kuyruğu). */
+  private noteInboxes(transit: Readonly<Record<string, InTransit>>): void {
+    const next = Object.fromEntries(Object.entries(transit).flatMap(([peerId, entry]) => (Object.keys(entry.inbox).length > 0 ? [[peerId, entry.inbox] as const] : [])));
+    const changed = this.inboxes === undefined || JSON.stringify(next) !== JSON.stringify(this.inboxes);
+    this.inboxes = next;
+    if (changed) this.link?.knowledgeChanged();
+  }
+
+  /**
+   * Bir eşin söylediği gelen kutusu olguları (mektup ya da tablo; listede olmayanlar, bu cihaz ve gönderenin kendisi motorca
+   * çıkarıldı; POSTA_VE_BULUT.md 3.8 › Gelen kutusu, geçişli): her eşin olgularıyla birleşir (yalnız büyür, seen.ts
+   * mergeInboxFacts). Yeni bir şey öğrenildiyse eşlere söylenir (söyleme kuyruğu). Yalnız göstergeler (reach.ts relayedInbox):
+   * mektup budanmaz, "sadece bu cihazda" kalkmaz (güven kuralı).
+   */
+  /** Ekleyenin ayrılış mektubu: bu cihazı ekleyen mektup bu eşlerin kutusunda, onlar bu cihazı tanıyacak (strandedStatus). */
+  private async noteIntroduced(peerIds: string[]): Promise<void> {
+    for (const peerId of peerIds) await this.recordSync(peerId, { introducedAt: this.now() });
+    this.requestRefresh();
+  }
+
+  private async noteInbox(sender: string, inbox: InboxReport): Promise<void> {
+    const engine = this.session?.engine;
+    if (!engine || !engine.registry.isTrusted(sender) || sender === engine.deviceId) return;
+    await this.syncInfo();
+    let changed = false;
+    for (const [deviceId, pairs] of Object.entries(inbox)) {
+      if (deviceId === sender || deviceId === engine.deviceId || !engine.registry.isTrusted(deviceId)) continue;
+      const previous = this.syncMeta?.[deviceId]?.inboxHas;
+      if (JSON.stringify(mergeInboxFacts(previous, pairs)) === JSON.stringify(mergeInboxFacts(previous, undefined))) continue;
+      await this.recordSync(deviceId, { inboxHas: pairs });
+      changed = true;
+    }
+    if (!changed) return;
+    this.requestRefresh();
+    this.link?.knowledgeChanged();
+  }
+
+  /** Gelen kutusu olguları, eş kaydı taşıyınca düşer (seen.ts keptInboxFacts; bellekte, sonraki yazmayla diske). */
+  private pruneInboxFacts(peers: readonly Parameters<typeof reachOf>[0][], stored: readonly StoredRecord[]): void {
+    const byId = new Map(stored.map((record) => [record.id, record]));
+    for (const peer of peers) {
+      const deviceId = peer.info.deviceId;
+      const info = this.syncMeta?.[deviceId];
+      const facts = info?.inboxHas;
+      if (!info || !facts?.length) continue;
+      const own = { ...peer, relayedInbox: undefined };
+      const kept = keptInboxFacts(
+        facts,
+        (id) => byId.get(id)?.hlc,
+        (id) => {
+          const record = byId.get(id);
+          const state = record && reachOf(own, record);
+          return state === 'wrote' || state === 'reached';
+        }
+      );
+      if (kept.length === facts.length) continue;
+      const { inboxHas: _dropped, ...rest } = info;
+      this.syncMeta = { ...this.syncMeta, [deviceId]: { ...rest, ...(kept.length > 0 && { inboxHas: kept }) } };
+      this.syncMetaDirty = true;
+      // Bu çizimin kartı da (bu çizimde kuruldu): düşen olgu bir sonraki çizimi beklemeden görünmesin
+      const view = peer as { relayedInbox?: Readonly<Record<string, string>> };
+      if (kept.length > 0) view.relayedInbox = Object.fromEntries(kept);
+      else delete view.relayedInbox;
+    }
+  }
+
+  /**
+   * Mektupla gelen geçişli bilgi (seen.ts receiveSeen): kısa özet bu cihazın halkasında ya da bir eşin özetlerinde (hepsi bu
+   * cihazın kendi halleri) bulunursa o anki sayaç. Gönderenin kendisi doğrudan bilgidir (durum mektubundaki özetin tutması
+   * gibi): sırası ilerler, giden kutusu budanır. Diğer cihazların yalnız geçişli sırası ilerler (aracı gönderen): göstergeler
+   * değişir, mektuplar teslim edilmeye devam eder (güven kuralı).
+   */
+  private async noteSeen(sender: string, claims: SeenClaim[]): Promise<void> {
+    const engine = this.session?.engine;
+    const arrivals = this.arrivals;
+    if (!engine || !arrivals || liveCounter(engine.arrivalCount()) === undefined) return;
+    const meta = await this.syncInfo();
+    const peerAnchor = (digest: string) => Object.values(meta).map((info) => anchorAt(info, digest)).find((n) => n !== undefined);
+    const { direct, transitive, origins } = receiveSeen(engine.deviceId, sender, claims, (digest) => seenAt(arrivals, digest) ?? peerAnchor(digest));
+    // Aynı ağda her konuşma tabloyu taşır: değişen bir şey yoksa arayüz yeniden çizilmez
+    const touched = [sender, ...transitive.keys()];
+    const view = () => JSON.stringify(touched.map((deviceId) => {
+      const { at: _at, claimsAt: _claimsAt, readsAt: _readsAt, readsSaidAt: _readsSaidAt, readsHeardAt: _readsHeardAt, ...rest } = this.syncMeta?.[deviceId] ?? {};
+      return rest;
+    }));
+    const before = view();
+    const revision = this.post.outboxRevision;
+    if (engine.registry.isTrusted(sender)) {
+      if (direct !== undefined) await this.post.pruneArrived(sender, direct).catch(() => undefined);
+      await this.recordSync(sender, { ...(direct !== undefined && { seq: direct }), claimsAt: this.now() });
+    }
+    // Geçişli budama (Z2): gönderenin verisi doğrudan biliniyorsa (doğrudan sırası) iddiası, o sıraya kadarki mektupları budar.
+    // Gönderen iddiadan önce ayrıldıysa hiçbir şey budanmaz; kayıp uyarılarını yalnız doğrudan bilgi kapatır
+    const carrierSeq = engine.registry.isTrusted(sender) ? seqOf(this.syncMeta?.[sender]) : undefined;
+    for (const [deviceId, n] of transitive) {
+      const merged = mergeTransitive(this.syncMeta?.[deviceId], n, sender, this.now(), origins.get(deviceId));
+      if (merged) await this.recordSync(deviceId, merged);
+      if (carrierSeq !== undefined && engine.registry.isTrusted(deviceId)) {
+        await this.post.pruneRelayed(deviceId, Math.min(n, carrierSeq)).catch(() => undefined);
+      }
+    }
+    if (view() !== before || this.post.outboxRevision !== revision) this.requestRefresh();
+  }
+
+  /**
+   * Geçişli bilgisi bu eşten gelen cihazlar (aracısı ya da kaynağı o; seen.ts SeenClaim.origin): eş zaten biliyor, bilgi ona
+   * geri gitmez. Kaynak, birkaç adımda dönen yankıyı da tutar (P'nin sözü A'dan Q'ya, Q'dan P'ye).
+   */
+  private echoOf(peerId: string): Set<string> {
+    return new Set(
+      Object.entries(this.syncMeta ?? {})
+        .filter(([, info]) => {
+          const via = transitiveOf(info);
+          return via?.device === peerId || via?.origin === peerId;
+        })
+        .map(([deviceId]) => deviceId)
+    );
   }
 
   /**
@@ -2564,6 +3072,128 @@ export class VaultApp {
       this.syncMeta ??= stored;
     }
     return this.syncMeta;
+  }
+
+  /**
+   * Geliş sırası sayacı ve özet halkası (arrivals.ts), ilk gerektiğinde. Sayaç dışarıda kullanılmış her değerden (eşlerin
+   * sırası ve özetleri, mektuplar, halka) ve diskteki sıralardan devam eder. Arada önceki sürüm kayıt yazdıysa (sırasız
+   * kayıtların özeti tutmuyor, depo okunamıyor ya da yok ama eşlerin sırası var) sırasız kayıtlar yeni bir sıra alır
+   * (legacyArrival): eşlerin bugünkü sırası onları kapsamaz, sonraki eşitleme kapsar.
+   */
+  private arrivalInfo(): Promise<ArrivalLog> {
+    if (this.arrivals) return Promise.resolve(this.arrivals);
+    const epoch = this.arrivalsEpoch;
+    this.arrivalsLoading ??= (async () => {
+      const parsed = parseArrivalLog(await this.platform.storage.getItem(this.key(ARRIVALS)).catch(() => null));
+      const peers = Object.values(await this.syncInfo());
+      const records = await this.records.getAll();
+      const mark = await legacyMark(records);
+      const evidence = hasArrivalEvidence(peers);
+      // Giden kutusu okunamazsa mektupların sırası atlanır: mühürlerken sayaç halkaya ve depoya da girdi (bulgu 2)
+      const maxSeq = await this.post.maxSeq().catch(() => 0);
+      const floor = records.reduce((max, record) => Math.max(max, arrivalOf(record.n) ?? 0), arrivalFloor(parsed.log, peers, maxSeq));
+      const legacyN = legacyArrival(parsed, mark, evidence, floor);
+      const n = Math.max(floor, legacyN);
+      const { log } = parsed;
+      // Okuma sürerken kasa silindi: okunan eski kasanındır, atılır; yeni kasa kendi okumasını yapar
+      if (epoch !== this.arrivalsEpoch) throw new Error('Kasa silindi.');
+      this.legacyTrace ??= new LegacyTrace(records);
+      this.arrivals ??= { v: 1, n, ring: log.ring, legacy: mark, ...(legacyN > 0 && { legacyN }), ...(log.ops && { ops: log.ops }) };
+      if (parsed.status !== 'ok' || log.n !== n || log.legacy !== mark || (log.legacyN ?? 0) !== legacyN) this.saveArrivals();
+      for (const pending of this.pendingOpArrivals.splice(0)) this.noteOpArrivals(pending.opIds, pending.n, pending.src, pending.current);
+      return this.arrivals;
+    })();
+    const loading = this.arrivalsLoading;
+    loading.catch(() => {
+      if (this.arrivalsLoading === loading) this.arrivalsLoading = undefined;
+    });
+    return loading;
+  }
+
+  /** Motorun sayacı ilerledi: depoya sırayla yazılır. */
+  private noteArrival(n: number): void {
+    const current = this.arrivals;
+    if (!current || n <= current.n) return;
+    this.arrivals = { ...current, n };
+    this.saveArrivals();
+  }
+
+  /** Uygulanan cihaz listesi işlemlerinin geliş sırası (arrivals.noteOps). */
+  private noteOpArrivals(opIds: string[], n: number, src: string | undefined, current: ReadonlySet<string>): void {
+    if (liveCounter(n) === undefined) return;
+    const log = this.arrivals;
+    if (!log) {
+      // Depo henüz okunmadı: okununca girer (sınırlı; arrivalInfo)
+      this.pendingOpArrivals = [...this.pendingOpArrivals, { opIds, n, ...(src !== undefined && { src }), current }].slice(-MAX_PENDING_OP_ARRIVALS);
+      void this.arrivalInfo().catch(() => undefined);
+      return;
+    }
+    const next = noteOps(log, opIds, n, src, current);
+    if (next === log) return;
+    this.arrivals = next;
+    this.saveArrivals();
+  }
+
+  /**
+   * Onarımın girdisi (repair.ts): eşin doğrudan sırası (geçişli değil) ya da damga sınırı, motorun sürümleri (kaynaklarıyla) ve
+   * cihaz listesi işlemleri. Sayaç dolduysa sıra kullanılmaz.
+   */
+  private async repairInput(peerId: string): Promise<Pick<RepairInput, 'seq' | 'through' | 'versions' | 'ops'> | undefined> {
+    const engine = this.session?.engine;
+    if (!engine) return undefined;
+    const info = (await this.syncInfo())[peerId];
+    const counting = liveCounter(engine.arrivalCount()) !== undefined;
+    const seq = counting ? seqOf(info) : undefined;
+    return { ...(seq !== undefined && { seq }), ...(info?.through && { through: info.through }), versions: engine.arrivals(), ops: this.opArrivals() };
+  }
+
+  /** Cihaz listesi işlemleri ve geliş sıraları (onarım; repair.ts): sırası bilinmeyende n yok. */
+  private opArrivals(): RepairOp[] {
+    const engine = this.session?.engine;
+    if (!engine) return [];
+    const known = new Map((this.arrivals?.ops ?? []).map(([opId, n, src]) => [opId, { n, src }]));
+    return engine.registry.getOps().map((op) => {
+      const entry = known.get(op.opId);
+      return { opId: op.opId, actor: op.actor.deviceId, hlc: op.hlc, ...(entry && { n: entry.n }), ...(entry?.src !== undefined && { src: entry.src }) };
+    });
+  }
+
+  /** Hesaplanan kısa özet ve ondan önce okunan sayaç halkaya girer (arrivals.ts). */
+  private noteSeenDigest(digest: string, n: number): void {
+    const current = this.arrivals;
+    if (!current) return;
+    const next = noteDigest(current, digest, n);
+    if (next === current) return;
+    this.arrivals = next;
+    this.saveArrivals();
+  }
+
+  /**
+   * Geliş sırası deposu sırayla yazılır; yazma sürerken gelen değişiklik bir sonrakiyle gider. Sırasız kayıtların özeti
+   * (legacy) izden (LegacyTrace) yalnız iz değişince yeniden hesaplanır: bu sürümün yazdığı kayıt sıra alır, izden çıkar
+   * (önceden her yazmada bütün kayıtlar diskten okunup özetleniyordu; bulgu 5). İz yoksa diskten.
+   */
+  private saveArrivals(): void {
+    if (this.arrivalsDirty) return;
+    this.arrivalsDirty = true;
+    this.arrivalsQueue = this.arrivalsQueue.then(async () => {
+      if (!this.arrivalsDirty) return;
+      this.arrivalsDirty = false;
+      const trace = this.legacyTrace;
+      const legacy = await (trace ? trace.changedMark() : this.records.getAll().then(legacyMark)).catch(() => undefined);
+      const value = this.arrivals;
+      if (!value) return;
+      if (legacy !== undefined && legacy !== value.legacy) this.arrivals = { ...value, legacy };
+      await this.writeJson(ARRIVALS, this.arrivals).catch(() => undefined);
+    });
+  }
+
+  /** Kayıtların sürümü ve geliş sırası: kasa açıksa motorun dizininden, kilitliyse diskten (sırasız legacyN). */
+  private async recordArrivals(): Promise<RecordArrival[]> {
+    const engine = this.session?.engine;
+    if (engine) return engine.arrivals();
+    const legacy = this.arrivals?.legacyN ?? 0;
+    return (await this.records.getAll()).map((record) => ({ id: record.id, hlc: record.hlc, n: arrivalOf(record.n) ?? legacy, ...(typeof record.src === 'string' && { src: record.src }) }));
   }
 
   private async flushSyncInfo(): Promise<void> {
@@ -2676,6 +3306,15 @@ export class VaultApp {
     await this.platform.storage.removeItem(this.key(OLD_KEM_STORE)).catch(() => undefined);
   }
 
+  /** Codeyzer Pass'in sürümü platformdan bir kez (uygulama çalışırken değişmez); okunamazsa ya da sürüm numarası değilse yok. */
+  private readAppVersion(): Promise<string | undefined> {
+    this.appVersion ??= this.platform.device.appVersion().then(
+      (version) => (isAppVersion(version) ? version : undefined),
+      () => undefined
+    );
+    return this.appVersion;
+  }
+
   /**
    * İmza anahtarları (3.14), tablodaki ve çalışma ortamının çalıştırdığı her imza algoritması için: kasa anahtarından türer
    * (deriveSignatureSeed; ayrı saklanmaz, hep aynı anahtar çıkar). Desteklemeyen ya da çalışmayan algoritma atlanır.
@@ -2700,17 +3339,21 @@ export class VaultApp {
    * hiçbir duyurusunda listelenmemiş kendi işlemi varsa kendine imzalı ekleme işlemiyle duyurulur; eşler bundan sonra bu
    * cihaza karma mühürle (ya da yine ECDH ile) mühürler, işlemlerini ve mektuplarını o imzalarla kabul eder. İmza anahtarı
    * geri çekilmez: duyurduğu bilinen bir imza algoritmasını çalışma ortamı artık çalıştıramıyorsa hiçbir şey duyurulmaz
-   * (eşler o imzası olmayan işlemi reddeder). Yalnız bu sürümün bildiği algoritmalar karşılaştırılır.
+   * (eşler o imzası olmayan işlemi reddeder). Yalnız bu sürümün bildiği algoritmalar karşılaştırılır. Codeyzer Pass'in sürümü
+   * de (platform veriyorsa) en son duyurulandan farklıysa duyurulur: güncellemeden sonraki ilk açılışta bir kez
+   * (KASA_VE_ANAHTARLAR.md 3.1 › Codeyzer Pass sürümü).
    */
   private async announceKeys(): Promise<void> {
     const session = this.session;
     if (!session) return;
     const { identity, engine } = session;
-    const announced = (engine.registry.announcedSelf()?.algKeys ?? [])
+    const latest = engine.registry.announcedSelf();
+    const announced = (latest?.algKeys ?? [])
       .filter((entry) => specOf(this.algorithms, entry.alg) !== undefined)
       .map(({ alg, key }) => ({ alg, key }));
     if (announced.some((entry) => specOf(this.algorithms, entry.alg)?.kind === 'sig' && !identity.canVerify(entry.alg))) return;
-    const differs = canonicalJson(announced) !== canonicalJson(identity.algKeys ?? []);
+    const differs =
+      canonicalJson(announced) !== canonicalJson(identity.algKeys ?? []) || (session.appVersion !== undefined && latest?.appVersion !== session.appVersion);
     try {
       if (!differs && !(await engine.hasUnlistedPriorOps(identity))) return;
       await engine.announce(identity);
@@ -3026,6 +3669,10 @@ export class VaultApp {
     this.setState({ busy: this.state.busy + 1 });
     try {
       return await work();
+    } catch (error) {
+      // Düşen işin hemen ardından mağaza değerlendirmesi istenmez (reviewPrompt.ts)
+      this.review?.failed();
+      throw error;
     } finally {
       this.setState({ busy: this.state.busy - 1 });
     }
@@ -3078,6 +3725,62 @@ function introductionOf(engine: SyncEngine, deviceId: string): Pick<DeviceView, 
   if (!introduction) return {};
   const { deviceId: by, name } = introduction.by;
   return { addedBy: { deviceId: by, name: engine.registry.getDevice(by)?.name ?? name }, addedAt: HybridLogicalClock.parse(introduction.hlc).wallMs };
+}
+
+/** Eşin son BOX_EVIDENCE_MS içinde okuduğu ya da mektup bıraktığı bulut kutuları (Z4; reach.PeerReach.readsBoxes). */
+function provenBoxes(boxes: PeerSyncInfo['boxes'], now: number): CloudKind[] {
+  return (Object.entries(boxes ?? {}) as Array<[CloudKind, number]>).filter(([, at]) => typeof at === 'number' && now - at <= BOX_EVIDENCE_MS).map(([kind]) => kind);
+}
+
+/**
+ * Zincir (25 Aralık 2026): bu cihazdan bir eşe gidecek değişiklikleri doğrudan tuttuğu bilinen başka bir cihaz (DeviceView.carrier,
+ * behind.carried; kart "Değişiklikler yolda" der). Yalnız doğrudan bilgi (eşin yazdığı, getirdiği, sırası, gelen kutusu): geçişli
+ * bilgi taşıyanı göstermez. Taşıyan, eşin geçişli bilgisinin aracısı tutuyorsa odur, değilse en çoğunu tutan (eşitlikte son
+ * eşitlenen). Taşıyan önceki sürümse de (geçişli bilgi yollamaz) aynı: kart yine "Değişiklikler yolda" (27 Aralık 2026). Yerinde
+ * değiştirir; her çizimde baştan kurulur: listeden çıkan taşıyan kendiliğinden düşer.
+ */
+function withCarriers(peers: DeviceView[], records: readonly StoredRecord[]): void {
+  for (const peer of peers) {
+    if (peer.behind.missing === 0) continue;
+    const missing = records.filter((record) => reachOf(peer, record) === 'missing');
+    const ranked = peers
+      .filter((other) => other !== peer)
+      .map((other) => ({ other, held: missing.filter((record) => peerHas(other, record, true)).length }))
+      .filter(({ held }) => held > 0)
+      .sort(
+        (a, b) =>
+          Number(b.other.info.deviceId === peer.transitive?.device) - Number(a.other.info.deviceId === peer.transitive?.device) ||
+          b.held - a.held ||
+          (b.other.lastSyncAt ?? 0) - (a.other.lastSyncAt ?? 0)
+      );
+    const best = ranked[0];
+    if (!best) continue;
+    peer.behind = { ...peer.behind, carried: best.held };
+    peer.carrier = { deviceId: best.other.info.deviceId, name: best.other.info.name };
+  }
+}
+
+/** Eş başına göstergede eşte sayılan sıra (doğrudan ve geçişlinin büyüğü; seen.reachSeqOf). */
+function reachedSeqs(meta: Readonly<Record<string, PeerSyncInfo>>): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(meta)
+      .map(([deviceId, info]) => [deviceId, reachSeqOf(info)] as const)
+      .filter((entry): entry is readonly [string, number] => entry[1] !== undefined)
+  );
+}
+
+/**
+ * Eşe giden kutusunda bekleyen ekleme işlemlerinin (InTransit.adds) eklediği, hâlâ listede olan cihazlar (DeviceView.pendingAdds).
+ * Eklenen cihaz sonra çıkarıldıysa sayılmaz: duyurulacak bir şey kalmadı.
+ */
+
+function pendingAddsOf(engine: SyncEngine, opIds: readonly string[] | undefined): Pick<DeviceView, 'pendingAdds'> {
+  if (!opIds?.length) return {};
+  const targets = engine.registry
+    .getOpsByIds(opIds)
+    .filter((op) => op.kind === 'add' && engine.registry.isTrusted(op.targetId))
+    .map((op) => op.targetId);
+  return targets.length > 0 ? { pendingAdds: [...new Set(targets)].sort() } : {};
 }
 
 /** Mektuptaki kayıt sürümünün bu cihazdaki kayda göre durumu (LetterRecordView.version). */
@@ -3176,6 +3879,24 @@ function syncView(peers: DeviceView[], pendingCount: number): SyncView {
   // Değişiklikler en az bir eşe ulaştı; "Eşitlendi" ancak bütün eşler güncelse
   const behind = peers.filter((peer) => peer.behind.cloud + peer.behind.missing > 0).map((peer) => peer.info.name);
   return behind.length === 0 ? { kind: 'synced', pendingCount, lastSync } : { kind: 'partial', pendingCount, lastSync, behind };
+}
+
+/**
+ * Sayaç dolmadıysa değeri. Dolunca (Number.MAX_SAFE_INTEGER; saniyede bir milyon yazmayla yaklaşık 285 yıl) yeni sürüm
+ * sırasız saklanır ve önceki sürümün sırasız kaydından ayırt edilemez: eşin sırası ölçülmez, kullanılmaz.
+ */
+function liveCounter(n: number | undefined): number | undefined {
+  return n !== undefined && n < Number.MAX_SAFE_INTEGER ? n : undefined;
+}
+
+/** Kayıtların sürümü ve geliş sırası: motorun dizininden, dizinde olmayan (okunamayan) kaydınki diskten (sırasız legacy). */
+function arrivalVersions(engine: SyncEngine<RecordPayload, RecordInfo>, stored: readonly StoredRecord[], legacy: number): RecordArrival[] {
+  const index = new Map(engine.arrivals().map((arrival) => [arrival.id, arrival]));
+  return stored.map((record) => {
+    const known = index.get(record.id);
+    const src = known?.hlc === record.hlc ? known.src : record.src;
+    return { id: record.id, hlc: record.hlc, n: known?.hlc === record.hlc ? known.n : (arrivalOf(record.n) ?? legacy), ...(src !== undefined && { src }) };
+  });
 }
 
 function laterHlc(current: string | undefined, candidate: string | undefined): string | undefined {

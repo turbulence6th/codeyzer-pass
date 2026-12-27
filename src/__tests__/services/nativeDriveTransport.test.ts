@@ -1,5 +1,18 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Google'a giden HTTP isteği (Capacitor): bağlantıyı kesmek Google'a istek göndermemeli
+const http = vi.hoisted(() => ({ istekler: [] as Array<{ url: string }> }));
+vi.mock('@capacitor/core', async (original) => ({
+  ...(await original<typeof import('@capacitor/core')>()),
+  CapacitorHttp: {
+    request: async (request: { url: string }) => {
+      http.istekler.push(request);
+      return { status: 200, data: '' };
+    },
+  },
+}));
+
 import { NativeDriveTransport } from '@/services/cloudPost/driveTransportFactory';
 
 /** Yerel eklentinin (GoogleDrivePlugin) bellekteki karşılığı: verdiği belirteçler sırayla. */
@@ -16,7 +29,10 @@ class Eklenti {
     return this.siradaki();
   }
 
-  async disconnect() {}
+  kesilen: Array<{ token?: string }> = [];
+  async disconnect(options: { token?: string }) {
+    this.kesilen.push(options);
+  }
 
   private siradaki() {
     const next = this.siradakiler.shift();
@@ -92,5 +108,21 @@ describe('Android ve iPhone: Drive bu cihazda kullanılabilir mi', () => {
   it('yerel katman bilmiyor ya da sorulamıyorsa kullanılabilir sayılır (ayar görünür, bağlanırken hata söylenir)', async () => {
     expect(await tasiyici().isAvailable()).toBe(true);
     expect(await tasiyici(async () => Promise.reject(new Error('not implemented'))).isAvailable()).toBe(true);
+  });
+});
+
+describe('Android ve iPhone: Drive bağlantısını kesmek', () => {
+  it('yalnız bu cihazın belirtecini siler; izin Google’da geri alınmaz (izin hesap ve uygulama başınadır, diğer cihazlar bağlı kalır)', async () => {
+    http.istekler.length = 0;
+    const eklenti = new Eklenti([{ token: 'giris' }, { token: 'sonraki' }]);
+    const transport = new NativeDriveTransport(eklenti);
+    await transport.connect();
+
+    await transport.disconnect();
+
+    expect(http.istekler).toEqual([]);
+    expect(eklenti.kesilen).toEqual([{ token: 'giris' }]);
+    // Önbellekteki belirteç de bırakılır: sonraki istek yerel katmana sorar
+    expect(await transport.token()).toBe('sonraki');
   });
 });

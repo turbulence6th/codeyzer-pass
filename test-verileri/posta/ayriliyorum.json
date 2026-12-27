@@ -1,0 +1,25 @@
+{
+  "aciklama": "Ayrılıyorum bildirimi (POSTA_VE_BULUT.md 3.8 › Kart; 27 Aralık 2026): telefon arka plana geçince ve yerel arka plan işi eşlerle konuşmayı bitirince yakındaki eşlere giden mektupsuz, kısa özetsiz birak isteği; posta anahtarıyla istek olarak mühürlenir. Uygulama (TypeScript), Android (Kotlin) ve iPhone (Swift) `istek`i birebir böyle kurar. İsteği açan eş türünü örneklerdeki gibi ayırır: ayriliyor (bağlı sayılmaz, hemen düşer), yoklama (bağlı sayılır), konusma (yoklama değil). Önceki sürüm away alanını tanımaz: isteği yoklama sayar.",
+  "istek": { "type": "birak", "letters": [], "away": true },
+  "ornekler": [
+    { "ad": "ayrılıyorum", "istek": { "type": "birak", "letters": [], "away": true }, "tur": "ayriliyor" },
+    { "ad": "yoklama (önceki sürüm de gönderir)", "istek": { "type": "birak", "letters": [] }, "tur": "yoklama" },
+    { "ad": "away metinse yok sayılır", "istek": { "type": "birak", "letters": [], "away": "true" }, "tur": "yoklama" },
+    { "ad": "away false", "istek": { "type": "birak", "letters": [], "away": false }, "tur": "yoklama" },
+    {
+      "ad": "kısa özetli bırakma ayrılıyorum sayılmaz",
+      "istek": { "type": "birak", "letters": [], "digest": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "away": true },
+      "tur": "konusma"
+    },
+    { "ad": "getir ayrılıyorum sayılmaz", "istek": { "type": "getir", "records": [], "ops": [], "have": [], "away": true }, "tur": "konusma" }
+  ],
+  "arkaPlanIsi": {
+    "aciklama": "Yerel arka plan işi (Android PostaFetcher, iPhone PostaFetcher) ayrılıyorumu yalnız eş cevap verdiyse ve uygulama o an önde değilse gönderir: iş sürerken uygulama açıldıysa arayüz eşle konuşuyordur, geç giden ayrılıyorum eşin kartındaki 'Bağlı'yı yanlışlıkla kaldırırdı (27 Aralık 2026 incelemesi, bulgu G). Önde olup olmadığına gönderilmeden hemen önce bakılır.",
+    "durumlar": [
+      { "cevapVerdi": true, "onde": false, "gonderilir": true },
+      { "cevapVerdi": true, "onde": true, "gonderilir": false },
+      { "cevapVerdi": false, "onde": false, "gonderilir": false },
+      { "cevapVerdi": false, "onde": true, "gonderilir": false }
+    ]
+  }
+}

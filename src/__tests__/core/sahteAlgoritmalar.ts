@@ -10,11 +10,12 @@ import type { DevicePlatform } from '../../core/types';
  * eder. Ed25519-TEST bir imza, X25519-TEST bir DHKEM'dir (Node'un WebCrypto'sundaki Ed25519 ve X25519 üstünde). Gerçek
  * uygulamada yoktur: "eski sürüm" bugünkü tabloyla (ALGORITHMS), "yeni sürüm" genişletilmiş tabloyla (YENI_TABLO) kurulur.
  */
-export const ED25519_TEST: SignatureSpec = { id: 'Ed25519-TEST', kind: 'sig', publicKeyBytes: 32, signatureBytes: 64, seedBytes: 32 };
+export const ED25519_TEST: SignatureSpec = { id: 'Ed25519-TEST', since: '9.0.0', kind: 'sig', publicKeyBytes: 32, signatureBytes: 64, seedBytes: 32 };
 
 /** ML-KEM-1024'ten yüksek sıralı: iki taraf da biliyorsa o seçilir. */
 export const X25519_TEST: KemSpec = {
   id: 'X25519-TEST',
+  since: '9.0.0',
   kind: 'kem',
   rank: 2,
   publicKeyBytes: 32,

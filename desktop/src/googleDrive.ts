@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { access, readFile, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { safeStorage, shell } from 'electron';
 import { asUserError, UserError } from '../../src/core/errors';
@@ -13,13 +13,16 @@ import { protectedSafeStorage } from './safeStore';
 
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
-const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const SIGN_IN_TIMEOUT_MS = 5 * 60_000;
 const REQUEST_TIMEOUT_MS = 30_000;
 /** Arayüz HTTP'yi sadece bu adreslere yaptırabilir: ana süreç genel bir aracı değildir. */
 const ALLOWED_HOSTS = new Set(['www.googleapis.com', 'oauth2.googleapis.com']);
 const METHODS = new Set(['GET', 'POST', 'DELETE']);
+/** Sahte Drive'a (uçtan uca test kipi) yalnız Drive'ın API adresinin istekleri gider; belirteç adresi kullanılmaz. */
+const FAKE_DRIVE_HOST = 'www.googleapis.com';
+/** Sahte Drive'ın belirteci: sır değildir, sahte sunucu yalnız bir Bearer belirteci olmasına bakar. */
+export const FAKE_DRIVE_TOKEN = 'sahte-drive-belirteci';
 
 const base64Url = (bytes: Buffer): string => bytes.toString('base64url');
 
@@ -37,19 +40,31 @@ interface TokenResponse {
  * doğrulama sorulmadan okunur (ağ sırları gibi): kasa kilitliyken de mektup alınır. Linux'ta anahtarlık yoksa (safeStorage
  * sabit anahtara düşer) belirteç ne yazılır ne okunur (inceleme bulgusu G10). Arayüze sadece bir saatlik erişim
  * belirteci gider.
+ *
+ * Sahte Drive (fake; yalnız uçtan uca test kipinde ve CZ_SAHTE_DRIVE verildiyse, endToEnd.ts › fakeDriveOrigin;
+ * TEST_STRATEJISI.md 9.6): Google'a giriş yapılmaz, bağlanmak yalnız bu profilde bir işaret dosyası bırakır, belirteç sabit
+ * bir deneme değeridir (FAKE_DRIVE_TOKEN). Arayüzün www.googleapis.com istekleri aynı yol ve sorguyla sahte sunucuya gider
+ * (scripts/uctan-uca/sahte-drive.mjs); izin listesi genişlemez, belirteç adresi (oauth2) hiç kullanılmaz. Arayüzün Drive kodu
+ * (DriveCloudPostService) değişmeden gerçek yolunu izler. Sahte adres verilmeyen nesne (paketli uygulama, normal
+ * çalıştırma) bundan etkilenmez.
  */
 export class GoogleDrive {
   private access?: { token: string; expiresAt: number };
   private signingIn?: Promise<void>;
 
-  constructor(private readonly file: string) {}
+  constructor(
+    private readonly file: string,
+    private readonly fake?: URL
+  ) {}
 
   async supported(): Promise<boolean> {
+    if (this.fake) return true;
     return Boolean(GOOGLE_DESKTOP_CLIENT.id) && (await protectedSafeStorage());
   }
 
   /** Girişin kendi iletileri (izin verilmedi, zaman aşımı) kullanıcı içindir; ağ ve Google'ın hatası genel iletiyle (A7). */
   async connect(): Promise<void> {
+    if (this.fake) return writeFile(this.fakeMarker(), '', { mode: 0o600 });
     if (!(await this.supported())) throw new UserError('Bu sürümde Google Drive ile eşitleme yok.');
     this.signingIn ??= this.signIn()
       .catch((error: unknown) => {
@@ -62,6 +77,10 @@ export class GoogleDrive {
   }
 
   async token(refresh = false): Promise<string> {
+    if (this.fake) {
+      if (!(await access(this.fakeMarker()).then(() => true, () => false))) throw driveAccountError();
+      return FAKE_DRIVE_TOKEN;
+    }
     if (!refresh && this.access && Date.now() < this.access.expiresAt - 60_000) return this.access.token;
     const refreshToken = await this.load();
     if (!refreshToken) throw driveAccountError();
@@ -85,13 +104,14 @@ export class GoogleDrive {
     return tokens.access_token;
   }
 
+  /**
+   * Yalnız bu bilgisayarın belirteci silinir (okunamayan da); izin Google'da geri alınmaz: Google izni hesap ve uygulama
+   * başına verir, geri almak aynı hesaba bağlı bütün cihazların bağlantısını keserdi (26 Aralık 2026; POSTA_VE_BULUT.md
+   * 3.12). İzni bütün cihazlardan kaldırmak Google hesabının ayarlarından yapılır.
+   */
   async disconnect(): Promise<void> {
-    // Okunamayan belirteç de silinir; Google'da geri alınamaz
-    const refreshToken = await this.load().catch(() => undefined);
-    // Önce yerelde silinir (ağ takılsa da belirteç kalmasın: kasa silinirken beklenmez, VaultApp.resetDevice), sonra izin
-    // Google'da geri alınır; ağ yoksa geri alma düşer, belirteç yine silinmiştir
+    if (this.fake) return rm(this.fakeMarker(), { force: true });
     await this.forget();
-    if (refreshToken) await this.post(REVOKE_URL, { token: refreshToken }).catch(() => undefined);
   }
 
   async request(request: DriveRequest): Promise<DriveResponse> {
@@ -99,7 +119,9 @@ export class GoogleDrive {
     if (url.protocol !== 'https:' || !ALLOWED_HOSTS.has(url.hostname) || !METHODS.has(request.method)) {
       throw new Error('İzin verilmeyen Google Drive isteği.');
     }
-    const response = await fetch(url, {
+    if (this.fake && url.hostname !== FAKE_DRIVE_HOST) throw new Error('İzin verilmeyen Google Drive isteği.');
+    const target = this.fake ? new URL(`${url.pathname}${url.search}`, this.fake) : url;
+    const response = await fetch(target, {
       method: request.method,
       headers: request.headers,
       body: request.body,
@@ -107,6 +129,11 @@ export class GoogleDrive {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     return { status: response.status, body: await response.text() };
+  }
+
+  /** Sahte Drive'a bağlı olmanın işareti (içi boş; gerçek belirtecin dosyasından ayrı, ona dokunulmaz). */
+  private fakeMarker(): string {
+    return `${this.file}.sahte`;
   }
 
   private async signIn(): Promise<void> {

@@ -21,7 +21,7 @@ Sürüm numarası Xcode projesindeki `MARKETING_VERSION`'dan gelir (`--surum` il
 
 API'de olmayan ya da kararı sende olan işler:
 - Uygulama kaydını açmak: App Store Connect › Apps › "+" › New App: iOS, ad "Codeyzer Pass", birincil dil, paket kimliği `com.codeyzer.pass`, SKU (ör. `codeyzer-pass`).
-- App Privacy: "Data Not Collected" (`dokumanlar/LISANS_VE_GUVEN.md`: hesap, analitik ve çökme raporu yok). Yeni sürüm denetimi GitHub'dan yalnız bir sürüm dosyası indirir, kimlik göndermez; push yok (`dokumanlar/DUYURU_BILDIRIMLERI.md` 17.6): etiket değişmez.
+- App Privacy: "Data Not Collected" (`dokumanlar/LISANS_VE_GUVEN.md`: hesap, analitik ve çökme raporu yok). Yeni sürüm denetimi GitHub'dan yalnız bir sürüm dosyası indirir, kimlik göndermez; push yok (`dokumanlar/DUYURU_BILDIRIMLERI.md` 17.6): etiket değişmez. Mağaza değerlendirmesi (`dokumanlar/IOS_UYGULAMASI.md` 8.6, 25 Aralık 2026) StoreKit'in kendi penceresidir; puan ve yorum doğrudan Apple'a gider, uygulama görmez: etiket değişmez.
 - Fiyat ve bulunabilirlik, içerik hakları beyanı.
 - AB Dijital Hizmetler Yasası (DSA): tacir beyanı verildi (2 Aralık 2026, Google Play'deki gibi); Apple doğrular, adres, telefon ve e-posta AB'deki App Store sayfasında görünür. 16 Aralık 2026'da hâlâ "In Review"daydı (27 ülke ya da bölge, onaylanana kadar uygulama AB'de yayımlanamaz): Contact Us'tan soruldu, Apple Media Services Finance Support kaydı aldı (Case-ID: 24173411; takipte bu satır ve aynı konu satırı kullanılır, yanıt gecikebilir). 17 Aralık 2026'da onaylandı (kullanıcı iletti); TestFlight gönderimi o gün yine 422 verdi (bölüm 13 › iOS). "Paid Apps Agreement" ve tüzel kişi bilgisi yalnız ücretli uygulama ya da uygulama içi satın alma için; şimdilik gerekmez. Business'ta (17 Aralık 2026): Free Apps Agreement Active (18 Kasım 2026'dan); Paid Apps Agreement 7 Aralık 2026'dan "Pending User Info", banka hesabı ve ABD vergi formu eksik (ücretsiz uygulamaya gerekmez).
 - İçerik hakları: üçüncü taraf içerik gösteriyor (site simgeleri), hakları var (`USES_THIRD_PARTY_CONTENT`, 2 Aralık 2026; API alanı yazmadı, App Store Connect'ten girildi).
@@ -130,6 +130,24 @@ https://pass.codeyzer.com/tr/
 https://pass.codeyzer.com/tr/gizlilik/
 ```
 
+### Yenilikler (4000)
+
+```text
+• Tarayıcıdaki parolalarını aktar: Safari’nin, Parolalar uygulamasının ya da Chrome’un dışa aktardığı dosyayı seçmen yeter.
+• Aynı hesabı kullanan siteler (Apple’ın bağlı siteler listesi) birbirinin hesabını önerir; Safari’deki ve uygulamalardaki öneriler de buna göre.
+• Sildiğin kayıtlar 30 gün Son silinenler’de durur, Ayarlar’dan geri getirebilirsin.
+• Daha sade ekranlar: her ekranda tek ana düğme, seyrek kullanılanlar ⋯ menüsünde; Ayarlar kısaldı, yedek ve aktarma kendi sayfasında.
+• Kasa ekranında tek seferde tek ipucu: otomatik doldurmayı aç, ikinci cihaz ekle ya da yedek al.
+• Parola üretici PIN de üretir ve son seçeneklerini hatırlar. Zayıf ya da başka hesapta da kullanılan parolada “Sitede değiştir” sitenin parola değiştirme sayfasını açar.
+• Kaydı düzenlerken başka cihazdan gelen değişiklik kaybolmaz: kaydedince yalnız değiştirdiğin alanlar yazılır.
+• Cihazlar ekranı her cihazın durumunu sade söyler: “Eşitlendi”, “Değişiklikler yolda” ya da karşı cihazın kasası kilitliyse “Ulaştı · kasası açılınca güncellenecek”.
+• Değişiklikler aynı ağdaki cihazlarına beklemeden gider. Uygulamadan çıktığında diğer cihazların bunu hemen görür.
+• Evden uzaktayken iCloud’dan giden değişiklik, karşı cihazın kasası kilitliyken de “Ulaştı” olarak görünür.
+• Bir cihazın ayrıntısında hangi Codeyzer Pass sürümünü kullandığı yazar. Kuantuma karşı ek koruma eksikse not neyin eksik olduğunu ve ne yapacağını daha açık söyler.
+• Yeni cihaz eklerken bağlantı yarım kalırsa yeni cihaz bunu söyler; “Yeniden bağlan”la düzeltirsin.
+• 4.0.6’daki cihazlarınla eşitleme sürer.
+```
+
 ## English (`en-US`)
 
 ### Ad (30)
@@ -216,6 +234,24 @@ https://pass.codeyzer.com/en/
 
 ```text
 https://pass.codeyzer.com/en/privacy/
+```
+
+### Yenilikler (4000)
+
+```text
+• Import your browser’s passwords: just pick the file Safari, the Passwords app or Chrome exported.
+• Sites that share the same account (Apple’s list of associated sites) suggest each other’s accounts, in Safari and in apps.
+• Items you delete stay in Recently deleted for 30 days; you can bring them back from Settings.
+• Simpler screens: one main button per screen, less-used actions in the ⋯ menu; Settings is shorter, with backup and import on their own page.
+• One hint at a time on the vault screen: turn on autofill, add a second device or make a backup.
+• The password generator also makes PINs and remembers your last options. For a weak or reused password, “Change on site” opens the site’s change-password page.
+• A change arriving from another device while you edit an item is no longer lost: saving writes only the fields you changed.
+• The Devices screen tells each device’s status plainly: “Synced”, “Changes on the way” or, if the other device’s vault is locked, “Arrived · updated when its vault is unlocked”.
+• Changes reach your devices on the same network without waiting. When you leave the app, your other devices see it right away.
+• When you’re away from home, a change sent through iCloud shows as “Arrived” even while the other device’s vault is locked.
+• A device’s details show which version of Codeyzer Pass it runs. If the extra protection against quantum computers is incomplete, the note says more clearly what’s missing and what to do.
+• If adding a new device is left halfway, the new device tells you; “Connect again” fixes it.
+• Sync with your devices on 4.0.6 keeps working.
 ```
 
 ## İnceleme notları

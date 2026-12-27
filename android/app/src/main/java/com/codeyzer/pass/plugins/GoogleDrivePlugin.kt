@@ -76,7 +76,9 @@ class GoogleDrivePlugin : Plugin() {
 
     /**
      * Sorulmadan: izin verilmişse erişim belirteci, verilmemişse ya da kaldırıldıysa 'drive-hesap'. Geçici hata (ağ yok)
-     * kodsuz reddedilir (DriveFailure). stale: reddedilen belirteç.
+     * kodsuz reddedilir (DriveFailure). stale: reddedilen belirteç. Bağlı işaretine dokunmaz: izin Google'da kaldığı için
+     * bağlantı kesildikten sonra da belirteç gelir; bağlantıyı kesmeden önce başlamış bir turun belirteci işareti yeniden
+     * koysaydı arka plan işi (PostaWorker) Drive'a bakmaya devam ederdi (POSTA_VE_BULUT.md 3.12). İşareti yalnız connect koyar.
      */
     @PluginMethod
     fun token(call: PluginCall) {
@@ -86,7 +88,7 @@ class GoogleDrivePlugin : Plugin() {
             Identity.getAuthorizationClient(context).authorize(GoogleDriveAccess.request())
                 .addOnSuccessListener { result ->
                     if (result.hasResolution()) call.reject("Google Drive bağlı değil.", DriveFailure.ACCOUNT)
-                    else connected(call, result.accessToken)
+                    else resolveToken(call, result.accessToken)
                 }
                 .addOnFailureListener { error ->
                     val code = DriveFailure.tokenCode((error as? ApiException)?.statusCode)
@@ -95,7 +97,10 @@ class GoogleDrivePlugin : Plugin() {
         }
     }
 
-    /** İzin Google'da arayüzden geri alınır (revoke); burada sadece Play hizmetlerinin önbelleğindeki belirteç silinir. */
+    /**
+     * Yalnız bu cihazın bağlantısı kesilir: Play hizmetlerinin önbelleğindeki belirteç silinir. İzin Google'da geri alınmaz;
+     * Google izni hesap ve uygulama başına verir, geri almak aynı hesaba bağlı bütün cihazları keserdi (POSTA_VE_BULUT.md 3.12).
+     */
     @PluginMethod
     fun disconnect(call: PluginCall) {
         val token = call.getString("token")
@@ -106,9 +111,9 @@ class GoogleDrivePlugin : Plugin() {
         }
     }
 
-    /** Bağlı: uygulama kapalıyken de Drive kutusuna bakılsın (önceki sürümde bağlanıldıysa ilk belirteçte işaretlenir). */
+    /** Kullanıcı bağlandı: uygulama kapalıyken de Drive kutusuna bakılsın. */
     private fun connected(call: PluginCall, token: String?) {
-        if (!token.isNullOrEmpty() && !GoogleDriveAccess.isConnected(context)) GoogleDriveAccess.setConnected(context, true)
+        if (!token.isNullOrEmpty()) GoogleDriveAccess.setConnected(context, true)
         resolveToken(call, token)
     }
 

@@ -1,5 +1,6 @@
 import { App } from '@capacitor/app';
 import { registerPlugin } from '@capacitor/core';
+import { isNewerVersion } from '../../core/appVersion';
 import type { UpdateService, UpdateState, UpdateStatus } from './UpdateService';
 
 /**
@@ -24,19 +25,6 @@ type PluginAnswer = Awaited<ReturnType<StoreUpdatePlugin['check']>>;
 
 /** Kendiliğinden denetimin en kısa aralığı: açılışta ve uygulamaya dönülünce, son denetimden bu kadar geçtiyse. */
 export const CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000;
-
-/** Noktalı sürüm daha yeni mi (4.0.10 > 4.0.9; eksik parça 0). Okunamayan sürüm yeni sayılmaz. */
-export function isNewerVersion(candidate: string, current: string): boolean {
-  const parse = (version: string) => (/^\d+(\.\d+)*$/.test(version) ? version.split('.').map(Number) : null);
-  const a = parse(candidate);
-  const b = parse(current);
-  if (!a || !b) return false;
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const diff = (a[i] ?? 0) - (b[i] ?? 0);
-    if (diff !== 0) return diff > 0;
-  }
-  return false;
-}
 
 /** Eklentinin cevabından durum. Denetlenemeyen kurulum ve düşen denetim hatadır: arka planda sessiz, elle denetimde söylenir. */
 export function storeStatus(answer: PluginAnswer, currentVersion: string, manual: boolean): UpdateStatus {

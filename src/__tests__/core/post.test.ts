@@ -278,6 +278,118 @@ describe('Posta çerçevesi: ağ sırlarıyla kilitliyken mektup alışverişi',
     }
   });
 
+  it('istek ve cevap gönderenin tablosunu taşıyabilmeli (geçişli iddialar ve okunan kutular); önceki sürümün tablosuz çerçevesi de açılmalı', async () => {
+    const { mac, iphone, anahtar } = await ikili();
+    const D = 'A'.repeat(43);
+    const seen = [{ d: D, by: [mac.deviceId, 'B'.repeat(22)] }];
+    for (const request of [
+      { type: 'getir' as const, records: [], ops: [], have: [], digest: D, seen, boxes: ['drive'] },
+      { type: 'birak' as const, letters: [], digest: D, seen, boxes: [] },
+    ]) {
+      const istek = await sealPostRequest(anahtar, iphone.deviceId, request);
+      expect((await openPostRequest([{ peerId: iphone.deviceId, key: anahtar }], mac.deviceId, istek.frame)).request).toEqual(request);
+    }
+    const istek = await sealPostRequest(anahtar, iphone.deviceId, { type: 'getir', records: [], ops: [], have: [] });
+    const getirildi = await sealPostReply(anahtar, istek.id, { type: 'getir', letters: [], unlocked: true, more: false, seen, boxes: ['icloud', 'drive'] });
+    expect(await openPostReply(anahtar, istek.id, 'getir', getirildi)).toEqual({ type: 'getir', letters: [], unlocked: true, more: false, seen, boxes: ['icloud', 'drive'] });
+    const birakildi = await sealPostReply(anahtar, istek.id, { type: 'birak', accepted: 0, seen, boxes: [] });
+    expect(await openPostReply(anahtar, istek.id, 'birak', birakildi)).toEqual({ type: 'birak', accepted: 0, seen, boxes: [] });
+    // Tablosuz (önceki sürüm): alan yok
+    const eski = await sealPostReply(anahtar, istek.id, { type: 'birak', accepted: 0 });
+    expect(await openPostReply(anahtar, istek.id, 'birak', eski)).toEqual({ type: 'birak', accepted: 0 });
+  });
+
+  it('bozuk tablo girdisi atlanmalı, fazlası kırpılmalı, çerçeve yine açılmalı: ilk beş iddia, iddia başına ilk 256 cihaz, ilk sekiz kutu', async () => {
+    const { mac, iphone, anahtar } = await ikili();
+    const D = 'A'.repeat(43);
+    const by = Array.from({ length: 300 }, (_, i) => `c${i}`);
+    const istek = await sealPostRequest(anahtar, iphone.deviceId, {
+      type: 'getir',
+      records: [],
+      ops: [],
+      have: [],
+      seen: [{ d: 'kısa', by: ['x'] }, { d: D, by: 'x' }, ...Array.from({ length: 9 }, () => ({ d: D, by }))] as never,
+      boxes: ['drive', 'Büyük', '', ...Array.from({ length: 20 }, (_, i) => `k${i}`)] as never,
+    });
+    const { request } = await openPostRequest([{ peerId: iphone.deviceId, key: anahtar }], mac.deviceId, istek.frame);
+    expect(request.type === 'getir' && request.seen).toHaveLength(5);
+    expect(request.type === 'getir' && request.seen?.[0]?.by).toHaveLength(256);
+    expect(request.type === 'getir' && request.boxes?.[0]).toBe('drive');
+    expect(request.type === 'getir' && request.boxes?.length).toBeLessThanOrEqual(8);
+    for (const bozuk of ['tablo', 42, { d: D }]) {
+      const cevap = await sealPostReply(anahtar, istek.id, { type: 'birak', accepted: 0, seen: bozuk as never, boxes: bozuk as never });
+      expect(await openPostReply(anahtar, istek.id, 'birak', cevap)).toEqual({ type: 'birak', accepted: 0 });
+    }
+  });
+
+  it('iddianın kaynağı (origin) taşınmalı: yalnız by\'daki cihazlar için ve metinse; bozuksa alan yok sayılmalı, iddia kalmalı', async () => {
+    const { mac, iphone, anahtar } = await ikili();
+    const D = 'A'.repeat(43);
+    const Q = 'B'.repeat(22);
+    const K = 'C'.repeat(22);
+    const istek = await sealPostRequest(anahtar, iphone.deviceId, {
+      type: 'getir',
+      records: [],
+      ops: [],
+      have: [],
+      seen: [
+        { d: D, by: [mac.deviceId, Q], origin: { [Q]: K, yabanci: K, [mac.deviceId]: 42 } },
+        { d: D, by: [Q], origin: 'bozuk' },
+      ] as never,
+    });
+    const { request } = await openPostRequest([{ peerId: iphone.deviceId, key: anahtar }], mac.deviceId, istek.frame);
+    expect(request.type === 'getir' && request.seen).toEqual([
+      { d: D, by: [mac.deviceId, Q], origin: { [Q]: K } },
+      { d: D, by: [Q] },
+    ]);
+  });
+
+  it('istek ve cevap gelen kutularında bekleyenleri (inbox) taşıyabilmeli; bozuk girdi atlanmalı, boş nesne bilgidir, önceki sürümün çerçevesinde yok', async () => {
+    const { mac, iphone, anahtar } = await ikili();
+    const C = 'C'.repeat(22);
+    const H = '000001700000000:000000:abc';
+    const istek = await sealPostRequest(anahtar, iphone.deviceId, {
+      type: 'getir',
+      records: [],
+      ops: [],
+      have: [],
+      boxes: [],
+      inbox: { [C]: [['k1', H], ['k2', 'bozuk']], kisa: [['k3', H]] } as never,
+    });
+    const { request } = await openPostRequest([{ peerId: iphone.deviceId, key: anahtar }], mac.deviceId, istek.frame);
+    expect(request.inbox).toEqual({ [C]: [['k1', H]] });
+    const cevap = await sealPostReply(anahtar, istek.id, { type: 'birak', accepted: 0, boxes: [], inbox: {} });
+    expect(await openPostReply(anahtar, istek.id, 'birak', cevap)).toEqual({ type: 'birak', accepted: 0, boxes: [], inbox: {} });
+    const bozuk = await sealPostReply(anahtar, istek.id, { type: 'birak', accepted: 0, inbox: 'bozuk' as never });
+    expect(await openPostReply(anahtar, istek.id, 'birak', bozuk)).toEqual({ type: 'birak', accepted: 0 });
+  });
+
+  it('kaynak kimlik biçiminde olmalı: uzun ya da biçimsiz kaynak düşmeli, iddia kalmalı', async () => {
+    const { mac, iphone, anahtar } = await ikili();
+    const D = 'A'.repeat(43);
+    const Q = 'B'.repeat(22);
+    const R = 'D'.repeat(22);
+    const istek = await sealPostRequest(anahtar, iphone.deviceId, {
+      type: 'getir',
+      records: [],
+      ops: [],
+      have: [],
+      seen: [{ d: D, by: [Q, R, mac.deviceId], origin: { [Q]: 'C'.repeat(100_000), [R]: 'kısa', [mac.deviceId]: 'E'.repeat(22) } }],
+    });
+    const { request } = await openPostRequest([{ peerId: iphone.deviceId, key: anahtar }], mac.deviceId, istek.frame);
+    expect(request.type === 'getir' && request.seen).toEqual([{ d: D, by: [Q, R, mac.deviceId], origin: { [mac.deviceId]: 'E'.repeat(22) } }]);
+  });
+
+  it('istek gönderenin anını (at) taşımalı; geçersiz an yok sayılmalı (önceki sürüm yazmaz, okurken atar)', async () => {
+    const { mac, iphone, anahtar } = await ikili();
+    const ac = async (at: unknown) => {
+      const istek = await sealPostRequest(anahtar, iphone.deviceId, { type: 'birak', letters: [], boxes: [], at } as never);
+      return (await openPostRequest([{ peerId: iphone.deviceId, key: anahtar }], mac.deviceId, istek.frame)).request;
+    };
+    expect(await ac(1_798_000_000_000)).toEqual({ type: 'birak', letters: [], boxes: [], at: 1_798_000_000_000 });
+    for (const bozuk of [-1, 1.5, 'şimdi', undefined]) expect(await ac(bozuk)).toEqual({ type: 'birak', letters: [], boxes: [] });
+  });
+
   it('isteğin içindeki geçersiz girdiler atlanmalı, mektuplar çerçeveden olduğu gibi geçmeli', async () => {
     const { mac, iphone, anahtar } = await ikili();
     const mektup = await sealEnvelope(iphone, mac.publicInfo, utf8ToBytes('{}'));

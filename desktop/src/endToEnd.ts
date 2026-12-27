@@ -26,3 +26,33 @@ export function endToEndAuth(): SystemAuth {
     readiness: async () => ({ ready: true }),
   };
 }
+
+/**
+ * Sahte Google Drive (scripts/uctan-uca/sahte-drive.mjs; TEST_STRATEJISI.md 9.6): deneme ortamında cihazlar birbirine
+ * yalnız bir "bulut" üzerinden ulaşsın diye Drive'ın istekleri kullanıcının hesabı yerine bu adrese gider (googleDrive.ts).
+ * Yalnız uçtan uca test kipinde okunur: kip kapalıyken (paketli uygulama, normal geliştirme çalıştırması) değişken yok
+ * sayılır. Adres yalnız kök olabilir (http ya da https, yol, sorgu ve kullanıcı bilgisi yok); geçersizse açılış durur.
+ */
+export const FAKE_DRIVE_ENV = 'CZ_SAHTE_DRIVE';
+/** Ana sürecin arayüze verdiği argüman (webPreferences.additionalArguments): köprü Drive'ı desteklenir gösterir. */
+export const FAKE_DRIVE_ARG = '--cz-sahte-drive';
+
+export function fakeDriveOrigin(endToEnd: boolean, env: Readonly<Record<string, string | undefined>>): URL | undefined {
+  const value = env[FAKE_DRIVE_ENV];
+  if (!endToEnd || !value) return undefined;
+  let url: URL | undefined;
+  try {
+    url = new URL(value);
+  } catch {
+    url = undefined;
+  }
+  if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error(`${FAKE_DRIVE_ENV} yalnız bir sunucunun kökü olabilir (ör. http://cz-abc-drive:8080).`);
+  }
+  return url;
+}
+
+/** Köprüde (preload): sahte Drive'ı ana süreç açtıysa arayüz Drive'ı Google istemcisi olmadan da gösterir. */
+export function fakeDriveInRenderer(argv: readonly string[]): boolean {
+  return argv.includes(FAKE_DRIVE_ARG);
+}

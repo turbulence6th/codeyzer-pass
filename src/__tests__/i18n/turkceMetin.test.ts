@@ -3,7 +3,7 @@
  * Türkçe metin katalogdan geçmeden kullanıcıya gitmez (AGENTS.md 16.6; Codeyzer Screen'in `turkishTextGate`'i). Türkçe
  * harfli her dizginin ve JSX metninin değeri nereye akıyor, ona bakılır:
  *  - **anahtar**: `t`, `tCount`, `place.t`, `UserError` gibi çağrıların anahtar argümanı ya da türü `MsgId` olan yer;
- *  - **geliştirici**: `console.*`, `Error` ve çekirdeğin teknik hataları (kullanıcı görmez: `messageOf` genel ileti gösterir);
+ *  - **geliştirici**: `console.*`, `debugLog` (yalnız geliştirme derlemesinde `console.debug`'a yazar), `Error` ve çekirdeğin teknik hataları (kullanıcı görmez: `messageOf` genel ileti gösterir);
  *  - **etkisiz**: karşılaştırma, `case`, nesne anahtarı, tür;
  *  - gerisi **sızıntı**: ya katalogdan geçir ya da ALLOW'a gerekçesiyle ekle.
  * JSX'te harf taşıyan her metin (Türkçe harfi olmasa da: "Parola", "Kaydet") sızıntıdır.
@@ -62,9 +62,9 @@ const FILE_KEY_ARGS: Readonly<Record<string, Readonly<Record<string, readonly nu
  */
 const NEUTRAL = /^([a-z0-9-]+(\.[a-z0-9-]+)+|[a-z][a-z0-9+.-]*:\/\/\S*)$/;
 
-/** Kullanıcının görmediği çıktı: geliştirici günlüğü ve teknik hatalar (çekirdeğin iç hataları, `messageOf` göstermez). */
+/** Kullanıcının görmediği çıktı: geliştirici günlüğü (`debugLog` yalnız geliştirme derlemesinde `console.debug`'a yazar) ve teknik hatalar (çekirdeğin iç hataları, `messageOf` göstermez). */
 const DEV_CALLEES =
-  /^(console\.(log|info|warn|error|debug)|native\.log|Error|TypeError|RangeError|ClockDriftError|DecryptionError|IdentityError|EnvelopeError|UntrustedDeviceError|SyncProtocolError|PairingFaultError)$/;
+  /^(console\.(log|info|warn|error|debug)|native\.log|debugLog|Error|TypeError|RangeError|ClockDriftError|DecryptionError|IdentityError|EnvelopeError|UntrustedDeviceError|SyncProtocolError|PairingFaultError)$/;
 
 /** Bilinçli istisnalar: `dosya` ya da `dosya|dizginin başı` → gerekçe. Satır numarası kullanılmaz (kayar). */
 const ALLOW: Readonly<Record<string, string>> = {
@@ -226,6 +226,7 @@ describe('Türkçe metin katalogdan geçmeden kullanıcıya gitmez', () => {
       "throw new UserError('kullanıcı hatası');",
       "console.warn(`geliştirici çıktısı ${a}`);",
       "throw new SyncProtocolError('iç hata');",
+      "debugLog('eş düştü', shortId(id));",
       "const m: MsgId = ({ a: 'birinci seçenek' })[k];",
       "if (x === 'karşılaştırma') {}",
       "const s: string = 'düz metin';",
@@ -239,6 +240,7 @@ describe('Türkçe metin katalogdan geçmeden kullanıcıya gitmez', () => {
       'kullanıcı hatası=key',
       'geliştirici çıktısı =dev',
       'iç hata=dev',
+      'eş düştü=dev',
       'birinci seçenek=typed',
       'karşılaştırma=inert',
       'düz metin=leak',

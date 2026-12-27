@@ -17,7 +17,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         PrivacyCover.show(over: window, duringAuthentication: false)
     }
 
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        BackgroundPosta.foreground = true
+    }
+
     func sceneDidEnterBackground(_ scene: UIScene) {
+        BackgroundPosta.foreground = false
         PrivacyCover.show(over: window, duringAuthentication: true)
         BackgroundPosta.schedule()
     }

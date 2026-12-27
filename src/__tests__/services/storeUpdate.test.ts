@@ -7,26 +7,11 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   CHECK_INTERVAL_MS,
   freshResult,
-  isNewerVersion,
   StoreUpdateService,
   storeStatus,
   type StoreUpdatePlugin,
 } from '../../services/update/storeUpdateService';
 import type { UpdateStatus } from '../../services/update/UpdateService';
-
-describe('sürüm karşılaştırması', () => {
-  it('noktalı sayılar parça parça karşılaştırılır', () => {
-    expect(isNewerVersion('4.0.1', '4.0.0')).toBe(true);
-    expect(isNewerVersion('4.0.10', '4.0.9')).toBe(true);
-    expect(isNewerVersion('4.1', '4.0.9')).toBe(true);
-    expect(isNewerVersion('4.0.0', '4.0.0')).toBe(false);
-    expect(isNewerVersion('4.0', '4.0.0')).toBe(false);
-    expect(isNewerVersion('3.9.9', '4.0.0')).toBe(false);
-    // Okunamayan sürüm yeni sayılmaz: kullanıcıya yanlış teklif gitmesin
-    expect(isNewerVersion('', '4.0.0')).toBe(false);
-    expect(isNewerVersion('beta', '4.0.0')).toBe(false);
-  });
-});
 
 describe('eklentinin cevabı', () => {
   it('mağazada yayındaki sürüm kurulu sürümden yeniyse teklif; satır ya da dosya yoksa güncel', () => {

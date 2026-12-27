@@ -1,6 +1,7 @@
 import { DeviceIdentity } from '../crypto/DeviceIdentity';
 import { ALGORITHMS, AlgorithmTable, byAlg, entryOf, isAlgSignatureList, signatureSpecs, specOf } from '../crypto/algorithms';
 import { sha256 } from '../crypto/primitives';
+import { isAppVersion } from '../appVersion';
 import { base64UrlToBytes, bytesToBase64Url, canonicalJson, utf8ToBytes } from '../encoding';
 import { IdentityError } from '../errors';
 import { HybridLogicalClock } from '../hlc';
@@ -152,7 +153,8 @@ interface KeyView {
  * - Kendini çıkarma (kasasını silen cihaz, KASA_VE_ANAHTARLAR.md 3.16) olağan çıkarmadır: yapan ve hedef aynı cihaz,
  *   çıkarılma anı işlemin kendi anı (o andaki başka işlemi de geçersiz). Ayrı kural yoktur; imza kuralları aynı.
  * - Bir cihazın bilgisi onu ekleyen en son işlemden gelir (ad değişikliğini cihaz kendine ekleme işlemiyle duyurur). Üye
- *   görünümü yalnız beş temel alanı ve bilinen algoritmaların etkin anahtarlarını (algKeys) taşır. KEM anahtarları cihazın
+ *   görünümü yalnız beş temel alanı, bilinen algoritmaların etkin anahtarlarını (algKeys) ve cihazın kendi en son duyurusundaki
+ *   Codeyzer Pass sürümünü (appVersion) taşır. KEM anahtarları cihazın
  *   kendi imzaladığı en son duyurudan alınır (anahtarsız duyuru geri çeker): sonraki bir ekleme onları silemez, başka bir
  *   cihaz da uyduramaz. Cihaz henüz duyurmadıysa eşleşmede doğrulanan anahtarları geçerlidir: bu cihazın kendi eşleşme
  *   işlemindeki, ya da (doğrulayan cihazda) kefilin imzalı işlemindeki (3.14).
@@ -881,8 +883,8 @@ function evaluate(self: DevicePublicInfo, ops: RegistryOp[], view: KeyView, floo
 }
 
 /**
- * Üyeler, üye görünümüyle: beş temel alan ve bilinen algoritmaların etkin anahtarları (memberKeys). Bilinmeyen üst alanlar
- * ve priorOps görünüme taşınmaz (işlemde kalırlar).
+ * Üyeler, üye görünümüyle: beş temel alan, bilinen algoritmaların etkin anahtarları (memberKeys) ve cihazın kendi en son
+ * duyurusundaki sürüm (appVersion). Bilinmeyen üst alanlar ve priorOps görünüme taşınmaz (işlemde kalırlar).
  */
 function computeMembers(self: DevicePublicInfo, adds: RegistryOp[], removedAt: Map<string, string>, view: KeyView) {
   const validAdds = adds.filter((op) => isBefore(op.hlc, removedAt.get(op.actor.deviceId)));
@@ -917,7 +919,9 @@ function computeMembers(self: DevicePublicInfo, adds: RegistryOp[], removedAt: M
     // Cihazın kendi işlemi henüz gelmediyse onu ekleyen en son işlemdeki ad ve tür
     const info = { ...listed, ...declared.get(deviceId) };
     const algKeys = memberKeys(deviceId, announced.get(deviceId), view);
-    members.set(deviceId, algKeys.length > 0 ? { ...info, algKeys } : info);
+    // Sürüm yalnız cihazın kendi en son duyurusundan (sürümsüz duyuru sürümü bilinmez yapar)
+    const appVersion = announced.get(deviceId)?.appVersion;
+    members.set(deviceId, { ...info, ...(algKeys.length > 0 && { algKeys }), ...(isAppVersion(appVersion) && { appVersion }) });
     if (announced.get(deviceId)?.algKeys?.some((entry) => specOf(view.algorithms, entry.alg) === undefined)) ahead.add(deviceId);
   }
   return { members, addedBy, validAdds, reachable, ahead };

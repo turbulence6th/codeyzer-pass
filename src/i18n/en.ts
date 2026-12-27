@@ -590,7 +590,7 @@ export const en = {
   "Evden uzaktayken değişiklikler Google Drive'ındaki gizli bir uygulama klasöründen geçer. Buluta gitmeden cihazında şifrelenirler; Google da biz de okuyamayız. Codeyzer Pass Drive'daki dosyalarını göremez, yalnızca kendi klasörünü kullanır. Diğer cihazlarında da aynı Google hesabıyla aç.": "When you're away from home, changes pass through a hidden app folder in your Google Drive. They're encrypted on your device before they reach the cloud; neither Google nor we can read them. Codeyzer Pass can't see your files in Drive; it only uses its own folder. Turn it on with the same Google account on your other devices too.",
   "Google'a bağlan": 'Connect to Google',
   'Google Drive bağlantısı kesilsin mi?': 'Disconnect Google Drive?',
-  'Bu cihaz evden uzaktayken eşitlenmez; aynı ağda eşitleme sürer. İzin Google hesabından da kaldırılır.': "This device won't sync while you're away from home; syncing on the same network continues. The permission is also removed from your Google account.",
+  'Bu cihaz evden uzaktayken eşitlenmez; aynı ağda eşitleme sürer. Diğer cihazların bağlantısı sürer.': "This device won't sync while you're away from home; syncing on the same network continues. Your other devices stay connected.",
   'Bağlantıyı kes': 'Disconnect',
   'İzinler': 'Permissions',
   'Otomatik doldurma': 'Autofill',
@@ -786,14 +786,16 @@ export const en = {
   "iCloud'da bekliyor": 'Waiting in iCloud',
   'Henüz sadece bu cihazda': 'Only on this device so far',
   'Eşitlendi': 'Synced',
-  'Ulaştı · kasası açılınca eklenecek':
-    'Arrived · added when its vault is unlocked',
+  'Ulaştı · kasası açılınca güncellenecek':
+    'Arrived · updated when its vault is unlocked',
   'Gönderilmeyi bekliyor':
     'Waiting to be sent',
-  'Başka cihazdan gidiyor': 'Going from another device',
+  'Ulaştığı bilinmiyor': 'Not known to have arrived',
   'Kaydın cihazlardaki durumu': "The item's status on each device",
-  'Değişikliği başka bir cihazın götürüyor. Ulaştığı öğrenilince burada Eşitlendi yazar.':
-    'Another of your devices is carrying the change. Once it is known to have arrived, this shows Synced.',
+  'Bu değişikliği {writer} yaptı. {peer} onu {writer} cihazından ya da bu cihazla aynı ağda buluşunca alır.':
+    '{writer} made this change. {peer} gets it from {writer}, or when it meets this device on the same network.',
+  'Bu değişikliği başka bir cihaz yaptı. {peer} onu ondan ya da bu cihazla aynı ağda buluşunca alır.':
+    'Another device made this change. {peer} gets it from that device, or when it meets this device on the same network.',
   'Geçiş anahtarı': 'Passkey',
   'Oluşturuldu: {time}': 'Created: {time}',
   'Doğrulama kodunu kopyala': 'Copy verification code',
@@ -844,8 +846,7 @@ export const en = {
   'Cihaz listeden çıktı: {device}': 'Device left the list: {device}',
   'Cihaz çıkarıldı: {device}': 'Device removed: {device}',
   'Adı ve anahtarları': 'Its name and keys',
-  '{name} cihazı internete bağlanınca alır.':
-    '{name} gets it when it connects to the internet.',
+  '{name} cihazı bir sonraki kontrolünde alır.': '{name} gets it on its next check.',
   '{name} cihazı uygulama açılınca ya da arka planda eşitlenince alır.':
     '{name} gets it when the app is opened or it syncs in the background.',
   'Aynı ağda, birazdan gider.': 'On the same network; it goes out shortly.',
@@ -994,10 +995,9 @@ export const en = {
   'Bu platformda cihazlar arası bağlantı henüz hazır değil; kasa şimdilik sadece bu cihazda.': "Connecting devices isn't ready on this platform yet; for now the vault is only on this device.",
   'Kaybolan bir cihazı listeden çıkardığında ona artık yeni parola gitmez. O cihazın gördüğü parolaları sitelerde değiştirmeni öneririz.': 'When you remove a lost device from the list, new passwords no longer go to it. We recommend changing the passwords that device has seen on their sites.',
   '{platform} · masaüstü ve Chrome eklentisi': '{platform} · desktop and Chrome extension',
-  '{route} · {time} eşitlendi': '{route} · synced {time}',
-  '{route} · henüz eşitlenmedi': '{route} · not synced yet',
-  '{time} eşitlendi': 'Synced {time}',
   'Henüz eşitlenmedi': 'Not synced yet',
+  'Seni henüz tanımıyor': "Doesn't know you yet",
+  '{adder} cihazı diğer cihazlarınla eşitlenince seni tanır.': 'It will know you once {adder} syncs with your other devices.',
   '{route} üzerinden': 'Via {route}',
   'Şu an ulaşılamıyor': 'Unreachable right now',
   'Cihaz adı': 'Device name',
@@ -1014,12 +1014,17 @@ export const en = {
   'Birlikte çıkarılacak cihazlar': 'Devices to remove along with it',
 
   // --- Uygulama: kuantuma dayanıklı eşitlemenin notu, güncel olmayan cihaz (src/ui/quantumNotice.ts; Cihazlar ve Ayarlar) ---
-  'Kuantuma karşı ek koruma bu cihazda yok': 'This device doesn’t have the extra protection against quantum computers',
+  'Kuantuma karşı ek koruma açık': 'Extra protection against quantum computers is on',
+  'Bütün cihazlarının arasındaki eşitleme, ileride çıkabilecek kuantum bilgisayarlara karşı da şifreli.': 'Syncing between all your devices is also encrypted against future quantum computers.',
+  'Kuantuma karşı ek koruma eksik': 'Extra protection against quantum computers is incomplete',
+  '{name} bunu desteklemiyor; onunla eşitleme bugünkü şifrelemeyle korunuyor. Ne yapacağın Cihazlar ekranında yazıyor.':
+    "{name} doesn't support it; syncing with it is protected by today's encryption. The Devices screen says what to do.",
+  '{count} cihazın bunu desteklemiyor: {names}. Onlarla eşitleme bugünkü şifrelemeyle korunuyor. Ne yapacağın Cihazlar ekranında yazıyor.':
+    "{count} of your devices don't support it: {names}. Syncing with them is protected by today's encryption. The Devices screen says what to do.",
+  'Kuantuma karşı korunuyor': 'Protected against quantum computers',
+  'Kuantuma karşı ek koruma yok': 'No extra protection against quantum computers',
   'Eşitleme bugünkü şifrelemeyle korunuyor. Ek koruma ileride çıkabilecek kuantum bilgisayarlara karşıdır; bu cihaz onu henüz desteklemiyor.':
     'Sync is protected with today’s encryption. The extra protection is against quantum computers that may come in the future; this device doesn’t support it yet.',
-  'Yapman gereken bir şey yok; destek sistem güncellemesiyle gelirse kendiliğinden açılır.':
-    'Nothing to do; if support comes with a system update, it turns on by itself.',
-  'Sistem güncellemelerini yükle.': 'Install system updates.',
   'Bu cihaz kuantuma dayanıklı imzayı artık kullanamıyor': 'This device can no longer use quantum-resistant signatures',
   'Diğer cihazlar bu cihazdaki değişiklikleri şimdilik almıyor; güncelleyince eşitleme kendiliğinden sürer.':
     'Your other devices aren’t receiving this device’s changes for now; once you update, sync carries on by itself.',
@@ -1029,10 +1034,11 @@ export const en = {
   'Güncelleme gerekiyor': 'Update needed',
   'Güncelleyene kadar bu cihazla eşitleme kuantuma karşı tam korunmaz; Codeyzer Pass sürümü çok eskiyse eşitleme durur.': 'Until it’s updated, sync with this device isn’t fully protected against quantum computers; if its Codeyzer Pass version is very old, sync stops.',
   "Codeyzer Pass'i güncelle.": 'Update Codeyzer Pass.',
+  'Codeyzer Pass {version}': 'Codeyzer Pass {version}',
   "iOS 26'ya (iPad'de iPadOS 26'ya) ve Codeyzer Pass'in son sürümüne güncelle.": 'Update to iOS 26 (iPadOS 26 on an iPad) and the latest version of Codeyzer Pass.',
-  "Android System WebView'i ve Codeyzer Pass'i güncelle.": 'Update Android System WebView and Codeyzer Pass.',
+  'Sistem güncellemesi varsa yükle.': 'Install a system update if there is one.',
+  "Codeyzer Pass'in ya da sistemin güncellemesi varsa yükle.": 'Install any Codeyzer Pass or system update that’s available.',
   "iOS 26'ya (iPad'de iPadOS 26'ya) güncelle.": 'Update to iOS 26 (iPadOS 26 on an iPad).',
-  "Android System WebView'i güncelle (Play Store).": 'Update Android System WebView (Play Store).',
   'Bu cihaz için başka bir anahtar bildirildi': 'A different key was reported for this device',
   'Bu cihazdan gelen değişiklikler alınamıyor': "Changes from this device can't be received",
   'Bu cihaz değişiklikleri alamıyor': "This device can't receive changes",
@@ -1519,4 +1525,32 @@ export const en = {
   'Simgeler her sitenin kendisinden alınır; simgeyi alırken site internet adresini (IP) görür. Kapalıyken hiçbir siteye bağlanılmaz.': 'Icons come from each site itself; while fetching one, the site sees your internet (IP) address. When off, no site is contacted.',
   'Karakter türleri': 'Character types',
   '{name} için diğer işlemler': 'More actions for {name}',
+  // Yeni cihazın duyurusu (POSTA_VE_BULUT.md 3.8; 25 Aralık 2026)
+  '{name} henüz diğer cihazlarına duyurulmadı. {name} cihazını onlara yalnız {self} tanıtabilir: {self} ile diğer cihazlarından birini aynı ağda açık tut.':
+    "{name} hasn't been introduced to your other devices yet. Only {self} can introduce {name} to them: keep {self} and one of your other devices open on the same network.",
+  '{adder} cihazı seni {device} cihazına tanıtamadan kasadan ayrıldı. {device} seni tanımıyor; yeniden bağlanman gerekiyor.':
+    "{adder} left the vault before it could introduce this device to {device}. {device} doesn't know this device; you need to connect again.",
+  '{adder} cihazı seni diğer cihazlarına tanıtamadan kasadan ayrıldı. {devices} seni tanımıyor; yeniden bağlanman gerekiyor.':
+    "{adder} left the vault before it could introduce this device to your other devices. {devices} don't know this device; you need to connect again.",
+  'Yeni cihaz duyurusu bekliyor': 'New device not announced yet',
+  '{name} cihazını henüz tanımıyor.': "Doesn't know {name} yet.",
+  '{names} cihazlarını henüz tanımıyor.': "Doesn't know {names} yet.",
+  '{name} cihazını diğer cihazlarına yalnız bu cihaz tanıtabilir, henüz tanıtamadı. Silersen {name} onlarla eşitlenemez.':
+    "Only this device can introduce {name} to your other devices, and it hasn't yet. If you delete, {name} can't sync with them.",
+  '{names} cihazlarını diğer cihazlarına yalnız bu cihaz tanıtabilir, henüz tanıtamadı. Silersen {names} onlarla eşitlenemez.':
+    "Only this device can introduce {names} to your other devices, and it hasn't yet. If you delete, {names} can't sync with them.",
+  'Önce eşitle': 'Sync first',
+  'Yine de sil': 'Delete anyway',
+  'Bu cihazdaki kasa silinir, sonra bu cihazı diğer cihazlarından birinden yeniden bağlarsın; kayıtlar ondan gelir.':
+    'The vault on this device is deleted, then you connect this device again from one of your other devices; your items come from it.',
+  'Bu cihazdaki {count} değişiklik diğer cihazlarına gitmedi: silersen kaybolur.·tekil': "{count} change on this device hasn't reached your other devices: deleting loses it.",
+  'Bu cihazdaki {count} değişiklik diğer cihazlarına gitmedi: silersen kaybolur.': "{count} changes on this device haven't reached your other devices: deleting loses them.",
+  'Şu an diğer cihazlarından hiçbirine ulaşılamıyor. Bu cihazla birini aynı ağda açık tut, sonra yeniden dene.':
+    "None of your other devices can be reached right now. Keep this device and one of them open on the same network, then try again.",
+  'Yeniden bağlan': 'Connect again',
+  'Bu cihaz yeniden bağlansın mı?': 'Connect this device again?',
+  'Sil ve yeniden bağlan': 'Delete and connect again',
+  'Değişiklikler yolda': 'Changes on the way',
+  'Gidecek değişiklik yok': 'Nothing to send',
+  'Gidecek değişiklik yok · {when}': 'Nothing to send · {when}',
 } as const;

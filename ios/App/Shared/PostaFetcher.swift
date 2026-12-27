@@ -20,6 +20,8 @@ final class PostaFetcher {
     private var summary: (records: [[String]], ops: [String])?
     private var contacted = Set<String>()
     private var pending = 0
+    /// Gönderilen "ayrılıyorum"lar: bakış onları da bekler, ama bakışın tamamlanmasını etkilemezler.
+    private var farewells = 0
     private var added = 0
     /// Bir eşle konuşma yarıda kaldı ya da bakış kesildi: bakış tamamlanmış sayılmaz.
     private var incomplete = false
@@ -27,12 +29,15 @@ final class PostaFetcher {
     private var completion: ((Int, Bool) -> Void)?
 
     private let knownRecords: [String: String]?
+    /// Uygulama şu an önde mi (ayrılıyorumdan hemen önce sorulur; PostRequests.farewell). Uzantıda uygulama önde değildir.
+    private let foreground: () -> Bool
 
     /// Kasayı açan uzantı okuduklarını verir (Anahtar Zinciri ve kayıt dosyası bir kez okunsun): ağ sırları ve kayıtların
     /// damgaları (VaultCrypto.index). Verilmezse fetch okur.
-    init(secrets: NetworkSecrets? = nil, records: [String: String]? = nil) {
+    init(secrets: NetworkSecrets? = nil, records: [String: String]? = nil, foreground: @escaping () -> Bool = { false }) {
         self.secrets = secrets
         knownRecords = records
+        self.foreground = foreground
     }
 
     /// Ağ sırları var mı (eşleşmiş cihaz yoksa aramaya gerek yok).
@@ -106,14 +111,35 @@ final class PostaFetcher {
                 if reply["more"] as? Bool == true, round + 1 < Self.maxRounds {
                     return self.request(peer, address: address, round: round + 1)
                 }
+                self.sayGoodbye(peer, address: address)
                 self.done()
+            }
+        }
+    }
+
+    /// Eşle konuşma bitti: "ayrılıyorum" (PostRequests.away). Konuşma eşin kartında bu iPhone'u bağlı gösterdi; uygulama
+    /// uyumaya dönünce hemen kalksın (POSTA_VE_BULUT.md 3.8 › Kart; kaybolursa eşte bir dakikada düşer). Bu arada uygulama
+    /// açıldıysa denmez: arayüz eşle konuşuyordur. Cevabı bir şey değiştirmez; süre dolarsa beklenmez.
+    private func sayGoodbye(_ peer: PeerSecret, address: String) {
+        guard !finished, let secrets, let farewell = PostRequests.farewell(answered: true, foreground: foreground()),
+              let sealed = try? PostFrame.sealRequest(key: peer.post, from: secrets.selfId, request: farewell) else { return }
+        farewells += 1
+        network.exchange(address: address, body: sealed.body) { [weak self] _ in
+            self?.queue.async {
+                guard let self, !self.finished else { return }
+                self.farewells -= 1
+                self.finishIfDone()
             }
         }
     }
 
     private func done() {
         pending -= 1
-        if let secrets, pending == 0, contacted.count == secrets.peers.count { finish() }
+        finishIfDone()
+    }
+
+    private func finishIfDone() {
+        if let secrets, pending == 0, farewells == 0, contacted.count == secrets.peers.count { finish() }
     }
 
     private func finish() {

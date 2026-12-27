@@ -93,3 +93,22 @@ describe('doğrulama kodunun kalan süresi', () => {
     }
   });
 });
+
+describe('Saat', () => {
+  it("saati dilin kısa biçimiyle yazar: İngilizcede başta sıfır yok (3:01 PM), Türkçede 09:05 (27 Aralık 2026, site görselinde 'today 03:01 PM')", async () => {
+    const { momentLabel } = await import('../../ui/format');
+    const { setLanguage } = await import('../../i18n/locale');
+    const sabah = new Date(2026, 11, 27, 9, 5).getTime();
+    const ogleden = new Date(2026, 11, 27, 15, 1).getTime();
+    try {
+      // Sistemin bölgesi ABD (görsel üretimi de en-US'le çeker)
+      setLanguage('en', 'en-US');
+      expect(momentLabel(ogleden, ogleden + 60_000)).toContain('3:01 PM');
+      expect(momentLabel(ogleden, ogleden + 60_000)).not.toContain('03:01');
+      setLanguage('tr', 'tr-TR');
+      expect(momentLabel(sabah, sabah + 60_000)).toContain('09:05');
+    } finally {
+      setLanguage('tr');
+    }
+  });
+});

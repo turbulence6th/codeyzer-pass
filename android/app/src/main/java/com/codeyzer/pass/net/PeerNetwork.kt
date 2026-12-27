@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
+import android.util.Log
+import com.codeyzer.pass.BuildConfig
 import java.io.BufferedOutputStream
 import java.io.DataOutputStream
 import java.io.IOException
@@ -28,6 +30,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - TCP'de bağlantı başına tek istek–tek cevap; mesaj 4 bayt (büyük endian) uzunluk + UTF-8 JSON.
  * - İstek mühürlü zarftır, cevap {"envelope": …, "failed": …} nesnesidir. Bu katman JSON'u yorumlamaz, sadece taşır.
  * Durum tek iş parçacığında değişir; bağlantılar ayrı iş parçacıklarında.
+ *
+ * Hata ayıklama derlemesi ne olduğunu `CzAg` etiketiyle günlüğe yazar (`adb logcat -s CzAg`; ANDROID_UYGULAMASI.md 14):
+ * bulunan ve kaybolan servis adı, çözümleme (adres, hata kodu, süre dolması, geç sonuç), bağlanamama, askıya alma ve dönüş
+ * (port). TXT kaydı (etiketler) ve mesajlar yazılmaz.
  */
 class PeerNetwork(context: Context) {
     data class Advertisement(val instanceName: String, val txt: Map<String, String>)
@@ -40,6 +46,10 @@ class PeerNetwork(context: Context) {
         const val EXCHANGE_TIMEOUT_MS = 180_000
         /** Aynı ağdaki cihaza bağlantı bir saniyeden kısa sürer; ilanını geri çekmiş cihaza deneme bu sürede düşer. */
         const val CONNECT_TIMEOUT_MS = 5_000
+        /** Bağlanmak için ad çözülürken beklenen en uzun süre: sıradaki bir çözümleme de (her biri CONNECT_TIMEOUT_MS) bitebilsin. */
+        const val RESOLVE_WAIT_MS = CONNECT_TIMEOUT_MS * 2L
+        /** Bağlantı kurmanın en uzun süresi, yeniden çözüm ve ikinci bağlantı dahil (Reconnect). */
+        val CONNECT_BUDGET_MS = Reconnect.worstCaseMs(RESOLVE_WAIT_MS, CONNECT_TIMEOUT_MS.toLong())
         private const val MAX_CONNECTIONS = 16
         /** Tek bir adres bütün yuvaları tutamaz: aynı ağdaki biri gelen eşitlemeyi tıkayamasın (inceleme bulgusu G8). */
         private const val MAX_PER_ADDRESS = 4
@@ -60,6 +70,12 @@ class PeerNetwork(context: Context) {
         private const val REMEMBERED_ENDPOINTS = 16
         /** Başlamayan tarama ve kaydedilemeyen ilan bu süre sonra yeniden denenir (S19; önceden hiç denenmiyordu). */
         const val RETRY_MS = 30_000L
+        private const val LOG_TAG = "CzAg"
+
+        /** Yalnız hata ayıklama derlemesinde (yayında R8 kodunu siler). */
+        private inline fun debugLog(message: () -> String) {
+            if (BuildConfig.DEBUG) Log.d(LOG_TAG, message())
+        }
     }
 
     /** Çözümlemeyi bekleyen: bir tarama ya da bağlanmak için adı çözen istek (resolveNow). */
@@ -125,6 +141,7 @@ class PeerNetwork(context: Context) {
 
     /** Uygulama arka plana geçince ilan geri çekilir: askıdaki uygulama cevap veremez, eşler boşuna beklemesin. */
     fun suspend() = state.execute {
+        debugLog { "askıya alındı (port ${server?.localPort})" }
         suspended = true
         withdraw()
         stopDiscoveries()
@@ -136,6 +153,8 @@ class PeerNetwork(context: Context) {
         if (!suspended) return@execute
         suspended = false
         advertisement?.let { runCatching { publish(it) } }
+        // Dinleyen yuva yeniden açıldı: port değişti, eşlerin önbelleğindeki eski port geçersiz (exchange yeniden çözer)
+        debugLog { "döndü (port ${server?.localPort})" }
         browseIds.forEach(::startDiscovery)
     }
 
@@ -294,12 +313,14 @@ class PeerNetwork(context: Context) {
 
             override fun onServiceFound(info: NsdServiceInfo) = state.execute {
                 if (discoveries[id] !== this || info.serviceName in ownNames) return@execute
+                debugLog { "bulundu ${info.serviceName}" }
                 resolve(info.serviceName, info, Waiter.Browse(id))
             }
 
             // Kaybolan servis unutulur (S19); kaybı yalnız onu bulduğunu bildirdiğimiz taramaya bildirilir
             override fun onServiceLost(info: NsdServiceInfo) = state.execute {
                 if (discoveries[id] !== this) return@execute
+                debugLog { "kayboldu ${info.serviceName}" }
                 resolves.drop(info.serviceName, Waiter.Browse(id))
                 if (found.lost(info.serviceName, id)) onLost?.invoke(id, ADDRESS_PREFIX + info.serviceName)
             }
@@ -327,7 +348,10 @@ class PeerNetwork(context: Context) {
 
     /**
      * NSD aynı anda tek çözümleme yapar (API 34 öncesi): sırayla, takılana süre sınırı. Kuyruk ada göre tekrarsız ve
-     * sınırlı (ResolveQueue, S19); doluyken gelen ad çözülmez.
+     * sınırlı (ResolveQueue, S19); doluyken gelen ad çözülmez. Çözülemeyen ad (hata, süre dolması, adressiz sonuç) taramalar
+     * için ad kaybolmadıkça 2, 10 ve 30 sn sonra yeniden denenir; FAILURE_ALREADY_ACTIVE (API 34 öncesinde süresi dolan
+     * çözümleme sistemde sürüyor) da böyle beklenip yeniden denenir. Süresi dolan çözümleme API 34 ve sonrasında durdurulur.
+     * Geç gelen sonuç ad hâlâ bekleniyorsa kullanılır (25 Aralık 2026; önceden ad sessizce düşüyordu).
      */
     private fun resolve(name: String, info: NsdServiceInfo, waiter: Waiter) {
         if (!resolves.add(name, info, waiter)) {
@@ -344,24 +368,69 @@ class PeerNetwork(context: Context) {
         }
         val token = Any()
         resolving = token
-        val finish = { resolved: NsdServiceInfo? ->
-            state.execute {
+        debugLog { "çözülüyor ${pending.name}" }
+        val listener = object : NsdManager.ResolveListener {
+            override fun onServiceResolved(resolved: NsdServiceInfo) = state.execute {
+                if (resolving === token) resolveSucceeded(pending, resolved) else resolvedLate(pending.name, resolved)
+            }
+
+            override fun onResolveFailed(failed: NsdServiceInfo, errorCode: Int) = state.execute {
                 if (resolving !== token) return@execute
-                pending.waiters.forEach { waiter ->
-                    when (waiter) {
-                        is Waiter.Now -> waiter.done(resolved)
-                        is Waiter.Browse -> if (resolved != null) report(waiter.id, pending.name, resolved)
-                    }
-                }
-                nextResolve()
+                debugLog { "çözülemedi ${pending.name} (kod $errorCode)" }
+                resolveFailed(pending)
             }
         }
-        state.schedule(Runnable { finish(null) }, CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        state.schedule(Runnable {
+            if (resolving !== token) return@Runnable
+            debugLog { "çözümlemenin süresi doldu ${pending.name}" }
+            if (Build.VERSION.SDK_INT >= 34) runCatching { nsd.stopServiceResolution(listener) }
+            resolveFailed(pending)
+        }, CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
         @Suppress("DEPRECATION")
-        nsd.resolveService(pending.info, object : NsdManager.ResolveListener {
-            override fun onServiceResolved(resolved: NsdServiceInfo) = finish(resolved)
-            override fun onResolveFailed(failed: NsdServiceInfo, errorCode: Int) = finish(null)
-        })
+        nsd.resolveService(pending.info, listener)
+    }
+
+    private fun resolveSucceeded(pending: ResolveQueue.Pending<NsdServiceInfo, Waiter>, resolved: NsdServiceInfo) {
+        val host = hostOf(resolved)
+        if (host == null) {
+            debugLog { "çözüldü ama adresi yok ${pending.name}" }
+            return resolveFailed(pending)
+        }
+        debugLog { "çözüldü ${pending.name} ${host.hostAddress}:${resolved.port}" }
+        deliver(pending.name, pending.waiters + resolves.resolved(pending.name), resolved)
+        nextResolve()
+    }
+
+    /** Süresi dolduktan sonra gelen sonuç: ad hâlâ bekleniyorsa (yeniden denenmeyi ya da sırasını bekliyor) kullanılır. */
+    private fun resolvedLate(name: String, resolved: NsdServiceInfo) {
+        val host = hostOf(resolved) ?: return
+        val waiters = resolves.late(name)
+        debugLog { "geç sonuç $name ${host.hostAddress}:${resolved.port} ${if (waiters.isEmpty()) "atıldı" else "kullanıldı"}" }
+        if (waiters.isEmpty()) return
+        resolves.resolved(name)
+        deliver(name, waiters, resolved)
+    }
+
+    /** Bağlanmak için bekleyen hemen sonuçsuz döner; taramalar için ad, denemeleri bitmediyse sonra yeniden denenir. */
+    private fun resolveFailed(pending: ResolveQueue.Pending<NsdServiceInfo, Waiter>) {
+        pending.waiters.filterIsInstance<Waiter.Now>().forEach { it.done(null) }
+        val delay = resolves.failed(pending.name, pending.info, pending.waiters.filterIsInstance<Waiter.Browse>())
+        if (delay != null) {
+            debugLog { "yeniden çözülecek ${pending.name} ($delay ms sonra)" }
+            state.schedule(Runnable {
+                if (resolves.retry(pending.name) && resolving == null) nextResolve()
+            }, delay, TimeUnit.MILLISECONDS)
+        }
+        nextResolve()
+    }
+
+    private fun deliver(name: String, waiters: Collection<Waiter>, resolved: NsdServiceInfo) {
+        waiters.forEach { waiter ->
+            when (waiter) {
+                is Waiter.Now -> waiter.done(resolved)
+                is Waiter.Browse -> report(waiter.id, name, resolved)
+            }
+        }
     }
 
     // --- Zarf alışverişi ---
@@ -373,8 +442,8 @@ class PeerNetwork(context: Context) {
         io.execute {
             completion(runCatching {
                 val target = endpoint(address) ?: throw IOException("Geçersiz cihaz adresi.")
-                Socket().use { socket ->
-                    socket.connect(target, CONNECT_TIMEOUT_MS)
+                // Bilinen adrese bağlanılamazsa (eş askıya alınıp döndü, portu değişti) ad bir kez yeniden çözülür (Reconnect)
+                Reconnect.connect(target, { connect(address, it) }) { reresolve(address) }.use { socket ->
                     socket.soTimeout = timeoutMs
                     writeFrame(socket, bytes)
                     readFrame(socket)
@@ -397,6 +466,26 @@ class PeerNetwork(context: Context) {
         return if (host.isEmpty()) null else InetSocketAddress(host, port)
     }
 
+    private fun connect(address: String, target: InetSocketAddress): Socket {
+        val socket = Socket()
+        try {
+            socket.connect(target, CONNECT_TIMEOUT_MS)
+            return socket
+        } catch (error: IOException) {
+            runCatching { socket.close() }
+            debugLog { "bağlanılamadı $address ${target.hostString}:${target.port} ($error)" }
+            throw error
+        }
+    }
+
+    /** "nsd:<ad>" adresinin önbellekteki uç noktası geçersiz sayılır, ad yeniden çözülür; başka adres yeniden çözülmez. */
+    private fun reresolve(address: String): InetSocketAddress? {
+        if (!address.startsWith(ADDRESS_PREFIX)) return null
+        val name = address.removePrefix(ADDRESS_PREFIX)
+        state.submit(Callable { found.invalidate(name) }).get()
+        return resolveNow(name)
+    }
+
     private fun resolveNow(name: String): InetSocketAddress? {
         val latch = CountDownLatch(1)
         var result: InetSocketAddress? = null
@@ -407,11 +496,16 @@ class PeerNetwork(context: Context) {
         state.execute {
             resolve(name, info, Waiter.Now { resolved ->
                 val host = resolved?.let(::hostOf)
-                if (resolved != null && host != null) result = InetSocketAddress(host, resolved.port)
+                if (resolved != null && host != null) {
+                    val fresh = InetSocketAddress(host, resolved.port)
+                    result = fresh
+                    // Sonraki istekler yeniden çözmeden bağlansın (durum iş parçacığında)
+                    found.refresh(name, Service(fresh))
+                }
                 latch.countDown()
             })
         }
-        latch.await(CONNECT_TIMEOUT_MS.toLong() * 2, TimeUnit.MILLISECONDS)
+        latch.await(RESOLVE_WAIT_MS, TimeUnit.MILLISECONDS)
         return result
     }
 

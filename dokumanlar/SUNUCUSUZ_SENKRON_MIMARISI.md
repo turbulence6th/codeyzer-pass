@@ -99,12 +99,13 @@ const cevap = await engine.receive(gelenZarf);          // null dönerse oturum 
 
 ### 4.2. Yerel kasa şifrelemesi (`LocalCipher`)
 - Cihaza özel, rastgele 256 bitlik bir AES-GCM anahtarı kullanılır. Platform katmanı ham anahtarı işletim sistemi deposunda saklar.
-- Saklanan kayıt: `{ v, id, hlc, deleted, iv, ciphertext, summaryIv?, summary?, historyIv?, history? }`.
+- Saklanan kayıt: `{ v, id, hlc, deleted, iv, ciphertext, summaryIv?, summary?, historyIv?, history?, n? }`.
   - `id`, `hlc` ve `deleted` eşitleme özeti için açıkta durur.
   - Bu alanlar AAD ile şifreli içeriğe bağlıdır (`["codeyzer-local-v1", id, hlc, deleted]`); biri değiştirilirse çözme başarısız olur.
   - `ciphertext` tam içeriktir (önceki sürüm, iPhone ve Android okumaya devam eder).
   - `summary` kaydın liste bilgisidir (özet, gizli alan taşımaz; KASA_VE_ANAHTARLAR.md 3.6), aynı anahtarla ayrı şifreli: AAD `["codeyzer-local-summary-v1", id, hlc, deleted, iv]` (`iv` tam içeriğinki). Başka kayda, başka damgaya ya da başka şifreli içeriğe taşınan özet açılmaz. İsteğe bağlıdır: önceki sürüm yazmaz, okuyan yoksa tam içerikten çıkarır; silme işaretinde yoktur. Özette parolanın yerel izi de durur (`iz`; aynı parolalı kayıtları parolaları çözmeden bulmak için, KASA_VE_ANAHTARLAR.md 3.6 › "Tekrar eden parolalar"): HMAC-SHA256, anahtarı kasa anahtarından HKDF'yle ayrı bağlamda (`["codeyzer-local-fingerprint-v1", "parola"]`) türer (`LocalFingerprint`); özetle şifreli durur, eşitlenmez, her cihaz kendininkini hesaplar. Özet kuralı eşzamansız olabilir (`RecordSummarizer.summarize`: iz WebCrypto'yla hesaplanır).
   - `history` halin geçmişidir (5.1 › Aynı anda düzenleme; damgaların JSON dizisi), aynı anahtarla ayrı şifreli: AAD `["codeyzer-local-history-v1", id, hlc, deleted, iv]`. Başka kayda, başka damgaya ya da başka şifreli içeriğe taşınan geçmiş açılmaz; açılmayan geçmiş yok sayılır (hal geçmişsiz sayılır, çakışma bildirilmez). İsteğe bağlıdır: önceki sürüm yazmaz ve sakladığı kayıtta düşürür, iPhone ve Android okumaz; tam içerik ve özet değişmedi. Silme işaretinde de vardır. Özet sonradan yazılınca (geri doldurma) geçmiş korunur.
+  - `n` kaydın bu cihazdaki geliş sırasıdır (25 Aralık 2026; POSTA_VE_BULUT.md 3.8 › Ulaştığı bilinmiyor): açıkta ve şifreli içeriğe bağlı değil (yalnız gösterimi etkiler, değiştirilirse en çok bir kayıt "Ulaştığı bilinmiyor" ya da yanlışlıkla eşte görünür; mektup attırmaz, mektuba girmez). İsteğe bağlıdır: önceki sürüm yazmaz, kaydı yeniden yazınca düşürür; iPhone ve Android okumaz.
   - Ortak örnekler: `test-verileri/yerel-kasa/` (üreteci node:crypto; TypeScript, Swift ve Kotlin testleri okur; geçmişli örnek dahil).
 - Silme işaretleri de şifrelenir ve doğrulanır.
 - Açılışta (`SyncEngine.open`) tam içerik okunmadan doğrulanır (çözülen baytlar sıfırlanır), yalnız özetler çözülür; özeti olmayan ya da eski kuralla (özetin sürümü `v`; güç kuralı ya da alanlar değişince artar) yazılmış kaydın özeti bir kez aynı damgayla yazılır (geri doldurma; mektup ve olay yok). Tam içerik kullanılacağı an yalnız o kayıt için çözülür (`get`, `update`). Özet mektup ve eşitleme biçimini değiştirmedi: kayıtlar mesajlarda tam içerikleriyle gider (S7'den beri yanlarında isteğe bağlı geçmişleriyle, 5.1).
@@ -315,6 +316,8 @@ receive: a'yı tüketir, birleştirir
 - **Kararlı ilan:** aynı dönemde aynı eşlerle ilan hep aynıdır; yalnız dönem, eş listesi ya da eşleştirme daveti değişince değişir. Ağ katmanları aynı ilanı yeniden yayınlamaz: her eşitlemeden sonra değişen ilan Windows ve Linux'ta duyuru dizisi, Android'de NSD kaydının silinip yeniden yapılması demekti (eşler bunu kaybolup bulunma diye duyup yeni bir tur başlatıyordu). Eş listesi değişince sahte etiketlerin hepsi değişir: hangi etiketin gerçek olduğu anlaşılmaz. Eşleştirme davetinin TXT alanları da oturum boyunca aynıdır.
 - **Tanıma:** saat kaymasına karşı bir önceki ve bir sonraki dönemin etiketleri de kabul edilir; daha eskileri kabul edilmez.
 - **Keşfin rolü:** keşif sadece "bu adreste olabilir" ipucudur. Güvenlik zarf katmanındadır.
+- **Düşen eşi yeniden deneme** (25 Aralık 2026; `src/app/peerRetry.ts`, `SyncCoordinator`): eşitlenemeyen eş "yakında"dan düşer, son adresi dönemiyle saklanır. İlan dönem boyunca değişmediği için ağ katmanı onu yeniden bildirmez (Android aynı adı yeniden "bulundu" demez); önceden yalnız eş bu cihaza ulaşınca (posta isteği) geri geliyordu. İki cihaz birbirini aynı anda düşürünce ikisi de bekliyordu: iki Android tablet yeni kurulumdan sonra, ikisi de öndeyken dakikalarca eşitlenmedi, ancak dönem değişince buldular. Şimdi düşen eş aynı dönemde son adresiyle yeniden denenir: 30 sn, 1, 2 dakika, sonra 5 dakikada bir (`RETRY_STEPS_MS`); ona bekleyen mektup varsa en çok dakikada bir; en çok 5 deneme (gerçekten giden eş durmadan trafik yapmasın). Sayaç eş yeniden duyulunca, bu cihaza ulaşınca, ulaşılınca, ilanını geri çekince ve dönem değişince sıfırlanır; önceki dönemin adresi denenmez (ilanın adı değişti). Kilit açılışı ve elle eşitleme bu dönemde düşen eşleri beklemeden dener; yerel değişiklikten sonraki eşitleme denemez (buluta bırakmayı geciktirmesin, sıradaki yoklamada denenir). Ulaşılan eş yine "Aynı ağda" sayılır. Kendini çıkarma da (`leave`) bu dönemde düşen eşe ayrılışı son adresiyle dener ve denenebildikçe onu ulaşılamaz saymaz. Elle eşitlemenin (`syncNow`, "Önce eşitle") "hiçbirine ulaşılamıyor" kararı eşitlemeden sonra verilir: yeniden denenip ulaşılan eş sayılır (önceden önce bakılıyordu, ulaşılsa da bildirim çıkıyordu). Dönem değişince önceki dönemde düşenler unutulur; yakında ve bu dönemde düşen eş yoksa yoklama giden kutusunu okumaz (önceden tek bir düşüşten sonra öndeki kilitli telefon yarım dakikada bir okuyordu). Deneme sürerken eşin kaydı değiştiyse (yeni ilanı duyuldu, ilanını geri çekti, listeden çıkarıldı) eski denemenin hatası eskidir: yeni kayıt silinmez, eski adres düşenlere girmez (çıkarılan eş yeniden denenmez), eşin yeni adresi hemen denenir. Kural yeni değil, zamanlamadır: protokol, ilan ve biçimler değişmedi. Android'in ağ katmanı da çözümlemeyi ve bağlantıyı yeniden dener (ANDROID_UYGULAMASI.md 14.2).
+- **Adresi değişen eş** (canlı deneme, 27 Aralık 2026; `SyncCoordinator.staleAddress`): iPhone'un Wi-Fi'ı kapalıyken Mac'teki uygulama kaldırılıp yeniden kuruldu. Yeni süreç yeni portta dinler, yeni örnek adıyla ilan verir; iPhone eski ilanın kalkmasını da yenisini de duymadı (Wi-Fi kapanıp açılırken taraması ilan değişikliğini kaçırdı ya da Mac'i düşenlerde eski adresiyle tutuyordu). Wi-Fi açılınca iPhone ile Windows "Eşitlendi" oldu (Windows'un adresi değişmemişti), iPhone ile Mac dakikalarca olmadı; yine de değişiklik Mac'ten iPhone'a yerel ağdan gidiyordu, Mac'in penceresine tıklanınca (öne gelince yokladı) ikisi de hemen "Eşitlendi" oldu. Sebep: eşin tek adresi vardır ve onu yalnız ağ katmanının "bulundu"su yeniler. Önde olan iPhone'un eski adrese giden yoklamaları sessizce düşüyordu (yoklama yakınlığa dokunmaz); Mac'in istekleri eski kaydı taze tutuyordu (`markSeen` görülme anını yeniler, düşenlerden geri getirirken de son adresi koyar), güvenlik yoklaması da Mac'in konuşması yüzünden hiç gelmiyordu. Kendiliğinden düzelen bir şey yoktu; iPhone'un "bağlı"sı yalnız Mac ona ulaşınca bir dakikalığına geliyordu. Şimdi eşin adresi cevap vermeyince (yoklama) ya da bu cihazın düşürdüğü eş kendisi ulaşınca tarama yeniden kurulur (uyanıştaki gibi, `rescan`): ağ katmanı gördüğü ilanları yeniden bildirir, eşin yeni adresi `onFound`'la eskisinin yerine geçer, sonraki yoklama yeni adrese gider. Yeni kurulan tarayıcı takılan tarayıcının kaçırdığını da bildirir (Apple'da yeni `NWBrowser`, Android'de yeni NSD taraması, Windows ve Linux'ta önbellekten ve yeni sorguyla). Aynı adres için bir kez, eşe yeniden ulaşılana dek: gerçekten susan eş (uyuyan tablet) taramayı durmadan yenilemez. Yenilenen tarama önbellekteki ilanları da yeniden bildirir: düşen eşin bilinen ilanı (adres ve ilan metni aynı) yeniden bildirilince yok sayılır, yeniden deneme aralığı sıfırlanmaz, hemen denenmez (27 Aralık 2026 incelemesi: uyuyan tabletin önbellekte kalan ilanı, başka bir eşin her cevapsız yoklamasında tableti yakına geri getirip aralığını sıfırlıyor, boşuna deneniyor, kartı değiştiriyordu); yalnız değişen ilan ya da ilk kez duyulan eş sayılır. Bu yüzden ilanı tanınırken (keşif anahtarlarıyla çözülürken) kaybolan eş geç biten tanımayla yakına konmaz (`identifying`): konsaydı ilk denemede aynı adresle düşenlere girer, döndüğünde aynı ilanı yok sayılırdı (yük altında `VaultApp.seen.test.ts`'te görüldü; `connected.test.ts` › tanınırken kaybolursa). Uyanışta (`wake`) düşen eşlerin aralıkları sıfırlanır, eşler son adresleriyle hemen denenir: uyku öncesinin aralığı anlamsızdır, aynı ilan onları artık geri getirmez; keşif dönemi değiştiyse ilan metni de değişmiştir, yeni ilan sayılır (`recordConflicts.test.ts` aynı dönemde uyanır). Bütün platformlarda aynı (ortak `SyncCoordinator`); protokol, ilan ve biçimler değişmedi. Test: `connected.test.ts` › eskiyen adres (sahte ağda `NetworkHub.stall` takılan tarama, `restart` yeni adreste yeniden başlayan eş; önbellekte kalan ilanıyla uyuyan tablet).
 
 | Saldırı | Sonuç |
 |---|---|
@@ -474,7 +477,8 @@ desteklemeyen cihaz) eşleşme bugünkü gibi klasiktir. Önceki sürüm özetli
   - Aktarma (13.4): mektubun yolda listesini taşıması (cihaz listesi işlemlerinde de), önceki sürümün mektubunda ve yerel
     değişiklikte olmaması, bozuk listenin atılması. Uygulama katmanında: evden uzaktaki iPhone'un değişikliğinin bulutu
     olmayan tablete Mac üzerinden gitmesi ve tabletin onu geri aktarmaması, herkes evdeyken alanların aktarmaması ve
-    kartlarda "bu cihazda bekliyor" görünmemesi (`VaultApp.test.ts`); "Başka cihazdan gidiyor" durumu (`reach.test.ts`).
+    kartlarda "bu cihazda bekliyor" görünmemesi (`VaultApp.test.ts`); "Ulaştığı bilinmiyor" durumu (önceki adı "Başka
+    cihazdan gidiyor"; `reach.test.ts`, `VaultApp.reachUnknown.test.ts`).
 - **Mutasyon kontrolü:**
   - 13 güvenlik kontrolü tek tek bozuldu; 12'sinde testler kırıldı.
   - Kaçan tek mutasyon gerçek bir zayıflık değil: keşif anahtarı türetilirken cihaz kimlikleri bağlamdan çıkarıldı, ama anahtar ECDH sırrından geldiği için her çift için zaten farklı kalıyor.
@@ -505,8 +509,13 @@ aynı anda açık olana kadar telefona gitmezdi.
 
 ### 13.2. Kavramlar
 - **Mektup:** tek yönlü, alıcıya mühürlü güncelleme. Biçimi bölüm 4.3'teki zarftır; içinde
-  `{ type: 'update', records, ops, sentAt, covered? }` vardır, oturum değeri yoktur. `covered`: değişikliğin mektubu
-  yolda olan cihazlar (aktarma, 13.4).
+  `{ type: 'update', records, ops, sentAt, covered?, seen?, boxes?, inbox? }` vardır, oturum değeri yoktur. `covered`: değişikliğin mektubu
+  yolda olan cihazlar (aktarma, 13.4). `seen` (25 Aralık 2026; durum ve ayrılış mektubunda da): `[{ d, by }]`, `by`'daki
+  cihazlar alıcının kısa özeti `d` olan halini taşıyor (geçişli bilgi, 13.5; POSTA_VE_BULUT.md 3.8 › Geçişli bilgi). `inbox`
+  (26 Aralık 2026; durum ve ayrılış mektubunda da): `{ <eş>: [[kimlik, hlc], …] }`, eşlerin gelen kutusunda olduğu bilinen,
+  henüz açılmayan kayıtlar: gönderenin kendi bıraktıkları ve başkalarından duydukları (27 Aralık 2026'dan beri; alan
+  birleştirir, yalnız büyür, doğrudan bilgi düşürür); yalnız göstergeler (POSTA_VE_BULUT.md 3.8 › Gelen kutusu, geçişli).
+  26 Aralık'ın ara sürümündeki `inboxRelay` (damgalı zincir) kalktı, okunmaz.
 - **Giden kutusu** (`codeyzer.giden`): bir cihazda kayıt ya da cihaz listesi değişince, kasa açıkken mektuplar mühürlenir
   ve buraya konur: yerel değişiklik her güvenilir eşe, başka cihazdan gelen yalnız mektubu yolda olmayan eşlere (aktarma,
   13.4). Mektupla birlikte içindeki kayıtların `[kimlik, hlc]` listesi ve işlem kimlikleri açık durur; bunlar kayıt
@@ -571,6 +580,14 @@ aynı anda açık olana kadar telefona gitmezdi.
   olmayanları (en fazla 200 mektup / 4 MB, fazlası için `more`) verir ve onları ve `have`'dekileri bırakılmış sayar. Cevap
   sunucunun kısa özetini ve kasasının açık olup olmadığını taşır. Verilen mektuplar birleşince özetler aynı olduysa isteyen
   bir kısa `getir` daha gönderir: sunucu da eşitlendiğini öğrenir.
+- **Bilgi tablosu** (26 Aralık 2026; POSTA_VE_BULUT.md 3.8 › Bilgi tablosu, 3.12 › Okunan kutular): her istek ve cevap,
+  isteğe bağlı olarak gönderenin tablosunu taşır: eşler hakkındaki geçişli iddialar (`seen`, mektuptakiyle aynı biçim,
+  değiştiyse), gönderenin okuduğu bulut kutuları (`boxes`) ve kilitli eşlerin gelen kutusunda olduğu bilinen kayıtlar
+  (`inbox`, değiştiyse). Ne zaman söyleneceğini eş başına tek söyleme kuyruğu belirler (27 Aralık 2026; `src/app/tellQueue.ts`,
+  POSTA_VE_BULUT.md 3.8 › Tetik): ulaştı bilgisi hemen; acil bilgi (borç: eşin ulaşamadığı cihaza onun değişikliğini götüren
+  cihaz, o cihaz alınca; ya da kendi gelen kutusu gözlemi) aynı ağda hemen konuşmayla, bulutta 10 sn toplanıp durum
+  mektubuyla; acil olmayan bilgi aynı ağda bir sonraki konuşmanın tablosunda, bulutta en çok beş dakikada bir. Aynı ağda
+  geçişli bilgi ayrı durum mektubuyla gitmez. Önceki sürüm alanları tanımaz, ona durum mektubu gider.
 - **Aktarma** (`SyncCoordinator.queueLetters`): değişikliği yapan cihaz her eşe bir mektup mühürler ve mektuba o an
   ulaşabildiği eşleri yazar (`covered`; kendisi dahil): aynı ağda olanlar (otomatik eşitleme açıksa) ve sorunsuz bir bulut
   kutusu olanlar (iki Apple cihazı arasında iCloud, Drive'dan okuyan eşe Drive; depolama dolu ya da hesap sorunu yoksa).
@@ -615,12 +632,15 @@ aynı anda açık olana kadar telefona gitmezdi.
   uygulanır, değişiklik çıkarılan cihaza aktarılmaz. Önceki sürüm de işlemleri önce uygular ve `covered`'a uyar. Biçim
   değişmedi.
 - **Etkileşimli eşitlemeyle birlikte:** alışverişten sonra özetler hâlâ farklıysa ve iki taraf da açıksa bölüm 5.2'deki
-  tur yapılır; başarılı turdan sonra o eşin giden kutusu boşaltılır. Cevaptaki "açık" bilgisi, karşı taraf kilitliyken
+  tur yapılır; başarılı turdan sonra o eşin giden kutusundan turdan önce yazılmış mektuplar atılır (`PostOffice.clear`;
+  geçişli bilginin durum mektubu kalır). Cevaptaki "açık" bilgisi, karşı taraf kilitliyken
   boşuna tur açılmamasını sağlar. Posta anahtarı olmayan (çok eski sürüm) eşle eskisi gibi doğrudan tur denenir.
-- **Ulaştı bilgisi:** iki özet aynı olunca bu cihazdaki kayıtların en yeni HLC'ye kadar hepsi o eşe ulaşmıştır
-  (`through`); kasa kilitliyken de güncellenir. Kilitli eşin gelen kutusuna bırakılan mektup "ulaştı, kasası açılınca
-  işlenecek" sayılır.
-- **Zamanlama:** değişiklikten 1,5 sn sonra yakındaki eşlerle; kilit açılınca, eş bulununca, bilgisayar uykudan uyanınca (tarama yeniden kurulur, bulut kutusuna bakılır; kasa kilitliyken de, inceleme bulgusu S3) ve elle eşitlemede hemen.
+- **Ulaştı bilgisi:** iki özet aynı olunca bu cihazdaki kayıtların hepsi o eşe ulaşmıştır; kasa kilitliyken de
+  güncellenir. 25 Aralık 2026'dan beri ölçü geliş sırasıdır (`seq`: özetten önce okunan sayaç; özet bu cihazın daha eski
+  bir haliyse o anın sayacı): sırası eşinkinin içindeki her sürüm ondadır, damgası ne olursa olsun (POSTA_VE_BULUT.md 3.8 ›
+  Ulaştığı bilinmiyor). Damga sınırı (`through`) yalnız sırası olmayan eşte (önceki sürümün eşitleme bilgisi) geçerlidir.
+  Kilitli eşin gelen kutusuna bırakılan mektup "ulaştı, kasası açılınca işlenecek" sayılır.
+- **Zamanlama:** değişiklikten sonra beklemeden yakındaki eşlerle (aynı olay turundaki değişiklikler tek konuşmada; konuşma sürüyorsa bitince bir kez daha, arada gelenlerin hepsiyle; 26 Aralık 2026, önceden 1,5 sn); kilit açılınca, eş bulununca, bilgisayar uykudan uyanınca (tarama yeniden kurulur, bulut kutusuna bakılır; kasa kilitliyken de, inceleme bulgusu S3) ve elle eşitlemede hemen.
   Bırakılmamış mektubu olan eşle her turda (30 sn). Değişiklik yokken güvenlik yoklaması: bir çiftte cihaz kimliği küçük
   olan 5 dakikada bir, öteki 7 dakika boyunca eşinden ses çıkmazsa (gelen istekler de sayılır). Eş son temastan 10 dakika
   sonra yakında sayılmaz. Gelen kutusundan birleşen mektubun göndericisi aynı ağdaysa ona kısa yoklama yapılır, değilse
@@ -656,10 +676,25 @@ sürümünün hangi cihazlarda olduğunu gösterir: kaydı yazan cihaz, ulaştı
 sadece iCloud kutusundaysa "iCloud'da bekliyor". Yolda olan (bulut kutusunda, giden kutusunda) ulaşılan damgadan önce
 denetlenir (inceleme bulgusu S15, 10 Aralık 2026): damga ölçüldüğü andaki en yenidir, bu cihaza sonradan eski damgalı bir
 kayıt gelirse (başka cihazın çevrimdışı yaptığı değişiklik) damganın içinde kalır ama eşe henüz gitmemiştir. Damgayı
-ilerleten her yol eşin bildiği mektupları giden kutusundan atar: yeni kayıtta ikisi çatışmaz. Başka cihazın değişikliği bu cihaz aktarmadıysa (değişikliği yapan cihaz
-o eşe kendisi ulaşıyordu) eşte "Başka cihazdan gidiyor" görünür: bu cihaz göndermedi, ulaştığını da henüz bilmiyor
-(iki cihaz bir sonraki alışverişte özetlerini karşılaştırınca "Eşitlendi" olur). Cihaz kartı onu bu cihazda bekleyen
-saymaz; bekliyorsa değişikliği yapan cihazın kartı gösterir.
+ilerleten her yol eşin bildiği mektupları giden kutusundan atar: yeni kayıtta ikisi çatışmaz.
+
+Damga sınırı başka cihazın değişikliğinde de yanılıyordu (25 Aralık 2026, gerçek cihazlarda): Redmi'nin değişikliği
+Samsung'un Drive kutusunda beklerken Fedora onu Redmi'den, Samsung'la son eşitlemesinden sonra aldı; damgası Fedora'nın
+Samsung için ölçtüğü sınırın içindeydi, Fedora Samsung'u "Eşitlendi" gösterdi. O günden beri eşte olan, geliş sırasıyla
+ölçülür (her sürüm bu cihazda saklandığı yazmanın sırasını taşır, eşin sırası özetlerin aynı çıktığı anın sayacıdır;
+POSTA_VE_BULUT.md 3.8 › Ulaştığı bilinmiyor). Başka cihazın değişikliği eşin sırasından sonra geldiyse ve bu cihazın o eşe
+mektubu yoksa eşte "Ulaştığı bilinmiyor" görünür (önceki adı "Başka cihazdan gidiyor"): bu cihaz göndermedi, ulaştığını da
+bilmiyor (iki cihaz bir sonraki alışverişte özetlerini karşılaştırınca "Eşitlendi" olur). Cihaz kartı onu bu cihazda
+bekleyen saymaz: gidecek bir şey yoksa gri saatle "Gidecek değişiklik yok" der (26 Aralık 2026'ya kadar "Son eşitleme").
+İki cihaz hiç doğrudan konuşmuyorsa aradaki cihaz birinin değişikliğinin ötekine ulaştığını, aynı gün eklenen geçişli
+bilgiyle öğrenir (2. aşama): mektuplar isteğe bağlı `seen` taşır, "şu cihazlar senin şu halini taşıyor"; alan cihaz onu
+yalnız kendi özetleri üzerinden okur, ham iddia aktarılmaz. Geçişli bilgi göstergeyi değiştirir (kaydın satırı,
+"{count} cihazda eşitlendi", cihaz kartı: "Eşitlendi"); mektubu yalnız veriyi tuttuğu doğrudan bilinen bir taşıyıcının
+iddiasıyla budar. "Sadece bu cihazda", silmeden önceki uyarılar ve kendini çıkarırken bekleme yalnız doğrudan bilgiye bakar
+(POSTA_VE_BULUT.md 3.8 › Geçişli bilgi). Zincir (aynı gün; A–B ve B–C konuşur, A ile C hiç): bulut yolu yalnız eş o kutudan
+okuduysa "yolda" sayılır, eşin getirdiği sürüm onda sayılır (kaynak), eşin hali doğrudan öğrenilip özetler tutmayınca onda
+olmayan onarılır (POSTA_VE_BULUT.md 3.8 › Zincir). Önceki açık (değişikliği yapan cihaz eşin okumadığı bulut kutusunu
+`covered`'a yazıyordu, aradaki cihaz aktarmıyordu) böylece kapandı.
 
 ### 13.6. Güvenlik
 - Mektup bölüm 4.3'teki zarftır: içeriği yalnızca alıcı, kasası açıkken okuyabilir; gönderen açılırken doğrulanır
@@ -694,10 +729,38 @@ saymaz; bekliyorsa değişikliği yapan cihazın kartı gösterir.
 - Mektuptaki yolda listesi (`covered`) mühürlü içeriktedir: yalnız alıcı okur, güvenilir bir cihazın imzasıyla gelir.
   Listede sadece cihaz kimlikleri vardır (güvenilir cihazlar zaten bilir), en çok 256 kimlik, metin olmayanlar atılır.
   Kötü niyetli güvenilir bir cihaz listeyi doldurup aktarmayı durdurabilir; zaten kasanın tamamına sahiptir, bu yeni bir
-  yetki değildir. Değişiklik yine kaybolmaz: iki kasa açıkken etkileşimli tur farkı kapatır.
+  yetki değildir. Değişiklik yine kaybolmaz: iki kasa açıkken etkileşimli tur farkı kapatır, uzaktan da onarım kapatır
+  (aşağıda; POSTA_VE_BULUT.md 3.8 › Zincir).
+- Geçişli bilgi (`seen`) de mühürlü içeriktedir, aynı sınırlarla (en çok 5 girdi, girdi başına 256 kimlik); aynı ağda posta
+  çerçevesinin tablosunda da gider (iki eşin posta anahtarıyla şifreli ve doğrulanmış; bozuk girdi atlanır, fazlası kırpılır,
+  çerçeve açılır). İddia olduğu gibi aktarılmaz: her cihaz alıcının özetlerinden ve cihazların (doğrudan ya da geçişli)
+  sırasından kurar. Yalnız geçişli sırayla yazılan cihazın kaynağı (`origin`: bilgiyi ilk söyleyen) da yazılır; aracısı ya da
+  kaynağı alıcı olan bilgi ona, mektupta da tabloda da, geri yazılmaz (birkaç adımda dönen yankı; POSTA_VE_BULUT.md 3.8 ›
+  Bilgi tablosu). Kaynak yalnız dışarıda bırakır: uydurulan kaynak bilgiyi azaltır, budamayı artırmaz; kimlik biçiminde
+  olmayan ve listede olmayan kaynak atlanır. Gelen kutularında bekleyenler (`inbox`) de mühürlü içeriktedir (en çok 512 çift,
+  kimlik biçiminde olmayan eş ve bozuk çift atlanır; olgular birleşerek büyür, alıcının ve gönderenin kendi gelen kutusu
+  süzülür): yalnız göstergeyi değiştirir, hiçbir mektubu budamaz ve aktarmayı
+  değiştirmez; yalancı bir üye en çok kartı yanıltır. Geçişli bilgi göstergeyi değiştirir; mektubu
+  yalnız veriyi tuttuğu doğrudan bilinen bir taşıyıcının iddiasıyla budar. Kayıp uyarılarını ("sadece bu cihazda", silmeden
+  önceki uyarılar) yalnız doğrudan bilgi kapatır (25 Aralık 2026, zincir). Kötü niyetli güvenilir bir cihaz (B) yanlış
+  iddiayla başka bir eşi (C) "eşitlendi" gösterebilir, bu cihazın C'ye mektuplarını (yeni cihaz ekleyenler dahil) budatabilir,
+  "Çıkardığın cihazı henüz bilmiyor" ve yeni cihazın "henüz duyurulmadı" uyarılarını kaldırabilir: C'ye yeniden gönderimi
+  durdurur. Yalnız erişilebilirliktir: kayıt kaybettiremez ("sadece
+  bu cihazda" ve silmeden önceki uyarılar doğrudan bilgiyle kalır, değişiklik B'de ve bu cihazda durur); C ile ya da dürüst
+  bir taşıyıcıyla sonraki doğrudan karşılaşmada onarım farkı kapatır. B zaten kasanın tamamına sahiptir.
+- Onarım (`src/app/repair.ts`) yeni bir yetki vermez: yollanan, gönderenin zaten saklayıp aktarabildiği sürüm ve imzalı
+  işlemlerdir, sıradan güncelleme mektubuyla (aynı doğrulama). Kötü niyetli cihaz onarımı tetiklemek için özet uydurabilir;
+  bulutta eş başına beş dakikada bir, ilerlemeyince bir saatten bir güne beklemeyle sınırlı, mektuplar giden kutusunun
+  sınırlarında. Drive'da yazanın mektubunun kutuda beklediğini dosyanın imzasız `gonderen` özelliğinden okur: aynı Google
+  hesabına erişen biri onu uydurup o yazanın sürümlerinin onarımını, mektup kutuda durdukça geciktirebilir; yalnız gecikme
+  (dosya silinince ya da alınınca onarım yine yollar, iki kasa açıkken etkileşimli tur kapatır).
 - Kısa özet yeni bir yetki vermez. Posta anahtarını ele geçiren, bu cihazın özetini uydurup "aynı" dedirtirse o eşe giden
   mektuplar silinir ve eş eşitlenmiş görünür; önceden de bütün özeti uydurarak aynısını yapabiliyordu. Kayıt kaybolmaz:
-  gerçek eşin bir sonraki alışverişinde özetler farklı çıkar, iki kasa açıkken etkileşimli tur farkı kapatır.
+  gerçek eşin bir sonraki alışverişinde özetler farklı çıkar, iki kasa açıkken etkileşimli tur farkı kapatır. Çerçevedeki
+  tablo da yeni bir yetki vermez: posta anahtarını ele geçiren geçişli iddia uydurabilir (kısa özeti uydurmakla aynı etki).
+- Okunan kutular (`boxes`) yalnız o cihazın kendi doğrulanmış mesajından alınır (posta çerçevesi ya da mektubun mührü):
+  başka bir cihaz, onun adına "bu kutudan okumuyor" diyemez. Kendi adına söyleyen kötü niyetli cihaz yalnız kendine giden
+  bulut yolunu kapatır.
 
 ### 13.7. Sınırlar
 - Mektubu tutan cihaz açık (uyanık) ve aynı ağda olmalıdır. Kapalı bir Windows bilgisayarda kalan değişiklik,
@@ -707,7 +770,10 @@ saymaz; bekliyorsa değişikliği yapan cihazın kartı gösterir.
   bulut yolu yoksa değişikliği yapan cihaz eşle buluşana kadar bekler; başka bir cihazın o eşe bulut yolu olsa da aktarmaz.
   Eşinde iCloud ile eşitleme kapalıysa (gönderen bunu bilemez, iki Apple cihazı arasında iCloud'u açık sayar) iCloud'a
   bırakılan mektubu eş almaz; aynı ağdaki bir cihaz da ona aktarmaz. İkisinde de değişiklik, değişikliği yapan cihazla
-  buluşunca ya da eşin kasası aynı ağdaki açık bir cihazla etkileşimli tur yapınca (kilit açılışında) gelir.
+  buluşunca ya da eşin kasası aynı ağdaki açık bir cihazla etkileşimli tur yapınca (kilit açılışında) gelir. Zincirden
+  sonra (25 Aralık 2026; POSTA_VE_BULUT.md 3.8 › Zincir) bu iki yanılgı kalıcı değildir: bulut yolu yalnız eş o kutudan
+  son yedi günde okuduysa "yolda" sayılır (kanıt), sayılmayan eşe değişikliği alan cihazlar da aktarır; yine kaçan fark
+  eşin hali doğrudan öğrenilince onarılır (beş dakikadan yeni değişiklik beklenir: yazanın mektubu yolda olabilir).
 - Telefonun arka planda kendiliğinden çekmesi ve evden uzakta eşitleme sonraki adımlardır (13.8).
 
 ### 13.8. Sonraki adımlar
@@ -738,8 +804,10 @@ saymaz; bekliyorsa değişikliği yapan cihazın kartı gösterir.
   kutusuna koyup) sonra iCloud'dan siler. Mektup yeni bir şey getirdiyse göndericiye mühürlü bir durum mektubu bırakır:
   içinde yalnız kısa özet vardır (`{ type: 'status', records: [], ops: [], digest }`; önceki sürüm bütün listeyi
   taşıyordu, o mektup hâlâ açılır). Gönderen özet kendisininkiyle aynıysa değişikliklerinin hepsinin ulaştığını öğrenir
-  ve o eşe giden mektupları atar; değilse özeti saklar, o eşten yeni değişiklik gelince yeniden karşılaştırır. Aynı eşe
-  en sık dakikada bir durum mektubu gider (ilki beklemeden); gönderici aynı ağdaysa onun yerine kısa yoklama yapılır
+  ve o eşe giden mektupları atar; değilse özeti saklar, o eşten yeni değişiklik gelince yeniden karşılaştırır. Durum
+  mektubu beklemeden, yeni değişiklik getiren her bakışta eş başına bir gider (26 Aralık 2026; önceden beş dakikada bir,
+  ondan önce dakikada bir: ikinci değişikliğin ulaştı bilgisi beş dakika bekliyordu; POSTA_VE_BULUT.md 3.9); gönderici
+  aynı ağdaysa onun yerine kısa yoklama yapılır
   (yerel ağda bunu alışverişin kısa özeti söyler). Aynı değişikliğin ikinci kopyası (aktarma) ve durum mektubu
   yanıtlanmaz. Ulaşılan HLC geri gitmez. Önce yerel ağ: eş aynı
   ağdaysa mektup iCloud'a bırakılmaz; yerel ağdan ulaşılamayan eşe (ilanı duruyor ama bağlanılamıyor, ör. telefon arka
@@ -748,7 +816,8 @@ saymaz; bekliyorsa değişikliği yapan cihazın kartı gösterir.
   düşer (önceden ad çözümü 3 dakika askıda kalabiliyordu). Uygulama öne gelince gelen kutusu ve iCloud kutusu beklemeden
   işlenir (sessiz bildirimleri iOS kısabilir). Kilitli kasa ya da arka plandaki iPhone mektubu gelen kutusuna alıp
   iCloud'dan siler ama durum mektubu gönderemez; gönderen, bıraktığı mektubun alıcının kutusunda hâlâ durup durmadığına
-  bakar (kayıt kimliğiyle, alanlar indirilmeden): kaybolan mektup alıcıdadır. Son eşitlemenin yolu (aynı ağ, iCloud,
+  bakar (kayıt kimliğiyle, alanlar indirilmeden): kaybolan mektup alıcıdadır (işlendiği bilinmez: göstergede "kasası
+  açılınca güncellenecek" değil, ulaştığı bilinmiyor; POSTA_VE_BULUT.md 3.8 › Bulut kutusundan alınan). Son eşitlemenin yolu (aynı ağ, iCloud,
   Google Drive) cihaz kartında görünür. Kapalı cihaz açılınca kutusundaki mektupları alır. Bizim sunucumuz ve gömülü
   bildirim anahtarı yoktur; veri yine mühürlüdür. Apple'ın gördüğü: hangi cihaz
   bölgesine ne zaman, ne boyutta şifreli kayıt yazıldığı. Mac'te iCloud'a ağ yardımcısı erişir (kendi Developer ID

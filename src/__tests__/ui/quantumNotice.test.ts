@@ -20,7 +20,8 @@ describe('kuantuma dayanıklı eşitleme notu', () => {
     // Uygulaması algoritma çevikliğinden önceki sürümse eşitleme hiç yapılmaz: açıklama bunu da söyler
     expect(iphone?.detail).toBe('Güncelleyene kadar bu cihazla eşitleme kuantuma karşı tam korunmaz; Codeyzer Pass sürümü çok eskiyse eşitleme durur.');
     expect(iphone?.fix).toBe("iOS 26'ya (iPad'de iPadOS 26'ya) ve Codeyzer Pass'in son sürümüne güncelle.");
-    expect(quantumNotice('update-device', 'android')?.fix).toBe("Android System WebView'i ve Codeyzer Pass'i güncelle.");
+    // Android: uygulama mı sistem mi eski bilinmez; WebView'i güncellemek her cihazda yapılamaz (Huawei, Play'siz; 27 Aralık 2026)
+    expect(quantumNotice('update-device', 'android')?.fix).toBe("Codeyzer Pass'in ya da sistemin güncellemesi varsa yükle.");
     for (const bilgisayar of ['macos', 'windows', 'linux'] as const) {
       expect(quantumNotice('update-device', bilgisayar)?.fix).toBe("Codeyzer Pass'i güncelle.");
     }
@@ -31,6 +32,19 @@ describe('kuantuma dayanıklı eşitleme notu', () => {
     expect(quantumNotice('update-app', 'ios')?.detail).toBe(quantumNotice('update-device', 'ios')?.detail);
     expect(quantumNotice('update-app', 'ios')?.fix).toBe("Codeyzer Pass'i güncelle.");
     expect(quantumNotice('update-app', 'android')?.fix).toBe("Codeyzer Pass'i güncelle.");
+  });
+
+  it('sürümünü duyurmuş eşte sebep sistem (27 Aralık 2026): "Güncelleme gerekiyor" yok, o cihazın kendi Ayarlar\'ındaki not', () => {
+    const iphone = quantumNotice('update-system', 'ios');
+    expect(iphone?.title).toBe('Kuantuma karşı ek koruma yok');
+    expect(iphone?.fix).toBe("iOS 26'ya (iPad'de iPadOS 26'ya) güncelle.");
+    expect(quantumNotice('update-system', 'android')?.fix).toBe('Sistem güncellemesi varsa yükle.');
+    setLanguage('en');
+    expect(quantumNotice('update-system', 'android')).toEqual({
+      title: 'No extra protection against quantum computers',
+      detail: 'Sync is protected with today’s encryption. The extra protection is against quantum computers that may come in the future; this device doesn’t support it yet.',
+      fix: 'Install a system update if there is one.',
+    });
   });
 
   it('bu cihaz eşlerinden eski (outdated): uygulamayı güncelle, eşitleme sürer', () => {
@@ -45,31 +59,24 @@ describe('kuantuma dayanıklı eşitleme notu', () => {
   it('bu cihaz desteklemiyor: sakin başlık, bugünkü korumanın sürdüğü ve işletim sistemini ya da WebView\'i güncellemek', () => {
     const notice = quantumNotice('update-system', 'ios');
     // Alarm dili yok: eşitleme bugünkü şifrelemeyle korunuyor, eksik olan ek koruma (ARAYUZ_KURALLARI.md 5.11)
-    expect(notice?.title).toBe('Kuantuma karşı ek koruma bu cihazda yok');
+    expect(notice?.title).toBe('Kuantuma karşı ek koruma yok');
     expect(notice?.detail).toBe(
       'Eşitleme bugünkü şifrelemeyle korunuyor. Ek koruma ileride çıkabilecek kuantum bilgisayarlara karşıdır; bu cihaz onu henüz desteklemiyor.'
     );
     expect(notice?.fix).toBe("iOS 26'ya (iPad'de iPadOS 26'ya) güncelle.");
-    expect(quantumNotice('update-system', 'android', 'store')?.fix).toBe("Android System WebView'i güncelle (Play Store).");
     expect(quantumNotice('update-system', 'windows')?.fix).toBe("Codeyzer Pass'i güncelle.");
-    // Eski yerel katman bildirmez: bugünkü yol
-    expect(quantumNotice('update-system', 'android')?.fix).toBe("Android System WebView'i güncelle (Play Store).");
   });
 
-  it('web görünümü mağazadan güncellenmeyen telefon (Play Store yok, üreticinin kendi web görünümü): yapılamayacak bir şey istenmez', () => {
-    expect(quantumNotice('update-system', 'android', 'system')?.fix).toBe(
-      'Yapman gereken bir şey yok; destek sistem güncellemesiyle gelirse kendiliğinden açılır.'
-    );
-    expect(quantumNotice('lost', 'android', 'system')?.fix).toBe('Sistem güncellemelerini yükle.');
-    // Başka platformda anlamı yok: platformun kendi yolu
-    expect(quantumNotice('update-system', 'ios', 'system')?.fix).toBe("iOS 26'ya (iPad'de iPadOS 26'ya) güncelle.");
+  it('Android bu cihaz: yapılamayacak bir şey istenmez (WebView her cihazda Play\'den güncellenmez; Huawei, 27 Aralık 2026)', () => {
+    expect(quantumNotice('update-system', 'android')?.fix).toBe('Sistem güncellemesi varsa yükle.');
+    expect(quantumNotice('lost', 'android')?.fix).toBe('Sistem güncellemesi varsa yükle.');
   });
 
   it('ML-DSA\'yı artık çalıştıramayan cihaz: eşlerin değişikliklerini almadığı sade dille', () => {
     const notice = quantumNotice('lost', 'android');
     expect(notice?.title).toBe('Bu cihaz kuantuma dayanıklı imzayı artık kullanamıyor');
     expect(notice?.detail).toBe("Diğer cihazlar bu cihazdaki değişiklikleri şimdilik almıyor; güncelleyince eşitleme kendiliğinden sürer.");
-    expect(notice?.fix).toBe("Android System WebView'i güncelle (Play Store).");
+    expect(notice?.fix).toBe('Sistem güncellemesi varsa yükle.');
   });
 
   it('anahtar çelişkisi: bildirenlerin adı, ne olduğu ve ne yapılacağı sade dille; çelişki yoksa not yok', () => {
@@ -94,9 +101,9 @@ describe('kuantuma dayanıklı eşitleme notu', () => {
     expect(notice?.detail).toBe(
       'Until it’s updated, sync with this device isn’t fully protected against quantum computers; if its Codeyzer Pass version is very old, sync stops.'
     );
-    expect(notice?.fix).toBe('Update Android System WebView and Codeyzer Pass.');
+    expect(notice?.fix).toBe('Install any Codeyzer Pass or system update that’s available.');
     expect(quantumNotice('outdated', 'macos')?.title).toBe('Codeyzer Pass on this device is out of date');
-    expect(quantumNotice('update-system', 'ios')?.title).toBe('This device doesn’t have the extra protection against quantum computers');
-    expect(quantumNotice('update-system', 'android', 'system')?.fix).toBe('Nothing to do; if support comes with a system update, it turns on by itself.');
+    expect(quantumNotice('update-system', 'ios')?.title).toBe('No extra protection against quantum computers');
+    expect(quantumNotice('update-system', 'android')?.fix).toBe('Install a system update if there is one.');
   });
 });

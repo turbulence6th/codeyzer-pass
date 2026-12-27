@@ -65,7 +65,7 @@ export interface PermissionDeps {
   cloudPost: CloudPostService;
   permissions: PermissionService;
   autofill: AutofillService;
-  visibility: VisibilityService;
+  visibility: Pick<VisibilityService, 'isVisible' | 'onVisible'>;
 }
 
 export interface PermissionMonitor {

@@ -51,6 +51,13 @@ export interface DevicePublicInfo {
    * olmayan işlemi ancak bu listedeyse geçerlidir: duyurudan önceye tarihlenen uydurma işlem listede yoktur.
    */
   priorOps?: PriorOps[];
+  /**
+   * Cihazdaki Codeyzer Pass'in sürümü (noktalı sayılar, isAppVersion; KASA_VE_ANAHTARLAR.md 3.1 › Codeyzer Pass sürümü, 27 Aralık
+   * 2026). Cihaz kendi duyurusunda verir, sürümü değişince bir kez yeniden duyurur; üye görünümüne yalnız cihazın kendi en son
+   * duyurusundan girer. Önceki sürümler vermez; alanı bilmeyen sürüm işlemi olduğu gibi saklar ve aktarır. Yalnız gösterim ve
+   * kuantum notunun sebebi (quantum.ts): güvenlik kararına girmez.
+   */
+  appVersion?: string;
 }
 
 /**
@@ -65,6 +72,12 @@ export interface ExportedDeviceIdentity {
   ecdhPrivateKey: JsonWebKey;
   signingPublicKey: string;
   signingPrivateKey: JsonWebKey;
+  /**
+   * Saklanan cihaz kimliği (isteğe bağlı; bu sürüm yazmaz). Varsa anahtarlardan türeyenle aynı olmalı, yoksa kimlik geri
+   * yüklenmez (DeviceIdentity.restore, iPhone'un uzantısı Posta.swift): anahtarları değişmiş cihazın kimliği anahtarlarından
+   * türemez (anahtar değişimi, 4.1.0'da kapalı; KARMA_MUHUR.md 3.14).
+   */
+  deviceId?: string;
 }
 
 /** Kasada saklanan parola kaydının içeriği. */
@@ -112,6 +125,19 @@ export interface StoredRecord {
    */
   historyIv?: string;
   history?: string;
+  /**
+   * Geliş sırası (sync/arrival.ts; POSTA_VE_BULUT.md 3.8 › Ulaştığı bilinmiyor): bu sürüm bu cihazda kaçıncı yazmada saklandı
+   * (kendi değişikliği ya da gelen). Yalnız bu cihazın sayacıdır: mektuba, özete, yedeğe ve eklentiye girmez (gönderilen
+   * kayıt tam içerikten yeniden kurulur), şifreli içeriğe bağlı değildir. İsteğe bağlı: önceki sürüm yazmaz ve kaydı yeniden
+   * yazınca düşer; yoksa ya da geçersizse 0 sayılır (sıradan önce saklanmış).
+   */
+  n?: number;
+  /**
+   * Bu sürümü bu cihaza getiren eş (mektup ya da etkileşimli tur; POSTA_VE_BULUT.md 3.8 › Kaynak, 25 Aralık 2026): sürüm o
+   * eşte de vardır. Bu cihazın kendi yazmasında yok. Yalnız bu cihazda: mektuba, özete, yedeğe girmez. İsteğe bağlı: önceki
+   * sürüm yazmaz ve kaydı yeniden yazınca düşer; yoksa bilinmez (eşin sırası geçerli).
+   */
+  src?: string;
 }
 
 /**

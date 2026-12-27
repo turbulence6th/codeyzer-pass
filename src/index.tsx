@@ -51,7 +51,12 @@ if (getUiPlatform() === 'chrome') {
       // Otomatik kilit "Uygulamadan çıkınca": dosya seçici, doğrulama, kamera, sistem ayarı sürerken kilitlenmez (leaveLock.ts)
       const leaveGuard = new LeaveGuard();
       const platform = guardLeaving(createAppPlatform(), leaveGuard);
-      const app = new VaultApp(platform, { leaveGuard });
+      const app = new VaultApp(platform, {
+        leaveGuard,
+        // Mağaza değerlendirmesi arayüzün açık penceresinin (aktarmanın sonucu, onay) ya da görünmeyen sayfanın üstüne
+        // istenmez (reviewPrompt.ts › calmOf)
+        isCalm: () => !modalOpen() && document.visibilityState === 'visible',
+      });
       // iPhone ve Mac: sistemin önerileri için site ve kullanıcı adları bildirilir
       const autofill = connectAutofill(app, platform.autofill, { visibility: platform.visibility });
       // Masaüstünde Chrome eklentisinin ve Mac otomatik doldurma uzantısının istekleri açık kasadan cevaplanır
@@ -66,6 +71,11 @@ if (getUiPlatform() === 'chrome') {
       platform.lockSignals.onWake(() => app.onWake());
       // Uygulamadan çıkıldı (telefonda arka plan, masaüstünde küçültülen ya da gizlenen pencere): seçildiyse kilitler
       platform.lockSignals.onLeave(() => app.onBackground());
+      // Uygulama görünür: öndeyken yakındaki eşler yoklanır (kartın "Bağlı" etiketi). Masaüstünde pencere gizli başlayabilir
+      platform.visibility.onVisible(() => app.onVisible());
+      void platform.visibility.isVisible().then((visible) => {
+        if (visible) app.onVisible();
+      });
       // Masaüstü: kasa açıkken menü çubuğu simgesi kilidi açık işarete döner (yalnız değişince bildirilir)
       let reportedUnlocked = false;
       app.subscribe(() => {
@@ -79,7 +89,7 @@ if (getUiPlatform() === 'chrome') {
       connectSiteIcons(app, platform.siteIcons, encodeIcon);
       // Ayarlar › İzinler: yerel ağ, iCloud, kamera... kapalıysa görünür, eşitlemeyi durduranlar menüde işaretlenir
       const permissions = connectPermissions(app, platform);
-      // Masaüstü: GitHub Releases'tan güncelleme; şerit ve Ayarlar › Hakkında (diğer platformlarda görünmez)
+      // Güncelleme: masaüstünde GitHub Releases, telefonda mağaza; şerit ve Ayarlar › Hakkında (eklentide ve tarayıcıda görünmez)
       const updates = connectUpdates(platform.updates);
       void app.start();
       root.render(
