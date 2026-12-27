@@ -213,8 +213,11 @@ describe('mağaza belgesi (magaza/appgallery.md)', () => {
     }
   });
 
-  it('görünen Türkçe metinlerde kayıt "parola"dır; "şifre" sadece şifrelemede (AGENTS.md 5.9)', () => {
-    for (const [k, v] of Object.entries(parseListing(REAL_DOC).locales['tr-TR'])) expect(v, k).not.toMatch(/şifre(?!l|siz| çöz)/i);
+  it('görünen Türkçe metinlerde kayıt "parola"dır; "şifre" sadece şifrelemede, adda arama için "şifre yöneticisi" (AGENTS.md 5.9)', () => {
+    for (const [k, v] of Object.entries(parseListing(REAL_DOC).locales['tr-TR'])) {
+      const text = k === 'appName' ? v.replace(/şifre yöneticisi/i, '') : v;
+      expect(text, k).not.toMatch(/şifre(?!l|siz| çöz)/i);
+    }
   });
 
   it('sınır, emoji ve biçim hatalarını toplar', () => {

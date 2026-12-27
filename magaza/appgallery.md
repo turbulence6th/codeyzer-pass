@@ -6,8 +6,9 @@ Biçim katıdır, araç ayrıştırır (biçim bozulursa durur): `## Ayarlar` ve
 
 Kurallar (testler denetler: `scripts/magaza/appGallery.test.mjs`):
 - Huawei cihazlarında Google Play hizmetleri yoktur: metinde Google Drive, Chrome ve Google Play geçmez (Google Drive bağlanamaz, AGENTS.md 3.12; "Google Mobil Hizmetleri (GMS) gerekmez" denir). Apple'a özgü özellik (iCloud, Face ID) ve Android'de henüz olmayan özellik (geçiş anahtarı) de geçmez.
-- Adda arama eki yok (Play ve App Store'da var): Huawei mağazadaki adın cihazda görünen adla aynı olmasını ister (Codeyzer Screen'de de böyle).
-- Görünen Türkçe metinlerde kayıt "parola"dır, "şifre" sadece şifreleme için kullanılır (AGENTS.md 5.9).
+- Ad Play'deki gibi arama ekiyle (kullanıcının kararı, 27 Aralık 2026: "adı da google playdeki gibi"): `Codeyzer Pass Şifre Yöneticisi`, `Codeyzer Pass Password Manager`; "şifre" kayıt anlamında yalnız adda geçer. Cihazdaki ad `Codeyzer Pass` kalır. Önceki kural (Huawei mağazadaki adın cihazdaki adla aynı olmasını ister; Codeyzer Screen'de böyleydi) inceleme bu yüzden reddederse ad eskisine döner.
+- Kısa tanıtım Play'inkiyle aynı, fayda önde (Google Authenticator kancası; Huawei ve "sunucusuz" önde değil, 20 Aralık 2026 konumlandırma); "GMS gerekmez" açıklamada kalır.
+- Görünen Türkçe metinlerde kayıt "parola"dır, "şifre" sadece şifreleme için kullanılır (AGENTS.md 5.9); istisna adın arama eki "Şifre Yöneticisi".
 - Emoji ve başka 4 baytlık karakter olmaz: AppGallery genel bir hatayla reddeder (Screen, Ekim 2026).
 - Sınırlar: ad 64, kısa tanıtım 80, açıklama 8000, yenilikler 500 karakter.
 
@@ -132,13 +133,13 @@ Thank you.
 ### Ad (64)
 
 ```text
-Codeyzer Pass
+Codeyzer Pass Şifre Yöneticisi
 ```
 
 ### Kısa tanıtım (80)
 
 ```text
-Google hizmetleri gerekmez. Sunucusuz parola yöneticisi; hesap, ana parola yok.
+Parolalar ve doğrulama kodları tek yerde. Hesap yok, ana parola yok, sunucu yok.
 ```
 
 ### Açıklama (8000)
@@ -202,13 +203,13 @@ BİLMEN GEREKENLER
 ### Ad (64)
 
 ```text
-Codeyzer Pass
+Codeyzer Pass Password Manager
 ```
 
 ### Kısa tanıtım (80)
 
 ```text
-No Google services needed. Serverless password manager, no master password.
+Passwords and 2FA codes in one place. No account, no master password, no server.
 ```
 
 ### Açıklama (8000)
